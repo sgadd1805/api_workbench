@@ -4,6 +4,7 @@
 //     e.g. a site in the login window, is refused even if it somehow reached ipcRenderer;
 //   - permission requests (camera, microphone, location, notifications, MIDI, USB …) are denied, except
 //     the clipboard for the app's own pages (Copy buttons); sites in the login window get none;
+//     (the Audio page's recording runs ffmpeg / sox from the main process instead: main/audio.js);
 //   - <webview> can't be attached;
 //   - webPreferences for app windows: sandboxed, isolated, no Node, and no spellchecker off macOS
 //     (Chromium's would download dictionaries from Google; macOS uses the system's, offline).

@@ -100,7 +100,7 @@ test('setRequestUrl: auto names follow the URL, custom names stay', () => {
 
 test('normalizeDB fills missing fields', () => {
   const db = normalizeDB({ projects: [{ id: 'p', requests: [{ id: 'r' }], folders: [{ id: 'f' }] }] });
-  assert.deepEqual(db.settings, { layout: { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false }, aiPrompt: AI_PROMPT_DEFAULTS, theme: 'dark', zoom: 1 });
+  assert.deepEqual(db.settings, { layout: { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false }, aiPrompt: AI_PROMPT_DEFAULTS, theme: 'dark', zoom: 1, audio: { device: '', baud: 100 } });
   // Saved prompt choices are kept; sections added later default to on.
   assert.deepEqual(normalizeDB({ projects: [], settings: { aiPrompt: { logs: false, instructions: 'Be brief' } } }).settings.aiPrompt, { ...AI_PROMPT_DEFAULTS, logs: false, instructions: 'Be brief' });
   assert.deepEqual([db.features, db.notes], [[], []]);
