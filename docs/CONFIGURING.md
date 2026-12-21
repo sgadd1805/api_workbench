@@ -99,7 +99,7 @@ is a complete example that uses every section.
 | Request ↔ spec operation link | request `operation` | |
 | Feature groups (sidebar → Current) | `features[]` | |
 | Server-log correlation (`X-Request-Id`, `traceparent`) | `project.correlation`, `project.traceUrl` | |
-| Tasks (local services) | `tasks[]` | |
+| Tasks (local services), recorded runs | `tasks[]`, `tasks[].record`, `tasks[].snapshots` | |
 | Log sources: file, command, SSH, Kubernetes, Docker | `logSources[]` | |
 | Log watch (flagged lines) | `project.logWatch` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
@@ -245,6 +245,15 @@ is read and stored when the file is applied.
 | `readyLog` / `readyUrl` | Ready when a log line matches the regex, or the URL answers below 400. |
 | `waitForReady` | Hold sends until the task is ready (default `true`). |
 | `preflight` | Name of a check in `preflights[]` that must pass before the task starts or restarts. `""` removes it. |
+| `record` | Keep each run (default `false`); see below. |
+| `snapshots` | Name of a set in `dbSnapshots[]` to take before and after each recorded run. `""` removes it. |
+
+A recorded run keeps the command, profile, JVM options, environment variables, git commit, preflight result, log and exit
+code. With `snapshots`, the task starts only once the snapshot before it is saved, and the one after it is taken when the
+process ends, however it ends. That suits a job that exits, not a service that stays up. Any two runs of the project can be
+compared in **Tasks & logs → Runs**. Runs stay on that computer, encrypted when the app encrypts its secrets, and are never
+in this file, an export or a backup. Known secrets are removed from them, but a log can still hold personal data. A log over
+100 MB keeps its start and its last lines.
 
 ### `databases[]`, `queries[]`, `preflights[]`, `dbSnapshots[]`
 
@@ -284,7 +293,7 @@ quotes around them.
 
 A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, snapshot set
-or a task's `preflight` lists it for review first.
+or a task's `preflight`, `record` or `snapshots` lists it for review first.
 
 A snapshot set saves the rows of several queries at one moment, to compare before and after a job:
 

@@ -25,6 +25,15 @@ async function repoInfo(folder) {
   return { top, branch };
 }
 
+// The code a job ran with. → { commit, branch, changes: uncommitted files } | null outside a repository
+async function headState(folder) {
+  const at = (args) => git(folder, args, { timeout: 5000 });
+  try {
+    const [commit, branch, status] = await Promise.all([at(['rev-parse', 'HEAD']), at(['rev-parse', '--abbrev-ref', 'HEAD']), at(['--no-optional-locks', 'status', '--porcelain'])]);
+    return { commit: commit.trim(), branch: branch.trim(), changes: status.split('\n').filter(Boolean).length };
+  } catch { return null; }
+}
+
 // `git log … --name-only` output → [{ hash, short, author, email, date, subject, files }]
 function parseLog(out) {
   return out.split(RECORD).filter((s) => s.trim()).map((rec) => {
@@ -173,4 +182,4 @@ function register(ipcMain) {
   ipcMain.handle('git-file-at', guard(fileAt));
 }
 
-module.exports = { requestHistory, fileVersions, fileAt, show, repoInfo, repoStatus, checkout, fetchAll, parseLog, parseGrep, register };
+module.exports = { requestHistory, fileVersions, fileAt, show, repoInfo, headState, repoStatus, checkout, fetchAll, parseLog, parseGrep, register };

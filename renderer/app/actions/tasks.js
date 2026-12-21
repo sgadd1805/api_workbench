@@ -2,7 +2,7 @@
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, uid } from '../store.js';
-import { newTask, newLogSource, taskDef, taskState, logIdsFor, sourceDef, sourceParts, SEARCHABLE } from '../tasks.js';
+import { newTask, newLogSource, taskDef, startDef, taskState, logIdsFor, sourceDef, sourceParts, SEARCHABLE } from '../tasks.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { refreshLogView, searchResultsHtml } from '../views/tasks.js';
 import { markSeen } from '../logwatch.js';
@@ -10,6 +10,7 @@ import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
 import { openPreflightFor } from './database.js';
+import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
 
 const p = () => currentProject();
 const selected = () => {
@@ -24,21 +25,25 @@ const api = window.electronAPI;
 
 async function startTask(t) {
   if (t.preflight) return openPreflightFor(t);
-  const res = await api.taskStart(taskDef(p(), t));
+  const res = await api.taskStart(startDef(p(), t));
   if (!res.ok) notify(res.error, 'error', 8000);
   renderPage(); renderStatusBar();
 }
 
 export const taskActions = {
-  'open-tasks'() { setPage('tasks'); },
-  'task-select'(d) { S.tasks.id = d.id; renderPage(); refreshLogView(); },
+  ...runActions,
+  'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
+  'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); renderPage(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); },
   'task-new'() {
     const proj = p(); if (!proj) return;
     const t = newTask(); proj.tasks.push(t); S.tasks.id = t.id; S.tasks.editing = true; saveDB(); renderPage();
     $('task-name')?.select();
   },
-  'task-delete'() {
+  async 'task-delete'() {
     const sel = selected(); if (sel?.kind !== 'task') return;
+    // Its runs would stay behind with nothing to show them.
+    const r = await api.jobRunList({ taskIds: [sel.item.id] });
+    if (!r.ok || r.runs?.length) return notify(r.ok ? `Delete ${sel.item.name}'s recorded runs first (Runs tab)` : r.error, 'error', 8000);
     openModal({ title: `Delete task "${sel.item.name}"?`, ok: 'Delete', fields: [], onOk: () => {
       api.taskStop(sel.item.id);
       p().tasks = p().tasks.filter((t) => t !== sel.item); S.tasks.id = null; saveDB(); renderPage();
@@ -61,7 +66,7 @@ export const taskActions = {
   async 'task-restart'() {
     const sel = selected(); if (sel?.kind !== 'task') return;
     if (sel.item.preflight) return openPreflightFor(sel.item, { restart: true });
-    const res = await api.taskRestart(taskDef(p(), sel.item));
+    const res = await api.taskRestart(startDef(p(), sel.item));
     if (!res.ok) notify(res.error, 'error', 8000);
     renderPage();
   },
@@ -91,7 +96,7 @@ export const taskActions = {
     const path = await api.pickFile({ title: 'Log file', filters: [{ name: 'Logs', extensions: ['log', 'txt', 'out'] }, { name: 'All files', extensions: ['*'] }] });
     if (path) { sel.item.path = path; saveDB(); renderPage(); }
   },
-  'log-view'(d) { S.tasks.view = d.view; if (d.view === 'flagged') { markSeen(); renderStatusBar(); } renderPage(); if (d.view === 'live') refreshLogView(); else document.getElementById('ls-q')?.focus(); },
+  'log-view'(d) { S.tasks.view = d.view; if (d.view === 'flagged') { markSeen(); renderStatusBar(); } if (d.view === 'runs') loadRuns(); renderPage(); if (d.view === 'live') refreshLogView(); else document.getElementById('ls-q')?.focus(); },
   async 'log-search'() {
     const q = S.tasks.search, proj = p(), sel = selected();
     if (!proj || q.running) return;
@@ -126,6 +131,7 @@ async function searchSources(proj, sources, q) {
 // Field edits on the Tasks page.
 export function onTaskInput(el) {
   const sel = selected();
+  if (onRunInput(el)) return true;
   if (el.id === 'log-filter') { S.tasks.filter = el.value; refreshLogView(); return true; }
   if (el.id === 'ls-q') { S.tasks.search.pattern = el.value; return true; }
   if (!sel) return false;
@@ -149,6 +155,7 @@ export function onTaskInput(el) {
   return false;
 }
 export function onTaskChange(el) {
+  if (onRunChange(el)) return true;
   if (el.id === 'log-level') { S.tasks.level = el.value; refreshLogView(); return true; }
   if (el.id === 'log-follow') { S.tasks.follow = el.checked; refreshLogView(); return true; }
   const q = S.tasks.search;
@@ -158,6 +165,8 @@ export function onTaskChange(el) {
   const sel = selected(); if (!sel) return false;
   if (el.name === 'ls_type' && sel.kind === 'source') { Object.assign(sel.item, sourceParts(sel.item), { type: el.value }); S.tasks.editing = true; saveDB(); renderPage(); return true; }
   if (el.id === 'task-preflight' && sel.kind === 'task') { sel.item.preflight = el.value; S.tasks.editing = true; saveDB(); renderPage(); return true; }
+  if (el.id === 'task-record' && sel.kind === 'task') { sel.item.record = el.checked; S.tasks.editing = true; saveDB(); renderPage(); return true; }
+  if (el.id === 'task-snapshots' && sel.kind === 'task') { sel.item.snapshots = el.value; S.tasks.editing = true; saveDB(); renderPage(); return true; }
   if (el.id === 'task-waitForReady' && sel.kind === 'task') { sel.item.waitForReady = el.checked; saveDB(); return true; }
   if (el.id === 'task-name' || el.id === 'ls-name') { renderPage(); return true; } // refresh the list label
   return false;

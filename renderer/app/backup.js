@@ -173,12 +173,23 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     for (const f of p.preflights) for (const r of f.rules) r.queryId = queryIds.get(r.queryId) || '';
     // Taken snapshots are filed under their set's id: replacing a project keeps it, so they stay with the set.
     const old = pick.sameName === 'replace' && DB.projects.find((x) => x.name === p.name);
+    const setIds = new Map();
     for (const s of p.dbSnapshots) {
+      const was = s.id;
       s.id = (old && old.dbSnapshots.find((x) => x.name === s.name)?.id) || uid();
+      setIds.set(was, s.id);
       for (const q of s.queries) { q.id = uid(); q.queryId = queryIds.get(q.queryId) || ''; }
     }
-    // A check that isn't there stays named, so its task stays blocked.
-    for (const t of p.tasks) { t.id = uid(); if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight; }
+    // A check or snapshot set that isn't there stays named, so its task stays blocked. Recorded runs are filed under
+    // their task's id, like snapshots.
+    const kept = new Set(); // two tasks can have one name
+    for (const t of p.tasks) {
+      const same = old && old.tasks.find((x) => x.name === t.name && !kept.has(x.id));
+      if (same) kept.add(same.id);
+      t.id = same?.id || uid();
+      if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight;
+      if (t.snapshots) t.snapshots = setIds.get(t.snapshots) || t.snapshots;
+    }
     for (const s of p.logSources) s.id = uid();
     delete p.configHash;
     relinkFiles(p, moved, root);

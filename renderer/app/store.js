@@ -64,6 +64,7 @@ export const S = {
   tokens: { id: null, test: null },
   tasks: { id: null, filter: '', level: 'all', follow: true, editing: false, view: 'live',
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
+  runs: { for: null, list: null, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
   load: { reqId: null, total: 100, concurrency: 10, durationSec: 0, running: false, runId: null, done: 0, target: null, stats: null },
   actuator: { base: '', projectId: null, tab: 'health', data: {}, loading: false, error: '', filter: '', showInternal: false, onlyConfigured: true, changed: {}, picked: new Set() }, // Actuator page
   proxy: { mocks: {}, running: false, port: 8899, lan: [], decryptHttps: false, allowLan: false, insecureUpstream: false, toHistory: true, breakpoints: '', filter: '', exchanges: [], selected: null, paused: [], ca: null }, // Proxy page (actions/proxy.js)
@@ -122,7 +123,7 @@ export function normalizeDB(db) {
 }
 export function normalizeProject(p) {
   p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
-  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; }
+  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
   p.auth ||= { type: 'none' };

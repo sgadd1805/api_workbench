@@ -4,7 +4,7 @@ import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, uid } from '../store.js';
 import { activeVars } from '../vars.js';
-import { taskDef } from '../tasks.js';
+import { taskDef, startDef } from '../tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, connectionDef, preflightDef, snapshotDef, DATABASE_FIELDS } from '../database.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { selectedDb, snapshotTitle } from '../views/database.js';
@@ -124,11 +124,11 @@ export const databaseActions = {
   async 'db-start'() {
     const st = D(), r = st.result, proj = p(), task = proj?.tasks.find((t) => t.id === st.taskId);
     if (!task || !r?.runId || r.used) return;
-    const def = { ...taskDef(proj, task), pass: { runId: r.runId, confirm: st.confirm } };
+    const def = { ...startDef(proj, task), pass: { runId: r.runId, confirm: st.confirm } };
     const res = await (st.restart ? api().taskRestart(def) : api().taskStart(def));
     if (!res.ok) { if (res.needsPreflight) st.result = null; rerender(); return notify(res.error, 'error', 9000); }
     r.used = true;
-    S.tasks.id = task.id; S.tasks.view = 'live';
+    S.tasks.id = task.id; S.tasks.view = 'live'; S.runs.id = null;
     setPage('tasks'); renderStatusBar();
   },
 };

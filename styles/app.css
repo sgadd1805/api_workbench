@@ -773,3 +773,6 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-result { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
 .db-status { width: 52px; flex-shrink: 0; font-size: 12px; }
 .db-found { text-align: right; overflow-wrap: anywhere; max-width: 55%; }
+.run-row { cursor: pointer; padding: 5px 6px; border-bottom: 1px solid var(--border); }
+.run-row:hover, .run-row:focus-visible { background: var(--input-bg); }
+.run-value { white-space: pre-wrap; overflow-wrap: anywhere; }
