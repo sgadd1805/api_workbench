@@ -329,6 +329,165 @@
         ]
       }
     },
+    "databases": {
+      "type": "array",
+      "description": "Postgres connections for read-only queries.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Default 5432."
+          },
+          "database": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string",
+            "description": "Checked before every run, and the search path of its queries."
+          },
+          "user": {
+            "type": "string",
+            "description": "A login with read-only rights is safest."
+          },
+          "passwordCommand": {
+            "type": "string",
+            "description": "Command that prints the password, e.g. aws rds generate-db-auth-token … A saved password is entered in the app."
+          },
+          "tls": {
+            "enum": [
+              "verify",
+              "no-verify",
+              "off"
+            ],
+            "description": "Default verify."
+          },
+          "caFile": {
+            "type": "string",
+            "description": "Extra trusted CA (PEM), relative to the code folder."
+          }
+        }
+      }
+    },
+    "queries": {
+      "type": "array",
+      "description": "Saved read-only queries.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "sql"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "description": "Name of the connection it runs on."
+          },
+          "sql": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "One SELECT, WITH, VALUES or TABLE query, as text or a list of lines. {{variables}} are sent as values: no quotes around them."
+          }
+        }
+      }
+    },
+    "preflights": {
+      "type": "array",
+      "description": "Checks that must pass before a task starts (tasks[].preflight).",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "database",
+          "rules"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "description": "Name of the connection to check."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "query",
+                "op"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "query": {
+                  "type": "string",
+                  "description": "Name of a saved query."
+                },
+                "column": {
+                  "type": "string",
+                  "description": "Column to test. Default: the first."
+                },
+                "op": {
+                  "enum": [
+                    "equals",
+                    "oneOf",
+                    "atMost",
+                    "atLeast",
+                    "noRows",
+                    "show"
+                  ],
+                  "description": "equals / oneOf (comma separated): every row must match. atMost / atLeast: one row, a number. noRows. show: only list what it finds."
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "description": "May use {{variables}}."
+                },
+                "level": {
+                  "enum": [
+                    "block",
+                    "warn"
+                  ],
+                  "description": "Default block."
+                },
+                "allowOverride": {
+                  "type": "boolean",
+                  "description": "A blocked rule can be overridden by typing the connection's name."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "tasks": {
       "type": "array",
       "description": "Local services to start from Tasks & logs.",
@@ -375,6 +534,10 @@
           "waitForReady": {
             "type": "boolean",
             "description": "Hold sends until the task is ready (default true)."
+          },
+          "preflight": {
+            "type": "string",
+            "description": "Name of the preflight check that must pass before the task starts (\"\" removes it)."
           }
         }
       }

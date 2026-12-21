@@ -1,0 +1,36 @@
+// Databases, saved queries and preflight checks of a project: their shape, and what main/db.js and main/preflight.js
+// are given. No DOM: the command-line runner uses it too.
+//
+// Project.databases:  [{ id, name, host, port, database, schema, user, password (secret), passwordCommand, tls: 'verify' | 'no-verify' | 'off', caFile }]
+// Project.queries:    [{ id, name, databaseId, sql }]
+// Project.preflights: [{ id, name, databaseId, rules: [{ id, name, queryId, column, op, value, level: 'block' | 'warn', allowOverride }] }]
+// Task.preflight: the id of the check that must pass before the task starts ('' = none).
+import { uid } from './store.js';
+
+export const DATABASE_FIELDS = ['host', 'port', 'database', 'schema', 'user', 'passwordCommand', 'tls', 'caFile'];
+export const TLS_MODES = [['verify', 'Encrypted, certificate checked'], ['no-verify', 'Encrypted, certificate not checked'], ['off', 'Not encrypted']];
+export const OPS = [['equals', 'is'], ['oneOf', 'is one of'], ['atMost', 'is at most'], ['atLeast', 'is at least'], ['noRows', 'finds no rows'], ['show', 'show only']];
+export const needsValue = (op) => op !== 'noRows' && op !== 'show';
+
+export const newDatabase = (f = {}) => ({ id: uid(), name: 'New connection', host: '', port: '5432', database: '', schema: '', user: '', password: '', passwordCommand: '', tls: 'verify', caFile: '', ...f });
+export const newQuery = (f = {}) => ({ id: uid(), name: 'New query', databaseId: '', sql: '', ...f });
+export const newRule = (f = {}) => ({ id: uid(), name: '', queryId: '', column: '', op: 'atMost', value: '', level: 'block', allowOverride: false, ...f });
+export const newPreflight = (f = {}) => ({ id: uid(), name: 'New preflight check', databaseId: '', rules: [], ...f });
+
+const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
+
+// What main/db.js connects with. → the definition, or null when the connection no longer exists
+export function connectionDef(p, id) {
+  const d = byId(p.databases, id);
+  return d && { ...d, cwd: p.codeFolder || undefined };
+}
+
+// What main/preflight.js judges, each rule with its query's SQL. → null when the check no longer exists.
+// A rule whose query is gone carries an error, which refuses the check.
+export function preflightDef(p, id) {
+  const pf = byId(p.preflights, id);
+  return pf && { id: pf.id, name: pf.name, rules: pf.rules.map((r) => {
+    const q = byId(p.queries, r.queryId);
+    return { name: r.name || q?.name || 'Unnamed rule', sql: q?.sql || '', column: r.column, op: r.op, value: r.value, level: r.level, allowOverride: !!r.allowOverride, ...(!q && { error: 'This rule has no query' }) };
+  }) };
+}

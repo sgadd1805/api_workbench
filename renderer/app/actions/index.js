@@ -23,6 +23,7 @@ import { runnerActions } from './runner.js';
 import { loadActions } from './load.js';
 import { fuzzActions } from './fuzz.js';
 import { audioActions } from './audio.js';
+import { databaseActions } from './database.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
 import { proxyActions } from './proxy.js';
@@ -41,7 +42,7 @@ import { openReq, closeReqTab, newRequestTab } from './core.js';
 
 export const ACTIONS = {
   ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions,
   // ---- request tab bar (views/tabs.js)
   'switch-tab'(d) { openReq(d.id); },
   'close-tab'(d) { closeReqTab(d.id); },
@@ -63,6 +64,7 @@ export { onRunnerInput, onRunnerChange } from './runner.js';
 export { onLoadInput } from './load.js';
 export { onFuzzInput, onFuzzChange } from './fuzz.js';
 export { onAudioInput, onAudioChange } from './audio.js';
+export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';
 export { applyAppearance, applyAiSetting, wireLayoutDrag, onSettingsInput, onSettingsChange, openSide, sendToTool, showShortcuts } from './layout.js';
 export { onRowInput } from './rows.js';

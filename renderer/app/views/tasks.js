@@ -10,6 +10,15 @@ import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RAN
 
 export { stateChip, logEntriesHtml, searchResultsHtml, LEVEL_RANK };
 
+function preflightField(t) {
+  const list = currentProject().preflights;
+  if (!list.length && !t.preflight) return '';
+  const missing = t.preflight && !list.some((x) => x.id === t.preflight);
+  return `<div class="spec-row"><label class="hint net-label" for="task-preflight">Preflight</label><select id="task-preflight"><option value="">None: starts without a check</option>
+    ${missing ? '<option value="' + esc(t.preflight) + '" selected>(deleted check: the task can\'t start)</option>' : ''}
+    ${list.map((x) => `<option value="${esc(x.id)}" ${x.id === t.preflight ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>`;
+}
+
 function taskEditor(t) {
   const field = (key, label, ph, extra = '') => `<div class="spec-row"><label class="hint net-label" for="task-${key}">${label}</label><input type="text" id="task-${key}" value="${esc(t[key] || '')}" placeholder="${esc(ph)}" spellcheck="false" class="grow" ${extra}/></div>`;
   return `<details class="task-editor"${S.tasks.editing || !t.command ? ' open' : ''}><summary class="section-title" style="cursor:pointer" data-action="task-edit-toggle">Settings</summary>
@@ -23,6 +32,7 @@ function taskEditor(t) {
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>
+    ${preflightField(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
@@ -103,7 +113,7 @@ export function tasksPageHtml() {
   };
   const controls = !sel ? '' : sel.kind === 'task'
     ? (() => { const st = taskInfo(sel.item.id).state; const on = st === 'starting' || st === 'ready' || st === 'stopping';
-        return `<button class="btn-primary small" data-action="task-start" ${on ? 'disabled' : ''}>${icon('play')} Start</button>
+        return `<button class="btn-primary small" data-action="task-start" ${on ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
           <button class="btn-ghost small" data-action="task-stop" ${on ? '' : 'disabled'}>${icon('stop')} Stop</button>
           <button class="btn-ghost small" data-action="task-restart" ${sel.item.command ? '' : 'disabled'}>↻ Restart</button>
           ${taskInfo(sel.item.id).port && st === 'ready' ? `<button class="btn-ghost small" data-action="open-actuator" data-port="${taskInfo(sel.item.id).port}" title="Health, environment, mappings and log levels of this running app">Actuator</button>` : ''}`; })()

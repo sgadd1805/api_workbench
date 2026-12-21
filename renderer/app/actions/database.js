@@ -1,0 +1,134 @@
+// Database page (S.page === 'database'; views/database.js): edit connections, queries and preflight checks, run them,
+// and start a guarded task once its check allows it (main/preflight.js decides; this only asks).
+import { $ } from '../../shared/html.js';
+import { notify } from '../../shared/notify.js';
+import { S, saveDB, currentProject, uid } from '../store.js';
+import { activeVars } from '../vars.js';
+import { taskDef } from '../tasks.js';
+import { newDatabase, newQuery, newPreflight, newRule, connectionDef, preflightDef, DATABASE_FIELDS } from '../database.js';
+import { renderPage, renderStatusBar } from '../views/index.js';
+import { selectedDb } from '../views/database.js';
+import { undoable } from '../undo.js';
+import { setPage } from './core.js';
+
+const D = () => S.database;
+const p = () => currentProject();
+const api = () => window.electronAPI;
+const LIST = { database: 'databases', query: 'queries', preflight: 'preflights' };
+const MAKE = { database: newDatabase, query: newQuery, preflight: newPreflight };
+const rerender = () => { if (S.page === 'database') renderPage(); };
+
+function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '' }); }
+function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
+
+// Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
+async function execute(item, work) {
+  const st = D(); if (st.runId) return null;
+  const runId = st.runId = uid();
+  st.result = null; st.confirm = '';
+  rerender();
+  let result;
+  try { result = await work(runId); } catch (err) { result = { ok: false, outcome: 'refused', rules: [], error: err.message }; }
+  if (st.runId !== runId) return null;
+  st.runId = null;
+  st.result = { ...result, for: item.id };
+  rerender();
+  return st.result;
+}
+
+async function runCheck(f) {
+  const proj = p(), st = D();
+  const task = proj.tasks.find((t) => t.id === st.taskId && t.preflight === f.id);
+  const r = await execute(f, (id) => api().preflightRun({ id, connection: connectionDef(proj, f.databaseId), preflight: preflightDef(proj, f.id), vars: activeVars(proj), ...(task && { task: taskDef(proj, task) }) }));
+  if (r && task && r.outcome !== 'refused') setTimeout(() => { if (D().result === r) { r.expired = true; rerender(); } }, Math.max(0, r.expiresAt - Date.now()));
+}
+
+// Start or Restart of a task with a preflight check: shows the check and runs it at once.
+export function openPreflightFor(t, { restart = false } = {}) {
+  const f = p().preflights.find((x) => x.id === t.preflight);
+  if (!f) return notify(`${t.name}'s preflight check was deleted. Choose another in its settings, or None.`, 'error', 9000);
+  select('preflight', f.id);
+  Object.assign(D(), { taskId: t.id, restart });
+  setPage('database');
+  return runCheck(f);
+}
+
+export const databaseActions = {
+  'open-database'() { setPage('database'); },
+  'db-select'(d) { select(d.kind, d.id); renderPage(); },
+  'db-new'(d) {
+    const proj = p(); if (!proj) return;
+    const only = proj.databases.length === 1 && d.kind !== 'database' ? { databaseId: proj.databases[0].id } : {};
+    const item = MAKE[d.kind](only);
+    proj[LIST[d.kind]].push(item); saveDB();
+    select(d.kind, item.id); renderPage();
+    $('db-name')?.select();
+  },
+  'db-delete'() {
+    const sel = selectedDb(); if (!sel) return;
+    const key = LIST[sel.kind];
+    select(sel.kind, null);
+    undoable(`Deleted ${sel.item.name}`, () => { p()[key] = p()[key].filter((x) => x !== sel.item); });
+  },
+  'db-cancel'() { cancelRun(); rerender(); },
+  async 'db-test'() {
+    const sel = selectedDb(); if (sel?.kind !== 'database') return;
+    await execute(sel.item, (id) => api().dbTest({ id, connection: connectionDef(p(), sel.item.id) }));
+  },
+  async 'db-run'() {
+    const sel = selectedDb(), proj = p(); if (sel?.kind !== 'query') return;
+    const connection = connectionDef(proj, sel.item.databaseId);
+    if (!connection) return notify('Choose a connection for this query', 'error');
+    await execute(sel.item, (id) => api().dbRun({ id, connection, sql: sel.item.sql, vars: activeVars(proj), limit: D().limit }));
+  },
+  'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage(); },
+  'db-rule-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.splice(+d.index, 1); D().result = null; saveDB(); renderPage(); },
+  async 'db-check'() { const sel = selectedDb(); if (sel?.kind === 'preflight') await runCheck(sel.item); },
+  async 'db-start'() {
+    const st = D(), r = st.result, proj = p(), task = proj?.tasks.find((t) => t.id === st.taskId);
+    if (!task || !r?.runId || r.used) return;
+    const def = { ...taskDef(proj, task), pass: { runId: r.runId, confirm: st.confirm } };
+    const res = await (st.restart ? api().taskRestart(def) : api().taskStart(def));
+    if (!res.ok) { if (res.needsPreflight) st.result = null; rerender(); return notify(res.error, 'error', 9000); }
+    r.used = true;
+    S.tasks.id = task.id; S.tasks.view = 'live';
+    setPage('tasks'); renderStatusBar();
+  },
+};
+
+// The check on screen was for the rules as they were: any edit drops it (without a re-render, which would take the
+// caret, or the click that ended the edit).
+function edited() { D().result = null; document.querySelector('.db-checked')?.remove(); }
+
+export function onDatabaseInput(el) {
+  if (el.type === 'checkbox' || el.tagName === 'SELECT') return false;
+  if (el.id === 'db-confirm') {
+    D().confirm = el.value;
+    const b = document.querySelector('[data-action="db-start"]'); if (b) b.disabled = el.value.trim() !== D().result?.connection;
+    return true;
+  }
+  const sel = selectedDb(); if (!sel) return false;
+  const rule = /^dbr-(\d+)-(name|column|value)$/.exec(el.id);
+  if (rule && sel.kind === 'preflight') { sel.item.rules[+rule[1]][rule[2]] = el.value; edited(); saveDB(); return true; }
+  const key = /^db-(\w+)$/.exec(el.id)?.[1];
+  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : ['name'];
+  if (!allowed.includes(key)) return false;
+  sel.item[key] = el.value;
+  if (key === 'name') { const label = document.querySelector('.tasks-list .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
+  if (key === 'sql') { const b = document.querySelector('[data-action="db-run"]'); if (b) b.disabled = !el.value.trim() || !sel.item.databaseId; }
+  saveDB(); return true;
+}
+
+export function onDatabaseChange(el) {
+  const st = D(), sel = selectedDb();
+  if (el.id === 'db-limit') { st.limit = +el.value; return true; }
+  if (el.id === 'db-taskId') { st.taskId = el.value || null; st.restart = false; st.result = null; renderPage(); return true; }
+  if (!sel) return false;
+  const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride)$/.exec(el.id);
+  if (rule && sel.kind === 'preflight') {
+    sel.item.rules[+rule[1]][rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
+    st.result = null; saveDB(); renderPage(); return true;
+  }
+  if (['db-tls', 'db-databaseId'].includes(el.id)) { sel.item[el.id.slice(3)] = el.value; st.result = null; saveDB(); renderPage(); return true; }
+  return /^dbr?-/.test(el.id || '');
+}

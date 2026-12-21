@@ -755,3 +755,20 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .audio-controls .spec-row select { flex: none; }
 .audio-controls button:disabled { opacity: 0.45; cursor: default; }
 .audio-decoded { max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+
+/* Database page */
+.db-main { overflow: auto; }
+.db-new { margin: 4px 4px 12px; }
+.db-sql { width: 100%; resize: vertical; margin-bottom: 6px; }
+.db-main .spec-row select.db-short { flex: none; width: auto; }
+.db-column { width: 180px; }
+.db-identity { margin: 8px 0 4px; }
+.db-table { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 6px; margin: 4px 0 8px; }
+.db-table table { border-collapse: collapse; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.db-table th { position: sticky; top: 0; background: var(--panel-bg); text-align: left; }
+.db-table th, .db-table td { padding: 3px 10px; border-bottom: 1px solid var(--border); white-space: pre; }
+.db-rule { border: 1px solid var(--border); border-radius: 6px; padding: 8px 8px 0; margin-bottom: 8px; }
+.db-results { margin: 6px 0 10px; }
+.db-result { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
+.db-status { width: 52px; flex-shrink: 0; font-size: 12px; }
+.db-found { text-align: right; overflow-wrap: anywhere; max-width: 55%; }

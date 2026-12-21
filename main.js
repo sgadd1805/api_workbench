@@ -38,6 +38,8 @@ for (const mod of [
   require('./main/git'),
   require('./main/terminal'),
   require('./main/logs'),
+  require('./main/db'),
+  require('./main/preflight'),
   require('./main/tasks'),
   require('./main/load'),
   require('./main/mock'),

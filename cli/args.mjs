@@ -5,6 +5,7 @@ export class UsageError extends Error {}
 
 export const USAGE = `Usage:
   api-workbench run [<project>] [options]   run a project's requests (or one folder / feature) and report pass / fail
+  api-workbench preflight <check> [options] run a database check; use it before starting a job
   api-workbench list [options]              list projects, with their environments, folders and features
   api-workbench --help | --version
 
@@ -30,13 +31,17 @@ Network (override the environment's Network settings):
       --proxy <url>         http://[user:pass@]host:port
       --http2               HTTP/2 for https URLs
 
+Preflight (reads the database, never changes it):
+      --allow-warnings      a rule that only warns doesn't stop it
+                            password from AW_DB_PASSWORD, or the connection's password command
+
 Output:
       --junit <file>        write JUnit XML
       --json <file>         write the results as JSON
   -v, --verbose             also show script logs and warnings
       --no-color            plain text (also NO_COLOR=1)
 
-Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup.`;
+Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup (preflight: also a failed connection or query).`;
 
 const OPTIONS = {
   data: { type: 'string' },
@@ -48,6 +53,7 @@ const OPTIONS = {
   'data-file': { type: 'string', short: 'd' },
   delay: { type: 'string' },
   bail: { type: 'boolean' },
+  'allow-warnings': { type: 'boolean' },
   var: { type: 'string', multiple: true },
   insecure: { type: 'boolean', short: 'k' },
   'ca-file': { type: 'string' },
@@ -84,9 +90,11 @@ export function parseCli(argv) {
   if (v.version) return { command: 'version' };
   const [command, ...rest] = positionals;
   if (v.help || !command || command === 'help') return { command: 'help' };
-  if (!['run', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}"`);
-  if (rest.length > (command === 'run' ? 1 : 0)) throw new UsageError(`Unexpected argument "${rest.at(-1)}" (quote names that contain spaces)`);
+  if (!['run', 'list', 'preflight'].includes(command)) throw new UsageError(`Unknown command "${command}"`);
+  if (rest.length > (command === 'list' ? 0 : 1)) throw new UsageError(`Unexpected argument "${rest.at(-1)}" (quote names that contain spaces)`);
   if (command === 'run' && !rest[0] && !v.config) throw new UsageError('Name the project to run, or give --config <api-client.json>');
+  if (command === 'preflight' && !rest[0]) throw new UsageError('Name the preflight check to run');
+  if (v['allow-warnings'] && command !== 'preflight') throw new UsageError('--allow-warnings only goes with preflight');
   if (v.folder && v.feature) throw new UsageError('Use --folder or --feature, not both');
   if (v.cert && !v.key) throw new UsageError('--cert needs --key');
   if (v.key && !v.cert) throw new UsageError('--key needs --cert');
@@ -101,7 +109,9 @@ export function parseCli(argv) {
   };
   return {
     command,
-    project: rest[0] || null,
+    project: command === 'preflight' ? null : rest[0] || null,
+    check: command === 'preflight' ? rest[0] : null,
+    allowWarnings: !!v['allow-warnings'],
     dataDir: v.data || null,
     config: v.config || null,
     env: v.env ?? null,

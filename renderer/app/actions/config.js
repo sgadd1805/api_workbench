@@ -44,7 +44,7 @@ async function apply(p, content, codeFolder, { force = false, confirmed = false,
   // would change before applying it, however the apply was started.
   const risky = confirmed ? [] : riskyChanges(cfg, { project: p, codeFolder, adoptCodeFolder: !!content });
   if (risky.length) {
-    return openModal({ title: `Review ${risky.length} change${risky.length === 1 ? '' : 's'} to commands, scripts or TLS settings`, ok: 'Apply', cancel: true, wide: true, fields: [],
+    return openModal({ title: `Review ${risky.length} change${risky.length === 1 ? '' : 's'} to commands, scripts, databases or TLS settings`, ok: 'Apply', cancel: true, wide: true, fields: [],
       hint: `Applying ${content ? CONFIG_FILE : 'these requests'} would make these changes. Commands run on your computer, scripts can read your variables (secret ones too) and change where a request goes, and the network settings decide which certificates are trusted. Apply only if you trust whoever last changed the file; its git history shows who that was.`,
       html: changesHtml(risky),
       onOk: () => apply(p, content, codeFolder, { force: true, confirmed: true, cfg }) });
