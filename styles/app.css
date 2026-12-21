@@ -750,3 +750,8 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .fuzz-case:hover, .fuzz-case.open { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .fuzz-detail td { padding-bottom: 12px; }
 .fuzz-pre { max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+/* Audio page (views/audio.js) */
+.audio-text { margin-bottom: 6px; }
+.audio-controls .spec-row select { flex: none; }
+.audio-controls button:disabled { opacity: 0.45; cursor: default; }
+.audio-decoded { max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; }

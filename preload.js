@@ -165,4 +165,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openInDefaultApp: (name, data) => inv('open-in-default-app', { name, ...data }),
   openTextFile: () => inv('open-text-file'),
   pickFile: (opts) => inv('pick-file', opts),
+  // main/audio.js
+  audioStatus: () => inv('audio-status'),
+  audioRecordStart: (opts) => inv('audio-record-start', opts),
+  audioRecordStop: () => inv('audio-record-stop'),
+  onAudioRecordEnded: (cb) => { ipcRenderer.on('audio-record-ended', (_e, r) => cb(r)); },
+  audioPlay: (opts) => inv('audio-play', opts),
+  audioPlayStop: () => inv('audio-play-stop'),
+  audioSave: (opts) => inv('audio-save', opts),
+  audioDecode: (opts) => inv('audio-decode', opts),
+  audioDecodeCancel: () => inv('audio-decode-cancel'),
+  audioSaveDecoded: () => inv('audio-save-decoded'),
+  audioOpen: (file) => inv('audio-open', file),
+  audioReveal: (file) => inv('audio-reveal', file),
 });
