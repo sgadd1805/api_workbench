@@ -40,6 +40,7 @@ for (const mod of [
   require('./main/logs'),
   require('./main/db'),
   require('./main/preflight'),
+  require('./main/dbsnapshots'),
   require('./main/tasks'),
   require('./main/load'),
   require('./main/mock'),

@@ -169,8 +169,14 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     }
     const fresh = (list) => new Map(list.map((x) => [x.id, (x.id = uid())]));
     const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights);
-    for (const x of [...p.queries, ...p.preflights]) x.databaseId = dbIds.get(x.databaseId) || '';
+    for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots]) x.databaseId = dbIds.get(x.databaseId) || '';
     for (const f of p.preflights) for (const r of f.rules) r.queryId = queryIds.get(r.queryId) || '';
+    // Taken snapshots are filed under their set's id: replacing a project keeps it, so they stay with the set.
+    const old = pick.sameName === 'replace' && DB.projects.find((x) => x.name === p.name);
+    for (const s of p.dbSnapshots) {
+      s.id = (old && old.dbSnapshots.find((x) => x.name === s.name)?.id) || uid();
+      for (const q of s.queries) { q.id = uid(); q.queryId = queryIds.get(q.queryId) || ''; }
+    }
     // A check that isn't there stays named, so its task stays blocked.
     for (const t of p.tasks) { t.id = uid(); if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight; }
     for (const s of p.logSources) s.id = uid();

@@ -768,6 +768,7 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-table th { position: sticky; top: 0; background: var(--panel-bg); text-align: left; }
 .db-table th, .db-table td { padding: 3px 10px; border-bottom: 1px solid var(--border); white-space: pre; }
 .db-rule { border: 1px solid var(--border); border-radius: 6px; padding: 8px 8px 0; margin-bottom: 8px; }
+.db-taken { max-height: 220px; overflow: auto; margin: 4px 0 8px; }
 .db-results { margin: 6px 0 10px; }
 .db-result { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
 .db-status { width: 52px; flex-shrink: 0; font-size: 12px; }

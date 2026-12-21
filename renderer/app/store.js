@@ -17,7 +17,7 @@
 //                     network: NETWORK_DEFAULTS (TLS / client certificate / proxy / HTTP/2; see main/network.js) }], folders: [{ id, name, auth, requests }], requests: [Request],
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), databases, queries, preflights (database.js), correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), databases, queries, preflights, dbSnapshots (database.js), correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -72,7 +72,7 @@ export const S = {
   runner: { scopeKey: '', envId: null, iterations: 1, delayMs: 0, stopOnFailure: false, rows: null, dataName: '', running: false, stop: false, results: [], label: '',
     breakpoints: new Set(), stepMode: false, pauseNext: false, paused: null, overrides: {}, at: null }, // breakpoints: request ids to pause before; paused: the step waiting (actions/runner.js) // Tasks page: selected task / log source and log view // Token sources page: source being edited, last Test result // Notes side tab: open note, Markdown preview, list scope
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
-  database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '' }, // Database page (actions/database.js): what's selected, the run under way, its result, and the task a preflight check is for
+  database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '' }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -121,9 +121,10 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
+  for (const s of p.dbSnapshots) s.queries ||= [];
   p.auth ||= { type: 'none' };
   for (const f of p.folders) { f.requests ||= []; f.auth ||= { type: 'inherit' }; }
   for (const e of p.envs) { e.vars ||= []; e.loginUrls ||= []; e.network = { ...NETWORK_DEFAULTS, ...e.network }; }

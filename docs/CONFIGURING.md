@@ -102,7 +102,7 @@ is a complete example that uses every section.
 | Tasks (local services) | `tasks[]` | |
 | Log sources: file, command, SSH, Kubernetes, Docker | `logSources[]` | |
 | Log watch (flagged lines) | `project.logWatch` | |
-| Database: connections, read-only queries, preflight checks | `databases[]`, `queries[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
+| Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
 | Notes | `notes[]` | |
@@ -246,7 +246,7 @@ is read and stored when the file is applied.
 | `waitForReady` | Hold sends until the task is ready (default `true`). |
 | `preflight` | Name of a check in `preflights[]` that must pass before the task starts or restarts. `""` removes it. |
 
-### `databases[]`, `queries[]`, `preflights[]`
+### `databases[]`, `queries[]`, `preflights[]`, `dbSnapshots[]`
 
 Read-only Postgres queries, and checks that must pass before a task starts:
 
@@ -283,8 +283,21 @@ quotes around them.
 | `allowOverride` | A blocked rule can be overridden by typing the connection's name. |
 
 A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
-start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule or a task's
-`preflight` lists it for review first.
+start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, snapshot set
+or a task's `preflight` lists it for review first.
+
+A snapshot set saves the rows of several queries at one moment, to compare before and after a job:
+
+```json
+"dbSnapshots": [{ "name": "Job rows", "database": "testdb", "queries": [
+  { "query": "All jobs", "keys": ["id"], "ignore": ["updated_at"] }
+] }]
+```
+
+`keys` are the columns that together identify a row; changes in `ignore` columns don't count. Repeated or empty keys,
+different columns and results over 50,000 rows are errors, and no rows on both sides is reported as nothing compared.
+The saved rows stay on that computer, encrypted when the app encrypts its secrets, and are never in this file, an export
+or a backup.
 
 ### `logSources[]`
 
