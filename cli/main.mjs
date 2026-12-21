@@ -10,6 +10,7 @@ import { attachValidation } from '../renderer/app/verify.js';
 import { runCollection } from '../renderer/app/runner.js';
 import { parseCli, UsageError, USAGE } from './args.mjs';
 import { SetupError, defaultDataDir, resetDB, loadDataDir, loadConfigFile, findProject, useEnv, applyOverrides, resolveScope, requestsFor, readDataFile } from './load.mjs';
+import { runPreflight } from './preflight.mjs';
 import { consoleReporter, resultsJson, toJUnit, writeFile, knownSecrets, redactDeep } from './report.mjs';
 
 const require = createRequire(import.meta.url);
@@ -27,6 +28,7 @@ export async function main(argv, io = {}) {
     const color = args.color && !processEnv.NO_COLOR && (!!processEnv.FORCE_COLOR || !!stdout.isTTY);
     const warn = (w) => stderr.write(`${color ? '\x1b[33mwarning\x1b[0m' : 'warning'}: ${w}\n`);
     if (args.command === 'list') { [...warnings, ...more].forEach(warn); list(stdout, p); return 0; }
+    if (args.command === 'preflight') return await runPreflight(p, { ...args, json: at(args.json) }, { stdout, warn, warnings: [...warnings, ...more], processEnv, cwd, color });
     return await run(p, { ...args, dataFile: at(args.dataFile), junit: at(args.junit), json: at(args.json) }, { stdout, warn, warnings: [...warnings, ...more], processEnv, cwd, color });
   } catch (err) {
     if (err instanceof UsageError) { stderr.write(`${err.message}\n\n${USAGE}\n`); return 2; }
@@ -87,6 +89,7 @@ function list(out, only) {
   for (const p of projects) {
     out.write(`${p.name}\n`);
     if (p.envs.length) out.write(`  environments: ${p.envs.map((e) => e.name + (e.id === p.activeEnv ? ' (active)' : '')).join(', ')}\n`);
+    if (p.preflights.length) out.write(`  preflight checks: ${p.preflights.map((f) => f.name).join(', ')}\n`);
     if (p.folders.length) out.write(`  folders: ${p.folders.map((f) => f.name).join(', ')}\n`);
     const n = p.requests.length + p.folders.reduce((k, f) => k + f.requests.length, 0);
     out.write(`  requests: ${n}\n`);

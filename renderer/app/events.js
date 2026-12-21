@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, sendCurrent, closeReqTab, cycleTab, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { toggleTerminal, onTerminalKey, selectShell } from './terminal.js';
@@ -81,6 +81,7 @@ function onInput(e) {
   if (S.page === 'load' && onLoadInput(el)) return;
   if (S.page === 'fuzz' && onFuzzInput(el)) return;
   if (S.page === 'audio' && onAudioInput(el)) return;
+  if (S.page === 'database' && onDatabaseInput(el)) return;
   if (onSettingsInput(el) || onNoteInput(el) || (S.page === 'tokens' && onTokenSourceInput(el))) return;
   if (onProtocolInput(el)) return;
   if (onRowInput(el)) { refreshSideSpecSoon(); return; }
@@ -102,6 +103,7 @@ function onChange(e) {
   if (S.page === 'runner' && onRunnerChange(el)) return;
   if (S.page === 'fuzz' && onFuzzChange(el)) return;
   if (S.page === 'audio' && onAudioChange(el)) return;
+  if (S.page === 'database' && onDatabaseChange(el)) return;
   if (S.page === 'specs' && onSpecToolChange(el)) return;
   if (S.page === 'proxy' && onProxyChange(el)) return;
   if (S.page === 'actuator') { onActuatorChange(el); return; }

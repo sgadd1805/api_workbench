@@ -15,6 +15,8 @@
     "cli": "node bin/api-workbench.js"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.4",
     "electron": "^45.1.0"
   },
   "dependencies": {
@@ -22,6 +24,8 @@
     "@grpc/proto-loader": "^0.7.15",
     "js-yaml": "^4.1.0",
     "node-forge": "^1.4.2",
+    "pg": "^8.23.1",
+    "pg-cursor": "^2.22.1",
     "protobufjs": "^7.6.6",
     "ws": "^8.22.0"
   }

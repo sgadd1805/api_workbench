@@ -7,6 +7,7 @@ import { DB, S, saveDB, onAfterSave } from '../store.js';
 import { taskDef, taskInfo, sourceDef, SEARCHABLE, onTasksChanged } from '../tasks.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { setPage } from './core.js';
+import { openPreflightFor } from './database.js';
 
 const api = () => window.electronAPI;
 const open = () => (DB.settings.logWindows ||= []);
@@ -43,6 +44,12 @@ function remember(id, on) {
 
 export async function startItem(id) {
   const f = find(id); if (!f) return;
+  // A task with a preflight check starts from the main window, where the check runs.
+  if (f.kind === 'task' && f.item.preflight) {
+    api().logsToWindow(id, { type: 'error', message: `${f.item.name} has a preflight check: finish it in the main window` });
+    S.projectId = f.p.id;
+    return openPreflightFor(f.item);
+  }
   const res = f.kind === 'task' ? await api().taskStart(taskDef(f.p, f.item)) : await api().logsSourceStart(sourceDef(f.p, f.item));
   if (!res.ok) { notify(res.error, 'error', 8000); api().logsToWindow(id, { type: 'error', message: res.error }); return; }
   if (f.kind === 'source') { f.item.running = true; saveDB(); }

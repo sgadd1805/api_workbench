@@ -14,6 +14,7 @@ export function stripSecrets(p) {
   for (const f of p.folders) { blank(f.auth); f.requests.forEach((r) => blank(r.auth)); }
   p.requests.forEach((r) => blank(r.auth));
   for (const e of p.envs) { for (const v of e.vars) if (v.secret) v.v = ''; if (e.network?.passphrase) e.network.passphrase = ''; }
+  for (const d of p.databases || []) d.password = '';
   return p;
 }
 const shareable = (p, includeSecrets) => {

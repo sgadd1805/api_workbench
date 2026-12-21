@@ -165,6 +165,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openInDefaultApp: (name, data) => inv('open-in-default-app', { name, ...data }),
   openTextFile: () => inv('open-text-file'),
   pickFile: (opts) => inv('pick-file', opts),
+  // main/db.js, main/preflight.js
+  dbRun: (opts) => inv('db-run', opts),
+  dbTest: (opts) => inv('db-test', opts),
+  dbCancel: (id) => inv('db-cancel', id),
+  preflightRun: (opts) => inv('preflight-run', opts),
   // main/audio.js
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),

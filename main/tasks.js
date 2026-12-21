@@ -3,7 +3,8 @@
 // a built jar, or any command), with JDK, profile, JVM options and env vars; detect when they're
 // ready (a log line, or a health URL answering); their output goes to main/logs.js.
 //
-// Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl }
+// Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass }
+// preflight: the id of a check that must pass first; pass: { runId, confirm } from it (main/preflight.js).
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -11,6 +12,7 @@ const os = require('os');
 const logs = require('./logs');
 const { shellCommand, listShells } = require('./terminal');
 const { broadcast } = require('./windows');
+const preflight = require('./preflight');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
 const running = new Map(); // task id → { proc, state, startedAt, readyAt, port, def, readyTimer }
@@ -57,14 +59,17 @@ function childEnv(def) {
 
 const PORT_LOG = /(?:Tomcat|Netty|Jetty|Undertow)[^\n]*?started on port[s]?[^\d]*(\d{2,5})|port\(s\)?:?\s*(\d{2,5})/i;
 
-function start(def) {
+function start(def, allowed = null) {
   if (running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
   const cwd = def.cwd || os.homedir();
   if (!fs.existsSync(cwd)) return { ok: false, error: `Folder not found: ${cwd}` };
+  allowed ||= preflight.consume(def);
+  if (!allowed.ok) return allowed;
   const shell = def.shell || listShells()[0]?.id;
   const [exe, args, extra] = shellCommand(shell, def.command);
   logs.source(def.id, def.name);
   logs.addLine(logs.source(def.id), `▶ ${def.command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
+  if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
   let proc;
   try { proc = spawn(exe, args, { cwd, env: childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...extra }); }
   catch (err) { return { ok: false, error: err.message }; }
@@ -122,7 +127,13 @@ function waitStopped(id, ms = 15000) {
   });
 }
 
-async function restart(def) { stop(def.id); await waitStopped(def.id); return start(def); }
+// A guarded task's check is settled before the running one is stopped.
+async function restart(def) {
+  const allowed = preflight.consume(def);
+  if (!allowed.ok) return allowed;
+  stop(def.id); await waitStopped(def.id);
+  return start(def, allowed);
+}
 
 function stopAll() { for (const id of running.keys()) stop(id); }
 
