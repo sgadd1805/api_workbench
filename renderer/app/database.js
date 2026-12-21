@@ -4,6 +4,8 @@
 // Project.databases:  [{ id, name, host, port, database, schema, user, password (secret), passwordCommand, tls: 'verify' | 'no-verify' | 'off', caFile }]
 // Project.queries:    [{ id, name, databaseId, sql }]
 // Project.preflights: [{ id, name, databaseId, rules: [{ id, name, queryId, column, op, value, level: 'block' | 'warn', allowOverride }] }]
+// Project.dbSnapshots: [{ id, name, databaseId, queries: [{ id, queryId, keys, ignore }] }] (column names, comma separated);
+//   the snapshots themselves are files (main/dbsnapshots.js), never in db.json, exports or backups.
 // Task.preflight: the id of the check that must pass before the task starts ('' = none).
 import { uid } from './store.js';
 
@@ -16,6 +18,8 @@ export const newDatabase = (f = {}) => ({ id: uid(), name: 'New connection', hos
 export const newQuery = (f = {}) => ({ id: uid(), name: 'New query', databaseId: '', sql: '', ...f });
 export const newRule = (f = {}) => ({ id: uid(), name: '', queryId: '', column: '', op: 'atMost', value: '', level: 'block', allowOverride: false, ...f });
 export const newPreflight = (f = {}) => ({ id: uid(), name: 'New preflight check', databaseId: '', rules: [], ...f });
+export const newSnapshotQuery = (f = {}) => ({ id: uid(), queryId: '', keys: '', ignore: '', ...f });
+export const newSnapshotSet = (f = {}) => ({ id: uid(), name: 'New snapshot set', databaseId: '', queries: [], ...f });
 
 const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
 
@@ -32,5 +36,15 @@ export function preflightDef(p, id) {
   return pf && { id: pf.id, name: pf.name, rules: pf.rules.map((r) => {
     const q = byId(p.queries, r.queryId);
     return { name: r.name || q?.name || 'Unnamed rule', sql: q?.sql || '', column: r.column, op: r.op, value: r.value, level: r.level, allowOverride: !!r.allowOverride, ...(!q && { error: 'This rule has no query' }) };
+  }) };
+}
+
+const names = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+// What main/dbsnapshots.js takes and compares. → null when the set no longer exists
+export function snapshotDef(p, id) {
+  const s = byId(p.dbSnapshots, id);
+  return s && { id: s.id, name: s.name, queries: s.queries.map((x) => {
+    const q = byId(p.queries, x.queryId);
+    return { id: x.queryId, name: q?.name || 'Missing query', sql: q?.sql || '', keys: names(x.keys), ignore: names(x.ignore), ...(!q && { error: 'Choose a query' }) };
   }) };
 }

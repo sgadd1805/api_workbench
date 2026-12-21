@@ -1,11 +1,12 @@
-// Database page (S.page === 'database'; actions/database.js): connections, saved read-only queries, and the preflight
-// checks that guard tasks. main/db.js runs the queries, main/preflight.js judges the checks.
+// Database page (S.page === 'database'; actions/database.js): connections, saved read-only queries, snapshots of
+// their rows to compare, and the preflight checks that guard tasks. main/db.js runs the queries, main/dbsnapshots.js
+// keeps and compares snapshots, main/preflight.js judges the checks.
 import { esc } from '../../shared/html.js';
 import { S, currentProject } from '../store.js';
 import { TLS_MODES, OPS, needsValue } from '../database.js';
 import { icon } from '../../shared/icons.js';
 
-const LISTS = [['database', 'databases', 'Connections'], ['query', 'queries', 'Queries'], ['preflight', 'preflights', 'Preflight checks']];
+const LISTS = [['database', 'databases', 'Connections'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
 const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
 const pick = (list, value, none) => options([['', none], ...list.map((x) => [x.id, x.name])], value);
 const row = (label, id, control) => `<div class="spec-row"><label class="hint net-label" for="${id}">${label}</label>${control}</div>`;
@@ -110,15 +111,70 @@ function preflightHtml(p, f) {
       <p class="hint">A query that fails, or finds nothing where a value is expected, always blocks. The check uses its own connection: make sure it is the database the task uses.</p></details>`;
 }
 
+// ---- snapshots
+const rowCount = (n) => `${n} row${n === 1 ? '' : 's'}`;
+const when = (at) => new Date(at).toLocaleString();
+export const snapshotTitle = (x) => `${x.label || 'Snapshot'} · ${when(x.at)}`;
+
+const COMPARED = { same: ['assert-pass', '✓ No differences'], different: ['warn-text', 'Differences found'], nothing: ['warn-text', '⚠ Nothing to compare in at least one query'], error: ['assert-fail', '✕ Could not be compared'] };
+const QUERY_STATUS = { same: ['SAME', 'assert-pass'], different: ['DIFF', 'warn-text'], nothing: ['NONE', 'warn-text'], error: ['ERROR', 'assert-fail'] };
+const cell = (v) => (v === null ? '<span class="hint">NULL</span>' : v === '' ? '<span class="hint">(empty)</span>' : `<span title="${esc(v.slice(0, 1000))}">${esc(v.length > 200 ? v.slice(0, 200) + '…' : v)}</span>`);
+
+function changesTable(q) {
+  return `<div class="db-table"><table><thead><tr>${q.keys.map((k) => `<th>${esc(k)}</th>`).join('')}<th>column</th><th>before</th><th>after</th></tr></thead><tbody>
+    ${q.changed.map((r) => r.cells.map((c, i) => `<tr>${r.key.map((v) => `<td>${i ? '' : cell(v)}</td>`).join('')}<td>${esc(c.column)}</td><td>${cell(c.before)}</td><td>${cell(c.after)}</td></tr>`).join('')).join('')}</tbody></table></div>`;
+}
+
+function comparedHtml(q) {
+  const [label, cls] = QUERY_STATUS[q.status], n = q.counts;
+  const part = (count, list, title, table) => (count ? `<details open><summary class="hint">${title}: ${rowCount(count)}${list.length < count ? ` (first ${list.length} shown)` : ''}</summary>${table}</details>` : '');
+  const found = q.status === 'error' ? q.error : q.status === 'nothing' ? 'no rows in either snapshot' : `${n.changed} changed, ${n.added} added, ${n.removed} removed, ${n.same} the same`;
+  return `<div class="db-result"><b class="db-status ${cls}">${label}</b><span class="grow">${esc(q.name)}</span><span class="mono db-found">${esc(found)}</span></div>
+    ${q.ignored.length ? `<p class="hint">Not compared: ${esc(q.ignored.join(', '))}</p>` : ''}
+    ${part(n.changed, q.changed, 'Changed', changesTable(q))}${part(n.added, q.added, 'Added', rowsTable({ columns: q.columns, rows: q.added }))}${part(n.removed, q.removed, 'Removed', rowsTable({ columns: q.columns, rows: q.removed }))}`;
+}
+
+function snapshotQueryHtml(p, x, i) {
+  const id = (k) => `dbs-${i}-${k}`;
+  return `<div class="db-rule"><div class="spec-row wrap"><select id="${id('queryId')}" aria-label="Query">${pick(p.queries, x.queryId, 'Choose a query…')}</select>
+      <input type="text" id="${id('keys')}" aria-label="Key columns" value="${esc(x.keys)}" placeholder="key columns, e.g. id" class="db-column" spellcheck="false"/>
+      <input type="text" id="${id('ignore')}" aria-label="Ignored columns" value="${esc(x.ignore)}" placeholder="ignore, e.g. updated_at" class="db-column" spellcheck="false"/>
+      <button class="btn-ghost small" data-action="db-snap-query-delete" data-index="${i}" title="Remove query" aria-label="Remove query">✕</button></div></div>`;
+}
+
+function snapshotHtml(p, s) {
+  const st = S.database, r = st.result?.for === s.id ? st.result : null;
+  const taken = st.taken?.for === s.id ? st.taken.list : null;
+  const ready = s.databaseId && s.queries.length && s.queries.every((x) => x.queryId && x.keys.trim());
+  const choices = (value) => pick((taken || []).map((x) => ({ id: x.id, name: snapshotTitle(x) })), value, 'Choose…');
+  const compared = r?.queries ? `<div class="db-checked"><h4 class="${COMPARED[r.status][0]}">${COMPARED[r.status][1]}</h4>
+      ${r.warnings.map((w) => `<p class="warn-text">⚠ ${esc(w)}</p>`).join('')}<div class="db-results">${r.queries.map(comparedHtml).join('')}</div></div>` : '';
+  return `<div class="spec-row wrap">${st.runId ? busy('Reading…') : `<button class="btn-primary small" data-action="db-snap-take" ${ready ? '' : 'disabled'}>Take snapshot</button>
+      <input type="text" id="db-label" aria-label="Label" value="${esc(st.label)}" placeholder="label, e.g. before V2" class="db-column" maxlength="100"/>`}</div>
+    ${r && !r.ok ? errorLine(r.error) : ''}
+    ${!taken ? '<p><button class="btn-ghost small" data-action="db-snap-list">Show saved snapshots</button></p>' : !taken.length ? '<p class="hint">None taken yet. Take one before the job and one after it, then compare them.</p>' : `
+      <div class="db-taken">${taken.slice().reverse().map((x) => `<div class="db-result"><span class="grow">${esc(x.label || 'Snapshot')} <span class="hint">${esc(when(x.at))} · ${esc(x.connection)} · ${esc(x.counts.map((c) => `${c.name}: ${c.rows}`).join(', '))}</span></span>
+        <button class="btn-ghost small" data-action="db-snap-delete" data-id="${esc(x.id)}" title="Delete snapshot" aria-label="Delete snapshot">✕</button></div>`).join('')}</div>`}
+    ${taken?.length > 1 ? `<div class="spec-row wrap"><label class="hint" for="db-before">Compare</label><select id="db-before">${choices(st.before)}</select><label class="hint" for="db-after">with</label><select id="db-after">${choices(st.after)}</select>
+      <button class="btn-primary small" data-action="db-snap-compare" ${st.before && st.after && st.before !== st.after ? '' : 'disabled'}>Compare</button></div>` : ''}
+    ${compared}
+    <details class="task-editor" ${r || taken?.length ? '' : 'open'}><summary class="section-title" style="cursor:pointer">What it reads (${s.queries.length})</summary>
+      ${text('name', 'Name', s.name)}
+      ${row('Connection', 'db-databaseId', `<select id="db-databaseId">${pick(p.databases, s.databaseId, 'Choose…')}</select>`)}
+      ${s.queries.map((x, i) => snapshotQueryHtml(p, x, i)).join('')}
+      <div class="spec-row"><button class="btn-ghost small" data-action="db-snap-query-add">+ Query</button><span class="grow"></span><button class="btn-ghost small" data-action="db-delete">Delete set</button></div>
+      <p class="hint">Key columns together identify a row; separate several with commas. All queries see the same moment. Other people's changes on a shared database show up too. The rows are kept on this computer, and are left out of exports and backups.</p></details>`;
+}
+
 export function databasePageHtml() {
   const p = currentProject();
   if (!p) return '<p class="hint">Select a project first.</p>';
   const sel = selectedDb(p);
   const list = ([kind, key, title]) => `<div class="section-title">${title}</div>
     ${p[key].map((x) => `<div class="sidebar-item${sel?.item === x ? ' active' : ''}" data-action="db-select" data-kind="${kind}" data-id="${esc(x.id)}"><span class="item-name">${esc(x.name)}</span></div>`).join('')}
-    <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', query: 'Query', preflight: 'Check' }[kind]}</button>`;
-  const body = !sel ? '<p class="hint">Add a Postgres connection, then save read-only queries and build checks that must pass before a task starts.</p>'
-    : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : preflightHtml(p, sel.item);
+    <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>`;
+  const body = !sel ? '<p class="hint">Add a Postgres connection, then save read-only queries, compare their rows before and after a job, and build checks that must pass before a task starts.</p>'
+    : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : sel.kind === 'snapshot' ? snapshotHtml(p, sel.item) : preflightHtml(p, sel.item);
   return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Database: ${esc(p.name)}</h3></div>
     <div class="tasks-layout"><div class="tasks-list">${LISTS.map(list).join('')}</div><div class="tasks-main db-main">${body}</div></div>`;
 }

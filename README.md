@@ -278,7 +278,8 @@ Choose the protocol in the method dropdown.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
   or restart (*at most 54 rows waiting*, *email is off*). Every query runs in its own read-only transaction that is
   rolled back, on a database whose name and schema are checked first. Also `api-workbench preflight <check>` for scripts.
-  See [CONFIGURING.md](docs/CONFIGURING.md).
+  **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
+  column by column. See [CONFIGURING.md](docs/CONFIGURING.md).
 - **Tasks & logs:** start local services (Maven / Gradle / `java -jar` detected) with profile, JVM
   options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
