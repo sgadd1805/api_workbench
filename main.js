@@ -49,6 +49,7 @@ for (const mod of [
   require('./main/backup'),
   require('./main/timings'),
   require('./main/mcp'),
+  require('./main/audio'),
 ]) mod.register(ipc);
 
 // Windows groups taskbar buttons and pins by this id; without it they show as Electron.

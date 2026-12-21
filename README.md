@@ -423,7 +423,7 @@ Choose the protocol in the method dropdown.
     - **Hash:** HMAC with a key, and Base64 output.
     - **Regex:** a replace preview, and a table of every match with its groups.
     - **Base64:** a URL-safe (base64url) option.
-  - A status bar shows the project, environment, tasks, proxy and notifications.
+  - A status bar shows the project, environment, tasks, proxy, a recording under way and notifications.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
 - **Notes:** Markdown notes per project or global.
@@ -457,6 +457,23 @@ Choose the protocol in the method dropdown.
     and Shift+F10 opens the menu.
   - Focus outlines are always visible.
   - Icon-only buttons are labelled.
+- **Audio** (⌘K → *Audio*): record from the microphone, and send text as sound.
+  - **Record** saves a WAV (or `.m4a`, `.mp3`, `.flac`) where you choose. It runs
+    [ffmpeg](https://ffmpeg.org) from this computer, or sox's `rec` on macOS and Linux, so install one first
+    (`brew install ffmpeg`, `sudo apt install ffmpeg`, `winget install ffmpeg`). The app's pages never get the
+    microphone themselves.
+    - The status bar shows the time while it records, on any page; click it to stop. Stopping (or quitting) asks the recorder to
+      finish the file, so it is complete.
+    - The first recording makes macOS ask whether the app may use the microphone. If you said no, allow it in
+      System Settings → Privacy & Security → Microphone.
+    - Another microphone: on macOS a name or number from `ffmpeg -f avfoundation -list_devices true -i ""`, on
+      Linux a PulseAudio source, on Windows a name from `ffmpeg -list_devices true -f dshow -i dummy` (empty: the
+      first one). With sox it is `AUDIODEV`.
+  - **Text as sound** plays text on the speakers now (for a computer that is recording to decode) or saves it
+    as a WAV, in `audiomodem.py`'s format, at 50, 100, 200 or 400 baud.
+  - **Decode** reads a message out of a WAV (a recording, or one saved here), verified by its SHA-256. Text is
+    shown with Copy; other bytes can be saved.
+  - The same features are in the VS Code extension's commands.
 - **Settings:** theme (dark / light / system), zoom and layout.
 
 ## Running in CI
@@ -597,6 +614,8 @@ main/
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
   terminal.js           Shell commands with streamed output
+  audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
+  audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             "Why did this fail?" → claude in a terminal (prompt sections from Settings, secrets removed)
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)

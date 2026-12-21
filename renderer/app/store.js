@@ -3,7 +3,8 @@
 // DB shape:
 //   { settings: { sidebarWidth, sidebarMode: 'projects' | 'current' | 'history', openTabs: [requestId], activeTab: requestId | null,
 //                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (split, side panel, session toolbar),
-//                 ai: AI assistance on, aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js) },
+//                 ai: AI assistance on, aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
+//                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page) },
 //     projects: [Project],
 //     features: [Feature],
 //     notes: [Note],
@@ -52,7 +53,7 @@ export const AI_PROMPT_DEFAULTS = {
 export const DB = { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
 
 export const S = {
-  page: 'request', // 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz'
+  page: 'request', // 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio'
   projectId: null, folderOpen: {}, projectOpen: {},
   req: null,       // the active tab's request
   tabs: [],        // open request tabs, in tab-bar order: [Tab] (see newTab)
@@ -70,6 +71,7 @@ export const S = {
   respView: { mode: 'pretty', filter: '', search: '', wrap: true, full: false }, // response body viewer options (views/viewer.js)
   runner: { scopeKey: '', envId: null, iterations: 1, delayMs: 0, stopOnFailure: false, rows: null, dataName: '', running: false, stop: false, results: [], label: '',
     breakpoints: new Set(), stepMode: false, pauseNext: false, paused: null, overrides: {}, at: null }, // breakpoints: request ids to pause before; paused: the step waiting (actions/runner.js) // Tasks page: selected task / log source and log view // Token sources page: source being edited, last Test result // Notes side tab: open note, Markdown preview, list scope
+  audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -104,6 +106,7 @@ export function normalizeDB(db) {
   db.settings.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...db.settings.aiPrompt };
   db.settings.theme ||= 'dark';
   db.settings.zoom ||= 1;
+  db.settings.audio = { device: '', baud: 100, ...db.settings.audio };
   db.projects.forEach(normalizeProject);
   db.features ||= [];
   for (const f of db.features) { f.requestIds ||= []; f.notes ??= ''; f.branch ??= ''; f.done ??= false; f.collapsed ??= false; }

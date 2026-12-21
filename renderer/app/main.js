@@ -10,6 +10,7 @@ import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { renderStatusBar, renderPage, registerStatusItem } from './views/index.js';
 import { initTasks, onTasksChanged, taskInfo } from './tasks.js';
 import { refreshLogView, stateChip } from './views/tasks.js';
+import { audioStatusItem } from './views/audio.js';
 import { loadHistory, historyEntries } from './history.js';
 import { loadTimings } from './timings.js';
 import { renderAll } from './views/index.js';
@@ -31,6 +32,7 @@ onNotificationsChanged(renderStatusBar);
 // Tasks: status bar summary, and the Tasks page follows state changes / new log lines.
 initTasks();
 registerStatusItem(proxyStatusItem);
+registerStatusItem(audioStatusItem);
 initStreams();
 initRepoSync();
 initNotesWindow(openSide);
