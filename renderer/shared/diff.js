@@ -78,7 +78,7 @@ export function lineDiff(aStr, bStr, { ignoreWhitespace = false, ignoreCase = fa
 const TOKEN = /\w+|\s+|[^\w\s]/g;
 // Pairs each run of removed lines with the added lines after it (1st with 1st …) and marks the tokens
 // that differ, when the two lines are similar enough for that to help.
-function markWords(rows) {
+export function markWords(rows) {
   for (let s = 0; s < rows.length;) {
     if (rows[s].type !== 'del') { s++; continue; }
     let e = s; while (e < rows.length && rows[e].type === 'del') e++;

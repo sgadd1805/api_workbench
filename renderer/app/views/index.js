@@ -14,6 +14,7 @@ import { loadPageHtml } from './load.js';
 import { fuzzPageHtml } from './fuzz.js';
 import { audioPageHtml } from './audio.js';
 import { databasePageHtml } from './database.js';
+import { gitPageHtml } from './gitpage.js';
 import { terminalState } from '../terminal.js';
 
 const terminalOpen = () => terminalState.open;
@@ -35,7 +36,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, git: gitPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export function renderTopbar() {
   const p = currentProject(), l = DB.settings.layout;
@@ -52,6 +53,7 @@ export function renderTopbar() {
       <button class="btn-ghost small btn-menu" data-action="menu-import" title="cURL, collections, specs, captured traffic">Import</button>
       <span class="topbar-sep"></span>
       ${toggle('toggle-compare', 'Compare', S.page === 'compare', 'Compare two requests side by side')}
+      ${toggle('git-page-toggle', 'Git', S.page === 'git', 'Commit graph, changes, branches (Ctrl+Shift+G)')}
       ${toggle('term-toggle', 'Terminal', terminalOpen(), 'Run commands (Ctrl+`)')}
       ${toggle('side-toggle-notes', 'Notes', l.sideOpen && l.sideTab === 'notes', 'Notes in the side panel')}
       ${toggle('side-toggle-tools', 'Tools', l.sideOpen && l.sideTab === 'tools', 'JWT, Base64, JSON, Diff… in the side panel')}

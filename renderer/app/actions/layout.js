@@ -68,6 +68,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Run collection…', run: () => ACTIONS_REF['open-runner']() },
     { label: `Tasks & logs…${p?.tasks.length ? ` (${p.tasks.length})` : ''}`, run: () => ACTIONS_REF['open-tasks']() },
     { label: 'Project settings…', run: () => ACTIONS_REF['project-settings']({ id: p.id }), disabled: !p },
+    { label: 'Git…', hint: 'graph, changes, branches', run: () => ACTIONS_REF['open-git-page'](), disabled: !p },
     { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator'](), disabled: !p },
@@ -101,7 +102,7 @@ export function showShortcuts() {
   const rows = [
     [`${mod} K`, 'Search requests, operations, actions, settings and pages'], [`${mod} Shift P`, 'Actions, settings and pages only (or type > after ⌘K)'],
     [`${mod} Enter`, 'Send the request'], [`${mod} Z`, 'Undo the last edit (outside text fields)'], [mac ? '⌘ Shift Z' : 'Ctrl Y', 'Redo'],
-    [`${mod} W`, 'Close the request tab'], ['Ctrl Tab', 'Next tab (Shift: previous)'], ['Ctrl `', 'Toggle the terminal'],
+    [`${mod} W`, 'Close the request tab'], ['Ctrl Tab', 'Next tab (Shift: previous)'], ['Ctrl `', 'Toggle the terminal'], ['Ctrl Shift G', 'Open or close the Git page'],
     [`${mod} \\`, 'Toggle the side panel'], ['?', 'This list'], ['Esc', 'Close dialogs, menus and search'],
     ['Double-click divider', 'Switch side-by-side / stacked'],
   ];

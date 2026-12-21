@@ -19,7 +19,7 @@ const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s
 // Repository: current branch, uncommitted changes, branches to switch to.
 function repoHtml(p) {
   const st = repoState(p.codeFolder);
-  const head = `<h4 class="section-title">Repository <button class="btn-ghost small" data-action="git-repo-refresh" title="Refresh">↻</button>
+  const head = `<h4 class="section-title">Repository <button class="btn-ghost small" data-action="open-git-page" title="Commit graph, staging, branches">Open Git page</button> <button class="btn-ghost small" data-action="git-repo-refresh" title="Refresh">↻</button>
     <button class="btn-ghost small" data-action="git-fetch" ${st.busy ? 'disabled' : ''} title="git fetch --all --prune">Fetch</button></h4>`;
   if (st.error) return head + `<p class="error-text">${esc(st.error)}</p>`;
   if (!st.status) return head + '<p class="hint">Loading…</p>';

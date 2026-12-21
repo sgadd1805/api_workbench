@@ -36,6 +36,7 @@ for (const mod of [
   require('./main/history'),
   require('./main/specs'),
   require('./main/git'),
+  require('./main/gitrepo'),
   require('./main/terminal'),
   require('./main/logs'),
   require('./main/db'),

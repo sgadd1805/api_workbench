@@ -53,7 +53,7 @@ export const AI_PROMPT_DEFAULTS = {
 export const DB = { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
 
 export const S = {
-  page: 'request', // 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database'
+  page: 'request', // 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git'
   projectId: null, folderOpen: {}, projectOpen: {},
   req: null,       // the active tab's request
   tabs: [],        // open request tabs, in tab-bar order: [Tab] (see newTab)
