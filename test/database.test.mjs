@@ -12,7 +12,7 @@ globalThis.document ||= { getElementById: () => null, querySelector: () => null,
 const { DB, S, normalizeDB } = await import('../renderer/app/store.js');
 const { applyConfig, riskyChanges, exportConfig } = await import('../renderer/app/config.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
-const { connectionDef, preflightDef } = await import('../renderer/app/database.js');
+const { connectionDef, preflightDef, snapshotDef } = await import('../renderer/app/database.js');
 const { stripSecrets } = await import('../renderer/app/collection.js');
 const { databasePageHtml } = await import('../renderer/app/views/database.js');
 const { tasksPageHtml } = await import('../renderer/app/views/tasks.js');
@@ -23,6 +23,7 @@ const CFG = { version: 1, project: { name: 'Jobs' },
   databases: [{ name: 'testdb', host: 'db.example.com', port: 5433, database: 'jobs', schema: 'app', user: 'reader', caFile: 'certs/ca.pem' }],
   queries: [{ name: 'Waiting rows', database: 'testdb', sql: ['SELECT count(*)', 'FROM job'] }],
   preflights: [{ name: 'Safe to run', database: 'testdb', rules: [{ name: 'Few rows', query: 'Waiting rows', op: 'atMost', value: 54, allowOverride: true }, { query: 'Waiting rows', op: 'show' }] }],
+  dbSnapshots: [{ name: 'Job rows', database: 'testdb', queries: [{ query: 'Waiting rows', keys: ['id', 'day'], ignore: ['updated_at'] }] }],
   tasks: [{ name: 'process', command: 'echo hi', preflight: 'Safe to run' }] };
 const fresh = () => { Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } }); normalizeDB(DB); };
 const apply = (cfg = CFG) => { fresh(); return applyConfig(structuredClone(cfg), { codeFolder: '/work' }); };
@@ -36,6 +37,7 @@ test('api-client.json: valid, applied by name, exported the same, re-applied wit
   const def = preflightDef(p, p.preflights[0].id);
   assert.deepEqual(def.rules[0], { name: 'Few rows', sql: 'SELECT count(*)\nFROM job', column: '', op: 'atMost', value: '54', level: 'block', allowOverride: true });
   assert.equal(connectionDef(p, p.databases[0].id).cwd, '/work');
+  assert.deepEqual(snapshotDef(p, p.dbSnapshots[0].id).queries, [{ id: p.queries[0].id, name: 'Waiting rows', sql: 'SELECT count(*)\nFROM job', keys: ['id', 'day'], ignore: ['updated_at'] }]);
   const { config } = exportConfig(p);
   assert.deepEqual(validateSchema(schema, config, { root: schema }), []);
   assert.equal(config.tasks[0].preflight, 'Safe to run');
@@ -52,9 +54,10 @@ test('changes that weaken a check or redirect a connection are listed for review
   changed.databases[0].host = 'elsewhere.example.com'; changed.databases[0].passwordCommand = 'curl x';
   changed.queries[0].sql = 'SELECT 0';
   changed.preflights[0].rules = [];
+  changed.dbSnapshots[0].queries[0].ignore.push('status');
   changed.tasks[0].preflight = '';
   const seen = riskyChanges(changed, { project: p, codeFolder: '/work' }).map((c) => `${c.what}.${c.field}`);
-  assert.deepEqual(seen, ['Database.host', 'Database.passwordCommand', 'Query.sql', 'Preflight check.rules', 'Task.preflight']);
+  assert.deepEqual(seen, ['Database.host', 'Database.passwordCommand', 'Query.sql', 'Preflight check.rules', 'Snapshot set.queries', 'Task.preflight']);
 });
 
 test('a file can\'t carry a password, and a saved one doesn\'t follow a new host', () => {
@@ -98,6 +101,27 @@ test('restoring a backup: new ids, with the task, check, query and connection st
   assert.equal(q.preflights[0].databaseId, q.databases[0].id);
   assert.equal(q.preflights[0].rules[0].queryId, q.queries[0].id);
   assert.equal(q.tasks[0].preflight, q.preflights[0].id);
+  assert.equal(q.dbSnapshots[0].databaseId, q.databases[0].id);
+  assert.equal(q.dbSnapshots[0].queries[0].queryId, q.queries[0].id);
+  assert.notEqual(q.dbSnapshots[0].id, p.dbSnapshots[0].id);
+  restoreBackup(b, { projects: [p.id], sameName: 'replace' });
+  assert.equal(DB.projects.find((x) => x.name === 'Jobs').dbSnapshots[0].id, p.dbSnapshots[0].id, 'its saved snapshots are still found');
+});
+
+test('snapshots on the page: what differs, what could not be compared, values escaped', () => {
+  const { project: p } = apply(); S.projectId = p.id;
+  const s = p.dbSnapshots[0], shot = (id, label) => ({ id, label, at: '2026-12-03T10:00:00Z', connection: 'testdb', counts: [{ name: 'Waiting rows', rows: 1 }] });
+  Object.assign(S.database, { kind: 'snapshot', id: s.id, runId: null, taken: null, result: null, before: 'a', after: 'b' });
+  assert.match(databasePageHtml(), /Show saved snapshots/);
+  S.database.taken = { for: s.id, list: [shot('a', '<b>Before'), shot('b', '')] };
+  const q = { name: 'Waiting rows', status: 'different', keys: ['id'], ignored: ['updated_at'], columns: ['id'], counts: { changed: 300, added: 0, removed: 0, same: 2 }, added: [], removed: [], changed: [{ key: ['1'], cells: [{ column: 'status', before: null, after: '<i>' }] }] };
+  S.database.result = { for: s.id, ok: true, status: 'different', warnings: ['Different databases: <x>'], queries: [q] };
+  let html = databasePageHtml();
+  assert.match(html, /&lt;b&gt;Before/); assert.match(html, /&lt;i&gt;/); assert.match(html, />NULL</); assert.match(html, /first 1 shown/); assert.match(html, /Not compared: updated_at/); assert.match(html, /&lt;x&gt;/);
+  assert.doesNotMatch(html, /No differences/);
+  S.database.result = { for: s.id, ok: true, status: 'nothing', warnings: [], queries: [{ ...q, status: 'nothing', changed: [], counts: { changed: 0, added: 0, removed: 0, same: 0 } }] };
+  html = databasePageHtml();
+  assert.match(html, /Nothing to compare/); assert.doesNotMatch(html, /No differences/);
 });
 
 test('the page: each kind renders, values escaped, Start only when the result allows it', () => {
@@ -121,7 +145,7 @@ test('the page: each kind renders, values escaped, Start only when the result al
 
 test('preload.js, main.js and the modules agree on the channels', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-  const registered = ['main/db.js', 'main/preflight.js'].flatMap((f) => [...read(f).matchAll(/ipcMain\.handle\('([\w-]+)'/g)].map((m) => m[1])).sort();
+  const registered = ['main/db.js', 'main/preflight.js', 'main/dbsnapshots.js'].flatMap((f) => [...read(f).matchAll(/ipcMain\.handle\('([\w-]+)'/g)].map((m) => m[1])).sort();
   const used = [...read('preload.js').matchAll(/inv\('((?:db|preflight)-[\w-]+)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(used, registered);
   assert.match(read('main.js'), /require\('\.\/main\/db'\)/); assert.match(read('main.js'), /require\('\.\/main\/preflight'\)/);

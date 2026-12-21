@@ -1,0 +1,176 @@
+'use strict';
+// Database snapshots: the rows a set of saved queries returned at one moment, kept on this computer, and what changed
+// between two of them (e.g. before and after a job, or two versions of it).
+//
+// Set (from renderer/app/database.js snapshotDef): { id, name, queries: [{ id, name, sql, keys: [column], ignore: [column], error? }] }
+// Stored as userData/db-snapshots/<set id>/<snapshot id>.json: { version, id, setId, label, at, connection, counts, body }.
+// body holds everything read from the database and is encrypted when the app encrypts its secrets (main/vault.js).
+//
+// A comparison must never look fine when it didn't really compare. So a cut-off result, a NULL or repeated key, or a
+// missing column is an error, and no rows on either side is "nothing", not "same".
+// Must not require Electron at load time (tests run it in plain Node).
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const db = require('./db');
+const { replaceFile } = require('./fsutil');
+
+const MAX_ROWS = 50000;  // per query
+const SHOWN = 200;       // rows of each kind sent to the page, per query
+let store = null;        // { dir, vault }, set by register()
+
+const hash = (v) => crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
+
+// ---- comparing
+
+// Column names → positions. Names match whatever their case, as unquoted SQL names do.
+function positions(columns, names, what) {
+  return names.map((name) => {
+    const hits = columns.flatMap((c, i) => (c.toLowerCase() === name.toLowerCase() ? [i] : []));
+    if (!hits.length) throw new Error(`There is no ${what} column "${name}" (the query has ${columns.join(', ') || 'none'})`);
+    if (hits.length > 1) throw new Error(`The query has more than one column "${name}"`);
+    return hits[0];
+  });
+}
+
+// → Map of key → row; throws when the rows can't be told apart.
+function index({ columns, rows, truncated }, keys) {
+  if (truncated) throw new Error(`The query returned more than ${MAX_ROWS} rows, so the result was cut off`);
+  if (!keys.length) throw new Error('Choose at least one key column');
+  const twice = columns.find((c, i) => columns.indexOf(c) !== i);
+  if (twice !== undefined) throw new Error(`The query has more than one column "${twice}": give each its own name`);
+  const at = positions(columns, keys, 'key'), out = new Map();
+  for (const row of rows) {
+    const values = at.map((i) => row[i]), label = values.map((v) => v ?? 'NULL').join(', ');
+    if (values.includes(null)) throw new Error(`A row has no key: ${keys.join(', ')} is ${label}`);
+    const key = JSON.stringify(values);
+    if (out.has(key)) throw new Error(`More than one row has the key ${keys.join(', ')} = ${label}: add a column that tells them apart`);
+    out.set(key, row);
+  }
+  return out;
+}
+
+// One query in two snapshots. before / after: { columns, rows, truncated }
+// → { status: 'same' | 'different' | 'nothing' | 'error', error?, counts, columns, added, removed, changed: [{ key, cells: [{ column, before, after }] }] }
+function compareQuery({ keys, ignore = [] }, before, after) {
+  const counts = { before: before?.rows.length ?? 0, after: after?.rows.length ?? 0, added: 0, removed: 0, changed: 0, same: 0 };
+  const out = { status: 'same', counts, keys, ignored: ignore, columns: after?.columns || before?.columns || [], added: [], removed: [], changed: [] };
+  try {
+    if (!before || !after) throw new Error(`This query isn't in the ${before ? 'second' : 'first'} snapshot`);
+    const only = (a, b) => a.columns.filter((c) => !b.columns.includes(c));
+    const gone = only(before, after), extra = only(after, before);
+    if (gone.length || extra.length) throw new Error([gone.length && `only in the first snapshot: ${gone.join(', ')}`, extra.length && `only in the second: ${extra.join(', ')}`].filter(Boolean).join('; ').replace(/^/, 'The columns differ, '));
+    const skip = new Set(positions(before.columns, ignore, 'ignored'));
+    for (const i of positions(before.columns, keys, 'key')) if (skip.has(i)) throw new Error(`"${before.columns[i]}" is both a key and ignored`);
+    const a = index(before, keys), b = index(after, keys);
+    if (!a.size && !b.size) return { ...out, status: 'nothing' };
+    const other = before.columns.map((c) => after.columns.indexOf(c)); // the columns may come in another order
+    const keep = (list, item) => { if (list.length < SHOWN) list.push(item); };
+    for (const [key, row] of a) {
+      const now = b.get(key);
+      if (!now) { counts.removed++; keep(out.removed, after.columns.map((c) => row[before.columns.indexOf(c)])); continue; }
+      const cells = before.columns.flatMap((column, i) => (skip.has(i) || row[i] === now[other[i]] ? [] : [{ column, before: row[i], after: now[other[i]] }]));
+      if (cells.length) { counts.changed++; keep(out.changed, { key: JSON.parse(key), cells }); } else counts.same++;
+    }
+    for (const [key, row] of b) if (!a.has(key)) { counts.added++; keep(out.added, row); }
+    if (counts.added || counts.removed || counts.changed) out.status = 'different';
+  } catch (err) { return { ...out, status: 'error', error: err.message, added: [], removed: [], changed: [] }; }
+  return out;
+}
+
+// Two opened snapshots, with the keys and ignored columns as the set has them now.
+// → { status, warnings, queries }; status is the worst of its queries: error, different, nothing, same.
+function compare(set, before, after) {
+  const warnings = [];
+  const where = (s) => `${s.identity.database}.${s.identity.schema}${s.identity.server ? ` on ${s.identity.server}` : ''}`;
+  if (where(before) !== where(after)) warnings.push(`Different databases: ${where(before)}, then ${where(after)}`);
+  if (Date.parse(before.at) > Date.parse(after.at)) warnings.push('The first snapshot was taken after the second');
+  const queries = (set.queries || []).map((q) => {
+    const a = before.queries.find((x) => x.id === q.id), b = after.queries.find((x) => x.id === q.id);
+    if (a && b && a.sql !== b.sql) warnings.push(`"${q.name}": its SQL changed between the two snapshots`);
+    if (a && b && a.values !== b.values) warnings.push(`"${q.name}": its {{variables}} had other values`);
+    return { name: q.name, ...(q.error ? { ...compareQuery(q, a, b), status: 'error', error: q.error } : compareQuery(q, a, b)) };
+  });
+  const status = !queries.length ? 'error' : ['error', 'different', 'nothing'].find((s) => queries.some((q) => q.status === s)) || 'same';
+  return { status, warnings, queries };
+}
+
+// ---- taking one
+
+// Runs every query of the set in one transaction, so they all see the same moment. Nothing is kept unless all of
+// them can be compared later: a snapshot that turns out useless after the job has run is worse than none.
+async function take({ id, connection, set, vars = {}, label = '' }) {
+  if (!connection) throw new Error('Choose a connection for this snapshot');
+  if (!set?.queries?.length) throw new Error('Add at least one query to this snapshot');
+  return db.withDatabase(connection, async ({ query, identity }) => {
+    const queries = [], problems = [];
+    for (const q of set.queries) {
+      try {
+        if (q.error) throw new Error(q.error);
+        const { columns, rows, truncated } = await query(q.sql, vars, MAX_ROWS);
+        index({ columns, rows, truncated }, q.keys);
+        positions(columns, q.ignore || [], 'ignored');
+        queries.push({ id: q.id, name: q.name, sql: hash(q.sql), values: hash(db.bindVariables(q.sql, vars).values), columns, rows });
+      } catch (err) {
+        if (err.message === 'Canceled') throw err;
+        problems.push(`${q.name}: ${err.message}`);
+      }
+    }
+    if (problems.length) throw new Error(`Not saved. ${problems.join('. ')}`);
+    return { id: crypto.randomUUID(), setId: set.id, label: String(label).trim().slice(0, 100), at: new Date().toISOString(), connection: connection.name, identity, queries };
+  }, { id });
+}
+
+// ---- files
+
+const safe = (id) => { const s = String(id ?? ''); if (!/^[\w-]+$/.test(s)) throw new Error('Bad snapshot id'); return s; };
+const setDir = (setId) => path.join(store.dir, safe(setId));
+const fileOf = (setId, id) => path.join(setDir(setId), `${safe(id)}.json`);
+const summary = ({ id, label, at, connection, counts }) => ({ id, label, at, connection, counts });
+
+async function save({ identity, queries, ...meta }) {
+  await store.vault.ready();
+  const text = JSON.stringify({ identity, queries });
+  const file = { version: 1, ...meta, counts: queries.map((q) => ({ name: q.name, rows: q.rows.length })), body: store.vault.active() ? { $secret: await store.vault.encrypt(text) } : text };
+  fs.mkdirSync(setDir(meta.setId), { recursive: true, mode: 0o700 });
+  replaceFile(fileOf(meta.setId, meta.id), JSON.stringify(file), { mode: 0o600 });
+  return summary(file);
+}
+
+async function open(setId, id) {
+  let file;
+  try { file = JSON.parse(fs.readFileSync(fileOf(setId, id), 'utf8')); } catch { throw new Error('That snapshot can\'t be read: its file is missing or damaged'); }
+  await store.vault.ready();
+  let text = file.body;
+  if (text?.$secret) { try { text = await store.vault.decrypt(text.$secret); } catch { throw new Error('That snapshot can\'t be decrypted here: it was taken on another computer or user account'); } }
+  return { ...summary(file), ...JSON.parse(text) };
+}
+
+// → summaries, oldest first
+function list(setId) {
+  let names = [];
+  try { names = fs.readdirSync(setDir(setId)); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+  return names.filter((n) => n.endsWith('.json')).flatMap((n) => {
+    try { return [summary(JSON.parse(fs.readFileSync(path.join(setDir(setId), n), 'utf8')))]; } catch { return []; }
+  }).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+function remove(setId, id) {
+  fs.rmSync(fileOf(setId, id), { force: true });
+  try { fs.rmdirSync(setDir(setId)); } catch { /* others are left */ }
+}
+
+const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
+
+function register(ipcMain) {
+  store = { dir: path.join(require('electron').app.getPath('userData'), 'db-snapshots'), vault: require('./vault') };
+  ipcMain.handle('db-snapshot-take', guard(async (opts) => ({ snapshot: await save(await take(opts)) })));
+  ipcMain.handle('db-snapshot-list', guard(({ setId }) => ({ snapshots: list(setId) })));
+  ipcMain.handle('db-snapshot-delete', guard(({ setId, id }) => { remove(setId, id); return {}; }));
+  ipcMain.handle('db-snapshot-compare', guard(async ({ set, before, after }) => {
+    if (!before || !after || before === after) throw new Error('Choose two different snapshots');
+    return compare(set, await open(set.id, before), await open(set.id, after));
+  }));
+}
+
+module.exports = { compareQuery, compare, take, save, open, list, remove, MAX_ROWS, SHOWN, setStore: (s) => { store = s; }, register };

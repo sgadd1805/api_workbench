@@ -7,7 +7,7 @@
 // current setup as an api-client.json, without secret values.
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
-import { newDatabase, newQuery, newPreflight, newRule, DATABASE_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -139,6 +139,12 @@ const ruleOut = (p, r) => ({ ...(r.name && { name: r.name }), query: p.queries.f
 const normalRule = (c) => ({ ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
   ...(needsValue(c.op || 'atMost') && { value: c.value === undefined ? '' : String(c.value) }), ...(c.level === 'warn' && { level: 'warn' }), ...(c.allowOverride && { allowOverride: true }) });
 
+// { query, keys: [column], ignore: [column] } ↔ a set's query
+const columnList = (v) => [].concat(v ?? []).join(', ');
+const splitColumns = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+const snapshotQueryOut = (p, x) => ({ query: p.queries.find((q) => q.id === x.queryId)?.name || '', keys: splitColumns(x.keys), ...(splitColumns(x.ignore).length && { ignore: splitColumns(x.ignore) }) });
+const normalSnapshotQuery = (c) => ({ query: c.query || '', keys: splitColumns(columnList(c.keys)), ...(splitColumns(columnList(c.ignore)).length && { ignore: splitColumns(columnList(c.ignore)) }) });
+
 function applyDatabases(p, cfg, base, count, warnings) {
   const upsert = (list, name, make, what) => { let x = list.find((y) => y.name === name); if (!x) { x = make({ name }); list.push(x); count(what); } return x; };
   const linkDatabase = (x, c, what) => {
@@ -169,6 +175,16 @@ function applyDatabases(p, cfg, base, count, warnings) {
       if (!rule.queryId) warnings.push(`Preflight check "${c.name}": no query "${r.query}"`);
       if (!OPS.some(([op]) => op === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
       return rule;
+    });
+  }
+  for (const c of cfg.dbSnapshots || []) {
+    if (!c.name) { warnings.push('A snapshot set without a name was skipped'); continue; }
+    const s = upsert(p.dbSnapshots, c.name, newSnapshotSet, 'snapshot sets');
+    linkDatabase(s, c, 'Snapshot set');
+    if (c.queries) s.queries = c.queries.map((x) => {
+      const queryId = p.queries.find((q) => q.name === x.query)?.id || '';
+      if (!queryId) warnings.push(`Snapshot set "${c.name}": no query "${x.query}"`);
+      return newSnapshotQuery({ queryId, keys: columnList(x.keys), ignore: columnList(x.ignore) });
     });
   }
 }
@@ -364,6 +380,13 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (c.database !== undefined) diff('Preflight check', c.name, 'database', p?.databases.find((x) => x.id === f?.databaseId)?.name, c.database);
     if (c.rules) diff('Preflight check', c.name, 'rules', f ? JSON.stringify(f.rules.map((r) => ruleOut(p, r)), null, 1) : '', JSON.stringify(c.rules.map((r) => normalRule(r)), null, 1));
   }
+  // An added ignored column would hide a change.
+  for (const c of cfg.dbSnapshots || []) {
+    if (!c.name) continue;
+    const s = p?.dbSnapshots.find((x) => x.name === c.name);
+    if (c.database !== undefined) diff('Snapshot set', c.name, 'database', p?.databases.find((x) => x.id === s?.databaseId)?.name, c.database);
+    if (c.queries) diff('Snapshot set', c.name, 'queries', s ? JSON.stringify(s.queries.map((x) => snapshotQueryOut(p, x)), null, 1) : '', JSON.stringify(c.queries.map(normalSnapshotQuery), null, 1));
+  }
   for (const tc of cfg.tasks || []) {
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
   }
@@ -531,6 +554,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   });
   if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }));
   if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
+  if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
   if (p.logSources.length) cfg.logSources = p.logSources.map((s) => {
     const out = { name: s.name, type: s.type };
     if (s.type === 'file' && s.path) out.path = rel(base, s.path);
