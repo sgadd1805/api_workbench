@@ -488,6 +488,59 @@
         }
       }
     },
+    "dbSnapshots": {
+      "type": "array",
+      "description": "Sets of queries whose rows can be saved before and after a job, and compared.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "database",
+          "queries"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "description": "Name of the connection to read."
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "query",
+                "keys"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "description": "Name of a saved query."
+                },
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Columns that together identify a row."
+                },
+                "ignore": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Columns whose changes don't count, e.g. a last-modified time."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "tasks": {
       "type": "array",
       "description": "Local services to start from Tasks & logs.",

@@ -1,24 +1,25 @@
-// Database page (S.page === 'database'; views/database.js): edit connections, queries and preflight checks, run them,
-// and start a guarded task once its check allows it (main/preflight.js decides; this only asks).
+// Database page (S.page === 'database'; views/database.js): edit connections, queries, snapshot sets and preflight checks,
+// run them, take and compare snapshots, and start a guarded task once its check allows it (main/preflight.js decides; this only asks).
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, uid } from '../store.js';
 import { activeVars } from '../vars.js';
 import { taskDef } from '../tasks.js';
-import { newDatabase, newQuery, newPreflight, newRule, connectionDef, preflightDef, DATABASE_FIELDS } from '../database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, connectionDef, preflightDef, snapshotDef, DATABASE_FIELDS } from '../database.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
-import { selectedDb } from '../views/database.js';
+import { selectedDb, snapshotTitle } from '../views/database.js';
+import { openModal } from '../modal.js';
 import { undoable } from '../undo.js';
 import { setPage } from './core.js';
 
 const D = () => S.database;
 const p = () => currentProject();
 const api = () => window.electronAPI;
-const LIST = { database: 'databases', query: 'queries', preflight: 'preflights' };
-const MAKE = { database: newDatabase, query: newQuery, preflight: newPreflight };
+const LIST = { database: 'databases', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
+const MAKE = { database: newDatabase, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
 const rerender = () => { if (S.page === 'database') renderPage(); };
 
-function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '' }); }
+function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '' }); }
 function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
 
 // Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
@@ -34,6 +35,18 @@ async function execute(item, work) {
   st.result = { ...result, for: item.id };
   rerender();
   return st.result;
+}
+
+// The saved snapshots of the selected set; the two latest are offered for comparing.
+async function loadTaken({ latest = true } = {}) {
+  const sel = selectedDb(); if (sel?.kind !== 'snapshot') return;
+  const r = await api().dbSnapshotList({ setId: sel.item.id });
+  if (!r.ok) return notify(r.error, 'error');
+  if (selectedDb()?.item !== sel.item) return;
+  const st = D(), has = (id) => r.snapshots.some((x) => x.id === id);
+  st.taken = { for: sel.item.id, list: r.snapshots };
+  if (latest || !has(st.before) || !has(st.after)) { st.before = r.snapshots.at(-2)?.id || ''; st.after = r.snapshots.at(-1)?.id || ''; }
+  rerender();
 }
 
 async function runCheck(f) {
@@ -54,18 +67,22 @@ export function openPreflightFor(t, { restart = false } = {}) {
 }
 
 export const databaseActions = {
-  'open-database'() { setPage('database'); },
-  'db-select'(d) { select(d.kind, d.id); renderPage(); },
+  'open-database'() { setPage('database'); return loadTaken(); },
+  'db-select'(d) { select(d.kind, d.id); renderPage(); return loadTaken(); },
   'db-new'(d) {
     const proj = p(); if (!proj) return;
     const only = proj.databases.length === 1 && d.kind !== 'database' ? { databaseId: proj.databases[0].id } : {};
     const item = MAKE[d.kind](only);
     proj[LIST[d.kind]].push(item); saveDB();
-    select(d.kind, item.id); renderPage();
+    select(d.kind, item.id); renderPage(); loadTaken();
     $('db-name')?.select();
   },
-  'db-delete'() {
+  async 'db-delete'() {
     const sel = selectedDb(); if (!sel) return;
+    if (sel.kind === 'snapshot') { // its files would stay behind with nothing to show them
+      const r = await api().dbSnapshotList({ setId: sel.item.id });
+      if (!r.ok || r.snapshots.length) return notify(r.ok ? 'Delete its saved snapshots first' : r.error, 'error');
+    }
     const key = LIST[sel.kind];
     select(sel.kind, null);
     undoable(`Deleted ${sel.item.name}`, () => { p()[key] = p()[key].filter((x) => x !== sel.item); });
@@ -83,6 +100,26 @@ export const databaseActions = {
   },
   'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage(); },
   'db-rule-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.splice(+d.index, 1); D().result = null; saveDB(); renderPage(); },
+  'db-snap-query-add'() { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.push(newSnapshotQuery()); D().result = null; saveDB(); renderPage(); },
+  'db-snap-query-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.splice(+d.index, 1); D().result = null; saveDB(); renderPage(); },
+  'db-snap-list'() { return loadTaken(); },
+  async 'db-snap-take'() {
+    const sel = selectedDb(), proj = p(); if (sel?.kind !== 'snapshot') return;
+    const r = await execute(sel.item, (id) => api().dbSnapshotTake({ id, connection: connectionDef(proj, sel.item.databaseId), set: snapshotDef(proj, sel.item.id), vars: activeVars(proj), label: D().label }));
+    if (r?.ok) { D().label = ''; D().result = null; await loadTaken(); }
+  },
+  async 'db-snap-compare'() {
+    const sel = selectedDb(), st = D(); if (sel?.kind !== 'snapshot') return;
+    await execute(sel.item, () => api().dbSnapshotCompare({ set: snapshotDef(p(), sel.item.id), before: st.before, after: st.after }));
+  },
+  'db-snap-delete'(d) {
+    const sel = selectedDb(), x = D().taken?.list.find((y) => y.id === d.id); if (sel?.kind !== 'snapshot' || !x) return;
+    openModal({ title: `Delete "${snapshotTitle(x)}"?`, ok: 'Delete', hint: 'Its rows can\'t be read again: the database has moved on.', cancel: true, fields: [], async onOk() {
+      const r = await api().dbSnapshotDelete({ setId: sel.item.id, id: x.id });
+      if (!r.ok) return notify(r.error, 'error');
+      D().result = null; await loadTaken({ latest: false });
+    } });
+  },
   async 'db-check'() { const sel = selectedDb(); if (sel?.kind === 'preflight') await runCheck(sel.item); },
   async 'db-start'() {
     const st = D(), r = st.result, proj = p(), task = proj?.tasks.find((t) => t.id === st.taskId);
@@ -107,7 +144,14 @@ export function onDatabaseInput(el) {
     const b = document.querySelector('[data-action="db-start"]'); if (b) b.disabled = el.value.trim() !== D().result?.connection;
     return true;
   }
+  if (el.id === 'db-label') { D().label = el.value; return true; }
   const sel = selectedDb(); if (!sel) return false;
+  const snap = /^dbs-(\d+)-(keys|ignore)$/.exec(el.id);
+  if (snap && sel.kind === 'snapshot') {
+    sel.item.queries[+snap[1]][snap[2]] = el.value; edited(); saveDB();
+    const b = document.querySelector('[data-action="db-snap-take"]'); if (b) b.disabled = !sel.item.databaseId || !sel.item.queries.every((x) => x.queryId && x.keys.trim());
+    return true;
+  }
   const rule = /^dbr-(\d+)-(name|column|value)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') { sel.item.rules[+rule[1]][rule[2]] = el.value; edited(); saveDB(); return true; }
   const key = /^db-(\w+)$/.exec(el.id)?.[1];
@@ -123,12 +167,15 @@ export function onDatabaseChange(el) {
   const st = D(), sel = selectedDb();
   if (el.id === 'db-limit') { st.limit = +el.value; return true; }
   if (el.id === 'db-taskId') { st.taskId = el.value || null; st.restart = false; st.result = null; renderPage(); return true; }
+  if (el.id === 'db-before' || el.id === 'db-after') { st[el.id.slice(3)] = el.value; st.result = null; renderPage(); return true; }
   if (!sel) return false;
+  const snap = /^dbs-(\d+)-queryId$/.exec(el.id);
+  if (snap && sel.kind === 'snapshot') { sel.item.queries[+snap[1]].queryId = el.value; st.result = null; saveDB(); renderPage(); return true; }
   const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') {
     sel.item.rules[+rule[1]][rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
     st.result = null; saveDB(); renderPage(); return true;
   }
   if (['db-tls', 'db-databaseId'].includes(el.id)) { sel.item[el.id.slice(3)] = el.value; st.result = null; saveDB(); renderPage(); return true; }
-  return /^dbr?-/.test(el.id || '');
+  return /^db[rs]?-/.test(el.id || '');
 }
