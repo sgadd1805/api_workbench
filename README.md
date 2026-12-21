@@ -429,6 +429,19 @@ Choose the protocol in the method dropdown.
     - **Regex:** a replace preview, and a table of every match with its groups.
     - **Base64:** a URL-safe (base64url) option.
   - A status bar shows the project, environment, tasks, proxy, a recording under way and notifications.
+- **Git page** (**Git** in the top bar, or Ctrl+Shift+G): the project's repository, with your own git, its
+  config, hooks and sign-ins.
+  - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
+  - **Staging** by file, by hunk, or by the lines you click (Shift+click for a range); unified or
+    side-by-side diffs; commit and amend.
+  - **Discard** can be undone from the notification. New files go to the trash.
+  - **Branches:** create, switch (double-click), rename, delete, merge, rebase. **Commits** (right-click):
+    branch, tag, cherry-pick, revert, reset.
+  - **Fetch, pull** (as configured, fast-forward, merge or rebase) and **push**. A push always goes to the
+    branch of the same name. Force push refuses to overwrite commits you haven't fetched.
+  - **Conflicts:** take either side, or edit the file and mark it as resolved, then continue or abort.
+  - **Stashes:** save, apply, delete.
+  - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
 - **Notes:** Markdown notes per project or global.
@@ -611,6 +624,7 @@ main/
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
   git.js                Endpoint history, branches, file versions
+  gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
   serverlogs.js         Server log sources (ssh / kubectl / docker / files): tail commands and search
   backup.js             Files a full backup carries (.proto files with imports, certificates); restoring missing ones

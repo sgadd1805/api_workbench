@@ -79,6 +79,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   specStoreSave: (id, doc) => inv('spec-store-save', { id, doc }),
   specStoreLoad: (id) => inv('spec-store-load', id),
   specStoreDelete: (id) => inv('spec-store-delete', id),
+  // main/gitrepo.js: the Git page. op: an operation there, opts: { folder, … }
+  gitRepo: (op, opts) => inv('git-repo', { ...opts, op }),
   // main/git.js
   gitInfo: (folder) => inv('git-info', folder),
   gitRequestHistory: (opts) => inv('git-request-history', opts),
