@@ -68,6 +68,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Run collection…', run: () => ACTIONS_REF['open-runner']() },
     { label: `Tasks & logs…${p?.tasks.length ? ` (${p.tasks.length})` : ''}`, run: () => ACTIONS_REF['open-tasks']() },
     { label: 'Project settings…', run: () => ACTIONS_REF['project-settings']({ id: p.id }), disabled: !p },
+    { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator'](), disabled: !p },
     { label: `Token sources…${DB.tokenSources.length ? ` (${DB.tokenSources.length})` : ''}`, run: () => ACTIONS_REF['open-tokens']() },

@@ -9,6 +9,7 @@ import { markSeen } from '../logwatch.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
+import { openPreflightFor } from './database.js';
 
 const p = () => currentProject();
 const selected = () => {
@@ -22,6 +23,7 @@ const selected = () => {
 const api = window.electronAPI;
 
 async function startTask(t) {
+  if (t.preflight) return openPreflightFor(t);
   const res = await api.taskStart(taskDef(p(), t));
   if (!res.ok) notify(res.error, 'error', 8000);
   renderPage(); renderStatusBar();
@@ -58,6 +60,7 @@ export const taskActions = {
   async 'task-stop'() { const sel = selected(); if (sel?.kind === 'task') { await api.taskStop(sel.item.id); renderPage(); } },
   async 'task-restart'() {
     const sel = selected(); if (sel?.kind !== 'task') return;
+    if (sel.item.preflight) return openPreflightFor(sel.item, { restart: true });
     const res = await api.taskRestart(taskDef(p(), sel.item));
     if (!res.ok) notify(res.error, 'error', 8000);
     renderPage();
@@ -154,6 +157,7 @@ export function onTaskChange(el) {
   if (searchFields[el.id]) { searchFields[el.id](); return true; }
   const sel = selected(); if (!sel) return false;
   if (el.name === 'ls_type' && sel.kind === 'source') { Object.assign(sel.item, sourceParts(sel.item), { type: el.value }); S.tasks.editing = true; saveDB(); renderPage(); return true; }
+  if (el.id === 'task-preflight' && sel.kind === 'task') { sel.item.preflight = el.value; S.tasks.editing = true; saveDB(); renderPage(); return true; }
   if (el.id === 'task-waitForReady' && sel.kind === 'task') { sel.item.waitForReady = el.checked; saveDB(); return true; }
   if (el.id === 'task-name' || el.id === 'ls-name') { renderPage(); return true; } // refresh the list label
   return false;

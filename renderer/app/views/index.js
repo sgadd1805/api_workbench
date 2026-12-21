@@ -13,6 +13,7 @@ import { runnerPageHtml } from './runner.js';
 import { loadPageHtml } from './load.js';
 import { fuzzPageHtml } from './fuzz.js';
 import { audioPageHtml } from './audio.js';
+import { databasePageHtml } from './database.js';
 import { terminalState } from '../terminal.js';
 
 const terminalOpen = () => terminalState.open;
@@ -34,7 +35,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export function renderTopbar() {
   const p = currentProject(), l = DB.settings.layout;

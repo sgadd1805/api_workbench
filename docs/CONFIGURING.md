@@ -102,6 +102,7 @@ is a complete example that uses every section.
 | Tasks (local services) | `tasks[]` | |
 | Log sources: file, command, SSH, Kubernetes, Docker | `logSources[]` | |
 | Log watch (flagged lines) | `project.logWatch` | |
+| Database: connections, read-only queries, preflight checks | `databases[]`, `queries[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
 | Notes | `notes[]` | |
@@ -243,6 +244,47 @@ is read and stored when the file is applied.
 | `env` | Environment variables. |
 | `readyLog` / `readyUrl` | Ready when a log line matches the regex, or the URL answers below 400. |
 | `waitForReady` | Hold sends until the task is ready (default `true`). |
+| `preflight` | Name of a check in `preflights[]` that must pass before the task starts or restarts. `""` removes it. |
+
+### `databases[]`, `queries[]`, `preflights[]`
+
+Read-only Postgres queries, and checks that must pass before a task starts:
+
+```json
+{
+  "databases": [{ "name": "testdb", "host": "db.example.com", "database": "jobs", "schema": "app", "user": "reader" }],
+  "queries": [
+    { "name": "Rows waiting", "database": "testdb", "sql": ["SELECT count(*) FROM job", "WHERE status = 'N'"] },
+    { "name": "Send flag", "database": "testdb", "sql": "SELECT env, value FROM flag WHERE name = 'send'" }
+  ],
+  "preflights": [{ "name": "Safe to run", "database": "testdb", "rules": [
+    { "name": "Only the test rows", "query": "Rows waiting", "op": "atMost", "value": 54 },
+    { "name": "Email is off", "query": "Send flag", "column": "value", "op": "equals", "value": "N" }
+  ] }],
+  "tasks": [{ "name": "process", "command": "./mvnw spring-boot:run", "preflight": "Safe to run" }]
+}
+```
+
+| `databases[]` | Meaning |
+|---|---|
+| `host`, `port`, `database`, `user` | Where to connect. Use a login with read-only rights. |
+| `schema` | Required. A run stops if the server reports another database or the schema is missing. |
+| `passwordCommand` | Prints the password, e.g. `aws rds generate-db-auth-token …`. Otherwise each person saves theirs in the app; a `password` in the file is ignored. |
+| `tls`, `caFile` | `verify` (default), `no-verify` or `off`; an extra trusted CA file (PEM). |
+
+`queries[].sql` is one `SELECT`, `WITH`, `VALUES` or `TABLE` query. `{{variables}}` are sent as values, so don't put
+quotes around them.
+
+| `preflights[].rules[]` | Meaning |
+|---|---|
+| `query`, `column` | The saved query, and the column to test (default: the first). |
+| `op`, `value` | `equals` / `oneOf` (comma separated): every row must match. `atMost` / `atLeast`: one row, a number. `noRows`: finds nothing. `show`: only lists what it finds. |
+| `level` | `block` (default) or `warn`. |
+| `allowOverride` | A blocked rule can be overridden by typing the connection's name. |
+
+A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
+start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule or a task's
+`preflight` lists it for review first.
 
 ### `logSources[]`
 
@@ -477,6 +519,15 @@ node bin/api-workbench.js run --config api-client.json --env staging --junit api
   app.
 - `--folder <name>` or `--feature <name>` runs part of it; `--data-file rows.csv` runs once per row.
 - Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup.
+
+A script that starts a job itself can run a preflight check first:
+
+```bash
+AW_DB_PASSWORD=… node bin/api-workbench.js preflight "Safe to run" --config api-client.json && ./run-job.sh
+```
+
+Exit code: 0 may start; 1 a rule failed, or warned without `--allow-warnings`; 2 the check couldn't be completed. It
+can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`.
 
 A GitHub Actions job:
 

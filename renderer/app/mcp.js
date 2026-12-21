@@ -31,6 +31,7 @@ function secretValues() {
     auth(p.auth); p.folders.forEach((f) => auth(f.auth)); allRequests(p).forEach((r) => auth(r.auth));
     for (const c of String(p.cookies || '').split(';')) { const v = c.split('=').slice(1).join('=').trim(); if (v) out.push(v); }
     for (const e of p.envs) { for (const v of e.vars) if (v.secret && v.v) out.push(v.v); if (e.network?.passphrase) out.push(e.network.passphrase); }
+    for (const d of p.databases || []) if (d.password) out.push(d.password);
   }
   return [...new Set(out.filter((v) => typeof v === 'string' && v.length >= 4 && !/^\{\{.*\}\}$/.test(v)))].sort((a, b) => b.length - a.length);
 }

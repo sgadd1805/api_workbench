@@ -4,7 +4,8 @@
 // load). encrypt / decrypt are passed in, so this is testable.
 //
 // Secrets: auth.token / auth.pass (requests, folders, projects), project.cookies, env.network.passphrase,
-// environment variables marked { secret: true }, and the MCP server's token (settings.mcp.token).
+// environment variables marked { secret: true }, database passwords (project.databases), and the MCP server's token
+// (settings.mcp.token).
 
 const isSealed = (v) => v && typeof v === 'object' && typeof v.$secret === 'string';
 
@@ -19,6 +20,7 @@ function walk(db, fn) {
       if (e.network) fn(e.network, 'passphrase');
       for (const v of e.vars || []) if (v.secret) fn(v, 'v');
     }
+    for (const d of p.databases || []) fn(d, 'password');
   }
 }
 
