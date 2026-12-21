@@ -2,11 +2,12 @@
 // code repo and applied by the app, so nobody edits the app's own data files. The format is documented
 // in docs/CONFIGURING.md and docs/api-client.schema.json.
 // Applying merges: things are matched by name (environments, folders, requests within a folder,
-// features, tasks, log sources, token sources, notes by title, test accounts by label) and what the file
+// features, tasks, log sources, databases, queries, preflight checks, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
+import { newDatabase, newQuery, newPreflight, newRule, DATABASE_FIELDS, needsValue, OPS } from './database.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -127,6 +128,51 @@ function applySettings(c) {
   if (c.aiPrompt) s.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...s.aiPrompt, ...pick(c.aiPrompt, Object.keys(AI_PROMPT_DEFAULTS)) };
 }
 
+// { sql: string or a list of lines }
+const sqlText = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
+const ruleFrom = (p, c) => newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
+  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride });
+const ruleOut = (p, r) => ({ ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
+  ...(needsValue(r.op) && { value: r.value }), ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && { allowOverride: true }) });
+
+// A rule as written in a file, in ruleOut's form, so an unchanged one compares equal.
+const normalRule = (c) => ({ ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
+  ...(needsValue(c.op || 'atMost') && { value: c.value === undefined ? '' : String(c.value) }), ...(c.level === 'warn' && { level: 'warn' }), ...(c.allowOverride && { allowOverride: true }) });
+
+function applyDatabases(p, cfg, base, count, warnings) {
+  const upsert = (list, name, make, what) => { let x = list.find((y) => y.name === name); if (!x) { x = make({ name }); list.push(x); count(what); } return x; };
+  const linkDatabase = (x, c, what) => {
+    if (c.database === undefined) return;
+    x.databaseId = p.databases.find((d) => d.name === c.database)?.id || '';
+    if (c.database && !x.databaseId) warnings.push(`${what} "${c.name}": no database "${c.database}"`);
+  };
+  for (const c of cfg.databases || []) {
+    if (!c.name) { warnings.push('A database without a name was skipped'); continue; }
+    const d = upsert(p.databases, c.name, newDatabase, 'databases');
+    // A saved password must not follow a file that points the connection somewhere else.
+    if (d.password && ['host', 'port'].some((k) => c[k] !== undefined && String(c[k]) !== String(d[k]))) { d.password = ''; warnings.push(`Database "${c.name}": its host or port changed, so the saved password was cleared`); }
+    for (const k of DATABASE_FIELDS) if (c[k] !== undefined) d[k] = k === 'caFile' ? join(base, c[k]) : String(c[k]);
+    if (c.password !== undefined) warnings.push(`Database "${c.name}": the password was ignored; enter it in the app, or use passwordCommand`);
+  }
+  for (const c of cfg.queries || []) {
+    if (!c.name) { warnings.push('A query without a name was skipped'); continue; }
+    const q = upsert(p.queries, c.name, newQuery, 'queries');
+    linkDatabase(q, c, 'Query');
+    if (c.sql !== undefined) q.sql = sqlText(c.sql);
+  }
+  for (const c of cfg.preflights || []) {
+    if (!c.name) { warnings.push('A preflight check without a name was skipped'); continue; }
+    const f = upsert(p.preflights, c.name, newPreflight, 'preflight checks');
+    linkDatabase(f, c, 'Preflight check');
+    if (c.rules) f.rules = c.rules.map((r) => {
+      const rule = ruleFrom(p, r);
+      if (!rule.queryId) warnings.push(`Preflight check "${c.name}": no query "${r.query}"`);
+      if (!OPS.some(([op]) => op === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
+      return rule;
+    });
+  }
+}
+
 // → { project, created: bool, summary: { [what]: n }, specs: [locations to attach],
 //     links: [{ id: requestId, operation }] (linkOperations), accounts: [{ label, user, env }] (saved by the
 //     caller: they live in the main process), settings: bool (app settings changed), warnings: [] }
@@ -223,12 +269,19 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     }
   }
 
+  applyDatabases(p, cfg, base, count, warnings);
+
   for (const tc of cfg.tasks || []) {
     if (!tc.name) continue;
     let t = p.tasks.find((x) => x.name === tc.name);
     if (!t) { t = newTask({ name: tc.name }); p.tasks.push(t); count('tasks'); }
     for (const k of ['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl']) if (tc[k] !== undefined) t[k] = tc[k];
     if (tc.waitForReady !== undefined) t.waitForReady = !!tc.waitForReady;
+    if (tc.preflight !== undefined) {
+      const check = p.preflights.find((x) => x.name === tc.preflight);
+      if (tc.preflight && !check) warnings.push(`Task "${tc.name}": no preflight check "${tc.preflight}", so it can't start until one is chosen`);
+      t.preflight = tc.preflight ? check?.id || 'missing' : '';
+    }
     if (tc.env) t.env = rows(tc.env);
   }
   for (const lc of cfg.logSources || []) {
@@ -295,6 +348,24 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     const t = p?.tasks.find((x) => x.name === tc.name);
     for (const k of ['command', 'cwd', 'javaHome', 'jvmOpts']) diff('Task', tc.name, k, t?.[k], tc[k]);
     if (tc.env) diff('Task', tc.name, 'env', envText(t?.env), envText(rows(tc.env)));
+  }
+  // Where a connection goes and what prints its password; and anything that decides whether a guarded task may start.
+  for (const c of cfg.databases || []) {
+    if (!c.name) continue;
+    const d = p?.databases.find((x) => x.name === c.name);
+    for (const k of DATABASE_FIELDS) diff('Database', c.name, k, d?.[k], c[k] === undefined ? undefined : k === 'caFile' ? join(base, c[k]) : String(c[k]));
+  }
+  for (const c of cfg.queries || []) {
+    if (c.name && c.sql !== undefined) diff('Query', c.name, 'sql', p?.queries.find((x) => x.name === c.name)?.sql, sqlText(c.sql));
+  }
+  for (const c of cfg.preflights || []) {
+    if (!c.name) continue;
+    const f = p?.preflights.find((x) => x.name === c.name);
+    if (c.database !== undefined) diff('Preflight check', c.name, 'database', p?.databases.find((x) => x.id === f?.databaseId)?.name, c.database);
+    if (c.rules) diff('Preflight check', c.name, 'rules', f ? JSON.stringify(f.rules.map((r) => ruleOut(p, r)), null, 1) : '', JSON.stringify(c.rules.map((r) => normalRule(r)), null, 1));
+  }
+  for (const tc of cfg.tasks || []) {
+    if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
   }
   for (const lc of cfg.logSources || []) {
     if (!lc.name) continue;
@@ -452,7 +523,14 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
+  if (p.databases.length) cfg.databases = p.databases.map((d) => {
+    if (d.password) warnings.push(`Database "${d.name}": the password was left out`);
+    return { name: d.name, ...Object.fromEntries(DATABASE_FIELDS.filter((k) => d[k]).map((k) => [k, k === 'caFile' ? rel(base, d[k]) : d[k]])) };
+  });
+  if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }));
+  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.logSources.length) cfg.logSources = p.logSources.map((s) => {
     const out = { name: s.name, type: s.type };
     if (s.type === 'file' && s.path) out.path = rel(base, s.path);

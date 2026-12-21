@@ -1,7 +1,8 @@
 // Tasks (local services under test) and log sources: their live state and log lines on this side,
 // fed by main/tasks.js and main/logs.js.
 //
-// Project.tasks: [{ id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady }]
+// Project.tasks: [{ id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
+//   preflight: id of the check that must pass before it starts (database.js) }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
 import { uid, findReq } from './store.js';
 import { otelEnvFor } from './actions/otel.js';
@@ -34,7 +35,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).

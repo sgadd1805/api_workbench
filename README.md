@@ -275,6 +275,10 @@ Choose the protocol in the method dropdown.
     everything you changed.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
+- **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
+  or restart (*at most 54 rows waiting*, *email is off*). Every query runs in its own read-only transaction that is
+  rolled back, on a database whose name and schema are checked first. Also `api-workbench preflight <check>` for scripts.
+  See [CONFIGURING.md](docs/CONFIGURING.md).
 - **Tasks & logs:** start local services (Maven / Gradle / `java -jar` detected) with profile, JVM
   options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.

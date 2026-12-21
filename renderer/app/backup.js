@@ -33,6 +33,7 @@ export function filesWanted(projects) {
   const paths = new Set(), protos = [];
   for (const p of projects) {
     for (const e of p.envs) for (const k of ['caFile', 'certFile', 'keyFile', 'pfxFile']) if (e.network?.[k]) paths.add(e.network[k]);
+    for (const d of p.databases || []) if (d.caFile) paths.add(d.caFile);
     for (const r of allRequests(p)) if (r.kind === 'grpc' && r.grpc?.protoFile) {
       protos.push({ file: r.grpc.protoFile, includeDirs: String(r.grpc.includeDirs || '').split(',').map((d) => d.trim()).filter(Boolean) });
     }
@@ -119,6 +120,7 @@ function relinkFiles(p, moved, root) {
   if (!origs.length) return;
   const dir = (d) => (root && origs.some((o) => relPath(d, o) !== o) ? restoredPathFor(root, d) : d);
   for (const e of p.envs) for (const k of ['caFile', 'certFile', 'keyFile', 'pfxFile']) if (moved[e.network?.[k]]) e.network[k] = moved[e.network[k]];
+  for (const d of p.databases) if (moved[d.caFile]) d.caFile = moved[d.caFile];
   for (const r of allRequests(p)) {
     if (moved[r.body?.file]) r.body.file = moved[r.body.file];
     for (const x of r.body?.form || []) if (x.file && moved[x.v]) x.v = moved[x.v];
@@ -165,7 +167,12 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
       fixAuth(r.auth);
       if (r.spec?.specId) r.spec.specId = specIds.get(r.spec.specId) || r.spec.specId;
     }
-    for (const t of p.tasks) t.id = uid();
+    const fresh = (list) => new Map(list.map((x) => [x.id, (x.id = uid())]));
+    const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights);
+    for (const x of [...p.queries, ...p.preflights]) x.databaseId = dbIds.get(x.databaseId) || '';
+    for (const f of p.preflights) for (const r of f.rules) r.queryId = queryIds.get(r.queryId) || '';
+    // A check that isn't there stays named, so its task stays blocked.
+    for (const t of p.tasks) { t.id = uid(); if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight; }
     for (const s of p.logSources) s.id = uid();
     delete p.configHash;
     relinkFiles(p, moved, root);
