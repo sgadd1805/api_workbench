@@ -5,6 +5,7 @@ import { S, currentProject } from '../store.js';
 import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
+import { runsHtml } from './runs.js';
 import { icon } from '../../shared/icons.js';
 import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RANK } from '../../shared/logview.js';
 
@@ -17,6 +18,15 @@ function preflightField(t) {
   return `<div class="spec-row"><label class="hint net-label" for="task-preflight">Preflight</label><select id="task-preflight"><option value="">None: starts without a check</option>
     ${missing ? '<option value="' + esc(t.preflight) + '" selected>(deleted check: the task can\'t start)</option>' : ''}
     ${list.map((x) => `<option value="${esc(x.id)}" ${x.id === t.preflight ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>`;
+}
+
+function recordFields(t) {
+  const list = currentProject().dbSnapshots, missing = t.snapshots && !list.some((x) => x.id === t.snapshots);
+  return `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-record" ${t.record ? 'checked' : ''}/> Record each run: settings, code commit, log and exit code</label></div>
+    ${!t.record ? '' : !list.length && !missing ? '<p class="hint">To see what a run changes in a database, add a snapshot set on the Database page and choose it here.</p>'
+      : `<div class="spec-row"><label class="hint net-label" for="task-snapshots">Snapshots</label><select id="task-snapshots"><option value="">None: the log only</option>
+      ${missing ? `<option value="${esc(t.snapshots)}" selected>(deleted set: the task can't start)</option>` : ''}
+      ${list.map((x) => `<option value="${esc(x.id)}" ${x.id === t.snapshots ? 'selected' : ''}>before and after: ${esc(x.name)}</option>`).join('')}</select></div>`}`;
 }
 
 function taskEditor(t) {
@@ -32,7 +42,7 @@ function taskEditor(t) {
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>
-    ${preflightField(t)}
+    ${preflightField(t)}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
@@ -121,11 +131,13 @@ export function tasksPageHtml() {
        <button class="btn-ghost small" data-action="ls-stop" ${sel.item.running ? '' : 'disabled'}>${icon('stop')} Stop</button>`;
   const searchView = S.tasks.view === 'search';
   const flaggedView = S.tasks.view === 'flagged';
+  const runsView = S.tasks.view === 'runs' && sel?.kind === 'task';
   const flaggedCount = hitsFor(p.id).length;
-  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
+  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView || runsView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
+    ${sel.kind === 'task' ? `<button class="tab${runsView ? ' active' : ''}" data-action="log-view" data-view="runs">Runs</button>` : ''}
     <button class="tab${searchView ? ' active' : ''}" data-action="log-view" data-view="search">${icon('search')} Search logs</button>
     <button class="tab${flaggedView ? ' active' : ''}" data-action="log-view" data-view="flagged">Flagged${flaggedCount ? ` <span class="badge-err">${flaggedCount}</span>` : ''}</button></div>` : '';
-  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : searchView
+  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : runsView ? runsHtml(p, sel.item) : searchView
     ? `${searchForm(p, sel)}<div id="log-search-results">${searchResultsHtml(S.tasks.search.results, S.tasks.search)}</div>`
     : `<div class="log-toolbar">
       <input type="text" id="log-filter" placeholder="Filter lines…" value="${esc(S.tasks.filter)}" spellcheck="false"/>

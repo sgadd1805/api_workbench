@@ -170,4 +170,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { investigatePrompt, tracePrompt, register };
+module.exports = { investigatePrompt, tracePrompt, knownSecrets, register };

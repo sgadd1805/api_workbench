@@ -30,6 +30,16 @@ function push(id, chunk, stream = 'stdout') {
   for (const line of parts) addLine(src, line, stream);
 }
 
+// The end of a process's output: a last line without a newline still counts.
+function endInput(id) {
+  const src = sources.get(id); if (!src?.partial) return;
+  const text = src.partial; src.partial = '';
+  addLine(src, text);
+}
+
+// Calls fn with each new line of a source (main/runs.js records them); null stops it.
+function tap(id, fn) { source(id).tap = fn; }
+
 function addLine(src, text, stream) {
   const prev = src.lines[src.lines.length - 1];
   const cont = !!prev && CONTINUATION.test(text);
@@ -38,6 +48,7 @@ function addLine(src, text, stream) {
   src.lines.push(line);
   if (src.lines.length > MAX_LINES) src.lines.splice(0, src.lines.length - MAX_LINES);
   src.pending.push(line);
+  src.tap?.(line);
   scheduleFlush();
 }
 
@@ -147,4 +158,4 @@ function register(ipcMain) {
   ipcMain.handle('logs-running', () => [...sources.values()].filter((s) => s.proc || s.watcher).map((s) => s.id));
 }
 
-module.exports = { push, addLine, source, linesSince, findLines, startSource, stopSource, killTree, clear, register, CONTINUATION };
+module.exports = { push, addLine, endInput, tap, source, linesSince, findLines, startSource, stopSource, killTree, clear, register, CONTINUATION };

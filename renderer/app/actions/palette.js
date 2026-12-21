@@ -94,7 +94,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
-  page('Tasks & logs', act('open-tasks'), 'services java spring');
+  page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
