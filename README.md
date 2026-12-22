@@ -599,7 +599,7 @@ Choose the protocol in the method dropdown.
     commits, pipelines, and its **changes** in the same diff as the Git page: side by side, F7 between changes, Alt+↑/↓ between files, auto-scroll.
   - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
     and, if you like, every file's diff and the discussion.
-  - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 1 MB). One that is running is read again every 10 seconds.
+  - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 3 MB). One that is running is read again every 10 seconds.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
