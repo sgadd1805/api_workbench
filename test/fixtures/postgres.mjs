@@ -10,7 +10,7 @@ const SETUP = `
   CREATE TABLE aw_test.job (id int PRIMARY KEY, status text, note text, at timestamp, amount numeric);
   INSERT INTO aw_test.job VALUES (1,'N','a','2026-12-03 16:30:43.123456',5.00),(2,'N','','2026-12-03 16:30:43',1),(3,'P',NULL,NULL,9007199254740993);
   CREATE TABLE aw_test.flag (name text, env text, value text);
-  INSERT INTO aw_test.flag VALUES ('send','A','N'),('send','P','N'),('v2','A','Y'),('v2','P','N');
+  INSERT INTO aw_test.flag VALUES ('send','A','N'),('send','P','N'),('beta','A','Y'),('beta','P','N');
   CREATE SEQUENCE aw_test.seq;`;
 
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });

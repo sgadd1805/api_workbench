@@ -82,6 +82,32 @@ test('nothing sent through it changes the database', async () => {
   assert.equal((await pg.admin('select is_called from aw_test.seq')).rows[0].is_called, false);
 });
 
+test('the session is read-only by default as well', async () => {
+  assert.deepEqual((await run("select current_setting('transaction_read_only'), current_setting('default_transaction_read_only')")).rows, [['on', 'on']]);
+});
+
+test('functions that act outside the transaction are refused, however they are reached', async () => {
+  await pg.admin(`create function aw_test.inner_kill() returns boolean language sql as 'select pg_terminate_backend(0)';
+    create function aw_test.outer_kill() returns boolean language plpgsql as 'begin return inner_kill(); end';
+    create view aw_test.kill_view as select pg_terminate_backend(0) as k;
+    create function aw_test.fine() returns bigint language plpgsql as 'begin return (select count(*) from job); end'`);
+  try {
+    for (const sql of ['select pg_terminate_backend(0)', 'select "pg_terminate_backend" (0)', 'select PG_CATALOG.PG_Reload_Conf()', "select lo_export(1, '/tmp/x')", 'select 1 limit pg_terminate_backend(0)::int',
+      "select query_to_xml('select 1', true, true, '')", 'select outer_kill()', 'select * from kill_view', 'values (pg_cancel_backend(0))', 'select 1 limit pg_terminate_backend/* x */(0)::int', "select 'pg_reload_conf()'", 'with x as (select pg_switch_wal()) select 1']) {
+      const r = await run(sql); assert.equal(r.ok, false, sql); assert.match(r.error, /outside the read-only transaction/, sql);
+    }
+    if (pg.engine === 'server') {
+    await pg.admin('create extension if not exists dblink');
+    const r = await run("select dblink_exec('dbname=postgres', 'update aw_test.job set status = ''X''')");
+    assert.match(r.error, /dblink_exec\(\) can act outside/);
+  }
+  assert.match((await run('select U&"pg\\005fcancel_backend"(0)')).error, /can't be checked/);
+    for (const sql of ['select fine()', "select count(*), max(at), now(), coalesce(lower('A (b)'), '') from job", 'select gen_random_uuid(), random(), clock_timestamp()', 'select count(*) from pg_locks', "select pg_total_relation_size('job')", 'select id, row_number() over (order by id) from job']) {
+      const r = await run(sql); assert.equal(r.ok, true, `${sql}: ${r.error}`);
+    }
+  } finally { await pg.admin('drop view aw_test.kill_view; drop function aw_test.outer_kill(), aw_test.inner_kill(), aw_test.fine()'); }
+});
+
 test('after a failed query the next still runs, in the right schema and at the same moment', async () => {
   await db.withDatabase(connection, async ({ query }) => {
     const [[t1]] = (await query('select now()')).rows;
@@ -115,7 +141,9 @@ test('a login that can only read is recognised', { skip: !process.env.AW_TEST_PG
   try {
     const r = await db.testConnection({ connection: { ...connection, user: 'aw_reader', password: 'r' } });
     assert.equal(r.identity?.canWrite, false, r.error);
-  } finally { await pg.admin('drop owned by aw_reader; drop role aw_reader'); }
+    await pg.admin('create schema aw_other; create table aw_other.t (id int); grant usage on schema aw_other to aw_reader; grant insert on aw_other.t to aw_reader');
+    assert.equal((await db.testConnection({ connection: { ...connection, user: 'aw_reader', password: 'r' } })).identity?.canWrite, true, 'rights in another schema count too');
+  } finally { await pg.admin('drop schema if exists aw_other cascade; drop owned by aw_reader; drop role aw_reader'); }
 });
 
 test('password command: its output is used; failures and silence stop the run without repeating the command', async () => {

@@ -45,7 +45,7 @@ test('1 when a rule fails, with no way to override; a variable can change a limi
 });
 test('a warning is 1 unless it is accepted', async () => {
   const r = await check('warns');
-  assert.equal(r.code, 1); assert.match(r.out, /name=v2/);
+  assert.equal(r.code, 1); assert.match(r.out, /name=beta/);
   assert.equal((await check('warns', '--allow-warnings')).code, 0);
 });
 test('2 when the check can\'t be completed or doesn\'t exist', async () => {

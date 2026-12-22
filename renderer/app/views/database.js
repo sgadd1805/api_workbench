@@ -55,7 +55,7 @@ function queryHtml(p, q) {
   return `${text('name', 'Name', q.name)}
     ${row('Connection', 'db-databaseId', `<select id="db-databaseId">${pick(p.databases, q.databaseId, 'Choose…')}</select>`)}
     <textarea id="db-sql" class="mono db-sql" rows="10" spellcheck="false" placeholder="SELECT count(*) FROM job WHERE status = {{status}}">${esc(q.sql)}</textarea>
-    <p class="hint">One query (SELECT, WITH, VALUES or TABLE), in a read-only transaction that is always rolled back. <code>{{variables}}</code> come from the active environment and are sent as values: don't put quotes around them.</p>
+    <p class="hint">One query (SELECT, WITH, VALUES or TABLE), in a read-only transaction that is always rolled back: it can't change the database. <code>{{variables}}</code> come from the active environment and are sent as values: don't put quotes around them.</p>
     <div class="spec-row">${st.runId ? busy('Running…') : `<button class="btn-primary small" data-action="db-run" ${q.sql.trim() && q.databaseId ? '' : 'disabled'}>${icon('play')} Run</button>
       <label class="hint" for="db-limit">Show up to</label><select id="db-limit" class="db-short">${options([['50', '50'], ['200', '200'], ['1000', '1,000'], ['5000', '5,000']], String(st.limit))}</select><span class="hint">rows</span>`}
       <span class="grow"></span><button class="btn-ghost small" data-action="db-delete">Delete</button></div>
@@ -154,7 +154,7 @@ function snapshotHtml(p, s) {
   const choices = (value) => pick((taken || []).map((x) => ({ id: x.id, name: snapshotTitle(x) })), value, 'Choose…');
   const compared = r?.queries ? comparedSetHtml(r) : '';
   return `<div class="spec-row wrap">${st.runId ? busy('Reading…') : `<button class="btn-primary small" data-action="db-snap-take" ${ready ? '' : 'disabled'}>Take snapshot</button>
-      <input type="text" id="db-label" aria-label="Label" value="${esc(st.label)}" placeholder="label, e.g. before V2" class="db-column" maxlength="100"/>`}</div>
+      <input type="text" id="db-label" aria-label="Label" value="${esc(st.label)}" placeholder="label, e.g. before the job" class="db-column" maxlength="100"/>`}</div>
     ${r && !r.ok ? errorLine(r.error) : ''}
     ${!taken ? '<p><button class="btn-ghost small" data-action="db-snap-list">Show saved snapshots</button></p>' : !taken.length ? '<p class="hint">None taken yet. Take one before the job and one after it, then compare them.</p>' : `
       <div class="db-taken">${taken.slice().reverse().map((x) => `<div class="db-result"><span class="grow">${esc(x.label || 'Snapshot')} <span class="hint">${esc(when(x.at))} · ${esc(x.connection)} · ${esc(x.counts.map((c) => `${c.name}: ${c.rows}`).join(', '))}</span></span>

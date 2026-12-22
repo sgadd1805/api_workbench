@@ -4,7 +4,7 @@ import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, newReq, addRequest, addFolder, uid } from '../store.js';
 import { buildRequest } from '../http.js';
 import { activeVars, resolve } from '../vars.js';
-import { mappingRows, isInternalMapping, requestForMapping, pathVariables, actuatorBaseFor } from '../actuator.js';
+import { downHealth, mappingRows, isInternalMapping, requestForMapping, pathVariables, actuatorBaseFor } from '../actuator.js';
 import { renderPage, renderAll } from '../views/index.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
@@ -21,6 +21,8 @@ async function call(path, { method = 'GET', body } = {}) {
   const res = await window.electronAPI.doFetch({ id: uid(), ...wire, body: wire.body || undefined });
   if (!res.ok) return { ok: false, error: res.error };
   if (res.status === 204) return { ok: true, status: 204, json: null };
+  const down = path === ENDPOINT.health && downHealth(res.status, res.body);
+  if (down) return { ok: true, status: res.status, json: down };
   if (res.status >= 400) return { ok: false, error: `HTTP ${res.status} from ${wire.url}${res.status === 404 ? ' — is this endpoint exposed (management.endpoints.web.exposure.include)?' : res.status === 401 || res.status === 403 ? ' — check the project\'s auth' : ''}` };
   try { return { ok: true, status: res.status, json: JSON.parse(res.body) }; } catch { return { ok: false, error: `${wire.url} didn't answer with JSON (is that the Actuator address?)` }; }
 }

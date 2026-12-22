@@ -2,6 +2,13 @@
 // requests. Pure functions over the endpoints' JSON (Spring Boot 2 and 3 shapes); the page is
 // views/actuator.js + actions/actuator.js.
 
+// Spring answers /actuator/health with a 503 when any part is down, and the body still says which.
+// → the health document of such an answer, or null for any other error (a gateway's own 503, say)
+export function downHealth(status, body) {
+  if (status !== 503) return null;
+  try { const h = JSON.parse(body); return typeof h?.status === 'string' ? h : null; } catch { return null; }
+}
+
 // /actuator/health → [{ name, status, depth, details }] (components nested by depth)
 export function healthRows(health, name = 'application', depth = 0, out = []) {
   if (!health || typeof health !== 'object') return out;
