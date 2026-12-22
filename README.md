@@ -459,6 +459,9 @@ Choose the protocol in the method dropdown.
     branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
     Uncommitted changes aren't part of it.
+  - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
+    into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
+    with the next file; scrolling, clicking in the text or pressing a key pauses it.
   - **Worktrees and clones:** every worktree of the repository and other clones of it, with branch, uncommitted
     files and commits ahead or behind. Click one to move the project there: its code folder and the files it names
     inside it (bodies, .proto files, certificates, specs, task folders) follow, and so do request files kept in sync.

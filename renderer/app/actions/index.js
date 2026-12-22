@@ -75,7 +75,7 @@ export { onFuzzInput, onFuzzChange } from './fuzz.js';
 export { onAudioInput, onAudioChange } from './audio.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
-export { onGitPageInput, onGitPageChange, onGitPageKey, wireGitPage, refreshGit } from './gitpage.js';
+export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';
 export { applyAppearance, applyAiSetting, wireLayoutDrag, onSettingsInput, onSettingsChange, openSide, sendToTool, showShortcuts } from './layout.js';
 export { onRowInput } from './rows.js';

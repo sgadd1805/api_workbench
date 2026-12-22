@@ -954,3 +954,10 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .run-row { cursor: pointer; padding: 5px 6px; border-bottom: 1px solid var(--border); }
 .run-row:hover, .run-row:focus-visible { background: var(--input-bg); }
 .run-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-at { white-space: nowrap; }
+.auto-scroll { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-size: 12px; }
+.auto-scroll .row-btn { align-items: center; gap: 4px; min-width: 20px; justify-content: center; }
+.auto-scroll .row-btn[disabled] { opacity: .4; cursor: default; }
+.gp-bar { flex-wrap: wrap; row-gap: 4px; }
+.gp-bar .gp-path { flex: 1 1 160px; min-width: 120px; }
+.gp-bar button { white-space: nowrap; }
