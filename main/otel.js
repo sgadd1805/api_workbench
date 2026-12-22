@@ -159,4 +159,8 @@ function register(ipcMain) {
   ipcMain.handle('otel-recent', () => recent());
 }
 
-module.exports = { start, stop, ingestHttp, normalize, trace, recent, Req, register, setListener: (fn) => { onSpans = fn; } };
+// Received traces are only held in memory. bytes: about, from their spans.
+const held = () => { let bytes = 0; for (const t of traces.values()) bytes += JSON.stringify(t.spans).length; return { bytes, files: traces.size }; };
+const clearAll = () => traces.clear();
+
+module.exports = { held, clearAll, start, stop, ingestHttp, normalize, trace, recent, Req, register, setListener: (fn) => { onSpans = fn; } };

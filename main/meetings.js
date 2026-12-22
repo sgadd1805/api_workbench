@@ -79,8 +79,10 @@ function createMeetings({ dir, now = () => new Date() }) {
   const tracksOf = (id) => { if (current?.id === id) throw new Error('Stop the recording first'); return TRACKS.filter((t) => fs.existsSync(path.join(folderOf(id), `${t}.ogg`))); };
   function rename({ id, title }) { save(folderOf(id), { ...infoOf(id), title: String(title).slice(0, 200) }); return {}; }
   function remove({ id }) { const folder = folderOf(id); if (current?.id === id) throw new Error('Stop the recording first'); fs.rmSync(folder, { recursive: true, force: true }); return {}; }
+  // Not one being recorded, but also folders without sound
+  function clear() { let ids = []; try { ids = fs.readdirSync(dir).filter((n) => ID.test(n) && n !== current?.id); } catch { /* none yet */ } for (const id of ids) remove({ id }); }
   const read = ({ id, track }) => ({ bytes: fs.readFileSync(fileOf(id, track)) });
-  return { start, write, finish, list, rename, remove, read, fileOf, folderOf, infoOf, tracksOf, recording: () => current?.id || null };
+  return { start, write, finish, list, rename, remove, clear, read, fileOf, folderOf, infoOf, tracksOf, recording: () => current?.id || null };
 }
 
 // Copies a track to where the person chose. Another kind of file than .ogg is made by ffmpeg, when it's there.
@@ -91,13 +93,16 @@ function convert(from, to, ffmpeg) {
   });
 }
 
+let made = null;
+const recordings = () => (made ||= createMeetings({ dir: path.join(require('electron').app.getPath('userData'), 'recordings') }));
+
 function register(ipcMain) {
   const { app, dialog, shell, session, systemPreferences, powerSaveBlocker } = require('electron');
   const { capture, isAppPage } = require('./security');
   const { findExecutable } = require('./audio');
   const whisper = require('./whisper');
-  let made = null, awake = null, texts = null, checking = null;
-  const meetings = () => (made ||= createMeetings({ dir: path.join(app.getPath('userData'), 'recordings') }));
+  let awake = null, texts = null, checking = null;
+  const meetings = recordings;
   const transcripts = (e) => (texts ||= createTranscripts({ meetings: meetings(), whisper, progress: (p) => { if (!e.sender.isDestroyed()) e.sender.send('meeting-progress', p); } }));
   const rest = () => { if (awake != null) powerSaveBlocker.stop(awake); awake = null; };
   const handle = (name, fn) => ipcMain.handle(name, async (e, args = {}) => { try { return { ok: true, ...(await fn(args, e)) }; } catch (err) { return { ok: false, error: err.message }; } });
@@ -141,4 +146,4 @@ function register(ipcMain) {
   app.on('before-quit', () => { if (made?.recording()) made.finish(); texts?.end(texts.running()); checking?.abort(); });
 }
 
-module.exports = { createMeetings, convert, register };
+module.exports = { createMeetings, recordings, convert, register };

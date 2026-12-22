@@ -1,4 +1,5 @@
 // Main window entry point (index.html).
+import { initLocalHistory } from './actions/localhistory.js';
 import { resetEdits, track } from './edits.js';
 import { initMcp } from './mcp.js';
 import { $ } from '../shared/html.js';
@@ -66,6 +67,7 @@ if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be 
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
 onRenderAll(() => { followFolder(); followCommands(); }); followFolder();
+initLocalHistory();
 initFiles();
 initCommands();
 initMeetings();

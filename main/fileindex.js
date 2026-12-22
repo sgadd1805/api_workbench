@@ -57,10 +57,14 @@ const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking']);
 function register(ipcMain) {
   const { app } = require('electron');
   const { windows, alive } = require('./windows');
+  const { localHistory } = require('./localhistory');
   let index = null;
   ipcMain.handle('file-index', (_e, { op, ...args }) => {
     if (!OPS.has(op) || typeof args.folder !== 'string' || !path.isAbsolute(args.folder)) return { ok: false, error: 'No such folder' };
-    index ||= createIndex(path.join(app.getPath('userData'), 'file-index'), (m) => alive(windows.main)?.webContents.send('file-index', m));
+    index ||= createIndex(path.join(app.getPath('userData'), 'file-index'), (m) => {
+      if (m.event === 'changed') localHistory().changed(m.folder, m.paths);
+      alive(windows.main)?.webContents.send('file-index', m);
+    });
     return index.ask(op, args);
   });
 }

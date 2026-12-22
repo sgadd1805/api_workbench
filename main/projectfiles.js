@@ -103,10 +103,14 @@ function draftsIn(dir) {
 function register(ipcMain) {
   const { app, shell } = require('electron');
   const drafts = draftsIn(path.join(app.getPath('userData'), 'drafts'));
+  const history = require('./localhistory').localHistory();
   const ops = {
-    read: async (o) => { const draft = await drafts.get(o.path); try { return { ...(await read(o)), draft }; } catch (err) { if (err.code === 'ENOENT') return { gone: true, draft }; throw err; } },
-    write, check, create, rename, drafts: drafts.list, keep: drafts.keep, drop: drafts.drop,
-    trash: async ({ path: p }) => { await shell.trashItem(full(p)); return {}; },
+    read: async (o) => { const draft = await drafts.get(o.path); try { const r = await read(o); if (r.text !== undefined) history.note(o.path, 'opened'); return { ...r, draft }; } catch (err) { if (err.code === 'ENOENT') return { gone: true, draft }; throw err; } },
+    // What a save replaces is kept too.
+    write: async (o) => { await history.note(o.path, 'opened'); const r = await write(o); if (!r.changed) history.note(o.path, 'saved'); return r; },
+    rename: async (o) => { const r = await rename(o); await history.moved(o.from, o.to); return r; },
+    check, create, drafts: drafts.list, keep: drafts.keep, drop: drafts.drop,
+    trash: async ({ path: p }) => { await history.note(p, 'deleted'); await shell.trashItem(full(p)); return {}; },
     reveal: async ({ path: p }) => { shell.showItemInFolder(full(p)); return {}; },
   };
   ipcMain.handle('project-file', async (_e, { op, ...args }) => {

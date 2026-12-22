@@ -64,7 +64,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], tokenSourc
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], more: false }, // Project Commands (projectcommands.js). open: entry → its name
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'swagger'
+  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'swagger'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
