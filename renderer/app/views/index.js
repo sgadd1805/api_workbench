@@ -80,9 +80,13 @@ export function renderHistoryViews() {
 
 const drawRequest = () => { renderSplit(); renderRequestPanel(); renderResponsePanel(); };
 
+let afterAll = () => {};
+export const onRenderAll = (fn) => { afterAll = fn; };
+
 export function renderAll() {
   syncGroups();
   document.getElementById('dev-toolbar').hidden = !DB.settings.layout.session;
   renderTopbar(); renderActivityBar(); renderSidebar(); renderEditors(drawRequest); renderTabBar(); renderPage(); drawRequest();
   renderCompare(); renderSidePanel(); renderPanel(); renderStatusBar();
+  afterAll();
 }

@@ -1,7 +1,7 @@
 // Navigation, tabs and sending, used by several action groups and by events.js.
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, findReq, activeTab, activateTab, tabFor, addRequest, currentProject } from '../store.js';
-import { closeKey, isReq, idOf, currentKey, showing, reqKey } from '../groups.js';
+import { closeKey, isReq, isFile, idOf, currentKey, showing, reqKey } from '../groups.js';
 import { recordHistory } from '../history.js';
 import { ensureProjectSpecs } from '../openapi/registry.js';
 import { attachValidation } from '../verify.js';
@@ -10,6 +10,7 @@ import { waitForTasks } from './tasks.js';
 import { send, newSendId, cancelSend } from '../http.js';
 import { renderAll } from '../views/index.js';
 import { sendStreamRequest } from './protocols.js';
+import { openFile, askUnsaved, filesClosed } from './files.js';
 import { LATE } from '../logwatch.js';
 
 // Opens the request in its tab (creating the tab if needed) and shows the editor.
@@ -29,8 +30,11 @@ export { attachValidation };
 const loaded = new Set(); // pages that were opened by their own action, which reads what they need
 export function setPage(page) { S.page = page; if (page !== 'request') loaded.add(page); renderAll(); }
 
-export function closeTabs(keys) {
+// Files with unsaved changes are asked about first.
+export function closeTabs(keys) { if (!askUnsaved(keys, () => closeNow(keys))) closeNow(keys); }
+function closeNow(keys) {
   for (const key of keys) { const tab = closeKey(key); if (tab?.sending) cancelSend(tab.sending); }
+  filesClosed(keys);
   renderAll();
 }
 
@@ -42,6 +46,7 @@ export const bindPages = (table) => { actions = table; };
 
 export function showTab(key) {
   if (isReq(key)) return openReq(idOf(key));
+  if (isFile(key)) return openFile(idOf(key), { keep: true });
   const page = idOf(key);
   if (!loaded.has(page) && actions[PAGE_ACTION[page]]) { loaded.add(page); return actions[PAGE_ACTION[page]]({}); }
   return setPage(page);

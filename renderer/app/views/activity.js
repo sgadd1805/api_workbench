@@ -9,9 +9,11 @@ import { gitSideHtml } from './gitpage.js';
 import { branchSideHtml } from './branches.js';
 import { databaseListHtml } from './database.js';
 import { taskListHtml } from './tasks.js';
+import { fileTreeHtml } from './files.js';
+import { fileSearchHtml } from './filesearch.js';
 import { keepingPlace } from './keep.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['tools', 'Tools', 'tools']];
 // The page whose lists a view holds.
 export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', database: 'database', tasks: 'run' };
 const L = () => DB.settings.layout;
@@ -34,7 +36,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, tools: toolsHtml };
+const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'] };
 
@@ -47,6 +49,6 @@ export function renderSideView() {
   const open = PAGE[view];
   keepingPlace(el, () => {
     el.innerHTML = `<div class="side-view-head"><span class="grow">${TITLE[view]}</span>${open ? `<button class="btn-ghost small" data-action="${open[0]}" title="${open[1]}">${view === 'git' ? 'Graph' : 'Open'}</button>` : ''}</div>
-      <div class="side-view-body side-${view}" ${['git', 'branches'].includes(view) ? '' : `data-scroll="view-${view}"`}>${html()}</div>`;
+      <div class="side-view-body side-${view}" ${['git', 'branches', 'files', 'search'].includes(view) ? '' : `data-scroll="view-${view}"`}>${html()}</div>`;
   });
 }
