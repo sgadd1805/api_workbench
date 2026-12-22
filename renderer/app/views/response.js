@@ -14,7 +14,7 @@ import { logEntriesHtml, searchResultsHtml } from './tasks.js';
 import { viewerHtml } from './viewer.js';
 import { ignoreRulesFor } from '../snapshot.js';
 import { streamPanelHtml } from './kinds.js';
-import { kindOf } from '../store.js';
+import { isLive } from '../protocols.js';
 
 const byteSize = (s) => new TextEncoder().encode(s).length;
 const fmtSize = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
@@ -162,7 +162,7 @@ export function responseHtml(res, assertions, slot, resTab = 'body') {
 export function renderResponsePanel() {
   const el = $('response-panel');
   const t = activeTab();
-  if (S.req && ['ws', 'sse'].includes(kindOf(S.req))) { el.innerHTML = streamPanelHtml(S.req, t); return; }
+  if (S.req && isLive(S.req, t)) { el.innerHTML = streamPanelHtml(S.req, t); return; }
   if (t?.sending && !t.response) { el.innerHTML = '<span class="hint">Sending…</span>'; return; }
   el.innerHTML = responseHtml(t?.response, S.req?.assertions, null, t?.resTab);
 }

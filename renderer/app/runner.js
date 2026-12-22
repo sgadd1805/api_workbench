@@ -116,6 +116,7 @@ export function varsUsed(r) {
   const texts = [r.url, ...r.headers.flatMap((h) => [h.k, h.v]), r.body?.text, r.body?.file, ...(r.body?.form || []).flatMap((x) => [x.k, x.v]),
     r.auth?.token, r.auth?.user, r.auth?.pass, r.graphql?.query, r.graphql?.variables];
   const out = new Set();
+  texts.push(r.graphql?.subscription?.url, r.graphql?.subscription?.params);
   for (const t of texts) for (const m of String(t || '').matchAll(/\{\{\s*([^}$\s][^}]*?)\s*\}\}/g)) out.add(m[1]);
   return [...out];
 }

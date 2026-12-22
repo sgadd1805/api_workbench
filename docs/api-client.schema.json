@@ -1413,7 +1413,28 @@
             "query": {
               "type": "string"
             },
-            "variables": {}
+            "variables": {},
+            "subscription": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "How a subscription connects, when the query is one.",
+              "properties": {
+                "over": {
+                  "enum": [
+                    "ws",
+                    "sse"
+                  ],
+                  "description": "WebSocket (default) or Server-Sent Events."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Only if it differs from the request's url."
+                },
+                "connectionParams": {
+                  "description": "Sent when the WebSocket opens (connection_init). Default: the request's Authorization header."
+                }
+              }
+            }
           }
         },
         "ws": {
