@@ -266,3 +266,13 @@ test('fuzzing: "no credentials" also leaves out a sign-in done while sending', (
   const none = fuzzCases(analysis, { parameters: [] }, wire, {}).find((c) => c.label === 'no credentials').mutate({ ...wire, auth: AUTHS.digest });
   assert.deepEqual([none.headers, none.auth], [{}, undefined]);
 });
+
+test('WebSocket and event streams: the app hands the sign-in to the main process', async () => {
+  const { startStream } = await import('../renderer/app/protocols.js');
+  const calls = [], api = globalThis.window.electronAPI;
+  Object.assign(api, { wsConnect: async (o) => { calls.push(['ws', o]); return { ok: true }; }, sseStart: async (o) => { calls.push(['sse', o]); return { ok: true }; } });
+  for (const kind of ['ws', 'sse']) for (const type of ['aws', 'digest']) await startStream(locOf({ kind, url: 'https://x.test/a', auth: AUTHS[type] }), {});
+  assert.deepEqual(calls.map(([k, o]) => [k, o.auth]), [['ws', AUTHS.aws], ['ws', AUTHS.digest], ['sse', AUTHS.aws], ['sse', AUTHS.digest]]);
+  await assert.rejects(streamHeaders(calls[1][1]), /Digest auth only works for HTTP/);
+  assert.match((await streamHeaders(calls[0][1])).headers.authorization, /^AWS4-HMAC-SHA256/);
+});

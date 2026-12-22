@@ -143,8 +143,8 @@ export async function startStream(loc, tab) {
   onChange(tab, true);
   const headers = Object.fromEntries(Object.entries(wire.headers).filter(([k]) => !/^content-type$/i.test(k)));
   const res = kind === 'ws'
-    ? await window.electronAPI.wsConnect({ id: connId, url, headers, network: wire.network })
-    : await window.electronAPI.sseStart({ id: connId, url, headers, network: wire.network });
+    ? await window.electronAPI.wsConnect({ id: connId, url, headers, network: wire.network, auth: wire.auth })
+    : await window.electronAPI.sseStart({ id: connId, url, headers, network: wire.network, auth: wire.auth });
   if (!res.ok) { tab.stream.state = 'closed'; tab.stream.events.unshift({ dir: 'sys', error: true, at: Date.now(), data: res.error }); onChange(tab, true); }
 }
 
