@@ -6,7 +6,7 @@
 // code. Without a stack trace: the logger and the message, with ids, times and numbers taken out.
 //
 // Options (renderer/app/logscan.js scanOptions): { patterns: [{ label, source, flags }], idPattern: a regular expression
-//   whose first group (or whole match) is a record's id, packages: [prefix of the project's own packages] }
+//   whose first group that matched (or whole match) is a record's id, packages: [prefix of the project's own packages] }
 const LIMITS = { groups: 200, tracked: 5000, ids: 100, variants: 5, example: 80, line: 4000 }; // tracked: groups counted; line: characters of a line that are looked at
 
 // Frames that are never the project's own code, when it doesn't say which packages are.
@@ -62,9 +62,28 @@ function ownFrame(list, packages) {
   return null;
 }
 
+// The project's record id pattern, or null without one
+function idPatternFrom(idPattern) {
+  if (!idPattern) return null;
+  try { return new RegExp(idPattern, 'g'); } catch (err) { throw new Error(`The record id pattern isn't a valid regular expression: ${err.message}`); }
+}
+// The ids in a text: each match's first group that took part, or the whole match
+const idsIn = (text, re) => [...text.matchAll(re)].map((m) => m.slice(1).find((x) => x !== undefined) ?? m[0]).filter(Boolean);
+
+// The date and time a log line starts with (at most two words before it, e.g. a pod and a level), or a JSON line's own;
+// '' without one. A date later in the line is part of the message.
+function stampOf(text) {
+  if (/^\s*\{/.test(text)) {
+    let o; try { o = JSON.parse(text); } catch { return ''; }
+    const v = ['@timestamp', 'timestamp', 'time', 'ts', 'datetime'].map((k) => o?.[k]).find((x) => x !== undefined);
+    return typeof v === 'number' && v > 1e11 && v < 1e14 ? new Date(v).toISOString() : STAMP.exec(String(v ?? ''))?.[0] || '';
+  }
+  const m = STAMP.exec(text);
+  return m && /^\s*(?:\S+\s+){0,2}\S?$/.test(text.slice(0, Math.min(m.index, 300))) && m.index < 300 ? m[0] : '';
+}
+
 function compile({ patterns = [], idPattern = '', packages = [] } = {}) {
-  let ids = null;
-  if (idPattern) { try { ids = new RegExp(idPattern, 'g'); } catch (err) { throw new Error(`The record id pattern isn't a valid regular expression: ${err.message}`); } }
+  const ids = idPatternFrom(idPattern);
   const tests = patterns.flatMap(({ label, source, flags }) => { try { return [[label, new RegExp(source, flags)]]; } catch { return []; } });
   return { ids, tests, packages: packages.map((p) => (/[.$]$/.test(p) ? p : `${p}.`)) };
 }
@@ -95,9 +114,9 @@ function scanner(options) {
       groups.set(key, g);
     }
     g.count++;
-    g.last = { at: first.at, stamp: STAMP.exec(first.text)?.[0] || '' }; g.first ||= g.last;
+    g.last = { at: first.at, stamp: stampOf(first.text) }; g.first ||= g.last;
     if (g.messages.size < LIMITS.variants) g.messages.add(plain(message).slice(0, 500));
-    if (ids) for (const { text } of entry) for (const m of text.matchAll(ids)) { const id = m[1] ?? m[0]; if (id) g.ids.add(id); }
+    if (ids) for (const { text } of entry) for (const id of idsIn(text, ids)) g.ids.add(id);
   }
 
   function result() {
@@ -108,12 +127,12 @@ function scanner(options) {
   return { add, result };
 }
 
-// Lines in order → entries
-function scanLines(lines, options) {
-  const scan = scanner(options); let entry = null;
-  for (const l of lines) { if (l.cont && entry) entry.push(l); else { if (entry) scan.add(entry); entry = [l]; } }
-  if (entry) scan.add(entry);
-  return scan.result();
+// Calls fn with each entry of some lines.
+function entriesOf(lines, fn) {
+  let entry = null;
+  for (const l of lines) { if (l.cont && entry) entry.push(l); else { if (entry) fn(entry); entry = [l]; } }
+  if (entry) fn(entry);
 }
+function scanLines(lines, options) { const scan = scanner(options); entriesOf(lines, scan.add); return scan.result(); }
 
-module.exports = { scanner, scanLines, LIMITS };
+module.exports = { scanner, scanLines, entriesOf, idPatternFrom, idsIn, stampOf, LIMITS };

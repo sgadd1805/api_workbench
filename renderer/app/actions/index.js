@@ -32,6 +32,7 @@ import { loadActions } from './load.js';
 import { fuzzActions } from './fuzz.js';
 import { audioActions } from './audio.js';
 import { databaseActions } from './database.js';
+import { timelineActions } from './timeline.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
 import { proxyActions } from './proxy.js';
@@ -60,6 +61,7 @@ export const ACTIONS = {
   ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions,
+  ...timelineActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -93,6 +95,7 @@ export { onRunnerInput, onRunnerChange } from './runner.js';
 export { onLoadInput } from './load.js';
 export { onFuzzInput, onFuzzChange } from './fuzz.js';
 export { onAudioInput, onAudioChange } from './audio.js';
+export { onTimelineInput, onTimelineChange } from './timeline.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
