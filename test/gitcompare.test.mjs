@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { firstSides } from '../renderer/app/branches.js';
 
-const { compareBranches, compareFile, branchesIn } = createRequire(import.meta.url)('../main/gitcompare.js');
+const { compareBranches, compareFile, comparePatches, branchesIn } = createRequire(import.meta.url)('../main/gitcompare.js');
 const hasGit = (() => { try { execFileSync('git', ['--version']); return true; } catch { return false; } })();
 const skip = !hasGit && 'git not installed';
 const g = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -46,6 +46,18 @@ test('since they split, everything, and without spaces', { skip }, async (t) => 
   assert.match((await compareFile({ ...sides, from: r.from, to: r.to, file: 'dir/new name.txt', was: 'old name.txt' })).text, /rename from/);
   await assert.rejects(compareBranches({ ...sides, b: local(one, 'nope') }), /nope is gone/);
   await assert.rejects(compareBranches({ ...sides, b: local(one, '--output=x') }), /not a valid/);
+});
+
+test('many patches at once, with limits', { skip }, async (t) => {
+  const { one } = makeRepo(t), sides = { folder: one, a: local(one, 'main'), b: local(one, 'fix') };
+  const { files, from, to } = await compareBranches(sides), all = { ...sides, from, to, files };
+  const { patches } = await comparePatches(all);
+  assert.equal(patches.length, 3); assert.match(patches[0].text, /\+three/); assert.match(patches[2].text, /rename from old name/);
+  assert.ok(patches.every((p) => !p.truncated));
+  const cut = (await comparePatches({ ...all, each: 60, all: 100 })).patches;
+  assert.deepEqual(cut.map((p) => [!!p.truncated, !!p.left]), [[true, false], [true, false], [false, true]]);
+  assert.ok(cut[0].text.endsWith('\n'), 'cut at the end of a line');
+  await assert.rejects(comparePatches({ ...all, from: '--output=x' }), /./);
 });
 
 test('a branch that only another clone has, without fetching it', { skip }, async (t) => {
