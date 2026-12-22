@@ -1,5 +1,5 @@
 'use strict';
-// Servers the app reads from on your behalf (GitLab: main/gitlab.js): their addresses and tokens, in connections.json in userData, and
+// Servers the app reads from on your behalf (GitLab: main/gitlab.js, Rally: main/rally.js): their addresses and tokens, in connections.json in userData, and
 // asking them something (main/aws.js does that too, and keeps its own credentials). A token is sealed like every other secret (main/vault.js), never reaches the page, and is only ever sent to
 // the server it was given for.
 const fs = require('fs');

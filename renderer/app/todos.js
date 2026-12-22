@@ -1,6 +1,6 @@
 // The to-do list (sidebar → To-do list): one list for the whole app, kept in db.json and nowhere else.
 // Todo: { id, text, done, tickets: ['US1234'], createdAt, doneAt | null }, in the order shown. tickets are Rally IDs
-// typed by hand; nothing here talks to Rally.
+// typed by hand; what Rally says about them is in rally.js.
 import { DB, uid } from './store.js';
 
 // The IDs read out of ordinary text: user stories, defects and tasks. In the Tickets field any letters + number will do.
