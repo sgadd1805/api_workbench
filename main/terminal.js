@@ -133,6 +133,7 @@ function stop(id) {
   open.delete(id);
   try { s.pty.kill(); } catch { /* it ended by itself */ }
 }
+const processes = () => [...open].map(([id, s]) => ({ id, pid: s.pty.pid })); // for main/perf.js
 function stopAll(sender) { for (const [id, s] of open) if (!sender || s.sender === sender) stop(id); }
 
 function openExternal(cwd) {
@@ -162,4 +163,4 @@ function register(ipcMain) {
   ipcMain.handle('term-open-external', (_e, cwd) => openExternal(cwd));
 }
 
-module.exports = { listShells, shellCommand, forWindowsShell, interactiveShell, shellEnv, stopAll, register };
+module.exports = { listShells, shellCommand, forWindowsShell, interactiveShell, shellEnv, stopAll, processes, register };

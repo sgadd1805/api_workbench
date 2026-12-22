@@ -28,7 +28,8 @@ const view = ([id, title, name], action = 'show-view') => ({ id, title, name, ac
 const PAIRED = { branches: 'branches-toggle', swagger: 'swagger-icon' }; // views that open their page as well
 export const ICONS = [...VIEWS.slice(0, -1).map((v) => view(v, PAIRED[v[0]])),
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
-  { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') }, view(VIEWS.at(-1))];
+  { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
+  { id: 'performance', title: 'Performance', name: 'pulse', action: 'open-performance', on: () => showing('performance') }, view(VIEWS.at(-1))];
 export const barIcons = () => inOrder(ICONS.map((x) => x.id), L().barOrder);
 
 export function renderActivityBar() {
@@ -45,7 +46,7 @@ const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
   ['Watch traffic', [['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
-  ['More', [['side-toggle-notes', 'Notes', 'edit'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio']]],
+  ['More', [['side-toggle-notes', 'Notes', 'edit'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse']]],
 ];
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');

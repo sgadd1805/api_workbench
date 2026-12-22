@@ -326,6 +326,8 @@ export function onTerminalKey(e) {
   if (!mac && e.altKey && e.key.startsWith('Arrow')) { focusPane(e.key === 'ArrowRight' ? 1 : -1); return true; }
   return false;
 }
+// A shell by its id, for the Performance page.
+export function shellInfo(id) { const p = paneOf(id); return p && { name: T.tabs.find((t) => t.panes.includes(p)).name || p.program || p.shell, cwd: p.cwd, close: () => closePane(p) }; }
 export const inTerminal = (el) => !!el.closest?.('.xterm');
 
 function renameTab(id) {

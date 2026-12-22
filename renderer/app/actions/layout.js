@@ -1,6 +1,7 @@
 // Window frame actions: split view, side panel (Spec / Git / Tools, incl. pop-out), Session toolbar,
 // theme and zoom, top-bar menus, notifications, keyboard-shortcut sheet, settings page.
 import { onHistorySetting } from './localhistory.js';
+import { onPerfSetting } from './perf.js';
 import { $, esc } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
@@ -188,7 +189,7 @@ export function applyAiSetting() {
 
 export function onSettingsChange(el) {
   if (el.id === 'set-ai') { DB.settings.ai = el.checked; applyAiSetting(); saveDB(); renderAll(); return true; }
-  if (onHistorySetting(el)) return true;
+  if (onHistorySetting(el) || onPerfSetting(el)) return true;
   if (el.id === 'set-encrypt') { setEncryption(el.checked); return true; }
   if (onMcpSettingChange(el)) return true;
   if (el.dataset.aiSection) { DB.settings.aiPrompt[el.dataset.aiSection] = el.checked; applyAiSetting(); saveDB(); return true; }

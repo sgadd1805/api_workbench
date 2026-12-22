@@ -127,6 +127,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onMockHit: (cb) => { ipcRenderer.on('mock-hit', (_e, h) => cb(h)); },
   gitCheckout: (opts) => inv('git-checkout', opts),
   gitFetch: (folder) => inv('git-fetch', folder),
+  // main/perf.js. level: 0 off, 1 for the status bar, 2 with processes
+  perfWatch: (level, folder) => inv('perf-watch', { level, folder }),
+  onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },
   // main/terminal.js
   termShells: () => inv('term-shells'),
   termStart: (opts) => inv('term-start', opts),

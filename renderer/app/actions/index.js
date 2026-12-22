@@ -14,6 +14,7 @@ import { searchActions, bindSearchActions } from './search.js';
 import { gitActions } from './git.js';
 import { gitPageActions } from './gitpage.js';
 import { spaceActions } from './space.js';
+import { perfActions } from './perf.js';
 import { localHistoryActions } from './localhistory.js';
 import { branchActions } from './branches.js';
 import { fileActions } from './files.js';
@@ -60,7 +61,7 @@ import { swaggerActions } from './swagger.js';
 export const ACTIONS = {
   ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
-  ...localHistoryActions, ...spaceActions,
+  ...localHistoryActions, ...spaceActions, ...perfActions,
   ...timelineActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },

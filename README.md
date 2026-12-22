@@ -585,6 +585,13 @@ Choose the protocol in the method dropdown.
     and Shift+F10 opens the menu.
   - Focus outlines are always visible.
   - Icon-only buttons are labelled.
+- **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
+  - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
+    *Hide from the status bar* takes it away; Settings brings it back.
+  - The **page** charts all four over 2 minutes, 15 minutes or an hour (point at a line for the reading), and lists each task and terminal
+    with everything it started: processor, memory, processes and running time, with a button to stop it. Click a heading to sort.
+  - Readings are taken every 5 seconds for the status bar and every 2 while the page is open, and only while one of them is shown. They stay in
+    memory and are gone when the app closes. On Windows, a PowerShell process in the background takes them.
 - **Audio** (its icon in the left bar, or ⌘K → *Audio*): record meetings, record from the microphone, and send text as sound.
   - **Record meeting** records your microphone and the computer's sound (the other people, from any meeting app) at the same
     time, each on its own track plus one with both. Nothing is captured until you press it. Tell people you are recording.
@@ -771,6 +778,7 @@ main/
   logscan.js, timeline.js   A log's errors grouped by cause; the log entries that name a record
   serverlogs.js         Server log sources (ssh / kubectl / docker / files): tail commands and search
   backup.js             Files a full backup carries (.proto files with imports, certificates); restoring missing ones
+  perf.js               Performance: processor, memory, disk, network and processes on each system
   otel.js               OpenTelemetry receiver (OTLP/HTTP + gRPC) and per-trace span store
   history.js            history.json (redacted)
   timings.js            timings.json: response times per request (trends)

@@ -109,6 +109,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
+  page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed');
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');

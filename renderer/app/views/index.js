@@ -19,6 +19,7 @@ import { gitPageHtml } from './gitpage.js';
 import { branchesPageHtml } from './branches.js';
 import { versionsPageHtml } from './localhistory.js';
 import { spacePageHtml } from './space.js';
+import { perfPageHtml } from './perf.js';
 import { renderSidebar } from './sidebar.js';
 import { syncGroups } from '../groups.js';
 import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, swappingFocus } from './editors.js';
@@ -41,7 +42,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 
