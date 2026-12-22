@@ -1110,3 +1110,14 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .cmd-item.open { background: var(--hover-1); } .cmd-body { padding: 2px 10px 8px 34px; font-size: 12px; } .cmd-body p { margin: 0 0 6px; }
 .cmd-body pre { margin: 0 0 6px; padding: 6px 8px; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .cmd-does { display: flex; flex-wrap: wrap; gap: 6px; } .cmd-problem { display: flex; gap: 6px; margin: 4px 8px; padding: 6px 8px; border: 1px solid var(--warning); border-radius: 4px; font-size: 12px; overflow-wrap: anywhere; } .cmd-problem .icon { flex: none; margin-top: 2px; color: var(--warning); }
+
+/* ---- Meeting recordings (views/meetings.js) */
+.meet-dot, .activity-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; }
+.activity-dot { position: absolute; top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--bar-bg); }
+.btn-primary .meet-dot { background: #fff; margin-right: 3px; } .meet-status { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.meet-now { padding: 10px 12px; margin-bottom: 10px; border: 1px solid #e5484d; border-radius: 6px; background: color-mix(in srgb, #e5484d 9%, transparent); } .meet-now .row { align-items: center; } .meet-now .grow { flex: 1; }
+.meet-now:not(.paused) .meet-dot, .meet-status .meet-dot { animation: meet 1.6s ease-in-out infinite; } @keyframes meet { 50% { opacity: .35; } } @media (prefers-reduced-motion: reduce) { .meet-dot { animation: none !important; } }
+#meetings { margin-bottom: 16px; } .meet-level .net-label { flex: none; width: 130px; }
+.meet-level { display: flex; align-items: center; gap: 8px; margin-top: 7px; } .meet-meter { flex: none; width: 180px; height: 6px; border-radius: 3px; background: var(--hover-2); overflow: hidden; } .meet-meter i { display: block; width: 0; height: 100%; background: var(--success); transition: width .15s linear; }
+.meet-list { max-width: 820px; margin: 6px 0; } .meet-item { border-bottom: 1px solid var(--border); } .meet-row { display: flex; align-items: center; gap: 8px; min-height: 32px; } .meet-row .item-name { flex: 1; min-width: 0; } .meet-row .hint { white-space: nowrap; }
+.meet-play { display: flex; align-items: center; gap: 10px; padding: 2px 0 10px 30px; } .meet-play meeting-player { flex: 1; } .meet-play audio { display: block; width: 100%; height: 34px; }

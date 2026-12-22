@@ -4,7 +4,8 @@
 //     e.g. a site in the login window, is refused even if it somehow reached ipcRenderer;
 //   - permission requests (camera, microphone, location, notifications, MIDI, USB …) are denied, except
 //     the clipboard for the app's own pages (Copy buttons); sites in the login window get none;
-//     (the Audio page's recording runs ffmpeg / sox from the main process instead: main/audio.js);
+//     (the Audio page's WAV recording runs ffmpeg / sox from the main process instead: main/audio.js); a meeting recording gets
+//     the microphone and the computer's sound, for the page and the moment Record was pressed in (capture; main/meetings.js);
 //   - <webview> can't be attached;
 //   - webPreferences for app windows: sandboxed, isolated, no Node, and no spellchecker off macOS
 //     (Chromium's would download dictionaries from Google; macOS uses the system's, offline).
@@ -42,12 +43,19 @@ const webPreferences = (extra = {}) => ({
 // Copy buttons: Electron checks writeText as 'clipboard-read' (and requests 'clipboard-sanitized-write').
 const CLIPBOARD = new Set(['clipboard-read', 'clipboard-sanitized-write']);
 
+// What a page may capture now: { page: webContents id, mic, computer, until } | null
+let allowed = null;
+const capture = { allow(what) { allowed = what; }, can: (what, page = allowed?.page) => !!allowed?.[what] && allowed.page === page && Date.now() < allowed.until };
+// 'media' is only ever sound: a request that wants the camera too is refused.
+const captures = (wc, permission, details) => (permission === 'media' ? (details?.mediaTypes || []).join() === 'audio' && capture.can('mic', wc?.id) : permission === 'display-capture' && capture.can('computer', wc?.id));
+
 function harden(app, session) {
   // Checks only pass an origin ("file:///"), so the page's own URL decides whether it's an app page.
   const allow = (wc, permission, url) => CLIPBOARD.has(permission) && (isAppPage(wc?.getURL?.()) || isAppPage(url));
   const setup = (ses) => {
-    ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allow(wc, permission, details?.requestingUrl)));
-    ses.setPermissionCheckHandler((wc, permission, origin) => allow(wc, permission, origin));
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allow(wc, permission, details?.requestingUrl) || (isAppPage(wc?.getURL?.()) && captures(wc, permission, details))));
+    // The check also decides whether microphones are listed by name, to choose one. Using one still takes a request.
+    ses.setPermissionCheckHandler((wc, permission, origin, details) => allow(wc, permission, origin) || (permission === 'media' && details?.mediaType !== 'video' && isAppPage(wc?.getURL?.())));
   };
   setup(session.defaultSession);
   app.on('session-created', setup);
@@ -56,4 +64,4 @@ function harden(app, session) {
   });
 }
 
-module.exports = { isAppPage, trustedIpc, webPreferences, harden, ROOT };
+module.exports = { capture, isAppPage, trustedIpc, webPreferences, harden, ROOT };

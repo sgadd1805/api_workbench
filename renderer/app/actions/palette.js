@@ -100,6 +100,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Collection runner', act('open-runner'), 'run tests junit');
   page('Load test', act('open-load'), 'performance');
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
+  page(S.meetings.now ? 'Stop recording the meeting' : 'Record a meeting', () => { act('open-audio')(); act(S.meetings.now ? 'meet-stop' : 'meet-start')(); }, 'audio microphone system computer sound teams zoom call');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
