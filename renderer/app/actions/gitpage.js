@@ -21,6 +21,7 @@ import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './co
 import { loadRepo } from './git.js';
 import { stepVersionDiff } from './localhistory.js';
 import { compareSides, branchesMoved, stepBranchDiff } from './branches.js';
+import { stepGitlabDiff } from './gitlab.js';
 
 const POLL_MS = 4000, COPIES_MS = 30000;
 const folderNow = () => currentProject()?.codeFolder || '';
@@ -111,6 +112,7 @@ function stepFile(by, start) {
 }
 function stepDiff(by) {
   if (S.page === 'branches') { stepBranchDiff(by); return; }
+  if (S.page === 'gitlab') { stepGitlabDiff(by); return; }
   if (S.page === 'versions') { stepVersionDiff(by); return; }
   const pg = page(), el = diffEl(); if (!pg.diff || !el) return;
   if (!stepChange(el, pg.diff, by)) stepFile(by, by > 0 ? 'first' : 'last');
@@ -323,7 +325,7 @@ export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
   ...copyActions, ...scrollActions,
-  'diff-step'(d, el) { const { page: on } = el.closest('.page-panel').dataset; if (on === 'branches') stepBranchDiff(+d.step); else if (on === 'versions') stepVersionDiff(+d.step); else stepDiff(+d.step); },
+  'diff-step'(d, el) { const { page: on } = el.closest('.page-panel').dataset; if (on === 'branches') stepBranchDiff(+d.step); else if (on === 'gitlab') stepGitlabDiff(+d.step); else if (on === 'versions') stepVersionDiff(+d.step); else stepDiff(+d.step); },
   'open-git-page': open,
   'git-page-toggle'() { if (showing('git')) closeTabs([pageKey('git')]); else open(); },
   async 'gp-folder'() {

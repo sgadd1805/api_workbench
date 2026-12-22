@@ -15,6 +15,7 @@ import { gitActions } from './git.js';
 import { gitPageActions } from './gitpage.js';
 import { spaceActions } from './space.js';
 import { perfActions } from './perf.js';
+import { gitlabActions } from './gitlab.js';
 import { localHistoryActions } from './localhistory.js';
 import { branchActions } from './branches.js';
 import { fileActions } from './files.js';
@@ -61,7 +62,7 @@ import { swaggerActions } from './swagger.js';
 export const ACTIONS = {
   ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
-  ...localHistoryActions, ...spaceActions, ...perfActions,
+  ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions,
   ...timelineActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
@@ -98,6 +99,7 @@ export { onFuzzInput, onFuzzChange } from './fuzz.js';
 export { onAudioInput, onAudioChange } from './audio.js';
 export { onTimelineInput, onTimelineChange } from './timeline.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
+export { onGitlabInput, onGitlabChange, onGitlabKey } from './gitlab.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';

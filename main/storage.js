@@ -45,7 +45,7 @@ async function write(data, { quiet = false } = {}) {
   if (out.db && vault.active()) await sealSecretsAsync(out.db, vault.encrypt);
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   replaceFile(DB_PATH, JSON.stringify(out), { mode: 0o600 });
-  if (changed) { await require('./accounts').resave(); await require('./proxy').resealCaKey?.(); }
+  if (changed) { await require('./accounts').resave(); await require('./proxy').resealCaKey?.(); await require('./connections').connections().reseal().catch(() => {}); }
   return true;
 }
 

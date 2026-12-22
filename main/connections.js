@@ -1,0 +1,95 @@
+'use strict';
+// Servers the app reads from on your behalf (GitLab: main/gitlab.js): their addresses and tokens, in connections.json in userData, and
+// asking them something. A token is sealed like every other secret (main/vault.js), never reaches the page, and is only ever sent to
+// the server it was given for.
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const https = require('https');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const { replaceFile } = require('./fsutil');
+const { sealValue, openValue, isSealed } = require('./secrets');
+const { agentFor, httpProxyTarget } = require('./network');
+
+const MAX_BYTES = 40e6;
+
+// file: connections.json. vault: main/vault.js, or a stand-in.
+function createConnections({ file, vault }) {
+  let queue = Promise.resolve();
+  const inOrder = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
+  async function load() {
+    let list; try { list = JSON.parse(fs.readFileSync(file, 'utf8')).connections; } catch { return []; }
+    await vault.ready();
+    return Promise.all((Array.isArray(list) ? list : []).map(async (c) => { const t = await openValue(c.token, vault.decrypt); return { ...c, token: t.value, unreadable: t.failed, sealed: isSealed(c.token) }; }));
+  }
+  async function write(list) {
+    await vault.ready();
+    const enc = vault.active() ? vault.encrypt : null;
+    const connections = await Promise.all(list.map(async ({ unreadable: _u, sealed: _s, ...c }) => ({ ...c, token: await sealValue(c.token, enc) })));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    replaceFile(file, JSON.stringify({ version: 1, connections }, null, 2), { mode: 0o600 });
+  }
+  const shown = ({ id, kind, url, caFile, proxy, user, token, unreadable }) => ({ id, kind, url, caFile, proxy, user, hasToken: !!token, unreadable: !!unreadable });
+  return {
+    list: async (kind) => (await load()).filter((c) => c.kind === kind).map(shown),
+    find: async (id) => { const c = (await load()).find((x) => x.id === id); if (!c) throw new Error('This server is no longer set up'); if (c.unreadable) throw new Error('The token was encrypted on another computer or for another user: enter it again'); return c; },
+    // An empty token keeps the one there is, as long as the address stays the same.
+    put: ({ id, kind, url, token = '', caFile = '', proxy = '', user = '', clearToken = false }) => inOrder(async () => {
+      const list = await load(), old = list.find((c) => c.id === id);
+      const next = { id: old?.id || crypto.randomUUID(), kind, url, caFile, proxy, user, token: clearToken ? '' : token || (old && old.url === url ? old.token : '') };
+      await write(old ? list.map((c) => (c === old ? next : c)) : [...list, next]);
+      return shown(next);
+    }),
+    remove: (id) => inOrder(async () => write((await load()).filter((c) => c.id !== id))),
+    // After encryption was switched on or off
+    reseal: () => inOrder(async () => { if (fs.existsSync(file)) { const list = await load(); if (!list.some((c) => c.unreadable)) await write(list); } }),
+  };
+}
+
+// → an address without a trailing slash. Without encryption the token could be read on the way, so that is only for this computer unless allowed.
+function cleanUrl(text) {
+  let u; try { u = new URL(/^[a-z]+:\/\//i.test(text.trim()) ? text.trim() : `https://${text.trim()}`); } catch { throw new Error('This is not a web address'); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error('The address has to start with https://');
+  if (u.username || u.password) throw new Error('Leave the user name and password out of the address');
+  if (u.protocol === 'http:' && !/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname)) throw new Error('With http:// anyone on the way could read your token. Use the https:// address.');
+  return (u.origin + u.pathname).replace(/\/+$/, '');
+}
+
+const WHY = { ENOTFOUND: 'is not known: is the address right, and are you on the network it is in (VPN)?', ECONNREFUSED: 'refuses the connection', ETIMEDOUT: 'does not answer', ECONNRESET: 'closed the connection', EHOSTUNREACH: 'can not be reached' };
+const CERT = /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/;
+// GET → { status, headers, body: Buffer, cut }. last: keep only the last so many bytes. Redirects are followed when allowed, without the token.
+function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0 } = {}) {
+  const u = new URL(url), net = { caFile: conn.caFile || '', proxy: conn.proxy || '' }, via = httpProxyTarget(u, net);
+  return new Promise((resolve, reject) => {
+    const fail = (err) => reject(new Error(CERT.test(err.code || '') ? `${u.host} has a certificate this computer doesn't trust. If it is your company's own, set the CA certificate file. (${err.code})` : WHY[err.code] ? `${u.host} ${WHY[err.code]}` : err.message));
+    let agent; try { agent = agentFor(u.protocol, net); } catch (err) { return reject(err); }
+    const req = (u.protocol === 'https:' ? https : http).request({ host: via?.host || u.hostname.replace(/^\[|\]$/g, ''), port: via?.port || u.port || undefined, path: via?.path || u.pathname + u.search, agent, servername: u.protocol === 'https:' && !/^[\d.]+$|:/.test(u.hostname) ? u.hostname : undefined,
+      headers: { host: u.host, accept: 'application/json', 'accept-encoding': 'gzip', 'user-agent': 'api-workbench', ...headers, ...via?.extraHeaders } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        const to = new URL(res.headers.location, u);
+        if (!follow || !/^https?:$/.test(to.protocol) || (u.protocol === 'https:' && to.protocol === 'http:')) return reject(new Error(`${u.host} sends this on to ${to.host}${to.pathname}: is the address right?`));
+        return get(conn, to.href, { timeout, last, follow: follow - 1 }).then(resolve, reject);
+      }
+      const stream = res.headers['content-encoding'] === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
+      let parts = [], size = 0, cut = false;
+      stream.on('data', (d) => {
+        parts.push(d); size += d.length;
+        if (last) { while (size - parts[0].length >= last) { size -= parts.shift().length; cut = true; } } else if (size > MAX_BYTES) { req.destroy(); reject(new Error('The answer is too large')); }
+      });
+      stream.on('end', () => { let body = Buffer.concat(parts); if (last && body.length > last) { body = body.subarray(-last); cut = true; } resolve({ status: res.statusCode, headers: res.headers, body, cut }); });
+      stream.on('error', fail); res.on('aborted', () => fail(Object.assign(new Error('The connection broke'), { code: 'ECONNRESET' })));
+      return undefined;
+    });
+    req.setTimeout(timeout, () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
+    req.on('error', fail);
+    req.end();
+    return undefined;
+  });
+}
+
+let shared = null;
+const connections = () => (shared ||= createConnections({ file: path.join(require('electron').app.getPath('userData'), 'connections.json'), vault: require('./vault') }));
+
+module.exports = { createConnections, connections, cleanUrl, get };

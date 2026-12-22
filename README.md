@@ -585,6 +585,16 @@ Choose the protocol in the method dropdown.
     and Shift+F10 opens the menu.
   - Focus outlines are always visible.
   - Icon-only buttons are labelled.
+- **GitLab** (its icon in the left bar, or ⌘K → *GitLab*): the project's merge requests, pipelines and issues, from gitlab.com or your own
+  GitLab. The app only reads: nothing in GitLab is ever changed.
+  - **Connect:** the server's address and a token with the scope `read_api` (GitLab: *Preferences → Access tokens*). A company certificate
+    and a proxy can be given too. The token goes to that address and nowhere else; the page never gets it. Without a token, public projects
+    can be read, but not discussions or job logs. The project is found from the folder's Git remote; *Choose the project…* picks another.
+  - **Merge requests** by state, by who they belong to (yours, waiting for your review) and by text. One has its description and discussion,
+    commits, pipelines, and its **changes** in the same diff as the Git page: side by side, F7 between changes, Alt+↑/↓ between files, auto-scroll.
+  - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
+    and, if you like, every file's diff and the discussion.
+  - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 1 MB). One that is running is read again every 10 seconds.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -741,6 +751,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
+| `connections.json` | GitLab servers, their tokens encrypted like the secrets in `db.json` (readable by your user only). |
 | `file-index/` | A cache for searching in files. Safe to delete. |
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
@@ -774,6 +785,8 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
+  connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
   logscan.js, timeline.js   A log's errors grouped by cause; the log entries that name a record
   serverlogs.js         Server log sources (ssh / kubectl / docker / files): tail commands and search
@@ -828,6 +841,7 @@ renderer/
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
+    gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js   Snapshot tests, bug reports, proxy → mock routes,
