@@ -76,8 +76,10 @@ function createMeetings({ dir, now = () => new Date() }) {
   }
   function rename({ id, title }) { const folder = folderOf(id), info = JSON.parse(fs.readFileSync(infoFile(folder), 'utf8')); save(folder, { ...info, title: String(title).slice(0, 200) }); return {}; }
   function remove({ id }) { const folder = folderOf(id); if (current?.id === id) throw new Error('Stop the recording first'); fs.rmSync(folder, { recursive: true, force: true }); return {}; }
+  // Not one being recorded, but also folders without sound
+  function clear() { let ids = []; try { ids = fs.readdirSync(dir).filter((n) => ID.test(n) && n !== current?.id); } catch { /* none yet */ } for (const id of ids) remove({ id }); }
   const read = ({ id, track }) => ({ bytes: fs.readFileSync(fileOf(id, track)) });
-  return { start, write, finish, list, rename, remove, read, fileOf, folderOf, recording: () => current?.id || null };
+  return { start, write, finish, list, rename, remove, clear, read, fileOf, folderOf, recording: () => current?.id || null };
 }
 
 // Copies a track to where the person chose. Another kind of file than .ogg is made by ffmpeg, when it's there.
@@ -88,12 +90,15 @@ function convert(from, to, ffmpeg) {
   });
 }
 
+let made = null;
+const recordings = () => (made ||= createMeetings({ dir: path.join(require('electron').app.getPath('userData'), 'recordings') }));
+
 function register(ipcMain) {
   const { app, dialog, shell, session, systemPreferences, powerSaveBlocker } = require('electron');
   const { capture, isAppPage } = require('./security');
   const { findExecutable } = require('./audio');
-  let made = null, awake = null;
-  const meetings = () => (made ||= createMeetings({ dir: path.join(app.getPath('userData'), 'recordings') }));
+  let awake = null;
+  const meetings = recordings;
   const rest = () => { if (awake != null) powerSaveBlocker.stop(awake); awake = null; };
   const handle = (name, fn) => ipcMain.handle(name, async (e, args = {}) => { try { return { ok: true, ...(await fn(args, e)) }; } catch (err) { return { ok: false, error: err.message }; } });
 
@@ -128,4 +133,4 @@ function register(ipcMain) {
   app.on('before-quit', () => { if (made?.recording()) made.finish(); });
 }
 
-module.exports = { createMeetings, convert, register };
+module.exports = { createMeetings, recordings, convert, register };

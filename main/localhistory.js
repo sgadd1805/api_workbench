@@ -95,6 +95,7 @@ function createLocalHistory({ dir, now = Date.now }) {
       return {};
     }),
     remove: ({ path: p }) => inOrder(async () => { await fs.promises.rm(folderOf(full(p)), { recursive: true, force: true }); return {}; }),
+    clear: () => inOrder(async () => { for (const name of await fs.promises.readdir(dir).catch(() => [])) if (KEY.test(name)) await fs.promises.rm(path.join(dir, name), { recursive: true, force: true }); }),
     // A renamed file, or a folder's files, keep their versions.
     moved: (from, to) => inOrder(async () => {
       const a = full(from), b = full(to);

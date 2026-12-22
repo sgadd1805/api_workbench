@@ -719,10 +719,15 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `file-index/` | A cache for searching in files. Safe to delete. |
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
+| `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
 | `mcp.json` | While the MCP server is on: its address and token, for `bin/api-workbench-mcp.js` (readable by your user only). |
+
+**Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
+log lines and received traces at once; history, response times, recorded runs, snapshots, local history and meeting recordings are deleted one
+kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
 
 Don't edit these by hand. To move to another computer, use **Back up everything** and **Restore from backup**. Use `api-client.json` instead ([docs/CONFIGURING.md](docs/CONFIGURING.md)).
 
@@ -752,6 +757,7 @@ main/
   history.js            history.json (redacted)
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
+  cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
   localhistory.js       Local history: versions of files on each save or change on disk
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js

@@ -91,6 +91,25 @@ function remove(taskId, id) {
   try { fs.rmdirSync(runDir(taskId)); } catch { /* others are left */ }
 }
 
+const eachRun = (fn) => {
+  let tasks = []; try { tasks = fs.readdirSync(store.dir); } catch { /* none yet */ }
+  for (const taskId of tasks) { let names = []; try { names = fs.readdirSync(path.join(store.dir, taskId)); } catch { continue; } for (const id of new Set(names.map((n) => n.replace(/\.(json|log)$/, '')))) fn(taskId, id); }
+};
+// All of them, except one still going, and the record of preflight checks.
+function clearAll() {
+  const from = new Set();
+  eachRun((taskId, id) => { if (!live.has(id)) { remove(taskId, id); from.add(taskId); } });
+  fs.rmSync(path.join(path.dirname(store.dir), 'preflight-runs.json'), { force: true });
+  for (const taskId of from) store.changed(taskId);
+}
+// Ids of the snapshots that belong to a run
+function snapshotsUsed() {
+  const ids = new Set(), add = (x) => { for (const s of [x?.before, x?.after]) if (s) ids.add(s); };
+  eachRun((taskId, id) => { try { add(readFile(taskId, id)); } catch { /* damaged */ } });
+  for (const x of live.values()) add(x);
+  return ids;
+}
+
 // ---- what is written, without secrets
 
 // The value after a secret-named option: -Dspring.datasource.password=x, --db-password x
@@ -301,4 +320,4 @@ function register(ipcMain) {
   ipcMain.handle('job-run-delete', guard(({ taskId, id }) => { remove(taskId, id); return {}; }));
 }
 
-module.exports = { begin, whenSettled, list, open, readLog, scan, changes, compare, remove, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
+module.exports = { begin, whenSettled, list, open, readLog, scan, changes, compare, remove, clearAll, snapshotsUsed, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };

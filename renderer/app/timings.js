@@ -72,6 +72,7 @@ export function recordTiming(loc, res, envId = loc?.p?.activeEnv ?? null) {
   return slow;
 }
 
+export function clearAllTimings() { samples.clear(); window.electronAPI?.timingsClear?.(); }
 export function clearTimings(reqId) {
   samples.set(reqId, []); // stays empty: not seeded from History again
   window.electronAPI?.timingsClear?.(reqId);
