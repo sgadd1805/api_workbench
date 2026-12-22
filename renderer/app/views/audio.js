@@ -3,6 +3,7 @@
 import { esc } from '../../shared/html.js';
 import { DB, S } from '../store.js';
 import { icon } from '../../shared/icons.js';
+import { meetingsHtml } from './meetings.js';
 
 const BAUDS = [50, 100, 200, 400];
 export const clock = (seconds) => { const s = Math.max(0, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -21,13 +22,13 @@ function recordHtml(a, st) {
        <span class="status-err">●</span> <span id="audio-rec-time">${clock((Date.now() - rec.started) / 1000)}</span>
        <span class="hint">${rec.stopping ? 'Saving…' : `Recording to ${esc(rec.file)}`}</span>`
     : `<button class="btn-primary small" data-action="audio-record" ${st && !st.recorder ? 'disabled' : ''}>${icon('play')} Record…</button>
-       <span class="hint">Asks where to save, then records until you stop it (also from the status bar).</span>`;
+       <span class="hint">Asks where to save, then records the microphone until you stop it (also from the status bar), using ffmpeg or sox.</span>`;
   const last = a.last && !rec
     ? `<div class="spec-row"><span class="net-label"></span><span>Saved <code>${esc(base(a.last.file))}</code> (${clock(a.last.seconds)})</span>
         <button class="btn-ghost small" data-action="audio-open" data-file="${esc(a.last.file)}">Open</button>
         <button class="btn-ghost small" data-action="audio-reveal" data-file="${esc(a.last.file)}">${revealLabel(st?.platform)}</button>
         ${a.last.wav ? `<button class="btn-ghost small" data-action="audio-decode" data-file="${esc(a.last.file)}">Decode message</button>` : ''}</div>` : '';
-  return `<h4 class="section-title">Record</h4>${missing}
+  return `<h4 class="section-title">Record to a file</h4>${missing}
     <div class="runner-form audio-controls">
       <div class="spec-row"><label class="hint net-label" for="audio-device">Microphone</label>
         <input type="text" id="audio-device" class="grow" value="${esc(set.device)}" placeholder="System default" ${rec ? 'disabled' : ''}/></div>
@@ -82,9 +83,10 @@ function decodeHtml(a, st) {
 export function audioPageHtml() {
   const a = S.audio, st = a.status;
   return `<div class="page-head"><h3>Audio</h3></div>
-    <p class="hint mb-8">Record from the microphone, and send text as sound: played on the speakers or saved as a WAV, then decoded from a recording.
-      Recording uses ffmpeg (or sox) from this computer; nothing is sent anywhere.</p>
+    <p class="hint mb-8">Record a meeting, or record from the microphone to a file. Send text as sound: played on the speakers or saved as a WAV, then decoded
+      from a recording. Nothing is sent anywhere.</p>
     ${a.error ? `<p class="assert-fail mb-8">${esc(a.error)}</p>` : ''}
+    ${meetingsHtml()}
     ${recordHtml(a, st)}${soundHtml(a, st)}${decodeHtml(a, st)}`;
 }
 

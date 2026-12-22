@@ -9,6 +9,7 @@ import { renderPage } from '../views/index.js';
 import { renderStatusBar } from '../views/layout.js';
 import { clock } from '../views/audio.js';
 import { setPage } from './core.js';
+import { loadMeetings, onMeetingChange } from './meetings.js';
 
 const A = () => S.audio;
 const api = () => window.electronAPI;
@@ -61,7 +62,7 @@ export const audioActions = {
     wire();
     A().error = '';
     setPage('audio');
-    await refreshStatus();
+    await Promise.all([refreshStatus(), loadMeetings()]);
     rerender();
   },
   async 'audio-refresh'() { await refreshStatus(); rerender(); },
@@ -143,6 +144,7 @@ export function onAudioInput(el) {
   return false;
 }
 export function onAudioChange(el) {
+  if (onMeetingChange(el)) return true;
   if (el.id === 'audio-baud') { DB.settings.audio.baud = Number(el.value) || 100; saveDB(); return true; }
   return false;
 }

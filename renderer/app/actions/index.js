@@ -50,10 +50,12 @@ import { focusGroup } from '../groups.js';
 import { openAccounts } from './accounts.js';
 import { panelActions } from './panel.js';
 import { barActions } from './bar.js';
+import { meetingActions } from './meetings.js';
+import { commandActions } from './commands.js';
 import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
-  ...barActions, ...swaggerActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
+  ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...timelineActions, ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
@@ -74,6 +76,8 @@ export { openReq, sendCurrent, closeTabs, cycleTab, loadShownPages } from './cor
 export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, focusSide } from './panel.js';
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
 export { wireBar } from './bar.js';
+export { onCommandsInput, wireCommands, initCommands, followCommands } from './commands.js';
+export { initMeetings } from './meetings.js';
 export { onSwaggerInput, onSwaggerChange } from './swagger.js';
 export { onTodoInput, submitTodo } from './todos.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';

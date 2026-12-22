@@ -2,7 +2,7 @@
 // and run show the lists of the Git, Database and Tasks pages, which leave them out while they're here; tools lists every page.
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
-import { DB, currentProject, viewOpen } from '../store.js';
+import { DB, S, currentProject, viewOpen } from '../store.js';
 import { gitPage } from '../gitpage.js';
 import { unseenCount } from '../logwatch.js';
 import { gitSideHtml } from './gitpage.js';
@@ -12,12 +12,13 @@ import { taskListHtml } from './tasks.js';
 import { fileTreeHtml } from './files.js';
 import { fileSearchHtml } from './filesearch.js';
 import { todosHtml } from './todos.js';
+import { commandsHtml } from './commands.js';
 import { swaggerSideHtml } from './swagger.js';
 import { keepingPlace } from './keep.js';
 import { inOrder } from '../bar.js';
 import { showing } from '../groups.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['tools', 'Tools', 'tools']];
 // The page whose lists a view holds.
 export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', database: 'database', tasks: 'run', swagger: 'swagger' };
 const L = () => DB.settings.layout;
@@ -34,7 +35,7 @@ export function renderActivityBar() {
   const p = currentProject(), badge = { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length : 0, run: p ? unseenCount(p.id) : 0 };
   const what = { git: 'changed files', run: 'flagged log lines' };
   const button = ({ id, title, name, action, on }) => `<button class="activity${on() ? ' active' : ''}" data-action="${action}" data-view="${id}" data-icon="${id}" draggable="true" title="${esc(title)}${badge[id] ? ` (${badge[id]} ${what[id]})` : ''}" aria-label="${esc(title)}" aria-pressed="${on()}">
-      ${icon(name, { size: 20 })}${badge[id] ? `<span class="activity-badge">${badge[id] > 99 ? '99+' : badge[id]}</span>` : ''}</button>`;
+      ${icon(name, { size: 20 })}${id === 'audio' && (S.meetings.now || S.audio.recording) ? '<span class="activity-dot" title="Recording"></span>' : ''}${badge[id] ? `<span class="activity-badge">${badge[id] > 99 ? '99+' : badge[id]}</span>` : ''}</button>`;
   const shown = barIcons().filter((id) => !L().barHidden.includes(id)).map((id) => ICONS.find((x) => x.id === id));
   $('activity-bar').innerHTML = `<div class="activity-icons">${shown.map(button).join('')}</div>
     <button class="activity" data-action="open-settings" title="Settings" aria-label="Settings">${icon('gear', { size: 20 })}</button>`;
@@ -49,7 +50,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, todos: todosHtml, swagger: swaggerSideHtml, tools: toolsHtml };
+const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'], swagger: ['open-swagger', 'Show the document'] };
 

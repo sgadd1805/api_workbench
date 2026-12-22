@@ -100,6 +100,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Collection runner', act('open-runner'), 'run tests junit');
   page('Load test', act('open-load'), 'performance');
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
+  page(S.meetings.now ? 'Stop recording the meeting' : 'Record a meeting', () => { act('open-audio')(); act(S.meetings.now ? 'meet-stop' : 'meet-start')(); }, 'audio microphone system computer sound teams zoom call');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
@@ -112,6 +113,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
     page('Git: new worktree…', () => newWorktree(), 'copy branch folder checkout');
     for (const c of copies.list) if (!c.missing && c.path !== copies.current) page(`Git: work in ${c.name} (${branchLabel(c)})`, () => switchCopy(c.path), 'worktree clone copy switch move');
   }
+  page('Project commands', act('open-view', { view: 'commands' }), 'vscode commands.json run shell build test sql endpoints services');
   page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');

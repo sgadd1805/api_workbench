@@ -13,6 +13,7 @@ import { closeTabs, setPage } from './core.js';
 import { loadRuns, runActions } from './runs.js';
 import { refreshGit } from './gitpage.js';
 import { refreshTree } from './files.js';
+import { loadCommands } from './commands.js';
 import { searchAgain } from './filesearch.js';
 import { checkConfig } from './config.js';
 import { pushNotes } from './notes.js';
@@ -29,6 +30,7 @@ export function showView(view, { toggle = false } = {}) {
   if (view === 'git') refreshGit();
   if (view === 'files') refreshTree({ always: true });
   if (view === 'search') { searchAgain(); $('fs-query')?.focus(); }
+  if (view === 'commands') { loadCommands(); $('cmd-filter')?.focus(); }
   if (view === 'todos') $('todo-new')?.focus();
 }
 export function showSection(name) {

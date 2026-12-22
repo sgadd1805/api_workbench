@@ -507,6 +507,25 @@ Choose the protocol in the method dropdown.
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
+- **Project commands** (the terminal icon): the shell commands, SQL queries and HTTP endpoints a project keeps in `.vscode/commands.json`,
+  `sql-commands.json` and `endpoints.json`, anywhere below its folder, by project and category, with a filter.
+  - Click an entry to see all of it. **Nothing runs by itself:** Run is a button there and in the right-click menu.
+  - **Commands** run in the folder of their own project, in a terminal tab kept for it, with their own `shell` if they name one. Running
+    one also copies it.
+  - **SQL** runs on the Database page, so it can only read. `psql … -c "…"` works as well as a plain query. Commands of psql itself,
+    other than `\dt`, can only be copied.
+  - **Endpoints** open as a request, or are copied as curl. The token is never in the file or the copy: it stays `$AUTH_TOKEN`, which is
+    `{{AUTH_TOKEN}}` in a request.
+  - **Services** lists the Spring services found by their `application.properties` or `.yml`. Load asks the running service for its API
+    documents and shows them in the Swagger viewer.
+  - **+**, Edit and Delete change one entry and leave the rest of the file as it was, comments included. If the file changed in the meantime,
+    nothing is written.
+
+  ```json
+  [{ "name": "Build", "command": "./gradlew build", "description": "With tests", "category": "Build", "shell": "bash" }]
+  [{ "name": "Create order", "url": "/orders", "method": "POST", "category": "Orders", "scope": "orders.write",
+     "headers": { "Content-Type": "application/json" }, "payload": "{ \"total\": 100 }" }]
+  ```
 - **Swagger viewer** (the book icon): reads a Swagger 2 or OpenAPI 3 document as pages. Open a file, an address such as a running
   service's `/v3/api-docs`, or one of the project's API specs. A JSON or YAML file in the editor opens there from its ⋯ menu.
   - The sidebar lists operations by tag, and schemas, with a filter. Each opens to its parameters, fields, responses, sign-in and an
@@ -551,11 +570,23 @@ Choose the protocol in the method dropdown.
     and Shift+F10 opens the menu.
   - Focus outlines are always visible.
   - Icon-only buttons are labelled.
-- **Audio** (⌘K → *Audio*): record from the microphone, and send text as sound.
+- **Audio** (its icon in the left bar, or ⌘K → *Audio*): record meetings, record from the microphone, and send text as sound.
+  - **Record meeting** records your microphone and the computer's sound (the other people, from any meeting app) at the same
+    time, each on its own track plus one with both. Nothing is captured until you press it. Tell people you are recording.
+    - While it records, a red dot shows on the left bar's Audio icon, and the status bar (on every page) and the window's title
+      say so. The page shows both levels, Pause and Stop.
+    - The recordings are listed on the page: listen to everyone or one track, rename, export (`.ogg`; with ffmpeg also `.mp3`, `.m4a`
+      and `.wav`), delete. An hour takes about 50 MB. If the app stops, everything but about the last second is kept.
+    - They are plain files, readable only by your user, in `recordings/` in the app's data folder. They are never sent anywhere,
+      and are not part of a backup.
+    - Windows needs no permission for the computer's sound. macOS needs 14.2 or later, and asks once; if you said no, allow it in
+      System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
+      started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
+    - With speakers, the microphone also hears the others. A headset keeps the two tracks apart.
   - **Record** saves a WAV (or `.m4a`, `.mp3`, `.flac`) where you choose. It runs
     [ffmpeg](https://ffmpeg.org) from this computer, or sox's `rec` on macOS and Linux, so install one first
-    (`brew install ffmpeg`, `sudo apt install ffmpeg`, `winget install ffmpeg`). The app's pages never get the
-    microphone themselves.
+    (`brew install ffmpeg`, `sudo apt install ffmpeg`, `winget install ffmpeg`). The app's pages don't get the
+    microphone for this.
     - The status bar shows the time while it records, on any page; click it to stop. Stopping (or quitting) asks the recorder to
       finish the file, so it is complete.
     - The first recording makes macOS ask whether the app may use the microphone. If you said no, allow it in
@@ -716,7 +747,9 @@ main/
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           Shell commands with streamed output
+  projectcommands.js    Finds .vscode command files and Spring services below a folder
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
+  meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             "Why did this fail?" → claude in a terminal (prompt sections from Settings, secrets removed)
@@ -750,6 +783,7 @@ renderer/
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
     bar.js              The left bar's icons: their order
+    commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     todos.js            The to-do list and reading ticket IDs out of text
