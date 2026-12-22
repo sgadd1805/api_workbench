@@ -12,11 +12,12 @@ import { renderAll, renderStatusBar, renderPage, renderTabBar, forgetBranch } fr
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { openTerminalAt, refreshTerminalTabs } from '../terminal.js';
-import { gitNow, rerenderGit, refreshGit } from './gitpage.js';
+import { gitNow, rerenderGit, refreshGit, sideHere } from './gitpage.js';
 import { refreshRepoWatches } from './repo.js';
 import { loadRepo } from './git.js';
 import { checkConfig } from './config.js';
 import { openPanel } from './panel.js';
+import { compareSides, branchesMoved } from './branches.js';
 
 const SEARCH_MS = 5 * 60000; // other clones are searched for this often; in between, the ones found are read again
 const api = (op, opts) => window.electronAPI.gitRepo(op, opts);
@@ -38,7 +39,7 @@ export async function loadCopies(pg, { search = false } = {}) {
   if (pg.folder === currentProject()?.codeFolder) shown();
 }
 // Everywhere a copy's name or branch is written.
-function shown() { rerenderGit(); renderStatusBar(); renderTabBar(); renderPage('tasks'); refreshTerminalTabs(); }
+function shown() { rerenderGit(); renderStatusBar(); renderTabBar(); renderPage('tasks'); refreshTerminalTabs(); branchesMoved(); }
 
 const tasksIn = (path) => DB.projects.flatMap((p) => p.tasks.filter((t) => { const s = taskInfo(t.id); return s.cwd && !['stopped', 'failed'].includes(s.state) && inCopy(s.cwd, path); }));
 
@@ -140,6 +141,7 @@ export function copyMenu(path, at) {
   openMenu([{ head: c.name },
     ...(c.missing ? [{ label: 'Forget it', hint: 'its folder is gone', disabled: off || c.locked, run: async () => { if (await work('Forget worktree', 'worktreePrune', { folder })) { forgetCopy(path); shown(); } } }]
       : [{ label: 'Move this project to it', disabled: here || off, run: () => switchCopy(path) },
+        { label: 'Compare its branch with yours', disabled: here || !pg.overview || !c.head, run: () => compareSides(sideHere(), { folder, ...(c.branch ? { kind: 'local', name: c.branch } : { kind: 'commit', name: c.head }) }) },
         { label: 'Open a terminal in it', run: async () => { await openPanel('terminal'); openTerminalAt(path); } }]),
     { label: 'Copy path', run: () => { copyText(path); notify('Path copied', 'info', 2000); } },
     ...(c.main ? [] : [{ sep: true },

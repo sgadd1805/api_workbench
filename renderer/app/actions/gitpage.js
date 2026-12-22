@@ -15,6 +15,7 @@ import { setPage, closeTabs } from './core.js';
 import { noteBranch } from '../copies.js';
 import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './copies.js';
 import { loadRepo } from './git.js';
+import { compareSides, branchesMoved } from './branches.js';
 
 const POLL_MS = 4000, COPIES_MS = 30000;
 const folderNow = () => currentProject()?.codeFolder || '';
@@ -74,6 +75,7 @@ async function refresh({ quiet = false } = {}) {
   const { ok, ...now } = o;
   if (quiet && JSON.stringify(now) === JSON.stringify(pg.overview)) { if (pg.diff && pg.diff.area !== 'commit') await loadDiff(pg); return; }
   await take(pg, o);
+  branchesMoved();
 }
 
 async function loadDiff(pg) {
@@ -118,11 +120,13 @@ async function run(label, op, opts = {}, { done = '', undo = null } = {}) {
   if (conflicts) { pg.sel = 'wip'; pg.diff = null; notify(`${label}: ${plural(conflicted(r).length, 'file')} with conflicts to settle`, 'error', 9000); }
   else if (done) notify(typeof done === 'function' ? done(r) : done, 'info', undo ? 9000 : 4000, undo && { label: 'Undo', run: () => undo(r) });
   await take(pg, overview);
+  branchesMoved();
   return r;
 }
 
 // The page as it is now, for work that isn't one of the page's own operations (actions/copies.js).
 export const gitNow = page;
+export const sideHere = () => here(page().overview);
 
 const confirm = (title, hint, ok, onOk) => openModal({ title, hint, ok, cancel: true, fields: [], onOk });
 
@@ -177,6 +181,8 @@ function applyHunk(index, action, label) {
 }
 
 // ---- branches, tags, commits, stashes
+// What's checked out, as a side to compare.
+const here = (o) => ({ folder: page().folder, ...(o.detached ? { kind: 'commit', name: o.head } : { kind: 'local', name: o.branch }) });
 const refOf = (d) => ({ kind: d.kind, name: d.name });
 const refHash = (d) => { const o = page().overview; return (d.kind === 'local' ? o.local : d.kind === 'remote' ? o.remote : o.tags).find((b) => b.name === d.name)?.hash; };
 const switchTo = (ref) => run('Switch', 'switchTo', { ref }, { done: (r) => (r.detached ? `At ${r.head.slice(0, 7)}, on no branch` : `On ${r.branch}`) });
@@ -205,7 +211,7 @@ function refMenu(d, at) {
       : { label: d.kind === 'tag' ? 'Check out this tag' : 'Switch to it', disabled: current || off, run: () => switchTo(ref) },
     { label: 'New branch from here…', disabled: off, run: () => newBranch(ref, d.name) },
     { label: 'Open in a new worktree…', disabled: current || !!elsewhere || !!page().busy, run: () => newWorktree({ ref }) }];
-  if (!current) items.push({ sep: true },
+  if (!current) items.push({ label: `Compare with ${on === 'here' ? 'what is checked out' : on}`, run: () => compareSides(here(o), { folder: page().folder, ...ref }) }, { sep: true },
     { label: `Merge into ${on}`, disabled: off, run: () => run('Merge', 'merge', { ref }, { done: `Merged ${d.name}` }) },
     { label: `Rebase ${on} onto it…`, disabled: off || o.detached, run: () => confirm(`Rebase ${o.branch} onto ${d.name}?`, `The commits of ${o.branch} are written again on top of ${d.name}. If ${o.branch} is already pushed, it needs a force push afterwards.`, 'Rebase', () => run('Rebase', 'rebase', { ref }, { done: `Rebased onto ${d.name}` })) });
   items.push({ sep: true });
