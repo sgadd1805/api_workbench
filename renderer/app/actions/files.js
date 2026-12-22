@@ -15,6 +15,7 @@ import { openTerminalAt } from '../terminal.js';
 import { scrollable } from '../autoscroll.js';
 import { showView, openPanel } from './panel.js';
 import { gitMoved, showFileHistory } from './gitpage.js';
+import { openDoc } from './swagger.js';
 import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 
@@ -349,7 +350,7 @@ export const fileActions = {
     const path = el.closest('.file-pane').dataset.file, doc = openFiles.get(path);
     openMenu([{ label: 'Save', disabled: !doc?.dirty, run: () => saveFile(path) }, { label: 'Find in this file', hint: navigator.platform.startsWith('Mac') ? '⌘F' : 'Ctrl+F', disabled: !doc?.view, run: () => editor.openSearch(doc.view) },
       { label: `${DB.settings.editorWrap ? '✓ ' : ''}Wrap long lines`, run: () => { DB.settings.editorWrap = !DB.settings.editorWrap; saveDB(); renderAll(); } },
-      ...tableItem(doc), { sep: true }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
+      ...tableItem(doc), ...(/\.(json|ya?ml)$/i.test(path) ? [{ label: 'Read as API documentation', hint: 'Swagger, OpenAPI', run: () => openDoc({ type: 'file', location: path }) }] : []), { sep: true }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
   },
 };
 

@@ -7,6 +7,7 @@ import { DB, S, saveDB, flushDB, hasPendingSave, findReq, currentProject } from 
 import { undo as undoEdit, redo as redoEdit } from '../edits.js';
 import { onMcpSettingChange } from './mcp.js';
 import { renderAll, renderSplit, renderSidePanel, renderTopbar, renderPage, toolsFrameReady } from '../views/index.js';
+import { renderActivityBar } from '../views/activity.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
@@ -28,10 +29,10 @@ const toolsFrameWindowSafe = () => document.querySelector('#side-tools iframe')?
 // ---- side panel
 export function openSide(tab) {
   Object.assign(L(), { sideOpen: true, sideTab: tab });
-  saveDB(); renderSidePanel(); renderTopbar();
+  saveDB(); renderSidePanel(); renderTopbar(); renderActivityBar();
   if (tab === 'git') { loadRepo(); if (S.req) loadGit(S.req.id); }
 }
-function closeSide() { L().sideOpen = false; saveDB(); renderSidePanel(); renderTopbar(); }
+function closeSide() { L().sideOpen = false; saveDB(); renderSidePanel(); renderTopbar(); renderActivityBar(); }
 
 // Send text to a tool (e.g. a token to JWT). Goes to the popped-out Tools window if it's open,
 // otherwise to the Tools tab of the side panel.
