@@ -160,6 +160,12 @@ function remove(setId, id) {
   try { fs.rmdirSync(setDir(setId)); } catch { /* others are left */ }
 }
 
+// All but the ones to keep: a recorded run's go with it
+function clearAll(keep = new Set()) {
+  let sets = []; try { sets = fs.readdirSync(store.dir); } catch { /* none yet */ }
+  for (const setId of sets) for (const n of fs.readdirSync(setDir(setId))) { const id = n.replace(/\.json$/, ''); if (!keep.has(id)) remove(setId, id); }
+}
+
 const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
 
 function register(ipcMain) {
@@ -173,4 +179,4 @@ function register(ipcMain) {
   }));
 }
 
-module.exports = { compareQuery, compare, take, save, open, list, remove, MAX_ROWS, SHOWN, setStore: (s) => { store = s; }, register };
+module.exports = { compareQuery, compare, take, save, open, list, remove, clearAll, MAX_ROWS, SHOWN, setStore: (s) => { store = s; }, register };

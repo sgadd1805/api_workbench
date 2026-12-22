@@ -18,6 +18,7 @@ import { gitMoved, showFileHistory } from './gitpage.js';
 import { openDoc } from './swagger.js';
 import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
+import { openVersions, versionsMoved } from './localhistory.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
 const index = (op, opts) => window.electronAPI.fileIndex(op, opts);
@@ -129,7 +130,7 @@ export async function saveFile(path = S.file, { over = false } = {}) {
   Object.assign(doc, { seen: { mtimeMs: r.mtimeMs, size: r.size }, saved: text, outside: '' });
   doc.dirty = !doc.view.state.doc.eq(text);
   if (doc.dirty) keepDraft(doc); else dropDraft(doc);
-  drawFile(doc); renderTabBar();
+  drawFile(doc); renderTabBar(); versionsMoved();
   return !doc.dirty;
 }
 
@@ -319,11 +320,11 @@ function rowMenu(rel, isDir, place) {
   openMenu([...(rel ? [{ head: baseName(rel) }] : []),
     ...(isDir ? [] : [{ label: 'Open', run: () => openFile(path) }]),
     { label: 'New file…', run: () => make(dir) }, { label: 'New folder…', run: () => make(dir, true) },
-    ...(isDir ? [{ label: 'Search in this folder', run: () => searchIn(dir) }] : [{ label: 'History in Git', run: () => historyOf(path) }]),
+    ...(isDir ? [{ label: 'Search in this folder', run: () => searchIn(dir) }] : [{ label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }]),
     { label: 'Open a terminal here', run: () => terminalIn(at(dir)) },
     { label: revealLabel(), run: () => api('reveal', { path }) },
     { sep: true }, { label: 'Copy path', run: () => say(path, 'Path') }, ...(rel ? [{ label: 'Copy path from the code folder', run: () => say(rel, 'Path') },
-      { sep: true }, { label: 'Rename or move…', hint: 'F2', run: () => rename(rel, isDir) }, { label: 'Delete…', hint: trashName(), danger: true, run: () => trash(rel, isDir) }] : [{ label: 'Read again', run: () => refreshTree({ always: true }) }])], place);
+      { sep: true }, { label: 'Rename or move…', hint: 'F2', run: () => rename(rel, isDir) }, { label: 'Delete…', hint: trashName(), danger: true, run: () => trash(rel, isDir) }] : [{ label: 'Local history of all files', run: () => openVersions('') }, { label: 'Read again', run: () => refreshTree({ always: true }) }])], place);
 }
 const historyOf = (path) => showFileHistory(path, { full: true });
 
@@ -350,7 +351,7 @@ export const fileActions = {
     const path = el.closest('.file-pane').dataset.file, doc = openFiles.get(path);
     openMenu([{ label: 'Save', disabled: !doc?.dirty, run: () => saveFile(path) }, { label: 'Find in this file', hint: navigator.platform.startsWith('Mac') ? '⌘F' : 'Ctrl+F', disabled: !doc?.view, run: () => editor.openSearch(doc.view) },
       { label: `${DB.settings.editorWrap ? '✓ ' : ''}Wrap long lines`, run: () => { DB.settings.editorWrap = !DB.settings.editorWrap; saveDB(); renderAll(); } },
-      ...tableItem(doc), ...(/\.(json|ya?ml)$/i.test(path) ? [{ label: 'Read as API documentation', hint: 'Swagger, OpenAPI', run: () => openDoc({ type: 'file', location: path }) }] : []), { sep: true }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
+      ...tableItem(doc), ...(/\.(json|ya?ml)$/i.test(path) ? [{ label: 'Read as API documentation', hint: 'Swagger, OpenAPI', run: () => openDoc({ type: 'file', location: path }) }] : []), { sep: true }, { label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
   },
 };
 
@@ -392,7 +393,7 @@ export async function initFiles() {
   window.electronAPI.onFileIndex((m) => {
     indexes.set(m.folder, { files: m.files, building: m.building });
     if (m.event === 'state') { if (m.folder === folderNow()) renderStatusBar(); return; }
-    checkOpen();
+    checkOpen(); versionsMoved();
     markdownMoved(m.folder, m.list);
     if (m.folder !== folderNow()) return;
     if (m.list) refreshTree();

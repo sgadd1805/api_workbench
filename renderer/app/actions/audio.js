@@ -10,6 +10,7 @@ import { renderStatusBar } from '../views/layout.js';
 import { clock } from '../views/audio.js';
 import { setPage } from './core.js';
 import { loadMeetings, onMeetingChange } from './meetings.js';
+import { onWhisperInput } from './transcripts.js';
 
 const A = () => S.audio;
 const api = () => window.electronAPI;
@@ -133,6 +134,7 @@ export const audioActions = {
 };
 
 export function onAudioInput(el) {
+  if (onWhisperInput(el)) return true;
   if (el.id === 'audio-text') {
     const had = !!A().text;
     A().text = el.value;

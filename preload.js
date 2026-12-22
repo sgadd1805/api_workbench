@@ -171,6 +171,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/fileindex.js: names and text of a folder's files; op: 'open' | 'find' | 'search' | 'children'
   fileIndex: (op, opts) => inv('file-index', { ...opts, op }),
   onFileIndex: (cb) => { ipcRenderer.on('file-index', (_e, m) => cb(m)); },
+  // main/cleanup.js: what the app's own data takes, by kind, and deleting it
+  cleanupSizes: () => inv('cleanup-sizes'),
+  cleanupClear: (kinds) => inv('cleanup-clear', { kinds }),
+  // main/localhistory.js: earlier versions of files; op: 'set' | 'list' | 'get' | 'recent' | 'restore' | 'remove'
+  localHistory: (op, opts) => inv('local-history', { ...opts, op }),
   // main/projectfiles.js: files open in the editor, and the Files view's operations
   projectCommands: (folders) => inv('project-commands', { folders }),
   onProjectCommands: (cb) => { ipcRenderer.on('project-commands', () => cb()); },
@@ -196,6 +201,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onJobRun: (cb) => { ipcRenderer.on('job-run', (_e, msg) => cb(msg)); },
   // main/meetings.js
   meeting: (op, args) => (/^[a-z]+$/.test(op) ? inv(`meeting-${op}`, args) : Promise.reject(new Error('Unknown'))),
+  onMeetingProgress: (cb) => { ipcRenderer.on('meeting-progress', (_e, p) => cb(p)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),

@@ -35,6 +35,8 @@ for (const mod of [
   require('./main/files'),
   require('./main/fileindex'),
   require('./main/projectfiles'),
+  require('./main/localhistory'),
+  require('./main/cleanup'),
   require('./main/projectcommands'),
   require('./main/history'),
   require('./main/specs'),

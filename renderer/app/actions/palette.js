@@ -101,12 +101,16 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Load test', act('open-load'), 'performance');
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
   page(S.meetings.now ? 'Stop recording the meeting' : 'Record a meeting', () => { act('open-audio')(); act(S.meetings.now ? 'meet-stop' : 'meet-start')(); }, 'audio microphone system computer sound teams zoom call');
+  page('Audio: speech to text with your own Whisper', () => { S.transcripts.setup = true; act('open-audio')(); }, 'transcribe transcript local model meeting');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
+  page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
+  page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
+  page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');
   const copies = p && gitPage(p.codeFolder).copies;
   if (copies) {

@@ -148,6 +148,9 @@ function killTree(proc, signal = 'SIGTERM') {
   else { try { process.kill(-proc.pid, signal); } catch { try { proc.kill(signal); } catch {} } }
 }
 
+// Every source's lines, which are only held in memory
+const held = () => { let bytes = 0, files = 0; for (const s of sources.values()) if (s.lines.length) { files++; for (const l of s.lines) bytes += l.text.length; } return { bytes, files }; };
+function clearAll() { for (const id of sources.keys()) clear(id); }
 const clear = (id) => { const src = sources.get(id); if (src) { src.lines = []; src.pending = []; } };
 
 function register(ipcMain) {
@@ -160,4 +163,4 @@ function register(ipcMain) {
   ipcMain.handle('logs-running', () => [...sources.values()].filter((s) => s.proc || s.watcher).map((s) => s.id));
 }
 
-module.exports = { push, addLine, endInput, tap, source, linesSince, findLines, startSource, stopSource, killTree, clear, register, CONTINUATION };
+module.exports = { push, addLine, endInput, tap, source, linesSince, findLines, startSource, stopSource, killTree, clear, clearAll, held, register, CONTINUATION };

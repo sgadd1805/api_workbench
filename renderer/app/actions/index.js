@@ -13,6 +13,8 @@ import { specActions } from './specs.js';
 import { searchActions, bindSearchActions } from './search.js';
 import { gitActions } from './git.js';
 import { gitPageActions } from './gitpage.js';
+import { spaceActions } from './space.js';
+import { localHistoryActions } from './localhistory.js';
 import { branchActions } from './branches.js';
 import { fileActions } from './files.js';
 import { markdownActions } from './markdown.js';
@@ -50,13 +52,16 @@ import { focusGroup } from '../groups.js';
 import { openAccounts } from './accounts.js';
 import { panelActions } from './panel.js';
 import { barActions } from './bar.js';
+import { transcriptActions } from './transcripts.js';
 import { meetingActions } from './meetings.js';
 import { commandActions } from './commands.js';
 import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
-  ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...timelineActions, ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...localHistoryActions, ...spaceActions,
+  ...timelineActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -77,6 +82,7 @@ export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, fo
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
 export { wireBar } from './bar.js';
 export { onCommandsInput, wireCommands, initCommands, followCommands } from './commands.js';
+export { initTranscripts } from './transcripts.js';
 export { initMeetings } from './meetings.js';
 export { onSwaggerInput, onSwaggerChange } from './swagger.js';
 export { onTodoInput, submitTodo } from './todos.js';
@@ -92,6 +98,7 @@ export { onAudioInput, onAudioChange } from './audio.js';
 export { onTimelineInput, onTimelineChange } from './timeline.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
+export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';
 export { applyAppearance, applyAiSetting, wireLayoutDrag, onSettingsInput, onSettingsChange, openSide, sendToTool, showShortcuts } from './layout.js';

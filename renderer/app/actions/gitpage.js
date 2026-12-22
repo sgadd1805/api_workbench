@@ -19,6 +19,7 @@ import { setPage, closeTabs } from './core.js';
 import { noteBranch } from '../copies.js';
 import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './copies.js';
 import { loadRepo } from './git.js';
+import { stepVersionDiff } from './localhistory.js';
 import { compareSides, branchesMoved, stepBranchDiff } from './branches.js';
 
 const POLL_MS = 4000, COPIES_MS = 30000;
@@ -110,6 +111,7 @@ function stepFile(by, start) {
 }
 function stepDiff(by) {
   if (S.page === 'branches') { stepBranchDiff(by); return; }
+  if (S.page === 'versions') { stepVersionDiff(by); return; }
   const pg = page(), el = diffEl(); if (!pg.diff || !el) return;
   if (!stepChange(el, pg.diff, by)) stepFile(by, by > 0 ? 'first' : 'last');
 }
@@ -321,7 +323,7 @@ export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
   ...copyActions, ...scrollActions,
-  'diff-step'(d, el) { if (el.closest('.page-panel').dataset.page === 'branches') stepBranchDiff(+d.step); else stepDiff(+d.step); },
+  'diff-step'(d, el) { const { page: on } = el.closest('.page-panel').dataset; if (on === 'branches') stepBranchDiff(+d.step); else if (on === 'versions') stepVersionDiff(+d.step); else stepDiff(+d.step); },
   'open-git-page': open,
   'git-page-toggle'() { if (showing('git')) closeTabs([pageKey('git')]); else open(); },
   async 'gp-folder'() {
