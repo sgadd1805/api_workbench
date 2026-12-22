@@ -7,9 +7,13 @@
 //   2. opens its own connection and closes it at the end;
 //   3. starts BEGIN … READ ONLY and runs a query of its own first: Postgres then refuses SET TRANSACTION READ WRITE;
 //   4. sends each query with the extended protocol (pg-cursor), which refuses "COMMIT; UPDATE …" in one text;
-//   5. ends with ROLLBACK.
-// What this can't stop is a SELECT that calls a function acting outside the transaction (pg_terminate_backend, dblink):
-// use a login with read-only rights. identity.canWrite tells the page when the login has more.
+//   5. refuses a query that calls a function able to act outside the transaction (checkFunctions: dblink_exec,
+//      pg_terminate_backend, lo_export …), which Postgres itself allows in a read-only one;
+//   6. makes read-only the session's default too, so that even a transaction that got committed is followed by read-only ones;
+//   7. ends with ROLLBACK.
+// 3 is what Postgres enforces, whatever the SQL. 5 goes by the names in the query, its plan and the functions it calls, so
+// a function built to hide a call could get past it: a login with read-only rights is still the strongest guard.
+// identity.canWrite tells the page when the login has more.
 //
 // Connection: { id, name, host, port, database, schema, user, password, passwordCommand, tls: 'verify' | 'no-verify' | 'off', caFile, cwd }
 // Must not require Electron at load time: the command-line runner uses it.
@@ -87,7 +91,7 @@ function read(client, text, values, max) {
   return new Promise((resolve, reject) => {
     const cursor = client.query(new Cursor(text, values, { rowMode: 'array', types: asText }));
     // One row more than asked for tells a cut-off result from a complete one.
-    cursor.read(max + 1, (err, rows, result) => {
+    cursor.read(Math.min(max + 1, 2 ** 31 - 1), (err, rows, result) => {
       if (err) return reject(err);
       const columns = (result?.fields || []).map((f) => f.name);
       const done = () => resolve({ columns, rows: rows.slice(0, max), truncated: rows.length > max });
@@ -100,7 +104,39 @@ function read(client, text, values, max) {
 const IDENTITY = `SELECT current_database(), current_schema(), current_user, inet_server_addr()::text, inet_server_port()::text,
   current_setting('server_version'), current_setting('transaction_read_only'), now()::text,
   (SELECT coalesce(bool_or(has_table_privilege(c.oid, 'INSERT') OR has_table_privilege(c.oid, 'UPDATE') OR has_table_privilege(c.oid, 'DELETE')), false)::text
-     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p'))`;
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND c.relkind IN ('r', 'p'))`;
+
+// Functions written in C, or in a language without restrictions, can act outside the transaction; the volatile ones may
+// do so, except these, which only read or act on this session. nextval and setval are left for Postgres to refuse.
+const HARMLESS = new RegExp(`^(${['random', 'random_normal', 'array_sample', 'array_shuffle', 'setseed', 'gen_random_uuid', 'clock_timestamp', 'timeofday', 'current_query', 'currval', 'lastval', 'nextval', 'setval',
+  'set_config', 'lo_get', 'txid_status', 'bernoulli', 'system', 'pg_sleep', 'pg_stat_file', 'pg_stat_have_stats', 'pg_(ls|control|get|stat_get|current|last|is|partition|xact|show|read)_\\w+', 'pg_\\w+_size', 'pg_lock_status',
+  'pg_(safe_snapshot_)?blocking_pids', 'pg_prepared_xact', 'pg_hba_file_rules', 'pg_ident_file_mappings', 'pg_sequence_last_value', 'pg_notification_queue_usage', 'pg_jit_available', 'pg_(database_)?collation_actual_version'].join('|')})$`);
+const HARMLESS_ADDED = /^(gen_random_bytes|gen_random_uuid|gen_salt|uuid_generate_\w+|pg_stat_statements(_info)?)$/; // from extensions
+const FUNCTIONS = `SELECT p.proname, (l.lanname IN ('c', 'internal') OR NOT l.lanpltrusted) AND p.provolatile = 'v',
+    CASE WHEN l.lanname IN ('sql', 'plpgsql') AND coalesce(to_jsonb(p)->>'prokind', 'f') IN ('f', 'w') THEN pg_get_functiondef(p.oid) END,
+    p.pronamespace = 'pg_catalog'::regnamespace
+  FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang WHERE p.proname = ANY($1)`;
+// Anything written like a call, also inside text and comments: SQL can be passed on as text.
+const calledIn = (text) => [...String(text).matchAll(/"((?:""|[^"])+)"\s*\(|([A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*)\s*\(/g)].map((m) => (m[1] ? m[1].replace(/""/g, '"') : m[2].toLowerCase()));
+
+// Refuses a query that could act outside the transaction. seen: names already found harmless on this connection.
+async function checkFunctions(client, text, values, seen) {
+  if (/\bU&"/i.test(text)) throw new Error('Names written as U&"…" can\'t be checked, so they are refused');
+  const check = async (source) => {
+    let names = [...calledIn(source), ...calledIn(source.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' '))]; // a comment may stand before the bracket
+    while ((names = [...new Set(names)].filter((n) => !seen.has(n))).length) {
+      const { rows } = await read(client, FUNCTIONS, [names], Infinity);
+      const bad = rows.find(([name, outside, , builtIn]) => outside === 't' && !(builtIn === 't' ? HARMLESS : HARMLESS_ADDED).test(name));
+      if (bad) throw new Error(`Not run: ${bad[0]}() can act outside the read-only transaction`);
+      for (const n of names) seen.add(n);
+      names = rows.flatMap(([, , body]) => (body ? calledIn(body) : [])); // functions it calls in turn
+    }
+  };
+  await check(text);
+  // The plan shows what views bring in. Planning runs nothing that is volatile.
+  const plan = await read(client, `EXPLAIN (VERBOSE, COSTS OFF) ${text}`, values, Infinity);
+  await check(plan.rows.map((r) => r[0]).join('\n'));
+}
 
 // Opens a read-only transaction on a checked database and calls work({ query, identity }). The connection is closed
 // whatever happens. query(sql, vars, max) → { columns, rows: [[text | null]], truncated, ms }; a failed query rejects
@@ -122,7 +158,9 @@ async function withDatabase(c, work, { id = null } = {}) {
     });
     client.on('error', () => {}); // a dropped connection also fails the query under way
     await client.connect();
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    // One message, so the SET belongs to the transaction: the rollback undoes it, and a connection pooler can't pass it on
+    // to someone else's session.
+    await client.query('SET default_transaction_read_only = on; BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const setUp = () => read(client, `SELECT set_config('search_path', $1, true), set_config('statement_timeout', $2, true), set_config('lock_timeout', $3, true)`,
       [quoteIdent(c.schema), String(LIMITS.statementMs), String(LIMITS.lockMs)], 1);
     await setUp();
@@ -132,14 +170,16 @@ async function withDatabase(c, work, { id = null } = {}) {
     if (identity.database !== c.database) throw new Error(`Wrong database: expected ${c.database}, connected to ${identity.database}`);
     if (identity.schema !== c.schema) throw new Error(`Schema ${c.schema} doesn't exist in ${identity.database}, or ${identity.user} can't use it`);
 
+    const seen = new Set();
     const query = async (sql, vars = {}, max = LIMITS.rows) => {
       const { text, values } = bindVariables(checkStatement(sql), vars);
-      const t0 = Date.now();
       await client.query('SAVEPOINT aw');
       // The server's own timeout can be changed by a query (set_config), so there's one here too.
       const timer = setTimeout(() => { state.timedOut = true; client.connection.stream.destroy(); }, LIMITS.statementMs + 5000);
       try {
-        return { ...await read(client, text, values, max), ms: Date.now() - t0 };
+        await checkFunctions(client, text, values, seen);
+        const t1 = Date.now();
+        return { ...await read(client, text, values, max), ms: Date.now() - t1 };
       } catch (err) {
         if (state.canceled) throw new Error('Canceled');
         if (state.timedOut) throw new Error('Timed out');
