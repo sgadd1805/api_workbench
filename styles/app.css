@@ -850,3 +850,6 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .gp-lines .diff-row[data-action] { cursor: pointer; }
 .gp-lines .diff-row[data-action]:hover { outline: 1px solid var(--border); outline-offset: -1px; }
 .gp-lines .diff-row.gp-picked { box-shadow: inset 4px 0 0 var(--accent); filter: brightness(1.25); }
+.run-row { cursor: pointer; padding: 5px 6px; border-bottom: 1px solid var(--border); }
+.run-row:hover, .run-row:focus-visible { background: var(--input-bg); }
+.run-value { white-space: pre-wrap; overflow-wrap: anywhere; }

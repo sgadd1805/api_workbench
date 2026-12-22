@@ -591,6 +591,14 @@
           "preflight": {
             "type": "string",
             "description": "Name of the preflight check that must pass before the task starts (\"\" removes it)."
+          },
+          "record": {
+            "type": "boolean",
+            "description": "Keep each run: settings, code commit, log and exit code (default false)."
+          },
+          "snapshots": {
+            "type": "string",
+            "description": "Name of the snapshot set to take before and after each recorded run (\"\" removes it)."
           }
         }
       }

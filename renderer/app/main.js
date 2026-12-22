@@ -5,7 +5,7 @@ import { $ } from '../shared/html.js';
 import { DB, S, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initOtel } from './actions/index.js';
+import { applyAppearance, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { renderStatusBar, renderPage, registerStatusItem } from './views/index.js';
 import { initTasks, onTasksChanged, taskInfo } from './tasks.js';
@@ -38,6 +38,7 @@ initRepoSync();
 initNotesWindow(openSide);
 initLogWindows();
 initLogWatch();
+initRuns();
 initOtel();
 checkConfig();
 registerStatusItem(() => {

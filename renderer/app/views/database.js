@@ -120,19 +120,24 @@ const COMPARED = { same: ['assert-pass', '✓ No differences'], different: ['war
 const QUERY_STATUS = { same: ['SAME', 'assert-pass'], different: ['DIFF', 'warn-text'], nothing: ['NONE', 'warn-text'], error: ['ERROR', 'assert-fail'] };
 const cell = (v) => (v === null ? '<span class="hint">NULL</span>' : v === '' ? '<span class="hint">(empty)</span>' : `<span title="${esc(v.slice(0, 1000))}">${esc(v.length > 200 ? v.slice(0, 200) + '…' : v)}</span>`);
 
-function changesTable(q) {
-  return `<div class="db-table"><table><thead><tr>${q.keys.map((k) => `<th>${esc(k)}</th>`).join('')}<th>column</th><th>before</th><th>after</th></tr></thead><tbody>
+const BEFORE_AFTER = { before: 'before', after: 'after', added: 'Added', removed: 'Removed' };
+function changesTable(q, words) {
+  return `<div class="db-table"><table><thead><tr>${q.keys.map((k) => `<th>${esc(k)}</th>`).join('')}<th>column</th><th>${words.before}</th><th>${words.after}</th></tr></thead><tbody>
     ${q.changed.map((r) => r.cells.map((c, i) => `<tr>${r.key.map((v) => `<td>${i ? '' : cell(v)}</td>`).join('')}<td>${esc(c.column)}</td><td>${cell(c.before)}</td><td>${cell(c.after)}</td></tr>`).join('')).join('')}</tbody></table></div>`;
 }
 
-function comparedHtml(q) {
+function comparedHtml(q, words) {
   const [label, cls] = QUERY_STATUS[q.status], n = q.counts;
   const part = (count, list, title, table) => (count ? `<details open><summary class="hint">${title}: ${rowCount(count)}${list.length < count ? ` (first ${list.length} shown)` : ''}</summary>${table}</details>` : '');
-  const found = q.status === 'error' ? q.error : q.status === 'nothing' ? 'no rows in either snapshot' : `${n.changed} changed, ${n.added} added, ${n.removed} removed, ${n.same} the same`;
+  const found = q.status === 'error' ? q.error : q.status === 'nothing' ? 'no rows in either snapshot' : `${n.changed} changed, ${n.added} ${words.added.toLowerCase()}, ${n.removed} ${words.removed.toLowerCase()}, ${n.same} the same`;
   return `<div class="db-result"><b class="db-status ${cls}">${label}</b><span class="grow">${esc(q.name)}</span><span class="mono db-found">${esc(found)}</span></div>
     ${q.ignored.length ? `<p class="hint">Not compared: ${esc(q.ignored.join(', '))}</p>` : ''}
-    ${part(n.changed, q.changed, 'Changed', changesTable(q))}${part(n.added, q.added, 'Added', rowsTable({ columns: q.columns, rows: q.added }))}${part(n.removed, q.removed, 'Removed', rowsTable({ columns: q.columns, rows: q.removed }))}`;
+    ${part(n.changed, q.changed, 'Changed', changesTable(q, words))}${part(n.added, q.added, words.added, rowsTable({ columns: q.columns, rows: q.added }))}${part(n.removed, q.removed, words.removed, rowsTable({ columns: q.columns, rows: q.removed }))}`;
 }
+
+// main/dbsnapshots.js compare()'s answer, also for recorded runs (views/runs.js)
+export const comparedSetHtml = (r, words = BEFORE_AFTER) => `<div class="db-checked"><h4 class="${COMPARED[r.status][0]}">${COMPARED[r.status][1]}</h4>
+      ${r.warnings.map((w) => `<p class="warn-text">⚠ ${esc(w)}</p>`).join('')}<div class="db-results">${r.queries.map((q) => comparedHtml(q, words)).join('')}</div></div>`;
 
 function snapshotQueryHtml(p, x, i) {
   const id = (k) => `dbs-${i}-${k}`;
@@ -147,8 +152,7 @@ function snapshotHtml(p, s) {
   const taken = st.taken?.for === s.id ? st.taken.list : null;
   const ready = s.databaseId && s.queries.length && s.queries.every((x) => x.queryId && x.keys.trim());
   const choices = (value) => pick((taken || []).map((x) => ({ id: x.id, name: snapshotTitle(x) })), value, 'Choose…');
-  const compared = r?.queries ? `<div class="db-checked"><h4 class="${COMPARED[r.status][0]}">${COMPARED[r.status][1]}</h4>
-      ${r.warnings.map((w) => `<p class="warn-text">⚠ ${esc(w)}</p>`).join('')}<div class="db-results">${r.queries.map(comparedHtml).join('')}</div></div>` : '';
+  const compared = r?.queries ? comparedSetHtml(r) : '';
   return `<div class="spec-row wrap">${st.runId ? busy('Reading…') : `<button class="btn-primary small" data-action="db-snap-take" ${ready ? '' : 'disabled'}>Take snapshot</button>
       <input type="text" id="db-label" aria-label="Label" value="${esc(st.label)}" placeholder="label, e.g. before V2" class="db-column" maxlength="100"/>`}</div>
     ${r && !r.ok ? errorLine(r.error) : ''}
