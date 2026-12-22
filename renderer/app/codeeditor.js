@@ -1,10 +1,10 @@
 // The file editor: CodeMirror 6, straight from node_modules (the import map is in index.html). Loaded with the first file
 // that opens, so nothing else in the app waits for it or needs a DOM.
-import { EditorState, Compartment } from '@codemirror/state';
+import { EditorState, EditorSelection, Compartment, Prec } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor, rectangularSelection, crosshairCursor } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab } from '@codemirror/commands';
-import { search, searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { HighlightStyle, syntaxHighlighting, StreamLanguage, LanguageDescription, LanguageSupport, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
+import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, undo, redo, selectAll, selectParentSyntax, toggleLineComment, toggleBlockComment, moveLineUp, moveLineDown, copyLineUp, copyLineDown, addCursorAbove, addCursorBelow, cursorMatchingBracket } from '@codemirror/commands';
+import { search, searchKeymap, highlightSelectionMatches, openSearchPanel, selectNextOccurrence, selectSelectionMatches, SearchCursor } from '@codemirror/search';
+import { HighlightStyle, syntaxHighlighting, StreamLanguage, LanguageDescription, LanguageSupport, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, ensureSyntaxTree } from '@codemirror/language';
 import { autocompletion, completionKeymap, completeAnyWord, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
 import { baseName, indentOf } from './files.js';
@@ -97,6 +97,8 @@ export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
         syntaxHighlighting(colours), looks, bracketMatching(), closeBrackets(), rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
         search({ top: true }), autocompletion(),
         PROSE.has(languageName(path)) ? [] : EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
+        // The menus' keys come before CodeMirror's own.
+        Prec.highest(EditorView.domEventHandlers({ keydown: (e) => on.key?.(e, true) && (e.stopPropagation(), true) })),
         keymap.of([...closeBracketsKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...defaultKeymap, indentWithTab]),
         readOnly ? [EditorState.readOnly.of(true)] : [],
         EditorView.contentAttributes.of({ 'aria-label': baseName(path), spellcheck: 'false' }),
@@ -153,3 +155,79 @@ export function placeOf(view) {
   return `Ln ${l.number}, Col ${main.head - l.from + 1}${ranges.length > 1 ? ` (${ranges.length} carets)` : chosen ? ` (${chosen} selected)` : ''}`;
 }
 export { openSearchPanel as openSearch } from '@codemirror/search';
+
+// ---- what the menus do in the editor (menus.js)
+// One step out: the word, then what holds it. Shrinking takes the same steps back.
+const steps = new WeakMap();
+function expand(view) {
+  const was = view.state.selection, word = was.main.empty && was.ranges.length === 1 && view.state.wordAt(was.main.head);
+  if (word) view.dispatch({ selection: EditorSelection.single(word.from, word.to) }); else if (!selectParentSyntax(view)) return false;
+  const s = steps.get(view);
+  if (s?.now && s.now.eq(was) && s.doc === view.state.doc) s.before.push(was); else steps.set(view, { before: [was], doc: view.state.doc });
+  steps.get(view).now = view.state.selection;
+  return true;
+}
+function shrink(view) {
+  const s = steps.get(view); if (!s?.before.length || s.doc !== view.state.doc || !s.now.eq(view.state.selection)) return false;
+  s.now = s.before.pop(); view.dispatch({ selection: s.now, scrollIntoView: true });
+  return true;
+}
+function duplicate(view) {
+  if (view.state.selection.main.empty) return copyLineDown(view);
+  view.dispatch(view.state.changeByRange((r) => { const text = view.state.doc.slice(r.from, r.to); return { changes: { from: r.to, insert: text }, range: EditorSelection.range(r.to, r.to + text.length) }; }), { scrollIntoView: true, userEvent: 'input.copyline' });
+  return true;
+}
+function caretsAtLineEnds(view) {
+  const { doc, selection } = view.state, ends = new Set();
+  for (const r of selection.ranges) for (let n = doc.lineAt(r.from).number, last = doc.lineAt(r.to); n <= last.number; n++) if (n !== last.number || r.empty || r.to > last.from) ends.add(doc.line(n).to);
+  view.dispatch({ selection: EditorSelection.create([...ends].sort((a, b) => a - b).map((p) => EditorSelection.cursor(p))) });
+  return true;
+}
+function selectPrevious(view) {
+  const { state } = view, { main, ranges } = state.selection;
+  if (main.empty) { const w = state.wordAt(main.head); if (w) view.dispatch({ selection: EditorSelection.single(w.from, w.to) }); return !!w; }
+  const text = state.sliceDoc(main.from, main.to), free = (m) => !ranges.some((r) => r.from < m.to && r.to > m.from);
+  let hit = null; // the last one before the first selection, else the last in the file
+  for (const [from, to] of [[0, ranges[0].from], [ranges[0].from, state.doc.length]]) {
+    for (const m of new SearchCursor(state.doc, text, from, to)) if (free(m)) hit = m;
+    if (hit) break;
+  }
+  if (!hit) return false;
+  view.dispatch({ selection: state.selection.addRange(EditorSelection.range(hit.from, hit.to)), effects: EditorView.scrollIntoView(hit.from) });
+  return true;
+}
+function openReplace(view) {
+  openSearchPanel(view);
+  const box = view.dom.querySelector('.cm-search [name=replace]'); if (box && view.dom.querySelector('.cm-search [name=search]')?.value) { box.focus(); box.select(); }
+  return true;
+}
+export const COMMANDS = { undo, redo, selectAll, toggleLineComment, toggleBlockComment, moveLineUp, moveLineDown, copyLineUp, copyLineDown, addCursorAbove, addCursorBelow, cursorMatchingBracket, selectNextOccurrence, selectSelectionMatches,
+  find: openSearchPanel, replace: openReplace, expand, shrink, duplicate, caretsAtLineEnds, selectPrevious };
+
+// ---- what a file declares, for Go to Symbol
+const DECLARES = { ClassDeclaration: 'class', InterfaceDeclaration: 'interface', EnumDeclaration: 'enum', RecordDeclaration: 'record', AnnotationTypeDeclaration: 'annotation', TypeAliasDeclaration: 'type', NamespaceDeclaration: 'namespace',
+  MethodDeclaration: 'method', ConstructorDeclaration: 'constructor', FunctionDeclaration: 'function', ClassDefinition: 'class', FunctionDefinition: 'function', RuleSet: 'rule' };
+const NAMED = /^(Definition|VariableDefinition|TypeDefinition|PropertyDefinition|PrivatePropertyDefinition|VariableName)$/;
+// For languages without a tree: a word that declares, then a name.
+const WORDS = /^\s*(?:(?:export|public|private|protected|internal|static|abstract|sealed|final|open|data|async|pub(?:\([^)]*\))?|default|override|suspend|inline|partial|virtual|unsafe)\s+)*(class|interface|struct|enum|trait|impl|func|fun|fn|function|def|module|object|message|service|type|namespace)\s+(?:\([^)]*\)\s*)?([\p{L}_$][\p{L}\p{N}_$.:-]*)/u;
+export function symbolsIn(view) {
+  const { state } = view, { doc } = state, out = [], tree = ensureSyntaxTree(state, doc.length, 400);
+  const add = (name, kind, from, level) => { const l = doc.lineAt(from); out.push({ name, kind, line: l.number, col: from - l.from + 1, level }); };
+  if (tree) {
+    const around = []; // the declarations this one is inside of
+    tree.iterate({ enter(n) {
+      const head = /^(?:ATX|Setext)Heading(\d)$/.exec(n.name);
+      if (head) { add(doc.lineAt(n.from).text.replace(/^#+\s*|\s*#*$/g, ''), `h${head[1]}`, n.from, +head[1] - 1); return false; }
+      let kind = DECLARES[n.name]; if (!kind) return undefined;
+      if (kind === 'rule') { const block = n.node.getChild('Block'); add(state.sliceDoc(n.from, block?.from ?? n.to).trim().replace(/\s+/g, ' ').slice(0, 120), kind, n.from, 0); return false; }
+      while (around.length && around.at(-1).to <= n.from) around.pop();
+      let c = n.node.firstChild; while (c && !NAMED.test(c.name)) c = c.nextSibling;
+      if (!c) return undefined;
+      if (kind === 'function' && around.at(-1)?.kind === 'class') kind = 'method';
+      add(state.sliceDoc(c.from, c.to), kind, c.from, around.length); around.push({ to: n.to, kind });
+      return undefined;
+    } });
+  }
+  if (!out.length) for (let i = 1; i <= Math.min(doc.lines, 50000); i++) { const { text, from } = doc.line(i), m = text.length < 500 && WORDS.exec(text); if (m) add(m[2], m[1], from + text.indexOf(m[2], m[0].length - m[2].length), Math.min(3, Math.floor(/^\s*/.exec(text)[0].replace(/\t/g, '    ').length / 4))); }
+  return out;
+}

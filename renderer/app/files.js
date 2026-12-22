@@ -16,6 +16,10 @@ export function fileDoc(path) {
   return openFiles.get(path);
 }
 export const isDirty = (path) => !!openFiles.get(path)?.dirty;
+// A new file that hasn't been saved anywhere: its path only names it (main/projectfiles.js says in which folder).
+export const isUntitled = (path) => /[\\/]untitled[\\/]Untitled-\d+$/.test(path);
+// The file in front, when it's shown as text to edit rather than as an image or a page to read.
+export const frontDoc = (S) => { const doc = S.page === 'file' && openFiles.get(S.file); return doc?.view && doc.mode !== 'read' ? doc : null; };
 // The file opened with one click: the next one takes its tab, unless it's edited or double-clicked.
 export const preview = { path: null };
 
@@ -88,4 +92,4 @@ export function gitMarks(folder, overview) {
 export const indexes = new Map();
 
 // ---- searching in files: one search for the app, shown in the Search view
-export const find = { query: '', caseSensitive: false, word: false, regex: false, include: '', exclude: '', folder: '', result: null, error: '', running: false, closed: new Set(), at: '' };
+export const find = { query: '', to: '', caseSensitive: false, word: false, regex: false, include: '', exclude: '', folder: '', result: null, error: '', running: false, closed: new Set(), at: '' };

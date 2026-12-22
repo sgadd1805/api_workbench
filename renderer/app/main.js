@@ -9,6 +9,7 @@ import { loadSecretsStatus } from './actions/index.js';
 import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { followGitlab } from './actions/gitlab.js';
+import { initMenu, followMenu } from './actions/menubar.js';
 import { followRally } from './actions/rally.js';
 import { followAws } from './actions/aws.js';
 import { initPerf, followPerf } from './actions/perf.js';
@@ -74,7 +75,8 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(() => { followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followAws(); }); followFolder();
+onRenderAll(() => { followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followAws(); followMenu(); }); followFolder();
+initMenu();
 initLocalHistory();
 initFiles();
 initCommands();

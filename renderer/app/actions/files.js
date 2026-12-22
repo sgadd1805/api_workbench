@@ -6,7 +6,7 @@ import { joinPath, relPath, isInsideRel } from '../../shared/paths.js';
 import { lineDiff, diffHtml } from '../../shared/diff.js';
 import { DB, S, currentProject, viewOpen, saveDB } from '../store.js';
 import { fileKey, isFile, idOf, closeKey, replaceKey, fileTabs, syncGroups } from '../groups.js';
-import { openFiles, fileDoc, preview, treeOf, rowsOf, indexes, baseName, dirName, onePath, editBetween, find } from '../files.js';
+import { openFiles, fileDoc, preview, treeOf, rowsOf, indexes, baseName, dirName, onePath, editBetween, find, isUntitled, frontDoc } from '../files.js';
 import { renderAll, renderTabBar, renderSideView, renderStatusBar } from '../views/index.js';
 import { fileScroller, drawFile, drawPlace, onFileShown, describeWith, treeEl } from '../views/files.js';
 import { openMenu } from '../views/menu.js';
@@ -17,6 +17,8 @@ import { showView, openPanel } from './panel.js';
 import { gitMoved, showFileHistory } from './gitpage.js';
 import { openDoc } from './swagger.js';
 import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
+import { places, lastEdit } from '../places.js';
+import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 import { openVersions, versionsMoved } from './localhistory.js';
 
@@ -38,9 +40,15 @@ export function openFile(where, { at = null, once = false, focus = true, keep = 
   }
   if (!known && once) preview.path = path; else if (!once && !keep && preview.path === path) preview.path = null;
   S.file = path; S.page = 'file';
+  if (!once && !keep && !isUntitled(path)) noteRecent(path);
   reveal(path);
   renderAll();
   arrive(doc);
+}
+// File → Open Recent
+function noteRecent(path) {
+  const list = DB.settings.recentFiles || []; if (list[0] === path) return;
+  DB.settings.recentFiles = [path, ...list.filter((p) => p !== path)].slice(0, 12); saveDB();
 }
 const keepTab = (path) => { if (preview.path === path) { preview.path = null; renderTabBar(); } };
 
@@ -58,7 +66,7 @@ async function load(doc) {
   if (!editor) { editor = cm; useEditor(cm); describeWith(cm.placeOf, cm.languageName); }
   if (openFiles.get(doc.path) !== doc) return; // closed meanwhile
   const draft = r.ok && !r.cannot && !r.readOnly ? r.draft : null;
-  if (!r.ok || r.cannot || (r.gone && !draft)) {
+  if (!r.ok || r.cannot || (r.gone && !draft && !isUntitled(doc.path))) {
     Object.assign(doc, { state: 'cannot', cannot: !r.ok ? r.error : r.cannot || 'This file is no longer on disk.', seen: r.seen || null });
     drawFile(doc); return;
   }
@@ -67,13 +75,13 @@ async function load(doc) {
   if (!r.image) {
     Object.assign(doc, { bom: !!r.bom, eol: r.eol || '\n', readOnly: r.readOnly || '' });
     doc.mode ||= firstMode(doc.path);
-    doc.view = editor.makeEditor({ live: doc.mode === 'live', path: doc.path, text: r.text || '', eol: doc.eol, readOnly: !!doc.readOnly, wrap: !!DB.settings.editorWrap, on: { change: () => edited(doc), place: () => drawPlace(doc), md: hooksFor(doc) } });
+    doc.view = editor.makeEditor({ live: doc.mode === 'live', path: doc.path, text: r.text || '', eol: doc.eol, readOnly: !!doc.readOnly, wrap: !!DB.settings.editorWrap, on: { change: () => edited(doc), place: () => { drawPlace(doc); moveTo(doc); }, key: onCommandKey, md: hooksFor(doc) } });
     doc.wrap = !!DB.settings.editorWrap;
     doc.saved = doc.view.state.doc;
     if (!doc.readOnly && editor.textIn(doc.saved, doc.eol) !== (r.text || '')) doc.readOnly = 'Its line ends can\'t be kept as they are.'; // never expected
     if (draft) {
       put(doc, draft.text);
-      if (r.gone) doc.outside = 'gone';
+      if (r.gone) { if (!isUntitled(doc.path)) doc.outside = 'gone'; }
       else if (draft.seen && (draft.seen.mtimeMs !== mtimeMs || draft.seen.size !== size)) { doc.outside = 'edited'; }
       if (!doc.dirty) dropDraft(doc);
     }
@@ -92,14 +100,19 @@ function put(doc, text) {
 function forget(path) {
   const doc = openFiles.get(path); if (!doc) return;
   scrollable(`file:${path}`, null);
-  clearTimeout(doc.keeping);
+  clearTimeout(doc.keeping); clearTimeout(doc.saveIn);
   doc.view?.destroy(); doc.el?.remove();
   openFiles.delete(path);
   if (preview.path === path) preview.path = null;
 }
 
 // ---- edits, and the draft kept of them
+const lineOf = (doc) => doc.view.state.doc.lineAt(doc.view.state.selection.main.head);
+function moveTo(doc) { if (S.page === 'file' && S.file === doc.path) places.visit(fileKey(doc.path), lineOf(doc).number); }
 function edited(doc) {
+  const l = lineOf(doc);
+  if (doc.view.hasFocus) Object.assign(lastEdit, { path: doc.path, line: l.number, col: doc.view.state.selection.main.head - l.from + 1 });
+  saveSoon(doc);
   markdownEdited(doc);
   const dirty = doc.outside === 'gone' || !doc.view.state.doc.eq(doc.saved);
   if (dirty) { keepTab(doc.path); keepDraft(doc); } else dropDraft(doc);
@@ -108,6 +121,12 @@ function edited(doc) {
   if (!dirty) doc.outside = '';
   drawFile(doc); renderTabBar();
 }
+// File → Auto Save: a second after the last edit. What changed on disk too, or was never saved, still waits for you.
+function saveSoon(doc) {
+  clearTimeout(doc.saveIn);
+  if (DB.settings.autoSave && !isUntitled(doc.path)) doc.saveIn = setTimeout(() => { if (openFiles.get(doc.path) === doc && doc.dirty && !doc.outside) { if (doc.saving) saveSoon(doc); else saveFile(doc.path); } }, 1000);
+}
+export function autoSaveNow() { for (const doc of openFiles.values()) if (doc.dirty) saveSoon(doc); }
 function keepDraft(doc) { clearTimeout(doc.keeping); doc.keeping = setTimeout(() => writeDraft(doc), 600); }
 function writeDraft(doc) {
   clearTimeout(doc.keeping); doc.keeping = null;
@@ -118,6 +137,7 @@ function dropDraft(doc) { clearTimeout(doc.keeping); doc.keeping = null; doc.dra
 // ---- saving. → whether the file on disk is now what's in the editor
 export async function saveFile(path = S.file, { over = false } = {}) {
   const doc = openFiles.get(path); if (!doc?.view || doc.readOnly || doc.saving) return false;
+  if (isUntitled(path)) return saveAs(path);
   if (!doc.dirty && !over) return true;
   if (doc.outside === 'edited' && !over) { notify(`${baseName(path)} changed on disk too: choose which version to keep`, 'error'); return false; }
   editor.endStep(doc.view);
@@ -132,6 +152,63 @@ export async function saveFile(path = S.file, { over = false } = {}) {
   if (doc.dirty) keepDraft(doc); else dropDraft(doc);
   drawFile(doc); renderTabBar(); versionsMoved();
   return !doc.dirty;
+}
+
+// Under another name: the tab goes on with that file, and the one it was stays as it is on disk.
+export async function saveAs(path = S.file) {
+  const doc = openFiles.get(path); if (!doc?.view || doc.readOnly || doc.saving) return false;
+  const picked = await window.electronAPI.pickSave(isUntitled(path) ? joinPath(folderNow(), `${baseName(path)}.txt`) : path);
+  if (!picked || openFiles.get(path) !== doc) return false;
+  const to = onePath(picked);
+  if (to === path) return saveFile(path, { over: true });
+  if (openFiles.get(to)?.dirty) { notify(`${baseName(to)} is open with unsaved changes: save or close it first`, 'error'); return false; }
+  const text = doc.view.state.doc;
+  const r = await api('write', { path: to, text: editor.textIn(text, doc.eol), bom: doc.bom, seen: null });
+  if (!r.ok) { notify(`Can't save ${baseName(to)}: ${r.error}`, 'error', 9000); return false; }
+  if (fileTabs().includes(to)) { closeKey(fileKey(to)); forget(to); }
+  dropDraft(doc);
+  movedTab(path, to);
+  Object.assign(doc, { seen: { mtimeMs: r.mtimeMs, size: r.size }, saved: text, outside: '', dirty: !doc.view.state.doc.eq(text) });
+  if (doc.dirty) keepDraft(doc);
+  else if (/\.(md|markdown)$/i.test(to) !== /\.(md|markdown)$/i.test(path)) { doc.mode = ''; reopen(doc); } // another kind of editor
+  noteRecent(to); versionsMoved(); renderAll();
+  return !doc.dirty;
+}
+export async function saveAll() { for (const doc of [...openFiles.values()]) if (doc.dirty && !await saveFile(doc.path)) return; }
+export async function newUntitled() {
+  const { dir } = await api('untitled'), taken = new Set([...openFiles.keys(), ...fileTabs()].map(baseName));
+  let n = 1; while (taken.has(`Untitled-${n}`)) n++;
+  openFile(joinPath(dir, `Untitled-${n}`));
+}
+// Back to what's on disk; Undo brings the edits back.
+function revert(doc) {
+  if (doc.outside) { fileActions['file-reload'](); return; }
+  put(doc, editor.textIn(doc.saved, '\n'));
+  doc.view.focus();
+}
+// Runs one of codeeditor.js's commands on the file in front.
+export function editorDo(name) { const doc = frontDoc(S); if (!doc) return; doc.view.focus(); editor.COMMANDS[name]?.(doc.view); }
+export const symbolsNow = () => { const doc = frontDoc(S); return doc ? editor.symbolsIn(doc.view) : []; };
+// What's selected, or the line the caret is on.
+export function chosenInEditor() {
+  const doc = frontDoc(S); if (!doc) return '';
+  const { state } = doc.view, { from, to } = state.selection.main;
+  return from === to ? state.doc.lineAt(from).text : state.sliceDoc(from, to);
+}
+// Replaces what the search found in these files (from the code folder). Ones with unsaved text change in their editor and stay unsaved.
+export async function replaceInFiles(paths, what, to) {
+  let count = 0, files = 0; const left = [];
+  for (const rel of paths) {
+    const path = onePath(joinPath(find.folder, rel)), doc = openFiles.get(path);
+    let r;
+    if (doc?.dirty) {
+      if (doc.outside) r = { ok: true, count: 0, why: 'It changed on disk too.' };
+      else { r = await api('replaceIn', { text: editor.textIn(doc.view.state.doc, '\n'), what, to }); if (r.ok && r.count) put(doc, r.text); }
+    } else r = await api('replace', { path, what, to });
+    if (r.ok && r.count) { count += r.count; files++; } else if (!r.ok || r.why) left.push(`${baseName(rel)}: ${r.error || r.why}`);
+  }
+  checkOpen(); versionsMoved();
+  return { count, files, left };
 }
 
 // Asks about unsaved files before their tabs close; then() closes them. → whether it asked
@@ -161,7 +238,7 @@ async function checkOpen() {
   if (again) { again = false; checkOpen(); }
 }
 async function moved(doc, now) {
-  if (openFiles.get(doc.path) !== doc || doc.saving || now?.unknown) return;
+  if (openFiles.get(doc.path) !== doc || doc.saving || now?.unknown || (!now && isUntitled(doc.path))) return;
   if (doc.state === 'cannot') { if (now && doc.cannot === 'This file is no longer on disk.') { doc.state = 'new'; load(doc); } return; }
   if (!now) {
     if (doc.outside === 'gone') return;
@@ -340,6 +417,10 @@ export const fileActions = {
   'ft-find'() { openFinder(); },
   'open-files'() { showView('files'); },
   'file-save'() { saveFile(); },
+  'file-save-as'() { saveAs(); },
+  'file-save-all'() { saveAll(); },
+  'file-new-text'() { newUntitled(); },
+  'file-revert'() { const doc = frontDoc(S); if (doc?.dirty) revert(doc); },
   'file-overwrite'() { saveFile(S.file, { over: true }); },
   'file-reload'() { const doc = openFiles.get(S.file); if (!doc) return; if (doc.dirty) dropDraft(doc); reopen(doc); },
   async 'file-compare'() {

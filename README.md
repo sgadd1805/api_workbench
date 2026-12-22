@@ -427,6 +427,18 @@ Choose the protocol in the method dropdown.
   - The **icons on the left** choose what the sidebar shows: requests (projects, current work and history), source
     control, database, tasks and logs, or tools. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
     A number on an icon counts changed files or new flagged log lines.
+  - **Menus:** File, Edit, Selection, View, Go, Run, Terminal and Help, with VS Code's names and shortcuts: at the top of
+    the screen on macOS, in the window on Windows and Linux. What can't be used right now is grey. Help → Keyboard
+    Shortcuts Reference lists the keys, and Ctrl+Shift+P / ⌘⇧P finds every command by name. Two keys differ from VS Code:
+    Ctrl+K / ⌘K is this app's search, so there are no two-step shortcuts, and Ctrl+\ / ⌘\ opens the right side panel.
+    - *File:* new text files that have no name until you save them, any file or folder of the computer (a folder becomes
+      a project), recent ones, Save As, Save All, Auto Save (a second after the last edit), Revert and Reopen Closed Tab.
+    - *Edit and Selection:* comments, copying and moving lines, more than one cursor, growing the selection step by step,
+      and **Replace in Files**, which asks first and leaves each file's earlier text in its local history.
+    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and both sides.
+    - *Go:* Back and Forward through the places you were, the last edit, a line, a bracket, or a symbol of the open file
+      (its classes, functions and headings; `@` in the Ctrl+P / ⌘P box does the same).
+    - *Run and Terminal:* the open file with its own program (Node, Python, Go, Java and others), the selected text, and this project's tasks.
   - **Tabs** hold requests and pages alike. Drag to reorder them, middle-click to close, right-click for more.
   - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
     divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
@@ -826,6 +838,7 @@ main/
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
   localhistory.js       Local history: versions of files on each save or change on disk
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
+  menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           The terminal's shells (node-pty); running one command line in a shell
   projectcommands.js    Finds .vscode command files and Spring services below a folder
@@ -871,6 +884,8 @@ renderer/
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
     rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
+    menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
+    places.js           Back and Forward, the last edit and the tabs closed last
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services

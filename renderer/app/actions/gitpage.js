@@ -110,7 +110,7 @@ function stepFile(by, start) {
   openDiff(pg, f, ['commit', 'staged'].includes(pg.diff.area) ? pg.diff.area : f.untracked ? 'untracked' : 'unstaged', start);
   return true;
 }
-function stepDiff(by) {
+export function stepDiff(by) {
   if (S.page === 'branches') { stepBranchDiff(by); return; }
   if (S.page === 'gitlab') { stepGitlabDiff(by); return; }
   if (S.page === 'versions') { stepVersionDiff(by); return; }

@@ -82,7 +82,7 @@ export const panelActions = {
   },
 };
 
-function switchProject(id) {
+export function switchProject(id) {
   if (id === S.projectId || !project(id)) return;
   S.projectId = id; S.projectOpen[id] = true;
   renderAll(); checkConfig(project(id)); pushNotes(); refreshGit();

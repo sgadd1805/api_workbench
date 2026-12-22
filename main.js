@@ -25,6 +25,7 @@ const ipc = trustedIpc(ipcMain);
 
 for (const mod of [
   require('./main/windows'),
+  require('./main/menu'),
   require('./main/storage'),
   require('./main/http'),
   require('./main/folders'),
@@ -74,6 +75,7 @@ if (process.platform === 'win32') app.setAppUserModelId('API Workbench');
 app.whenReady().then(() => {
   harden(app, session);
   app.dock?.setIcon(ICON); // macOS: run from source, the dock would show Electron's icon
+  require('./main/menu').start();
   openMainWindow();
   app.on('activate', () => {
     if (!windows.main) openMainWindow();

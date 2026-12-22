@@ -9,7 +9,8 @@ import { DB, S, saveDB, flushDB, hasPendingSave, findReq, currentProject } from 
 import { undo as undoEdit, redo as redoEdit } from '../edits.js';
 import { onMcpSettingChange } from './mcp.js';
 import { renderAll, renderSplit, renderSidePanel, renderTopbar, renderPage, toolsFrameReady } from '../views/index.js';
-import { renderActivityBar } from '../views/activity.js';
+import { renderActivityBar, VIEWS } from '../views/activity.js';
+import { menus, commandsOf, keyOf, keyLabel } from '../menus.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
@@ -96,19 +97,15 @@ let ACTIONS_REF = {};
 export const bindActions = (actions) => { ACTIONS_REF = actions; };
 
 export function showShortcuts() {
-  const k = (s) => s.split(' ').map((x) => `<span class="kbd">${esc(x)}</span>`).join(' ');
-  const mod = mac ? '⌘' : 'Ctrl';
-  const rows = [
-    [`${mod} K`, 'Search requests, operations, actions, settings and pages'], [`${mod} Shift P`, 'Actions, settings and pages only (or type > after ⌘K)'],
-    [`${mod} P`, 'Open a file by name (name:42 goes to line 42)'], [`${mod} Shift F`, 'Search in files'], [`${mod} S`, 'Save the file'], [`${mod} E`, 'Markdown: reading view and back'],
-    [`${mod} Enter`, 'Send the request'], [`${mod} Z`, 'Undo the last edit (outside text fields)'], [mac ? '⌘ Shift Z' : 'Ctrl Y', 'Redo'],
-    [`${mod} W`, 'Close the tab'], ['Ctrl Tab', 'Next tab on this side (Shift: previous)'], [`${mod} 1`, 'Go to the left side (2: the right side)'],
-    [`${mod} B`, 'Toggle the sidebar'], [`${mod} J`, 'Toggle the bottom panel'], ['Ctrl `', 'Toggle the terminal'], ['Ctrl Shift T / 5', 'In the terminal: new tab / split'], ['Ctrl Shift G', 'Open or close the Git page'],
-    ['F7', 'In a diff: next change, then the next file (Shift: previous)'], ['F8', 'In a diff or a file: scroll by itself, or pause'],
-    [`${mod} \\`, 'Toggle the side panel'], ['?', 'This list'], ['Esc', 'Close dialogs, menus and search'],
+  const k = (s) => `<span class="kbd">${esc(s)}</span>`, mod = (rest) => keyLabel(`Mod+${rest}`, mac);
+  const also = [
+    [mod('K'), 'Search requests, operations, actions, settings and pages (> for actions and settings only)'], [mod('E'), 'Markdown: reading view and back'],
+    [keyLabel('Ctrl+Shift+T', mac), 'In the terminal: new tab'], ['F8', 'In a diff or a file: scroll by itself, or pause'], ['?', 'This list'], ['Esc', 'Close dialogs, menus and search'],
     ['Double-click divider', 'Switch side-by-side / stacked'],
   ];
-  openModal({ title: 'Keyboard shortcuts', ok: 'Close', fields: [], html: `<div class="shortcuts">${rows.map(([key, what]) => `<span>${k(key)}</span><span>${esc(what)}</span>`).join('')}</div>` });
+  const parts = menus({ views: VIEWS }).map((m) => [m.label, commandsOf(m.items).filter((x) => keyOf(x, mac)).map((x) => [keyLabel(keyOf(x, mac), mac), x.label])]).filter(([, rows]) => rows.length);
+  const html = [...parts, ['Also', also]].map(([title, rows]) => `<h4>${esc(title)}</h4>${rows.map(([key, what]) => `<span>${k(key)}</span><span>${esc(what)}</span>`).join('')}`).join('');
+  openModal({ title: 'Keyboard shortcuts', ok: 'Close', wide: true, fields: [], html: `<div class="shortcuts">${html}</div>` });
 }
 
 export function setSplit(dir) { L().split = dir; saveDB(); renderSplit(); }
