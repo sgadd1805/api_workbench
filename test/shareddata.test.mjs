@@ -99,6 +99,18 @@ test('a secret of theirs that doesn\'t open here doesn\'t clear this one', async
   assert.deepEqual([r.db.projects[0].name, r.db.projects[0].auth.token], ['Renamed', 'tok']);
 });
 
+test('a first start, with nothing saved yet, opens empty and saves', async () => {
+  fs.rmSync(file);
+  assert.deepEqual(await call('storage-get'), {});
+  assert.equal(await call('storage-set', { db: page, rev: 0 }), true);
+  assert.deepEqual(names(onDisk()), ['a', 'b']);
+  // Somebody else's first save, before this one's.
+  fs.rmSync(file); await call('storage-get');
+  write({ settings: {}, projects: [{ id: 'q', name: 'Theirs', requests: [] }] });
+  await call('storage-set', { db: page, rev: 0 });
+  assert.deepEqual(onDisk().projects.map((p) => p.id).sort(), ['p', 'q']);
+});
+
 test('quitting waits for a save under way', async () => {
   const quit = () => { let held = false; for (const fn of life['will-quit']) fn({ preventDefault() { held = true; } }); return held; };
   const saving = call('storage-set', { db: page, rev: 0 });

@@ -53,6 +53,7 @@ async function sealed(data) {
 // → { data, digest }, data as saved with its secrets opened ({} when there's nothing to read)
 async function read() {
   let text = readFile(), data;
+  if (text === null) return { data: {}, digest: null }; // a first start
   try { data = JSON.parse(text) || {}; } catch { return { data: {}, digest: null }; }
   let digest = sha256(text);
   if (!data.db) return { data, digest };
