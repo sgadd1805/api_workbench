@@ -56,6 +56,7 @@ import { showTab, closeTabs, newRequestTab, bindPages } from './core.js';
 import { focusGroup } from '../groups.js';
 import { openAccounts } from './accounts.js';
 import { menuActions, bindMenu } from './menubar.js';
+import { allFilesActions } from './allfiles.js';
 import { panelActions } from './panel.js';
 import { barActions } from './bar.js';
 import { transcriptActions } from './transcripts.js';
@@ -66,7 +67,7 @@ import { swaggerActions } from './swagger.js';
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
-  ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
+  ...localHistoryActions, ...allFilesActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...timelineActions, ...fakesActions, ...awsActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
@@ -110,6 +111,7 @@ export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';
 export { onGitlabInput, onGitlabChange, onGitlabKey } from './gitlab.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
+export { onAllFilesInput } from './allfiles.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';

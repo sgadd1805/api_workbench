@@ -53,7 +53,7 @@ function createIndex(dir, onEvent = () => {}) {
   };
 }
 
-const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking']);
+const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking', 'all', 'read']);
 function register(ipcMain) {
   const { app } = require('electron');
   const { windows, alive } = require('./windows');

@@ -37,7 +37,7 @@ export function fileTreeHtml() {
   const copy = copyCount(p.codeFolder) > 1 && copyOf(p.codeFolder), at = S.page === 'file' && relPath(p.codeFolder, S.file);
   if (rows.length) { if (!rows.some((r) => r.path === tree.at)) tree.at = ''; rows[0].first = true; }
   return `<div class="ft-head" title="${esc(p.codeFolder)}"><b class="item-name">${esc(baseName(p.codeFolder.replace(/[\\/]+$/, '')))}</b>${copy ? `<span class="hint item-name">⎇ ${esc(branchLabel(copy))}</span>` : ''}
-      ${btn('ft-new-file', 'plus', 'New file')}${btn('ft-find', 'search', 'Open a file by name')}${btn('ft-collapse', 'chevron-up', 'Close all folders')}${btn('ft-more', 'more', 'More')}</div>
+      ${btn('ft-new-file', 'plus', 'New file')}${btn('ft-find', 'search', 'Open a file by name')}${btn('open-allfiles', 'pages', 'All files as one page')}${btn('ft-collapse', 'chevron-up', 'Close all folders')}${btn('ft-more', 'more', 'More')}</div>
     <div class="ft-list" role="tree" aria-label="Files" data-scroll="files">${tree.error ? `<p class="gp-pad error-text">${esc(tree.error)}</p>` : rows.map((r) => rowHtml(r, tree, marks, at)).join('') || `<p class="gp-pad hint">${tree.kids.has('') ? 'This folder is empty.' : 'Reading…'}</p>`}</div>`;
 }
 

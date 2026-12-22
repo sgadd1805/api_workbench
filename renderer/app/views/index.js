@@ -19,6 +19,7 @@ import { fakesPageHtml } from './fakes.js';
 import { awsPageHtml } from './aws.js';
 import { gitPageHtml } from './gitpage.js';
 import { branchesPageHtml } from './branches.js';
+import { drawAllFiles } from './allfiles.js';
 import { versionsPageHtml } from './localhistory.js';
 import { spacePageHtml } from './space.js';
 import { perfPageHtml } from './perf.js';
@@ -48,7 +49,7 @@ export { renderHistoryList, historyResponse } from './history.js';
 
 const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
-export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
+export const PAGE_NAMES = [...Object.keys(PAGES), 'allfiles', 'compare'];
 
 export function renderTopbar() {
   const p = currentProject(), l = DB.settings.layout;
@@ -75,6 +76,7 @@ export function renderTopbar() {
 export function renderPage(name) {
   for (const page of visiblePages()) {
     const el = pageEl(page);
+    if (el && page === 'allfiles') { drawAllFiles(el); continue; } // keeps its elements
     if (el && PAGES[page] && (!name || name === page)) { el.innerHTML = PAGES[page](); restoreScroll(page); }
   }
   // The sidebar's view of the same thing (branches, queries, tasks) follows.
