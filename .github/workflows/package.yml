@@ -44,6 +44,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then put WIN_CSC_LINK "$WIN_CSC_LINK"; put WIN_CSC_KEY_PASSWORD "$WIN_CSC_KEY_PASSWORD"; fi
       # Without a certificate a Mac app is signed ad hoc ("-"): Apple silicon starts no app that isn't signed at all.
       - run: npm run dist -- ${{ runner.os == 'macOS' && '$([ -n "$CSC_LINK" ] || echo -c.mac.identity=-)' || '' }}
+        env: { CSC_FOR_PULL_REQUEST: 'true' } # ad hoc there too, so that what is tried is what a release has
       - name: Install it, use it, update it
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node build/check.mjs
       - uses: actions/upload-artifact@v7
