@@ -460,6 +460,15 @@ Choose the protocol in the method dropdown.
   - **Search in files:** Ctrl/⌘+Shift+F, as you type, with case, whole words, regular expressions, and folders or names to
     include and leave out. An index in the background keeps this fast in large projects; it leaves out what git ignores.
   - **Auto-scroll** (F8) works here as it does in diffs.
+- **Local history** (right-click a file, a file's ••• menu, or ⌘K → *Local history*): earlier versions of a file, without Git.
+  - Each save here makes a version, and so does each change another program makes while the project is open. Quick saves
+    within 10 seconds count as one. The text a file had before its first save here is kept too.
+  - Compare a version with the file as it is now, or see what that version changed, unified or side by side, with F7 and auto-scroll (F8).
+  - **Restore** makes the file that version again. What was there before becomes a version, so it can be undone.
+  - **All files** lists every file of the project that has versions, deleted ones too, which can be brought back.
+  - Kept for 30 days (Settings → Files: 7 days to a year, or off), at most 100 versions of a file and 300 MB in all.
+  - Left out: files over 2 MB, binary files, files that usually hold secrets (`.env`, keys, certificates), and a change to more than
+    200 files at once, such as switching branches. Files Git ignores get versions only when they are saved here.
 - **Markdown files** open in the same editor, with three views to choose from:
   - **Live:** headings, lists, links, pictures, callouts and tables look as they will, and the Markdown shows where the caret
     is. The file changes only where you type.
@@ -708,6 +717,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `file-index/` | A cache for searching in files. Safe to delete. |
+| `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
@@ -742,6 +752,7 @@ main/
   history.js            history.json (redacted)
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
+  localhistory.js       Local history: versions of files on each save or change on disk
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           Shell commands with streamed output

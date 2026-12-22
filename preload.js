@@ -171,6 +171,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/fileindex.js: names and text of a folder's files; op: 'open' | 'find' | 'search' | 'children'
   fileIndex: (op, opts) => inv('file-index', { ...opts, op }),
   onFileIndex: (cb) => { ipcRenderer.on('file-index', (_e, m) => cb(m)); },
+  // main/localhistory.js: earlier versions of files; op: 'set' | 'list' | 'get' | 'recent' | 'restore' | 'remove'
+  localHistory: (op, opts) => inv('local-history', { ...opts, op }),
   // main/projectfiles.js: files open in the editor, and the Files view's operations
   projectCommands: (folders) => inv('project-commands', { folders }),
   onProjectCommands: (cb) => { ipcRenderer.on('project-commands', () => cb()); },
