@@ -1,6 +1,6 @@
 'use strict';
-// Preflight checks: rules about a database that must hold before a task may start (e.g. "at most 54 rows are
-// eligible", "emails are switched off"). The rules are judged here and main/tasks.js asks here before it starts a
+// Preflight checks: rules about a database that must hold before a task may start (e.g. "at most 100 rows are
+// waiting", "emails are switched off"). The rules are judged here and main/tasks.js asks here before it starts a
 // guarded task, so no button or window can skip the check.
 //
 // Preflight (from renderer/app/database.js preflightDef): { id, name, rules: [Rule] }

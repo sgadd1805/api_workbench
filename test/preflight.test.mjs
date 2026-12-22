@@ -28,8 +28,8 @@ test('equals and oneOf: every row must match', () => {
 });
 
 test('limits: exactly one number, compared as numbers', () => {
-  assert.equal(ok({ op: 'atMost', value: '54' }, res([['54']])), true);
-  assert.equal(ok({ op: 'atMost', value: '54' }, res([['3384']])), false);
+  assert.equal(ok({ op: 'atMost', value: '100' }, res([['100']])), true);
+  assert.equal(ok({ op: 'atMost', value: '100' }, res([['250']])), false);
   assert.equal(ok({ op: 'atMost', value: '9' }, res([['10']])), false, 'not compared as text');
   assert.equal(ok({ op: 'atMost', value: '9007199254740992' }, res([['9007199254740993']])), false, 'big numbers stay exact');
   assert.equal(ok({ op: 'atLeast', value: '1.5' }, res([['2']])), true);
@@ -73,7 +73,7 @@ test('outcomes: pass, confirm (warning or an overridable limit), refused', async
   const warned = await evaluate(RULES.send, RULES.agree);
   assert.equal(warned.outcome, 'confirm');
   assert.deepEqual(warned.rules.map((r) => r.status), ['pass', 'warn']);
-  assert.deepEqual(warned.rules[1].rows, [['v2']]);
+  assert.deepEqual(warned.rules[1].rows, [['beta']]);
   assert.equal((await evaluate(RULES.count('1', { allowOverride: true }))).outcome, 'confirm');
   assert.equal((await evaluate(RULES.count('1'))).outcome, 'refused');
   assert.equal((await evaluate(RULES.count('1', { allowOverride: true }), RULES.count('1'))).outcome, 'refused');

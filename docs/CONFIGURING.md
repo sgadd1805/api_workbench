@@ -267,7 +267,7 @@ Read-only Postgres queries, and checks that must pass before a task starts:
     { "name": "Send flag", "database": "testdb", "sql": "SELECT env, value FROM flag WHERE name = 'send'" }
   ],
   "preflights": [{ "name": "Safe to run", "database": "testdb", "rules": [
-    { "name": "Only the test rows", "query": "Rows waiting", "op": "atMost", "value": 54 },
+    { "name": "Only the test rows", "query": "Rows waiting", "op": "atMost", "value": 100 },
     { "name": "Email is off", "query": "Send flag", "column": "value", "op": "equals", "value": "N" }
   ] }],
   "tasks": [{ "name": "process", "command": "./mvnw spring-boot:run", "preflight": "Safe to run" }]
@@ -281,8 +281,9 @@ Read-only Postgres queries, and checks that must pass before a task starts:
 | `passwordCommand` | Prints the password, e.g. `aws rds generate-db-auth-token …`. Otherwise each person saves theirs in the app; a `password` in the file is ignored. |
 | `tls`, `caFile` | `verify` (default), `no-verify` or `off`; an extra trusted CA file (PEM). |
 
-`queries[].sql` is one `SELECT`, `WITH`, `VALUES` or `TABLE` query. `{{variables}}` are sent as values, so don't put
-quotes around them.
+`queries[].sql` is one `SELECT`, `WITH`, `VALUES` or `TABLE` query. It runs in a read-only transaction that is
+always rolled back, and a query that calls a function able to act outside it, such as `dblink_exec`, is refused. A login
+with read-only rights is still the strongest guard. `{{variables}}` are sent as values, so don't put quotes around them.
 
 | `preflights[].rules[]` | Meaning |
 |---|---|
