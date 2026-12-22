@@ -28,7 +28,7 @@ export function specsPageHtml() {
         ${err ? '' : specCardToolsHtml(s)}
         <button class="btn-ghost small" data-action="spec-remove" data-id="${esc(s.id)}">Remove</button></div></div>`;
   }).join('');
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>API specs: ${esc(p.name)}</h3></div>
+  return `<div class="page-head"><h3>API specs: ${esc(p.name)}</h3></div>
     <p class="mb-10 hint">Attach Swagger 2 / OpenAPI 3 documents (JSON or YAML) to check this project's requests and responses
       against them, and to create requests from their operations. Requests are matched to operations by method and URL,
       or by the link set when they were created from a spec (change it in the request's Spec tab).</p>

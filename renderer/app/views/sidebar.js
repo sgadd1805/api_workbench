@@ -1,18 +1,31 @@
 import { $, esc } from '../../shared/html.js';
-import { DB, S, methodLabel } from '../store.js';
+import { DB, S, methodLabel, viewOpen } from '../store.js';
 import { renderHistoryList } from './history.js';
 import { renderCurrentList } from './current.js';
+import { renderSideView } from './activity.js';
 import { icon } from '../../shared/icons.js';
 
-// The sidebar shows the project tree, the Current feature groups, or the History panel (S.sidebarMode).
+// The Requests view: the project tree, the Current feature groups and History, each a section that opens and closes
+// (DB.settings.layout.sections). The sidebar's other views are in activity.js.
 const PANES = { projects: 'projects-pane', current: 'current-pane', history: 'history-pane' };
 
 export function renderSidebar() {
-  const mode = PANES[S.sidebarMode] ? S.sidebarMode : 'projects';
-  for (const [m, id] of Object.entries(PANES)) $(id).style.display = m === mode ? '' : 'none';
-  for (const b of document.querySelectorAll('.sidebar-mode')) b.classList.toggle('active', b.dataset.mode === mode);
-  if (mode === 'history') return renderHistoryList();
-  if (mode === 'current') return renderCurrentList();
+  renderSideView();
+  if (!viewOpen('requests')) return;
+  const { sections } = DB.settings.layout;
+  for (const [name, id] of Object.entries(PANES)) {
+    const open = sections.includes(name), section = $(id).parentElement, head = section.querySelector('.side-section-head');
+    section.classList.toggle('open', open);
+    head.setAttribute('aria-expanded', open);
+    head.querySelector('.icon')?.remove();
+    head.insertAdjacentHTML('afterbegin', icon(open ? 'chevron-down' : 'chevron-right', { size: 12 }));
+  }
+  if (sections.includes('history')) renderHistoryList();
+  if (sections.includes('current')) renderCurrentList();
+  if (sections.includes('projects')) renderProjects();
+}
+
+function renderProjects() {
   const rows = [];
   // data-kind: what a right-click, double-click (rename) or drop on the row acts on (actions/sidebar.js).
   const reqRow = (r, nested) => `<div class="sidebar-item request-item${nested ? ' nested' : ''}${S.req?.id === r.id ? ' active' : ''}" data-action="open-req" data-id="${esc(r.id)}" data-kind="request" draggable="true">

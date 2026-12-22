@@ -81,7 +81,7 @@ function decodeHtml(a, st) {
 
 export function audioPageHtml() {
   const a = S.audio, st = a.status;
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Audio</h3></div>
+  return `<div class="page-head"><h3>Audio</h3></div>
     <p class="hint mb-8">Record from the microphone, and send text as sound: played on the speakers or saved as a WAV, then decoded from a recording.
       Recording uses ffmpeg (or sox) from this computer; nothing is sent anywhere.</p>
     ${a.error ? `<p class="assert-fail mb-8">${esc(a.error)}</p>` : ''}

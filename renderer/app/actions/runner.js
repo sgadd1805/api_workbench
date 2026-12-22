@@ -1,6 +1,7 @@
 // Collection runner page.
 import { notify } from '../../shared/notify.js';
 import { S, currentProject, activeEnv, saveDB } from '../store.js';
+import { showing } from '../groups.js';
 import { send } from '../http.js';
 import { recordHistory } from '../history.js';
 import { activeVars } from '../vars.js';
@@ -21,9 +22,9 @@ export const runnerActions = {
     if (!file.ok) { if (!file.canceled) notify(file.error, 'error'); return; }
     const rows = parseCsv(file.content);
     if (!rows.length) return notify('No data rows in that file (the first row must be column names)', 'error');
-    Object.assign(R(), { rows, dataName: file.filePath.split(/[\\/]/).pop() }); renderPage();
+    Object.assign(R(), { rows, dataName: file.filePath.split(/[\\/]/).pop() }); renderPage('runner');
   },
-  'run-data-clear'() { Object.assign(R(), { rows: null, dataName: '' }); renderPage(); },
+  'run-data-clear'() { Object.assign(R(), { rows: null, dataName: '' }); renderPage('runner'); },
   async 'run-start'() {
     const r = R();
     const scope = scopeOf(r.scopeKey || document.getElementById('run-scope')?.value);
@@ -31,27 +32,27 @@ export const runnerActions = {
     if (!locs.length) return notify('Nothing to run there', 'error');
     const env = r.envId ? locs[0].p.envs.find((e) => e.id === r.envId) : null;
     Object.assign(r, { running: true, stop: false, results: [], label: scopeLabel(scope), overrides: {}, paused: null, pauseNext: false, at: null });
-    renderPage();
+    renderPage('runner');
     await runCollection(locs, async (loc, vars) => {
       const res = await attachValidation(loc, await send(loc, undefined, { vars, env: env || undefined }));
       recordHistory(loc, res, { envId: env?.id ?? loc.p.activeEnv });
       return res;
     }, { iterations: r.iterations, rows: r.rows || [], delayMs: r.delayMs, stopOnFailure: r.stopOnFailure, shouldStop: () => r.stop,
       beforeSend: (loc, vars, pos) => beforeStep(loc, vars, pos, env) },
-    (result) => { r.results.push(result); if (S.page === 'runner') renderPage(); });
-    Object.assign(r, { running: false, paused: null, at: null }); resume = null; renderPage();
+    (result) => { r.results.push(result); renderPage('runner'); });
+    Object.assign(r, { running: false, paused: null, at: null }); resume = null; renderPage('runner');
     const failed = r.results.filter((x) => !x.passed).length;
     notify(failed ? `Run finished: ${failed} of ${r.results.length} failed` : `Run finished: all ${r.results.length} passed`, failed ? 'error' : 'info', 6000);
   },
   'run-stop'() { R().stop = true; if (resume) finishPause('stop'); },
   // Breakpoints: pause before a request; Pause stops before the next one; Step pauses before every one.
-  'run-bp'(d) { const b = R().breakpoints; if (b.has(d.id)) b.delete(d.id); else b.add(d.id); renderPage(); },
-  'run-bp-clear'() { R().breakpoints.clear(); renderPage(); },
-  'run-pause'() { R().pauseNext = true; renderPage(); },
+  'run-bp'(d) { const b = R().breakpoints; if (b.has(d.id)) b.delete(d.id); else b.add(d.id); renderPage('runner'); },
+  'run-bp-clear'() { R().breakpoints.clear(); renderPage('runner'); },
+  'run-pause'() { R().pauseNext = true; renderPage('runner'); },
   'run-continue'() { R().stepMode = false; finishPause('send'); },
   'run-step'() { R().stepMode = true; finishPause('send'); },
   'run-skip'() { finishPause('skip'); },
-  'run-step-mode'() { R().stepMode = !R().stepMode; renderPage(); },
+  'run-step-mode'() { R().stepMode = !R().stepMode; renderPage('runner'); },
   async 'run-export'(d) {
     const r = R();
     const name = (r.label || 'run').replace(/[^\w.-]+/g, '_');
@@ -80,7 +81,7 @@ function beforeStep(loc, vars, pos, envOverride) {
     draft: { method: loc.r.method, url: loc.r.url, headers: structuredClone(loc.r.headers), text: loc.r.body.text, bodyType: loc.r.body.type },
     varRows: names.map((k) => ({ k, v: current[k] ?? '', on: true })),
   };
-  if (S.page === 'runner') renderPage();
+  if (showing('runner')) renderPage('runner');
   else notify(`Run paused before "${loc.r.name}" (Collection runner)`, 'info', 6000);
   return new Promise((done) => { resume = done; });
 }
@@ -90,7 +91,7 @@ function finishPause(action) {
   const r = R(), p = r.paused, done = resume;
   if (!p || !done) return;
   resume = null; r.paused = null;
-  if (action !== 'send') { done({ action }); renderPage(); return; }
+  if (action !== 'send') { done({ action }); renderPage('runner'); return; }
   // Variables: a changed or added value applies to this and every later step of the run.
   for (const row of p.varRows) if (row.k && row.on !== false && String(row.v) !== String(p.current[row.k] ?? '')) r.overrides[row.k] = row.v;
   const d = p.draft, orig = p.loc.r;
@@ -99,7 +100,7 @@ function finishPause(action) {
   if (edited && p.save) { Object.assign(orig, { method: d.method, url: d.url, headers: d.headers }); orig.body.text = d.text; saveDB(); }
   else if (edited) loc = { ...p.loc, r: { ...structuredClone(orig), method: d.method, url: d.url, headers: d.headers, body: { ...structuredClone(orig.body), text: d.text } } };
   done({ action: 'send', loc, vars: { ...p.vars, ...r.overrides } });
-  renderPage();
+  renderPage('runner');
 }
 
 // Paused-step fields. → true when handled

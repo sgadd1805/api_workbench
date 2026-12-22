@@ -1,11 +1,11 @@
 // Rendering only: each render* function rebuilds one region of index.html from DB + S.
 // Interactive elements carry data-action / ids that events.js dispatches on.
-// S.page picks the content area: 'request' (tab bar + request/response split), 'compare', or a full-width page
-// ('envs', 'accounts', 'history' entry, 'specs', 'settings'). views/layout.js draws the split, side panel and status bar.
+// The editor area shows one or two groups of tabs (groups.js, editors.js): requests, Compare, and the pages in PAGES.
+// activity.js draws the icon bar and the sidebar's views, panel.js the bottom panel, layout.js the request/response split,
+// the right-hand side panel and the status bar.
 import { $, esc } from '../../shared/html.js';
-import { DB, S, currentProject } from '../store.js';
+import { DB, currentProject, viewOpen } from '../store.js';
 import { renderSplit, renderSidePanel, renderStatusBar } from './layout.js';
-import { welcomeHtml } from './welcome.js';
 import { settingsPageHtml } from './settings.js';
 import { tokensPageHtml } from './tokens.js';
 import { tasksPageHtml } from './tasks.js';
@@ -15,66 +15,73 @@ import { fuzzPageHtml } from './fuzz.js';
 import { audioPageHtml } from './audio.js';
 import { databasePageHtml } from './database.js';
 import { gitPageHtml } from './gitpage.js';
-import { terminalState } from '../terminal.js';
-
-const terminalOpen = () => terminalState.open;
 import { renderSidebar } from './sidebar.js';
-import { renderTabBar } from './tabs.js';
+import { syncGroups } from '../groups.js';
+import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, swappingFocus } from './editors.js';
+import { renderActivityBar, renderSideView, VIEW_OF_PAGE } from './activity.js';
+import { renderPanel, panelShows } from './panel.js';
 import { renderRequestPanel } from './request.js';
 import { renderResponsePanel } from './response.js';
 import { renderCompare } from './compare.js';
 import { envsPageHtml } from './envs.js';
 import { accountsPageHtml } from './accounts.js';
-import { historyPageHtml } from './history.js';
+import { historyPageHtml, renderHistoryList } from './history.js';
 import { specsPageHtml } from './specs.js';
 import { proxyPageHtml } from './proxy.js';
 import { actuatorPageHtml } from './actuator.js';
 import { icon } from '../../shared/icons.js';
 
-export { renderSidebar, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar };
+export { renderSidebar, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
 export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWindow, forgetBranch } from './layout.js';
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
 const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, git: gitPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
+export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
+
 export function renderTopbar() {
   const p = currentProject(), l = DB.settings.layout;
-  const mac = navigator.platform.startsWith('Mac');
+  const mac = navigator.platform.startsWith('Mac'), mod = mac ? '⌘' : 'Ctrl+';
   const envSelect = p
     ? `<label class="hint" for="env-select">Env</label><select id="env-select" title="Active environment for ${esc(p.name)}">
         <option value="">No environment</option>${p.envs.map((e) => `<option value="${esc(e.id)}" ${e.id === p.activeEnv ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>`
     : '';
-  const toggle = (action, label, on, title) => `<button class="btn-ghost small${on ? ' compare-active' : ''}" data-action="${action}" title="${esc(title)}" aria-pressed="${on}">${label}</button>`;
-  $('topbar').innerHTML = `<span class="app-title"><img class="app-logo" src="assets/logo.svg" alt="" />API Workbench</span>
-    <button class="topbar-search" data-action="open-search" title="Search requests, API operations and commands">${icon('search')} Search <span class="hint">${mac ? '⌘K' : 'Ctrl+K'}</span></button>
-    <div class="topbar-right">${envSelect}
+  const toggle = (action, name, on, title) => `<button class="layout-toggle${on ? ' on' : ''}" data-action="${action}" title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${on}">${icon(name, { size: 16 })}</button>`;
+  $('topbar').innerHTML = `<div class="topbar-left"><span class="app-title"><img class="app-logo" src="assets/logo.svg" alt="" />API Workbench</span>
+      <button class="btn-ghost small btn-menu project-pick" data-action="menu-pick-project" ${DB.projects.length ? '' : 'disabled'} title="Switch project">${p ? esc(p.name) : 'No project'}</button>
       <button class="btn-ghost small btn-menu" data-action="menu-project" ${p ? '' : 'disabled'} title="Environments, specs, settings, export">Project</button>
-      <button class="btn-ghost small btn-menu" data-action="menu-import" title="cURL, collections, specs, captured traffic">Import</button>
-      <span class="topbar-sep"></span>
-      ${toggle('toggle-compare', 'Compare', S.page === 'compare', 'Compare two requests side by side')}
-      ${toggle('git-page-toggle', 'Git', S.page === 'git', 'Commit graph, changes, branches (Ctrl+Shift+G)')}
-      ${toggle('term-toggle', 'Terminal', terminalOpen(), 'Run commands (Ctrl+`)')}
-      ${toggle('side-toggle-notes', 'Notes', l.sideOpen && l.sideTab === 'notes', 'Notes in the side panel')}
-      ${toggle('side-toggle-tools', 'Tools', l.sideOpen && l.sideTab === 'tools', 'JWT, Base64, JSON, Diff… in the side panel')}
-      ${toggle('session-toggle', 'Session', l.session, 'Login window, test accounts and capture')}
-      <button class="btn-ghost small" data-action="open-settings" title="Settings" aria-label="Settings">${icon('gear')}</button>
+      <button class="btn-ghost small btn-menu" data-action="menu-import" title="cURL, collections, specs, captured traffic">Import</button></div>
+    <button class="topbar-search" data-action="open-search" title="Search requests, API operations and commands">${icon('search')} Search requests, operations, commands <span class="hint">${mac ? '⌘K' : 'Ctrl+K'}</span></button>
+    <div class="topbar-right">${envSelect}
+      <button class="btn-ghost small${l.session ? ' compare-active' : ''}" data-action="session-toggle" title="Login window, test accounts and capture" aria-pressed="${l.session}">Session</button>
+      ${toggle('bar-toggle', 'side-left', l.barOpen, `Sidebar (${mod}B)`)}
+      ${toggle('panel-toggle', 'side-bottom', l.panelOpen, `Bottom panel (${mod}J)`)}
+      ${toggle('side-toggle', 'side-right', l.sideOpen, `Side panel: Spec, Git, Notes, Tools (${mod}\\)`)}
     </div>`;
 }
 
-export function renderPage() {
-  const el = $('page-panel');
-  const html = PAGES[S.page];
-  el.style.display = html ? '' : 'none';
-  el.innerHTML = html ? html() : '';
-  const welcome = $('welcome');
-  const showWelcome = S.page === 'request' && !S.req;
-  welcome.style.display = showWelcome ? '' : 'none';
-  if (showWelcome) welcome.innerHTML = welcomeHtml();
-  document.getElementById('dev-toolbar').hidden = !DB.settings.layout.session;
+// Redraws the pages on screen, or only one of them (a page that isn't on screen draws when it comes forward).
+export function renderPage(name) {
+  for (const page of visiblePages()) {
+    const el = pageEl(page);
+    if (el && PAGES[page] && (!name || name === page)) { el.innerHTML = PAGES[page](); restoreScroll(page); }
+  }
+  // The sidebar's view of the same thing (branches, queries, tasks) follows.
+  if (!name || VIEW_OF_PAGE[name] === DB.settings.layout.view) renderSideView();
 }
 
+// Something was added to History: the sidebar's list and the bottom panel's Network tab.
+export function renderHistoryViews() {
+  if (viewOpen('requests') && DB.settings.layout.sections.includes('history')) renderHistoryList();
+  if (panelShows('network')) renderPanel();
+}
+
+const drawRequest = () => { renderSplit(); renderRequestPanel(); renderResponsePanel(); };
+
 export function renderAll() {
-  renderTopbar(); renderSidebar(); renderTabBar(); renderPage(); renderSplit(); renderRequestPanel(); renderResponsePanel();
-  renderCompare(); renderSidePanel(); renderStatusBar();
+  syncGroups();
+  document.getElementById('dev-toolbar').hidden = !DB.settings.layout.session;
+  renderTopbar(); renderActivityBar(); renderSidebar(); renderEditors(drawRequest); renderTabBar(); renderPage(); drawRequest();
+  renderCompare(); renderSidePanel(); renderPanel(); renderStatusBar();
 }

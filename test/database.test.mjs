@@ -16,6 +16,7 @@ const { connectionDef, preflightDef, snapshotDef } = await import('../renderer/a
 const { stripSecrets } = await import('../renderer/app/collection.js');
 const { databasePageHtml } = await import('../renderer/app/views/database.js');
 const { tasksPageHtml } = await import('../renderer/app/views/tasks.js');
+const { startDef } = await import('../renderer/app/tasks.js');
 const { restoreBackup, filesWanted } = await import('../renderer/app/backup.js');
 const secrets = createRequire(import.meta.url)('../main/secrets.js');
 
@@ -24,7 +25,7 @@ const CFG = { version: 1, project: { name: 'Jobs' },
   queries: [{ name: 'Waiting rows', database: 'testdb', sql: ['SELECT count(*)', 'FROM job'] }],
   preflights: [{ name: 'Safe to run', database: 'testdb', rules: [{ name: 'Few rows', query: 'Waiting rows', op: 'atMost', value: 54, allowOverride: true }, { query: 'Waiting rows', op: 'show' }] }],
   dbSnapshots: [{ name: 'Job rows', database: 'testdb', queries: [{ query: 'Waiting rows', keys: ['id', 'day'], ignore: ['updated_at'] }] }],
-  tasks: [{ name: 'process', command: 'echo hi', preflight: 'Safe to run' }] };
+  tasks: [{ name: 'process', command: 'echo hi', preflight: 'Safe to run', record: true, snapshots: 'Job rows' }] };
 const fresh = () => { Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } }); normalizeDB(DB); };
 const apply = (cfg = CFG) => { fresh(); return applyConfig(structuredClone(cfg), { codeFolder: '/work' }); };
 
@@ -40,7 +41,7 @@ test('api-client.json: valid, applied by name, exported the same, re-applied wit
   assert.deepEqual(snapshotDef(p, p.dbSnapshots[0].id).queries, [{ id: p.queries[0].id, name: 'Waiting rows', sql: 'SELECT count(*)\nFROM job', keys: ['id', 'day'], ignore: ['updated_at'] }]);
   const { config } = exportConfig(p);
   assert.deepEqual(validateSchema(schema, config, { root: schema }), []);
-  assert.equal(config.tasks[0].preflight, 'Safe to run');
+  assert.deepEqual(config.tasks[0], CFG.tasks[0]);
   assert.deepEqual(riskyChanges(config, { project: p, codeFolder: '/work' }), []);
   const ids = [p.databases[0].id, p.queries[0].id, p.preflights[0].id];
   applyConfig(config, { project: p, codeFolder: '/work' });
@@ -55,9 +56,9 @@ test('changes that weaken a check or redirect a connection are listed for review
   changed.queries[0].sql = 'SELECT 0';
   changed.preflights[0].rules = [];
   changed.dbSnapshots[0].queries[0].ignore.push('status');
-  changed.tasks[0].preflight = '';
+  Object.assign(changed.tasks[0], { preflight: '', record: false, snapshots: '' });
   const seen = riskyChanges(changed, { project: p, codeFolder: '/work' }).map((c) => `${c.what}.${c.field}`);
-  assert.deepEqual(seen, ['Database.host', 'Database.passwordCommand', 'Query.sql', 'Preflight check.rules', 'Snapshot set.queries', 'Task.preflight']);
+  assert.deepEqual(seen, ['Database.host', 'Database.passwordCommand', 'Query.sql', 'Preflight check.rules', 'Snapshot set.queries', 'Task.preflight', 'Task.record runs', 'Task.snapshots']);
 });
 
 test('a file can\'t carry a password, and a saved one doesn\'t follow a new host', () => {
@@ -71,9 +72,11 @@ test('a file can\'t carry a password, and a saved one doesn\'t follow a new host
 });
 
 test('missing references: the task stays blocked, the rule carries an error', () => {
-  const { project: p, warnings } = apply({ ...CFG, queries: [], tasks: [{ name: 'process', command: 'x', preflight: 'Nope' }] });
+  const { project: p, warnings } = apply({ ...CFG, queries: [], tasks: [{ name: 'process', command: 'x', preflight: 'Nope', snapshots: 'Gone', record: true }] });
   assert.ok(warnings.some((w) => /no preflight check "Nope"/.test(w))); assert.ok(warnings.some((w) => /no query "Waiting rows"/.test(w)));
   assert.ok(p.tasks[0].preflight, 'not unguarded');
+  assert.ok(warnings.some((w) => /no snapshot set "Gone"/.test(w)));
+  assert.equal(startDef(p, p.tasks[0]).snapshots, 'missing'); assert.equal(startDef(p, p.tasks[0]).recording, null, 'main/runs.js refuses this');
   assert.equal(preflightDef(p, p.tasks[0].preflight), null);
   assert.match(preflightDef(p, p.preflights[0].id).rules[0].error, /no query/);
 });
@@ -101,11 +104,13 @@ test('restoring a backup: new ids, with the task, check, query and connection st
   assert.equal(q.preflights[0].databaseId, q.databases[0].id);
   assert.equal(q.preflights[0].rules[0].queryId, q.queries[0].id);
   assert.equal(q.tasks[0].preflight, q.preflights[0].id);
+  assert.equal(q.tasks[0].snapshots, q.dbSnapshots[0].id); assert.notEqual(q.tasks[0].id, p.tasks[0].id);
   assert.equal(q.dbSnapshots[0].databaseId, q.databases[0].id);
   assert.equal(q.dbSnapshots[0].queries[0].queryId, q.queries[0].id);
   assert.notEqual(q.dbSnapshots[0].id, p.dbSnapshots[0].id);
   restoreBackup(b, { projects: [p.id], sameName: 'replace' });
   assert.equal(DB.projects.find((x) => x.name === 'Jobs').dbSnapshots[0].id, p.dbSnapshots[0].id, 'its saved snapshots are still found');
+  assert.equal(DB.projects.find((x) => x.name === 'Jobs').tasks[0].id, p.tasks[0].id, 'and its recorded runs');
 });
 
 test('snapshots on the page: what differs, what could not be compared, values escaped', () => {
@@ -143,10 +148,37 @@ test('the page: each kind renders, values escaped, Start only when the result al
   assert.match(tasksPageHtml(), /Check and start…/);
 });
 
+test('what a recorded start carries: the connection, set and variables its snapshots need', () => {
+  const { project: p } = apply(), t = p.tasks[0];
+  p.envs = [{ id: 'e', name: 'A', vars: [{ k: 'env', v: 'A', on: true }] }]; p.activeEnv = 'e';
+  const { recording } = startDef(p, t);
+  assert.deepEqual([recording.connection.host, recording.set.id, recording.set.queries[0].keys, recording.vars], ['db.example.com', p.dbSnapshots[0].id, ['id', 'day'], { env: 'A' }]);
+  t.record = false; assert.equal(startDef(p, t).recording, undefined);
+});
+
+test('recorded runs on the page: list, one run, a comparison; values escaped', () => {
+  const { project: p } = apply(), t = p.tasks[0]; S.projectId = p.id;
+  Object.assign(S.tasks, { id: t.id, view: 'runs' });
+  const run = (id, o) => ({ id, taskId: t.id, task: '<b>job', startedAt: '2026-12-03T10:00:00.000Z', endedAt: '2026-12-03T11:02:00.000Z', state: 'failed', exitCode: 3, errors: 2, lines: 9, setId: 's', before: 'x', after: 'y', pending: false, afterFailed: false, ...o });
+  Object.assign(S.runs, { for: p.id, list: [], id: null });
+  assert.match(tasksPageHtml(), /No recorded runs yet/);
+  S.runs.list = [run('a'), run('b', { state: 'interrupted', after: null, afterFailed: true }), run('c', { taskId: 'other task' })];
+  let html = tasksPageHtml();
+  assert.match(html, /✗ exit 3/); assert.match(html, /1 h 2 min · 2 error lines · snapshots/); assert.match(html, /interrupted/); assert.match(html, /no snapshot after it/);
+  assert.equal(html.match(/data-action="job-run-open"/g).length, 2, 'only this task\'s');
+  Object.assign(S.runs, { id: 'a', run: { ...run('a'), notes: ['<note>'], settings: { command: '<cmd>', cwd: '', profile: '', jvmOpts: '', javaHome: '', env: { V2: '<v>' }, git: null, preflight: '' } }, log: { lines: [{ at: 1, level: 'ERROR', cont: false, text: '<line>' }], entries: 5, matched: 1, damaged: 1 } });
+  S.runs.compared = { first: run('a'), second: run('b'), settings: [{ name: 'V2', first: '', second: '<x>' }], rows: null, rowsError: 'The second run has no snapshot' };
+  html = tasksPageHtml();
+  for (const x of ['note', 'cmd', 'v', 'line', 'x']) { assert.ok(html.includes(`&lt;${x}&gt;`), x); assert.ok(!html.includes(`<${x}>`), x); }
+  assert.match(html, /1 of 5 entries/); assert.match(html, /1 part couldn(&#39;|')t be read/); assert.match(html, /second run has no snapshot/);
+  assert.match(html, /<option value="c"/, 'another task\'s run can be compared');
+  Object.assign(S.runs, { id: null, run: null, log: null, compared: null }); S.tasks.view = 'live';
+});
+
 test('preload.js, main.js and the modules agree on the channels', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-  const registered = ['main/db.js', 'main/preflight.js', 'main/dbsnapshots.js'].flatMap((f) => [...read(f).matchAll(/ipcMain\.handle\('([\w-]+)'/g)].map((m) => m[1])).sort();
-  const used = [...read('preload.js').matchAll(/inv\('((?:db|preflight)-[\w-]+)'/g)].map((m) => m[1]).sort();
+  const registered = ['main/db.js', 'main/preflight.js', 'main/dbsnapshots.js', 'main/runs.js'].flatMap((f) => [...read(f).matchAll(/ipcMain\.handle\('([\w-]+)'/g)].map((m) => m[1])).sort();
+  const used = [...read('preload.js').matchAll(/inv\('((?:db|preflight|job-run)-[\w-]+)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(used, registered);
   assert.match(read('main.js'), /require\('\.\/main\/db'\)/); assert.match(read('main.js'), /require\('\.\/main\/preflight'\)/);
 });

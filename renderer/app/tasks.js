@@ -2,10 +2,13 @@
 // fed by main/tasks.js and main/logs.js.
 //
 // Project.tasks: [{ id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
-//   preflight: id of the check that must pass before it starts (database.js) }]
+//   preflight: id of the check that must pass before it starts (database.js),
+//   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
 import { uid, findReq } from './store.js';
 import { otelEnvFor } from './actions/otel.js';
+import { connectionDef, snapshotDef } from './database.js';
+import { activeVars } from './vars.js';
 
 const MAX_LINES = 5000;
 const states = new Map(); // task id → { state: 'starting' | 'ready' | 'stopping' | 'stopped' | 'failed', port, … }
@@ -35,7 +38,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
@@ -61,6 +64,15 @@ export function taskDef(p, t) {
   const base = p.codeFolder || '';
   const cwd = !t.cwd ? base : /^([/\\]|[A-Za-z]:)/.test(t.cwd) ? t.cwd : base ? `${base.replace(/[/\\]$/, '')}/${t.cwd}` : t.cwd;
   return { ...t, cwd, env: [...t.env.filter((r) => r.on && r.k), ...otelEnvFor(t)] };
+}
+
+// What starting it takes: a recorded task also carries what its snapshots read. Nothing for a set that no longer
+// exists, which main/runs.js refuses.
+export function startDef(p, t) {
+  const def = taskDef(p, t);
+  if (!t.record || !t.snapshots) return def;
+  const set = p.dbSnapshots.find((x) => x.id === t.snapshots);
+  return { ...def, recording: set ? { connection: connectionDef(p, set.databaseId), set: snapshotDef(p, set.id), vars: activeVars(p) } : null };
 }
 
 // Waits until the task is ready (or ends), up to ms. → final state or 'timeout'.

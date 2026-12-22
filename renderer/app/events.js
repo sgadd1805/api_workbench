@@ -2,18 +2,18 @@
 // edits are mapped by element id below, key/value rows by their data-list.
 import { $ } from '../shared/html.js';
 import { on } from '../shared/bus.js';
-import { DB, S, saveDB, setRequestUrl, activeTab, moveTab } from './store.js';
-import { renderResponsePanel, renderSidebar, renderRequestPanel, renderTopbar, renderTabBar, refreshTabBody, jsonStatus, renderHistoryList, refreshSideSpecSoon, renderSidePanel } from './views/index.js';
+import { DB, S, saveDB, setRequestUrl, activeTab } from './store.js';
+import { renderResponsePanel, renderSidebar, renderRequestPanel, renderTopbar, renderTabBar, refreshTabBody, jsonStatus, renderHistoryList, refreshSideSpecSoon } from './views/index.js';
 import { closeMenu } from './views/menu.js';
 import { filterBranches } from './actions/git.js';
 import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
-  ACTIONS, sendCurrent, closeReqTab, cycleTab, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
+  ACTIONS, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
   onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, wireGitPage, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
-import { toggleTerminal, onTerminalKey, selectShell } from './terminal.js';
+import { onTerminalKey, selectShell } from './terminal.js';
 import { wireEditors } from './editor.js';
 import { wireSidebar } from './actions/sidebar.js';
 import { wireA11y } from './a11y.js';
@@ -65,6 +65,7 @@ function onInput(e) {
   const el = e.target;
   if (el.dataset.accField) return onAccountInput(el);
   if (el.id === 'env-name') { renameSelectedEnv(el.value); renderTopbar(); return; }
+  if (onPanelInput(el)) return;
   if (el.id === 'history-search') { S.history.filter = el.value; renderHistoryList(); return; }
   if (S.page === 'history' && el.id?.startsWith('replay-') && onReplayInput(el)) return;
   if (el.id === 'git-branch-filter') return filterBranches(el.value);
@@ -82,7 +83,7 @@ function onInput(e) {
   if (S.page === 'fuzz' && onFuzzInput(el)) return;
   if (S.page === 'audio' && onAudioInput(el)) return;
   if (S.page === 'database' && onDatabaseInput(el)) return;
-  if (S.page === 'git' && onGitPageInput(el)) return;
+  if (el.id?.startsWith('gp-') && onGitPageInput(el)) return;
   if (onSettingsInput(el) || onNoteInput(el) || (S.page === 'tokens' && onTokenSourceInput(el))) return;
   if (onProtocolInput(el)) return;
   if (onRowInput(el)) { refreshSideSpecSoon(); return; }
@@ -94,6 +95,7 @@ function onChange(e) {
   const el = e.target;
   if (el.id?.startsWith('slot-sel')) return pickSlot(+el.dataset.slot, el.value);
   if (S.page === 'compare' && onCompareChange(el)) return;
+  if (onPanelChange(el)) return;
   if (el.id === 'env-select') return selectActiveEnv(el.value);
   if (S.page === 'history' && el.id?.startsWith('replay-') && onReplayChange(el)) return;
   if (el.id === 'spec-op-select') return linkOperation(el.value);
@@ -105,7 +107,7 @@ function onChange(e) {
   if (S.page === 'fuzz' && onFuzzChange(el)) return;
   if (S.page === 'audio' && onAudioChange(el)) return;
   if (S.page === 'database' && onDatabaseChange(el)) return;
-  if (S.page === 'git' && onGitPageChange(el)) return;
+  if (el.id?.startsWith('gp-') && onGitPageChange(el)) return;
   if (S.page === 'specs' && onSpecToolChange(el)) return;
   if (S.page === 'proxy' && onProxyChange(el)) return;
   if (S.page === 'actuator') { onActuatorChange(el); return; }
@@ -122,10 +124,16 @@ function onKeydown(e) {
   if (e.target.id === 'api-search-input' && onSearchKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'term-input' && onTerminalKey(e)) { e.preventDefault(); return; }
   if (e.key === 'Enter' && e.target.classList?.contains('view-search')) { e.preventDefault(); return ACTIONS['view-step']({ dir: e.shiftKey ? -1 : 1 }); }
-  if (S.page === 'git' && !S.modal && !S.menu && onGitPageKey(e)) { e.preventDefault(); return; }
+  if ((S.page === 'git' || e.target.id === 'gp-message') && !S.modal && !S.menu && onGitPageKey(e)) { e.preventDefault(); return; }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); return ACTIONS['git-page-toggle'](); }
-  if (e.ctrlKey && e.key === '`') { e.preventDefault(); return toggleTerminal(); }
-  if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); return ACTIONS[DB.settings.layout.sideOpen ? 'side-close' : 'side-open']({ tab: DB.settings.layout.sideTab }); }
+  if (e.ctrlKey && e.key === '`') { e.preventDefault(); return togglePanel('terminal'); }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !(e.ctrlKey && e.target.id === 'term-input')) {
+    const k = e.key.toLowerCase();
+    if (k === 'b') { e.preventDefault(); return ACTIONS['bar-toggle'](); }
+    if (k === 'j') { e.preventDefault(); return togglePanel(); }
+    if (k === '1' || k === '2') { e.preventDefault(); return focusSide(+k - 1); }
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); return ACTIONS['side-toggle'](); }
   if (e.key === '?' && !typing(e.target) && !S.modal) { e.preventDefault(); return showShortcuts(); }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); return openSearch(); }
   // ⌘⇧P / Ctrl+Shift+P: the palette with only actions, settings and pages.
@@ -141,7 +149,7 @@ function onKeydown(e) {
   if (e.key === 'Enter' && e.target.id === 'ls-q') { e.preventDefault(); return ACTIONS['log-search'](); }
   if (e.key === 'Enter' && e.target.id === 'act-base') { e.preventDefault(); return ACTIONS['act-load'](); }
   if (e.key === 'Enter' && e.target.id === 'act-new-logger') { e.preventDefault(); return ACTIONS['act-set-new'](); }
-  // Ctrl+Tab / Ctrl+Shift+Tab, and ⌘⇧] / ⌘⇧[ on macOS, cycle request tabs.
+  // Ctrl+Tab / Ctrl+Shift+Tab, and ⌘⇧] / ⌘⇧[ on macOS, cycle tabs.
   if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); }
   if (e.metaKey && e.shiftKey && (e.key === ']' || e.key === '}')) { e.preventDefault(); cycleTab(1); }
   if (e.metaKey && e.shiftKey && (e.key === '[' || e.key === '{')) { e.preventDefault(); cycleTab(-1); }
@@ -153,32 +161,14 @@ function onKeydown(e) {
 // or the window when no tabs are open.
 function onCloseShortcut() {
   if (S.modal) return closeModal();
-  if (S.page === 'request' && S.req) closeReqTab(S.req.id); else window.close();
-}
-
-// Middle-click closes a tab; dragging reorders them.
-function wireTabBar() {
-  const bar = $('tab-bar');
-  bar.addEventListener('auxclick', (e) => {
-    const tab = e.target.closest('.req-tab');
-    if (tab && e.button === 1) { e.preventDefault(); closeReqTab(tab.dataset.id); }
-  });
-  let dragId = null;
-  bar.addEventListener('dragstart', (e) => { dragId = e.target.closest('.req-tab')?.dataset.id; e.dataTransfer.effectAllowed = 'move'; });
-  bar.addEventListener('dragover', (e) => { if (dragId) e.preventDefault(); });
-  bar.addEventListener('drop', (e) => {
-    e.preventDefault();
-    const over = e.target.closest('.req-tab');
-    const to = over ? S.tabs.findIndex((t) => t.id === over.dataset.id) : S.tabs.length - 1;
-    if (dragId && to >= 0) { moveTab(dragId, to); renderTabBar(); }
-    dragId = null;
-  });
+  const { active } = S.groups[S.focus];
+  if (active) closeTabs([active]); else window.close();
 }
 
 function wireSidebarResize() {
   const handle = $('sidebar-resize'), sidebar = $('sidebar'); let drag = false;
   handle.addEventListener('mousedown', () => { drag = true; handle.classList.add('dragging'); document.body.style.userSelect = 'none'; });
-  window.addEventListener('mousemove', (e) => { if (drag) sidebar.style.width = Math.min(600, Math.max(160, e.clientX)) + 'px'; });
+  window.addEventListener('mousemove', (e) => { if (drag) sidebar.style.width = Math.min(600, Math.max(160, e.clientX - sidebar.getBoundingClientRect().left)) + 'px'; });
   window.addEventListener('mouseup', () => {
     if (!drag) return;
     drag = false; handle.classList.remove('dragging'); document.body.style.userSelect = '';
@@ -195,7 +185,7 @@ export function wireEvents() {
   wireSidebar(ACTIONS);
   wireA11y();
   wireSidebarResize();
-  wireTabBar();
+  wireEditorTabs();
   wireLayoutDrag();
   wireGitPage();
   window.electronAPI.onShortcut((name) => {

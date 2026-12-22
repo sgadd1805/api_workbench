@@ -1,10 +1,11 @@
 // Tasks page: local services under test and log sources, with a live log view. Also the log-line
 // renderer used by the response's Logs tab.
 import { $, esc } from '../../shared/html.js';
-import { S, currentProject } from '../store.js';
+import { S, currentProject, viewOpen } from '../store.js';
 import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
+import { runsHtml } from './runs.js';
 import { icon } from '../../shared/icons.js';
 import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RANK } from '../../shared/logview.js';
 
@@ -17,6 +18,15 @@ function preflightField(t) {
   return `<div class="spec-row"><label class="hint net-label" for="task-preflight">Preflight</label><select id="task-preflight"><option value="">None: starts without a check</option>
     ${missing ? '<option value="' + esc(t.preflight) + '" selected>(deleted check: the task can\'t start)</option>' : ''}
     ${list.map((x) => `<option value="${esc(x.id)}" ${x.id === t.preflight ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>`;
+}
+
+function recordFields(t) {
+  const list = currentProject().dbSnapshots, missing = t.snapshots && !list.some((x) => x.id === t.snapshots);
+  return `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-record" ${t.record ? 'checked' : ''}/> Record each run: settings, code commit, log and exit code</label></div>
+    ${!t.record ? '' : !list.length && !missing ? '<p class="hint">To see what a run changes in a database, add a snapshot set on the Database page and choose it here.</p>'
+      : `<div class="spec-row"><label class="hint net-label" for="task-snapshots">Snapshots</label><select id="task-snapshots"><option value="">None: the log only</option>
+      ${missing ? `<option value="${esc(t.snapshots)}" selected>(deleted set: the task can't start)</option>` : ''}
+      ${list.map((x) => `<option value="${esc(x.id)}" ${x.id === t.snapshots ? 'selected' : ''}>before and after: ${esc(x.name)}</option>`).join('')}</select></div>`}`;
 }
 
 function taskEditor(t) {
@@ -32,7 +42,7 @@ function taskEditor(t) {
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>
-    ${preflightField(t)}
+    ${preflightField(t)}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
@@ -100,17 +110,31 @@ function flaggedHtml(p) {
       : '<p class="hint pad-8">Nothing flagged yet.</p>'}</div>`;
 }
 
+const inList = (p) => [...p.tasks.map((t) => ({ kind: 'task', item: t })), ...p.logSources.map((s) => ({ kind: 'source', item: s }))];
+const chosen = (all) => all.find((x) => x.item.id === S.tasks.id) || all[0];
+
+// The page's list, or the sidebar's Tasks and logs view (activity.js).
+export function taskListHtml() {
+  const p = currentProject();
+  if (!p) return '<p class="hint pad-10">Select a project first.</p>';
+  const all = inList(p), sel = chosen(all);
+  const row = ({ kind, item }) => {
+    const state = kind === 'task' ? taskInfo(item.id).state : item.running ? 'ready' : 'stopped';
+    const on = !['stopped', 'failed'].includes(state);
+    const port = kind === 'task' && taskInfo(item.id).port ? `<span class="hint">:${taskInfo(item.id).port}</span>` : '';
+    return `<div class="sidebar-item${sel?.item === item ? ' active' : ''}" data-action="task-select" data-id="${esc(item.id)}">
+      <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${port}${stateChip(state)}
+      <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button></div>`;
+  };
+  return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}
+        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button></div>
+        <div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`;
+}
+
 export function tasksPageHtml() {
   const p = currentProject();
   if (!p) return '<p class="hint">Select a project first.</p>';
-  const all = [...p.tasks.map((t) => ({ kind: 'task', item: t })), ...p.logSources.map((s) => ({ kind: 'source', item: s }))];
-  const sel = all.find((x) => x.item.id === S.tasks.id) || all[0];
-  const row = ({ kind, item }) => {
-    const state = kind === 'task' ? taskInfo(item.id).state : item.running ? 'ready' : 'stopped';
-    const port = kind === 'task' && taskInfo(item.id).port ? `<span class="hint">:${taskInfo(item.id).port}</span>` : '';
-    return `<div class="sidebar-item${sel?.item === item ? ' active' : ''}" data-action="task-select" data-id="${esc(item.id)}">
-      <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${port}${stateChip(state)}</div>`;
-  };
+  const all = inList(p), sel = chosen(all);
   const controls = !sel ? '' : sel.kind === 'task'
     ? (() => { const st = taskInfo(sel.item.id).state; const on = st === 'starting' || st === 'ready' || st === 'stopping';
         return `<button class="btn-primary small" data-action="task-start" ${on ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
@@ -121,11 +145,13 @@ export function tasksPageHtml() {
        <button class="btn-ghost small" data-action="ls-stop" ${sel.item.running ? '' : 'disabled'}>${icon('stop')} Stop</button>`;
   const searchView = S.tasks.view === 'search';
   const flaggedView = S.tasks.view === 'flagged';
+  const runsView = S.tasks.view === 'runs' && sel?.kind === 'task';
   const flaggedCount = hitsFor(p.id).length;
-  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
+  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView || runsView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
+    ${sel.kind === 'task' ? `<button class="tab${runsView ? ' active' : ''}" data-action="log-view" data-view="runs">Runs</button>` : ''}
     <button class="tab${searchView ? ' active' : ''}" data-action="log-view" data-view="search">${icon('search')} Search logs</button>
     <button class="tab${flaggedView ? ' active' : ''}" data-action="log-view" data-view="flagged">Flagged${flaggedCount ? ` <span class="badge-err">${flaggedCount}</span>` : ''}</button></div>` : '';
-  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : searchView
+  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : runsView ? runsHtml(p, sel.item) : searchView
     ? `${searchForm(p, sel)}<div id="log-search-results">${searchResultsHtml(S.tasks.search.results, S.tasks.search)}</div>`
     : `<div class="log-toolbar">
       <input type="text" id="log-filter" placeholder="Filter lines…" value="${esc(S.tasks.filter)}" spellcheck="false"/>
@@ -134,11 +160,9 @@ export function tasksPageHtml() {
       <button class="btn-ghost small" data-action="log-clear">Clear</button></div>
     <div id="log-view" class="log-view">${logEntriesHtml(logLines(sel.item.id), { filter: S.tasks.filter, minLevel: S.tasks.level })}</div>`;
   const popOut = sel ? `<button class="btn-ghost small" data-action="logs-pop-out" data-id="${esc(sel.item.id)}" title="Open these logs in their own window (one per task / source)">⧉ Pop out</button>` : '';
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
+  return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">
-      <div class="tasks-list">${all.map(row).join('') || '<p class="hint" style="padding:6px">No tasks yet.</p>'}
-        <div style="display:flex;gap:4px;margin:6px 4px;flex-wrap:wrap"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button></div>
-        <div class="hint" style="padding:4px 6px">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div></div>
+      ${viewOpen('run') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
       <div class="tasks-main">${sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}<span class="grow"></span>${popOut}</div>
         ${sel.kind === 'task' ? taskEditor(sel.item) : sourceEditor(sel.item)}${viewTabs}${logs}` : '<p class="hint">Add a task to start a local service (e.g. a Spring Boot app), or a log source to follow and search logs on a server (SSH), in Kubernetes or Docker, or in a file.</p>'}</div></div>`;
 }

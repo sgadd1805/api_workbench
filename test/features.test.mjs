@@ -11,7 +11,7 @@ import {
 } from '../renderer/app/store.js';
 import { exportNative, exportPostman, importCollection } from '../renderer/app/collection.js';
 import { requestFromCapture } from '../renderer/app/capture.js';
-import { activateTab, closeTab, moveTab, restoreTabs, activeTab, tabFor } from '../renderer/app/store.js';
+import { activateTab, closeTab, restoreTabs, activeTab, tabFor } from '../renderer/app/store.js';
 
 // Store mutations schedule a save through the preload API.
 const appended = [];
@@ -245,11 +245,10 @@ test('request tabs: open order, neighbours on close, delete closes tabs, restore
   activateTab(a.id); closeTab(a.id); // first tab active → right neighbour
   assert.equal(S.req, c);
   activateTab(d.id); activateTab(a.id);
-  moveTab(a.id, 0);
-  assert.deepEqual(S.tabs.map((t) => t.id), [a.id, c.id, d.id]);
+  assert.deepEqual(S.tabs.map((t) => t.id), [c.id, d.id, a.id]);
   deleteRequest(a.id); // deleting the active request closes its tab
   assert.deepEqual(S.tabs.map((t) => t.id), [c.id, d.id]);
-  assert.equal(S.req, c);
+  assert.equal(S.req, d);
   deleteFolder(p, f.id);
   assert.deepEqual(S.tabs.map((t) => t.id), [c.id]);
   assert.deepEqual(DB.settings.openTabs, [c.id]);

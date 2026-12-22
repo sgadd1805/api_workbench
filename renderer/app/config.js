@@ -298,6 +298,12 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
       if (tc.preflight && !check) warnings.push(`Task "${tc.name}": no preflight check "${tc.preflight}", so it can't start until one is chosen`);
       t.preflight = tc.preflight ? check?.id || 'missing' : '';
     }
+    if (tc.record !== undefined) t.record = !!tc.record;
+    if (tc.snapshots !== undefined) {
+      const set = p.dbSnapshots.find((x) => x.name === tc.snapshots);
+      if (tc.snapshots && !set) warnings.push(`Task "${tc.name}": no snapshot set "${tc.snapshots}", so its recorded runs can't start until one is chosen`);
+      t.snapshots = tc.snapshots ? set?.id || 'missing' : '';
+    }
     if (tc.env) t.env = rows(tc.env);
   }
   for (const lc of cfg.logSources || []) {
@@ -389,6 +395,10 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
   }
   for (const tc of cfg.tasks || []) {
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
+    if (!tc.name) continue;
+    const t = p?.tasks.find((x) => x.name === tc.name);
+    if (tc.record !== undefined) flag('Task', tc.name, 'record runs', t?.record, tc.record);
+    if (tc.snapshots !== undefined) diff('Task', tc.name, 'snapshots', p?.dbSnapshots.find((x) => x.id === t?.snapshots)?.name, tc.snapshots);
   }
   for (const lc of cfg.logSources || []) {
     if (!lc.name) continue;
@@ -546,7 +556,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);

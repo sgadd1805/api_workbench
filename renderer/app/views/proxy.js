@@ -105,7 +105,7 @@ function recordedMocksHtml(P) {
 export function proxyPageHtml() {
   const P = S.proxy;
   const sel = P.exchanges.find((x) => x.id === P.selected);
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Intercepting proxy</h3></div>
+  return `<div class="page-head"><h3>Intercepting proxy</h3></div>
     <div class="spec-row proxy-controls">
       <label class="hint" for="proxy-port">Port</label><input type="text" id="proxy-port" value="${esc(P.port || 8899)}" class="w-64" ${P.running ? 'disabled' : ''}/>
       <label><input type="checkbox" id="proxy-decrypt" ${P.decryptHttps ? 'checked' : ''} ${P.running ? 'disabled' : ''}/> Decrypt HTTPS</label>

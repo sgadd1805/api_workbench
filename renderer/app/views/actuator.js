@@ -1,7 +1,6 @@
 // Spring Boot Actuator page (S.page === 'actuator'): health, environment, mappings and loggers of a
 // running app. State: S.actuator (actions/actuator.js).
 import { esc } from '../../shared/html.js';
-import { icon } from '../../shared/icons.js';
 import { S, currentProject } from '../store.js';
 import { healthRows, envRows, mappingRows, loggerRows, isInternalMapping } from '../actuator.js';
 
@@ -59,7 +58,7 @@ export function actuatorPageHtml() {
   const d = A.data[A.tab];
   const body = A.loading ? '<p class="hint">Loading…</p>' : A.error ? `<p class="error-text">${esc(A.error)}</p>` : !d ? '<p class="hint">Enter the app\'s Actuator address and press Load.</p>'
     : { health: () => healthHtml(d), env: () => envHtml(d, q), mappings: () => mappingsHtml(d, q), loggers: () => loggersHtml(d, q) }[A.tab]();
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Spring Boot Actuator${p ? `: ${esc(p.name)}` : ''}</h3></div>
+  return `<div class="page-head"><h3>Spring Boot Actuator${p ? `: ${esc(p.name)}` : ''}</h3></div>
     <div class="spec-row"><label class="hint" for="act-base">Actuator</label><input type="text" id="act-base" value="${esc(A.base)}" placeholder="http://localhost:8080/actuator  or  {{baseUrl}}/actuator" spellcheck="false" class="grow mono"/>
       <button class="btn-primary small" data-action="act-load">Load</button></div>
     <p class="hint">Calls go out with the project's auth, active environment and network settings. The app needs these endpoints exposed (<code>management.endpoints.web.exposure.include=health,env,mappings,loggers</code>).</p>

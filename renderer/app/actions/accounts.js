@@ -9,22 +9,22 @@ export async function openAccounts() {
   S.accounts = null;
   setPage('accounts');
   S.accounts = (await window.electronAPI.accountsList()).map((a) => ({ ...a, pass: '', totp: '' }));
-  renderPage();
+  renderPage('accounts');
 }
 
 export const accountActions = {
-  'account-add'() { S.accounts.push({ env: '', label: '', user: '', pass: '', totp: '' }); renderPage(); },
-  'account-del'(d) { S.accounts.splice(+d.idx, 1); renderPage(); },
+  'account-add'() { S.accounts.push({ env: '', label: '', user: '', pass: '', totp: '' }); renderPage('accounts'); },
+  'account-del'(d) { S.accounts.splice(+d.idx, 1); renderPage('accounts'); },
   'account-forget'(d) {
     const a = S.accounts[+d.idx];
     if (d.field === 'pass') a.clearPass = true; else a.clearTotp = true;
-    a[d.field] = ''; renderPage();
+    a[d.field] = ''; renderPage('accounts');
   },
   async 'accounts-save'() {
     const res = await window.electronAPI.accountsSave(S.accounts.map(({ hasPass, hasTotp, ...a }) => a));
     if (!res.ok) return notify('Could not save: ' + res.error, 'error', 8000);
     S.accounts = res.accounts.map((a) => ({ ...a, pass: '', totp: '' }));
-    renderPage(); emit('accounts-changed'); notify('Accounts saved');
+    renderPage('accounts'); emit('accounts-changed'); notify('Accounts saved');
   },
 };
 

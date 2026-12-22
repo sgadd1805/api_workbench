@@ -2,6 +2,7 @@
 import { copyText, flashDone } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, addEnv } from '../store.js';
+import { showing } from '../groups.js';
 import { specAnalysis, ensureProjectSpecs } from '../openapi/registry.js';
 import { driftCheck } from '../openapi/drift.js';
 import { diffSpecs } from '../openapi/diff.js';
@@ -22,8 +23,8 @@ function wireHits() {
     const m = T().mock[h.id]; if (!m) return;
     m.hits.unshift(h); m.hits.length = Math.min(m.hits.length, 200);
     // Stateful writes change what's stored: refresh the counts shown.
-    if (/^state: (created|replaced|updated|deleted)/.test(h.note || '')) api.mockState(h.id).then((r) => { if (r.ok && r.store) { m.store = r.store; if (S.page === 'specs' && T().mockOpen === h.id) renderPage(); } });
-    if (S.page === 'specs' && T().mockOpen === h.id) renderPage();
+    if (/^state: (created|replaced|updated|deleted)/.test(h.note || '')) api.mockState(h.id).then((r) => { if (r.ok && r.store) { m.store = r.store; if (showing('specs') && T().mockOpen === h.id) renderPage('specs'); } });
+    if (showing('specs') && T().mockOpen === h.id) renderPage('specs');
   });
 }
 
@@ -42,9 +43,9 @@ export const specToolActions = {
     await ensureProjectSpecs(p);
     const responses = Object.fromEntries(S.tabs.filter((t) => t.response).map((t) => [t.id, t.response]));
     T().drift = driftCheck(p, responses);
-    renderPage();
+    renderPage('specs');
   },
-  'spec-tool-close'(d) { if (d.tool === 'mock') T().mockOpen = null; else T()[d.tool] = null; renderPage(); },
+  'spec-tool-close'(d) { if (d.tool === 'mock') T().mockOpen = null; else T()[d.tool] = null; renderPage('specs'); },
 
   async 'spec-diff'(d) {
     const meta = metaFor(d.id); if (!meta) return;
@@ -66,7 +67,7 @@ export const specToolActions = {
         try {
           T().diff = { specId: meta.id, title: meta.title, from: `${commit.short} (${fmtDate(commit.date)})`, to: 'working copy', changes: diffSpecs(parsed.doc, now.doc) };
         } catch (err) { return notify('Could not compare: ' + err.message, 'error'); }
-        renderPage();
+        renderPage('specs');
       } });
   },
 
@@ -74,7 +75,7 @@ export const specToolActions = {
     wireHits();
     T().mockOpen = d.id;
     T().mock[d.id] ||= { running: false, delayMs: 0, override: '', overrides: {}, hits: [], stateful: false, faults: { ...MOCK_FAULTS }, store: [] };
-    renderPage();
+    renderPage('specs');
   },
   async 'mock-start'(d) {
     const meta = metaFor(d.id), m = T().mock[d.id], analysis = specAnalysis(d.id); if (!meta || !m || !analysis) return;
@@ -84,12 +85,12 @@ export const specToolActions = {
     Object.assign(m, { running: true, port: res.port, url: res.url, store: [] });
     if (port) { meta.mockPort = port; saveDB(); }
     notify(`Mock server on ${res.url}`);
-    renderPage();
+    renderPage('specs');
   },
   async 'mock-stop'(d) {
     await api.mockStop(d.id);
     Object.assign(T().mock[d.id] || {}, { running: false });
-    renderPage();
+    renderPage('specs');
   },
   'mock-env'(d) {
     const p = currentProject(), m = T().mock[d.id]; if (!p || !m?.url) return;
@@ -104,7 +105,7 @@ export const specToolActions = {
     const m = T().mock[d.id]; if (!m) return;
     const res = await api.mockReset(d.id);
     if (!res.ok) return notify(res.error, 'error');
-    m.store = res.store || []; notify('Mock data and fail-first counters reset'); renderPage();
+    m.store = res.store || []; notify('Mock data and fail-first counters reset'); renderPage('specs');
   },
   'copy-text'(d, el) { copyText(d.text || ''); flashDone(el); },
 };
@@ -128,7 +129,7 @@ export function onSpecToolChange(el) {
   const id = T().mockOpen, m = id && T().mock[id]; if (!m) return false;
   m.faults ||= { ...MOCK_FAULTS };
   if (el.id === 'mock-all') { m.override = el.value; if (m.running) api.mockUpdate({ id, override: m.override }); return true; }
-  if (el.id === 'mock-stateful') { m.stateful = el.checked; if (m.running) api.mockUpdate({ id, stateful: m.stateful }); renderPage(); return true; }
+  if (el.id === 'mock-stateful') { m.stateful = el.checked; if (m.running) api.mockUpdate({ id, stateful: m.stateful }); renderPage('specs'); return true; }
   if (el.id === 'mock-err-status') { m.faults.errorStatus = el.value; if (m.running) api.mockUpdate({ id, faults: m.faults }); return true; }
   if (el.classList.contains('mock-ov')) {
     if (el.value) m.overrides[el.dataset.op] = el.value; else delete m.overrides[el.dataset.op];

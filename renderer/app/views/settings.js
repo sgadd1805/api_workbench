@@ -1,8 +1,7 @@
-// App settings page (top bar ⚙): appearance, layout, and what AI assistance may send.
+// App settings page (the gear icon): appearance, layout, and what AI assistance may send.
 import { esc } from '../../shared/html.js';
 import { DB, S } from '../store.js';
 import { setupSnippets } from '../actions/mcp.js';
-import { icon } from '../../shared/icons.js';
 
 // Prompt sections (DB.settings.aiPrompt), by button.
 export const AI_SECTIONS = [
@@ -64,7 +63,7 @@ const radio = (name, value, current, label) => `<label class="mr-12"><input type
 
 export function settingsPageHtml() {
   const s = DB.settings, l = s.layout;
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Settings</h3></div>
+  return `<div class="page-head"><h3>Settings</h3></div>
     <div class="settings-grid">
       <h4 class="section-title">Appearance</h4>
       <div class="spec-row"><span class="w-110 hint">Theme</span>${radio('set-theme', 'system', s.theme, 'System')}${radio('set-theme', 'dark', s.theme, 'Dark')}${radio('set-theme', 'light', s.theme, 'Light')}</div>

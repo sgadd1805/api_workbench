@@ -1,12 +1,12 @@
-// History: the sidebar list (when S.sidebarMode === 'history') and the entry page (S.page === 'history').
+// History: the sidebar list (the Requests view's History section) and the entry page (S.page === 'history').
 import { $, esc } from '../../shared/html.js';
 import { isJson, prettyJson } from '../../shared/json.js';
 import { S, findReq, project } from '../store.js';
+import { showing } from '../groups.js';
 import { historyEntries, historyEntry, matchesQuery, groupByDay } from '../history.js';
 import { CHANGE_KINDS, nameSuggestions } from '../replay.js';
 import { diffHtml } from '../../shared/diff.js';
 import { responseHtml } from './response.js';
-import { icon } from '../../shared/icons.js';
 
 const fmtClock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -22,7 +22,7 @@ function statusHtml(e) {
 
 function rowHtml(e) {
   const { short, host } = shortUrl(e.url);
-  const active = S.page === 'history' && S.history.id === e.id;
+  const active = showing('history') && S.history.id === e.id;
   return `<div class="sidebar-item history-item${active ? ' active' : ''}" data-action="history-open" data-id="${esc(e.id)}"
       title="${esc(`${e.method} ${e.url}\n${host ? host + ' · ' : ''}${e.reqName} · ${new Date(e.at).toLocaleString()}`)}">
     <span class="method-tag m-${esc(e.method)}">${esc(e.method)}</span><span class="item-name">${e.replayOf ? `<span class="hint" title="${esc('Re-sent: ' + (e.change || ''))}">↻ </span>` : ''}${esc(short)}</span>${statusHtml(e)}<span class="hint">${fmtClock(e.at)}</span></div>`;
@@ -108,13 +108,13 @@ export const historyResponse = (e) => (e.error ? { error: e.error } : { ...e.res
 
 export function historyPageHtml() {
   const e = historyEntry(S.history.id);
-  if (!e) return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>History</h3></div><p class="hint">This entry no longer exists.</p>`;
+  if (!e) return `<div class="page-head"><h3>History</h3></div><p class="hint">This entry no longer exists.</p>`;
   const loc = e.reqId && findReq(e.reqId);
   const sent = sentBodyText(e.request);
   const body = sent ? '\n\n' + sent : '';
   const base = e.replayOf && historyEntry(e.replayOf);
   const truncated = e.request.truncated || e.response?.truncated;
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button>
+  return `<div class="page-head">
       <h3><span class="method-tag m-${esc(e.method)}">${esc(e.method)}</span> ${esc(e.url)}</h3></div>
     <div class="mb-8 hint">${esc(new Date(e.at).toLocaleString())} · from ${loc ? `"${esc(loc.r.name)}" in ${esc(loc.p.name)}` : `"${esc(e.reqName)}" (since deleted)`}
       ${e.replayOf ? ` · re-sent ${esc(e.change || '')}${base ? ` from <button class="link-btn" data-action="history-open" data-id="${esc(base.id)}">the entry at ${esc(new Date(base.at).toLocaleTimeString())}</button>` : ''}` : ''}</div>

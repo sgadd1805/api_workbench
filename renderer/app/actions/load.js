@@ -18,7 +18,7 @@ export const loadActions = {
         if (p.id !== L().runId) return;
         Object.assign(L(), { done: p.done, target: p.target, stats: p.stats, running: !p.final });
         if (p.final) notify(`Load test ${p.stopped ? 'stopped' : 'finished'}: ${p.stats.count} requests, p95 ${p.stats.p95} ms, ${p.stats.failed} failed`, p.stats.failed ? 'error' : 'info', 6000);
-        if (S.page === 'load') renderPage();
+        renderPage('load');
       });
     }
     setPage('load');
@@ -31,7 +31,7 @@ export const loadActions = {
     const { missingVars, ...request } = buildRequest(loc, { token });
     if (missingVars.length) notify(`{{${missingVars.join('}}, {{')}}} not defined — sent as written`, 'error');
     Object.assign(l, { runId: uid(), running: true, done: 0, stats: null });
-    renderPage();
+    renderPage('load');
     window.electronAPI.loadRun({ id: l.runId, request, total: l.total, concurrency: l.concurrency, durationSec: l.durationSec });
   },
   'load-stop'() { window.electronAPI.loadStop(L().runId); },

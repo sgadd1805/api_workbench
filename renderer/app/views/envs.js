@@ -2,7 +2,6 @@ import { varHistory } from '../varlog.js';
 import { esc } from '../../shared/html.js';
 import { S, currentProject } from '../store.js';
 import { kvRows } from './kv.js';
-import { icon } from '../../shared/icons.js';
 
 // The environment open on the envs page: S.envId, else the active one, else the first.
 export function selectedEnv(p) {
@@ -56,7 +55,7 @@ export function envsPageHtml() {
       ${kvRows(env.loginUrls, 'login-urls', { keyPh: 'label, e.g. SSO', valPh: 'https://… login page' })}
       ${networkHtml(env.network)}`
     : '<p class="hint">No environments yet.</p>';
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button>
+  return `<div class="page-head">
       <h3>Environments: ${esc(p.name)}</h3></div>
     <p class="mb-10 hint">Use <code>{{name}}</code> in URLs, headers, bodies and auth. Values come from the active environment; switch it from the top bar.</p>
     <div class="row gap-14 items-start">

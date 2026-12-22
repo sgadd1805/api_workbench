@@ -1,6 +1,7 @@
 // Navigation, tabs and sending, used by several action groups and by events.js.
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB, findReq, activeTab, activateTab, closeTab, tabFor, addRequest, currentProject } from '../store.js';
+import { DB, S, saveDB, findReq, activeTab, activateTab, tabFor, addRequest, currentProject } from '../store.js';
+import { closeKey, isReq, idOf, currentKey, showing, reqKey } from '../groups.js';
 import { recordHistory } from '../history.js';
 import { ensureProjectSpecs } from '../openapi/registry.js';
 import { attachValidation } from '../verify.js';
@@ -25,19 +26,39 @@ export function openReq(id) {
 // Assertions, snapshot and spec checks on a finished send (verify.js), re-exported for the action groups.
 export { attachValidation };
 
-export function setPage(page) { S.page = page; renderAll(); }
+const loaded = new Set(); // pages that were opened by their own action, which reads what they need
+export function setPage(page) { S.page = page; if (page !== 'request') loaded.add(page); renderAll(); }
 
-export function closeReqTab(id) {
-  const tab = closeTab(id);
-  if (tab?.sending) cancelSend(tab.sending);
+export function closeTabs(keys) {
+  for (const key of keys) { const tab = closeKey(key); if (tab?.sending) cancelSend(tab.sending); }
   renderAll();
 }
 
-// Ctrl+Tab / Ctrl+Shift+Tab
+// A page's own action reads its data; a tab kept from the last start needs that once. (bindPages: actions/index.js.)
+const PAGE_ACTION = { envs: 'open-envs', accounts: 'open-test-accounts', specs: 'open-specs', tokens: 'open-tokens', tasks: 'open-tasks', runner: 'open-runner', load: 'open-load', fuzz: 'open-fuzz',
+  audio: 'open-audio', database: 'open-database', git: 'open-git-page', proxy: 'open-proxy', actuator: 'open-actuator' };
+let actions = {};
+export const bindPages = (table) => { actions = table; };
+
+export function showTab(key) {
+  if (isReq(key)) return openReq(idOf(key));
+  const page = idOf(key);
+  if (!loaded.has(page) && actions[PAGE_ACTION[page]]) { loaded.add(page); return actions[PAGE_ACTION[page]]({}); }
+  return setPage(page);
+}
+
+// At start: each page on screen reads its data, the one in front last.
+export async function loadShownPages() {
+  const front = S.groups[S.focus].active;
+  const pages = S.groups.map((g) => g.active).filter((k) => k && !isReq(k)).sort((a, b) => (a === front) - (b === front));
+  for (const key of pages) await showTab(key);
+  if (front && front !== currentKey()) showTab(front);
+}
+
+// Ctrl+Tab / Ctrl+Shift+Tab, within the group in front
 export function cycleTab(step) {
-  if (!S.tabs.length) return;
-  const i = S.tabs.indexOf(activeTab());
-  openReq(S.tabs[(i + step + S.tabs.length) % S.tabs.length].id);
+  const { tabs, active } = S.groups[S.focus] || { tabs: [] };
+  if (tabs.length) showTab(tabs[(tabs.indexOf(active) + step + tabs.length) % tabs.length]);
 }
 
 // "+" in the tab bar: a new request next to the active one (same folder), else in the current project.
@@ -63,11 +84,11 @@ export async function sendCurrent() {
   const res = await attachValidation(loc, await send(loc, id));
   // For log watch: which flagged lines arrived while this ran (re-checked once late lines are in).
   Object.assign(res, { ranFrom, ranTo: Date.now() });
-  setTimeout(() => { if (activeTab()?.response === res && S.page === 'request') renderAll(); }, LATE + 200);
+  setTimeout(() => { if (activeTab()?.response === res && showing('request')) renderAll(); }, LATE + 200);
   if (tab.sending === id) tab.sending = null;
   recordHistory(loc, res);
   tab.response = res; tab.historyBase = 1;
-  tab.unseen = S.req?.id !== tab.id && !!tabFor(tab.id);
+  tab.unseen = !S.groups.some((g) => g.active === reqKey(tab.id)) && !!tabFor(tab.id);
   renderAll();
 }
 

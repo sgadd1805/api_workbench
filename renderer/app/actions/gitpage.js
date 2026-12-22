@@ -2,13 +2,16 @@
 // repository's new state. While the page is in front it also checks for changes made elsewhere (an editor, a terminal).
 import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentProject } from '../store.js';
+import { S, saveDB, currentProject, viewOpen } from '../store.js';
+import { showing, pageKey } from '../groups.js';
 import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pathsOf, pickedIn } from '../gitpage.js';
 import { parsePatch, buildPatch } from '../gitpatch.js';
-import { renderPage, renderStatusBar, forgetBranch } from '../views/index.js';
+import { renderPage, renderStatusBar, forgetBranch, pageEl } from '../views/index.js';
+import { renderActivityBar } from '../views/activity.js';
+import { keepingPlace } from '../views/keep.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
-import { setPage } from './core.js';
+import { setPage, closeTabs } from './core.js';
 import { loadRepo } from './git.js';
 
 const POLL_MS = 4000;
@@ -17,17 +20,15 @@ const page = () => gitPage(folderNow());
 const api = (op, opts = {}) => window.electronAPI.gitRepo(op, { folder: folderNow(), ...opts });
 const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-// Re-renders keeping each list's scroll position, and the caret in the field being typed in.
+// The page and the sidebar's source control view, whichever are on screen, keeping scroll positions and the caret.
 function rerender() {
-  if (S.page !== 'git') return;
-  const panel = document.getElementById('page-panel');
-  const tops = new Map([...panel.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop]));
-  const el = document.activeElement, id = panel.contains(el) ? el.id : '', caret = id && el.matches('input[type=text], textarea') ? [el.selectionStart, el.selectionEnd] : null;
-  renderPage();
-  for (const x of panel.querySelectorAll('[data-scroll]')) if (tops.has(x.dataset.scroll)) x.scrollTop = tops.get(x.dataset.scroll);
-  const again = id && document.getElementById(id);
-  if (again) { again.focus({ preventScroll: true }); if (caret) again.setSelectionRange(...caret); }
+  renderActivityBar();
+  const el = pageEl('git');
+  if (el) keepingPlace(el, () => renderPage('git')); else renderPage('git');
 }
+const onScreen = () => showing('git') || viewOpen('git');
+// Something chosen in the sidebar shows on the page.
+const toFront = () => { if (!showing('git')) setPage('git'); };
 
 // ---- loading
 const refsKey = (o) => JSON.stringify([o.head, o.branch, o.local, o.remote, o.tags]);
@@ -132,7 +133,7 @@ function discardFiles(files) {
 function showFileHistory(file) {
   const pg = page();
   Object.assign(pg, { file, query: '', diff: null, log: null });
-  rerender(); return loadLog(pg);
+  toFront(); rerender(); return loadLog(pg);
 }
 
 function fileMenu({ file, area }, at) {
@@ -260,11 +261,13 @@ const MENUS = {
   commit: (d, at) => commitMenu(d.hash, at),
   file: (d, at) => (fileIn(d.file, d.area)?.conflict && d.area !== 'commit' ? conflictMenu(d, at) : fileMenu(d, at)),
 };
-const open = () => { setPage('git'); if (folderNow()) refresh(); };
+const open = () => { setPage('git'); return refreshGit(); };
+// Reads the repository again if there is one (a project was chosen, the page or the sidebar's view opened).
+export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
   'open-git-page': open,
-  'git-page-toggle'() { if (S.page === 'git') setPage('request'); else open(); },
+  'git-page-toggle'() { if (showing('git')) closeTabs([pageKey('git')]); else open(); },
   async 'gp-folder'() {
     const p = currentProject(), folder = await window.electronAPI.pickFolder(); if (!p || !folder) return;
     p.codeFolder = folder; saveDB(); renderStatusBar(); rerender(); refresh();
@@ -281,21 +284,21 @@ export const gitPageActions = {
     pg.refClick = twice ? null : { key, at: now };
     if (twice) { if (!pg.overview.operation && !(ref.kind === 'local' && ref.name === pg.overview.branch)) switchTo(ref); return; }
     if (pg.file || pg.query) { Object.assign(pg, { file: '', query: '', log: null }); loadLog(pg); }
-    pg.diff = null;
+    pg.diff = null; toFront();
     await selectCommit(pg, d.hash);
     document.getElementById(`gp-c-${d.hash}`)?.scrollIntoView({ block: 'nearest' });
   },
   'gp-ref-menu'(_d, el) { refMenu(el.closest('[data-name]').dataset, el); },
   'gp-stash-menu'(_d, el) { stashMenu(el.closest('[data-hash]')?.dataset.hash || page().sel, el); },
   'gp-commit-menu'(_d, el) { commitMenu(page().sel, el); },
-  'gp-select'(d) { return selectCommit(page(), d.hash); },
+  'gp-select'(d) { toFront(); return selectCommit(page(), d.hash); },
   'gp-more-commits'() { const pg = page(); pg.limit += 700; return loadLog(pg); },
 
   'gp-file'(_d, el) {
     const pg = page(), { file, area } = rowData(el), f = fileIn(file, area); if (!f) return null;
     pg.picked.clear();
     pg.diff = { file, area, from: (area === 'commit' || area === 'staged') && f.from ? f.from : '', hash: area === 'commit' ? f.hash || pg.commit.hash : '', conflict: !!f.conflict, patch: null, text: null, error: '' };
-    rerender(); return loadDiff(pg);
+    toFront(); rerender(); return loadDiff(pg);
   },
   'gp-diff-close'() { page().diff = null; rerender(); },
   'gp-split'() { const pg = page(); pg.split = !pg.split; pg.picked.clear(); rerender(); },
@@ -388,18 +391,18 @@ export function onGitPageKey(e) {
 }
 
 export function wireGitPage() {
-  const panel = document.getElementById('page-panel');
-  panel.addEventListener('contextmenu', (e) => {
-    const el = S.page === 'git' && e.target.closest('[data-gp-menu]'); if (!el) return;
+  document.addEventListener('contextmenu', (e) => {
+    const el = e.target.closest?.('[data-gp-menu]'); if (!el) return;
     e.preventDefault();
     MENUS[el.dataset.gpMenu](el.dataset, { x: e.clientX, y: e.clientY });
   });
   let checking = false; // a slow repository isn't asked again until it has answered
   const check = async () => {
-    if (checking || S.page !== 'git' || !document.hasFocus() || S.modal || S.menu || !page().overview) return;
+    // An error is left to be read. Off screen, only the icon's count needs it: on coming back to the window.
+    if (checking || !folderNow() || page().error || !document.hasFocus() || S.modal || S.menu) return;
     checking = true;
-    try { await refresh({ quiet: true }); } finally { checking = false; }
+    try { await refresh({ quiet: !!page().overview || !onScreen() }); } finally { checking = false; }
   };
-  setInterval(check, POLL_MS);
+  setInterval(() => { if (onScreen()) check(); }, POLL_MS);
   window.addEventListener('focus', check);
 }
