@@ -3,6 +3,8 @@
 // control (activity.js), the branches and the working tree are there instead. main/gitrepo.js runs git.
 import { esc } from '../../shared/html.js';
 import { sideBySideHtml, markWords } from '../../shared/diff.js';
+import { scrollButtons } from '../autoscroll.js';
+import { changeLabel } from '../diffnav.js';
 import { icon } from '../../shared/icons.js';
 import { currentProject, viewOpen } from '../store.js';
 import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pickedIn, openElsewhere } from '../gitpage.js';
@@ -132,12 +134,16 @@ export function diffBodyHtml(pg) {
   }).join('') + (d.truncated || shown > MAX_LINES ? '<p class="warn-text gp-pad">This diff is too long to show in full.</p>' : '');
 }
 
+// Between a diff's changes, and scrolling by itself. id: of the scrolling list (autoscroll.js)
+export const diffMoveHtml = (d, id) => `<span class="hint diff-at">${changeLabel(d)}</span>${btn('diff-step', icon('chevron-up'), 'Previous change (Shift+F7)', { data: 'data-step="-1"' })}${btn('diff-step', icon('chevron-down'), 'Next change, then the next file (F7)', { data: 'data-step="1"' })}
+      ${scrollButtons(id)}`;
+
 function diffHtml(pg) {
   const d = pg.diff;
   const hint = d.area !== 'commit' && d.patch?.hunks.length && !pg.split ? '<span class="hint">Click changed lines to choose only those</span>' : '';
   return `<div class="gp-bar">${btn('gp-diff-close', `${icon('back')} Graph`, 'Back to the commits (Esc)')}
       <span class="grow gp-path" title="${esc(d.file)}"><b>${esc(d.file)}</b> <span class="hint">${AREA[d.area] || esc((d.hash || '').slice(0, 7))}</span></span>${hint}
-      ${btn('gp-file-history', 'File history', 'Commits that changed this file', { off: d.area === 'untracked' })}
+      ${diffMoveHtml(d, 'diff')}${btn('gp-file-history', 'File history', 'Commits that changed this file', { off: d.area === 'untracked' })}
       ${btn('gp-split', pg.split ? 'Unified' : 'Side by side')}</div>
     <div class="gp-scroll gp-diff" data-scroll="diff">${diffBodyHtml(pg)}</div>`;
 }

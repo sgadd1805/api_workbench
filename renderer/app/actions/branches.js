@@ -7,6 +7,8 @@ import { branchState, sideOf, sideKey, firstSides, exists, filesShown } from '..
 import { parsePatch } from '../gitpatch.js';
 import { renderPage, pageEl } from '../views/index.js';
 import { keepingPlace } from '../views/keep.js';
+import { scrollable } from '../autoscroll.js';
+import { arriveAt, stepChange } from '../diffnav.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 
@@ -49,18 +51,24 @@ async function compare(st) {
   return openFile(st, file, { keep: st.diff?.file === file.path });
 }
 
-async function openFile(st, f, { keep = false } = {}) {
-  const d = { file: f.path, from: f.from || '', area: 'commit', patch: null, text: null, truncated: false, error: '' };
-  if (keep) Object.assign(d, { patch: st.diff.patch });
+const diffEl = () => pageEl('branches')?.querySelector('.gp-diff');
+// start: which change to show first, 'first' or 'last'
+async function openFile(st, f, { keep = false, start = 'first' } = {}) {
+  const d = { file: f.path, from: f.from || '', area: 'commit', patch: null, text: null, truncated: false, error: '', start };
+  if (keep) Object.assign(d, { patch: st.diff.patch, start: '', change: st.diff.change, changes: st.diff.changes });
   st.diff = d; rerender();
   const r = await api('compareFile', { folder: st.folder, a: side(st.a), b: side(st.b), from: st.result.from, to: st.result.to, file: f.path, was: f.from || '', spaces: st.spaces });
   if (st.diff !== d) return;
   Object.assign(d, r.ok ? { text: r.text, patch: parsePatch(r.text), truncated: r.truncated } : { patch: null, error: r.error });
   rerender();
+  arriveAt(diffEl(), d);
   document.querySelector(`.gp-file.active[data-area="commit"][data-file="${CSS.escape(f.path)}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 const choose = (which, s) => { const st = now(); st[which] = s; st.result = null; st.filter = ''; rerender(); return compare(st); };
-function step(by) { const st = now(), files = filesShown(st), next = files[files.findIndex((f) => f.path === st.diff?.file) + by]; if (next) openFile(st, next); }
+// → whether there is such a file
+function step(by, start) { const st = now(), files = filesShown(st), next = files[files.findIndex((f) => f.path === st.diff?.file) + by]; if (next) openFile(st, next, { start }); return !!next; }
+export function stepBranchDiff(by) { const st = now(), el = diffEl(); if (!st.diff || !el) return; if (!stepChange(el, st.diff, by)) step(by, by > 0 ? 'first' : 'last'); }
+scrollable('branch-diff', { find: diffEl, next: () => step(1), showing: () => { const d = now().diff; return d && (d.patch || d.error) ? d.file : null; } });
 
 // From a branch's or copy's menu: b compared with a, in a tab.
 export function compareSides(a, b) {

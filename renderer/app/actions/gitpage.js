@@ -9,13 +9,15 @@ import { parsePatch, buildPatch } from '../gitpatch.js';
 import { renderPage, renderStatusBar, forgetBranch, pageEl } from '../views/index.js';
 import { renderActivityBar } from '../views/activity.js';
 import { keepingPlace } from '../views/keep.js';
+import { scrollable, scrollActions, toggleScroll } from '../autoscroll.js';
+import { arriveAt, stepChange } from '../diffnav.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage, closeTabs } from './core.js';
 import { noteBranch } from '../copies.js';
 import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './copies.js';
 import { loadRepo } from './git.js';
-import { compareSides, branchesMoved } from './branches.js';
+import { compareSides, branchesMoved, stepBranchDiff } from './branches.js';
 
 const POLL_MS = 4000, COPIES_MS = 30000;
 const folderNow = () => currentProject()?.codeFolder || '';
@@ -88,7 +90,28 @@ async function loadDiff(pg) {
   if (r.ok) Object.assign(d, { text: r.text, patch: parsePatch(r.text), truncated: r.truncated, error: '' });
   else Object.assign(d, { text: null, patch: null, error: r.error });
   rerenderGit();
+  arriveAt(diffEl(), d);
 }
+const diffEl = () => pageEl('git')?.querySelector('.gp-diff');
+// The files of the list the open diff is from.
+const filesBeside = (pg) => ({ commit: pg.commit?.files, staged: stagedFiles(pg.overview) }[pg.diff.area] || unstagedFiles(pg.overview));
+function openDiff(pg, f, area, start = 'first') {
+  pg.picked.clear();
+  pg.diff = { file: f.path, area, from: (area === 'commit' || area === 'staged') && f.from ? f.from : '', hash: area === 'commit' ? f.hash || pg.commit.hash : '', conflict: !!f.conflict, patch: null, text: null, truncated: false, error: '', start };
+  toFront(); rerenderGit(); return loadDiff(pg);
+}
+// → whether there is another file in that direction
+function stepFile(by, start) {
+  const pg = page(), files = filesBeside(pg), f = files[files.findIndex((x) => x.path === pg.diff.file) + by]; if (!f) return false;
+  openDiff(pg, f, ['commit', 'staged'].includes(pg.diff.area) ? pg.diff.area : f.untracked ? 'untracked' : 'unstaged', start);
+  return true;
+}
+function stepDiff(by) {
+  if (S.page === 'branches') { stepBranchDiff(by); return; }
+  const pg = page(), el = diffEl(); if (!pg.diff || !el) return;
+  if (!stepChange(el, pg.diff, by)) stepFile(by, by > 0 ? 'first' : 'last');
+}
+scrollable('diff', { find: diffEl, next: () => stepFile(1), showing: () => { const d = page().diff; return d && (d.patch || d.error) ? d.file + d.area : null; } });
 
 async function selectCommit(pg, hash) {
   pg.sel = hash; pg.commit = null;
@@ -284,7 +307,8 @@ const open = () => { setPage('git'); return refreshGit(); };
 export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
-  ...copyActions,
+  ...copyActions, ...scrollActions,
+  'diff-step'(d, el) { if (el.closest('.page-panel').dataset.page === 'branches') stepBranchDiff(+d.step); else stepDiff(+d.step); },
   'open-git-page': open,
   'git-page-toggle'() { if (showing('git')) closeTabs([pageKey('git')]); else open(); },
   async 'gp-folder'() {
@@ -317,9 +341,7 @@ export const gitPageActions = {
 
   'gp-file'(_d, el) {
     const pg = page(), { file, area } = rowData(el), f = fileIn(file, area); if (!f) return null;
-    pg.picked.clear();
-    pg.diff = { file, area, from: (area === 'commit' || area === 'staged') && f.from ? f.from : '', hash: area === 'commit' ? f.hash || pg.commit.hash : '', conflict: !!f.conflict, patch: null, text: null, error: '' };
-    toFront(); rerenderGit(); return loadDiff(pg);
+    return openDiff(pg, f, area);
   },
   'gp-diff-close'() { page().diff = null; rerenderGit(); },
   'gp-split'() { const pg = page(); pg.split = !pg.split; pg.picked.clear(); rerenderGit(); },
@@ -397,6 +419,13 @@ export function onGitPageChange(el) {
   return el.id?.startsWith('gp-') || false;
 }
 // → true when the key was used
+// In a diff: F7 goes to the next change (Shift: the one before), F8 starts and pauses scrolling. → true when handled
+export function onDiffKey(e) {
+  const id = { git: 'diff', branches: 'branch-diff' }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.key === 'F7') { stepDiff(e.shiftKey ? -1 : 1); return true; }
+  if (e.key === 'F8') { toggleScroll(id); return true; }
+  return false;
+}
 export function onGitPageKey(e) {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'gp-message') { commitNow(); return true; }
   if (e.target.matches?.('input, textarea, select')) return false;
