@@ -140,7 +140,7 @@ function consume(def, now = Date.now()) {
   passes.delete(def.pass.runId);
   const overridden = pass.outcome === 'confirm';
   record({ runId: def.pass.runId, event: overridden ? 'started with override' : 'started', task: def.name, preflight: pass.name, connection: pass.connection });
-  return { ok: true, note: overridden ? `Preflight "${pass.name}" on ${pass.connection}: started anyway, by override` : `Preflight "${pass.name}" on ${pass.connection}: passed` };
+  return { ok: true, at: pass.at, note: overridden ? `Preflight "${pass.name}" on ${pass.connection}: started anyway, by override` : `Preflight "${pass.name}" on ${pass.connection}: passed` };
 }
 
 // ---- record of checks and starts (statuses only: no values from the database)

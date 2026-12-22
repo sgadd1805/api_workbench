@@ -60,6 +60,7 @@ bindSearchActions(ACTIONS);
 export { openReq, sendCurrent, closeReqTab, cycleTab } from './core.js';
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
+export { initRuns } from './runs.js';
 export { onTaskInput, onTaskChange, waitForTasks } from './tasks.js';
 export { onRunnerInput, onRunnerChange } from './runner.js';
 export { onLoadInput } from './load.js';

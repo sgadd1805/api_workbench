@@ -4,7 +4,7 @@
 // DB.settings.logWindows: ids of the windows open when the app closed, reopened on start.
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, onAfterSave } from '../store.js';
-import { taskDef, taskInfo, sourceDef, SEARCHABLE, onTasksChanged } from '../tasks.js';
+import { startDef, taskInfo, sourceDef, SEARCHABLE, onTasksChanged } from '../tasks.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { setPage } from './core.js';
 import { openPreflightFor } from './database.js';
@@ -50,7 +50,7 @@ export async function startItem(id) {
     S.projectId = f.p.id;
     return openPreflightFor(f.item);
   }
-  const res = f.kind === 'task' ? await api().taskStart(taskDef(f.p, f.item)) : await api().logsSourceStart(sourceDef(f.p, f.item));
+  const res = f.kind === 'task' ? await api().taskStart(startDef(f.p, f.item)) : await api().logsSourceStart(sourceDef(f.p, f.item));
   if (!res.ok) { notify(res.error, 'error', 8000); api().logsToWindow(id, { type: 'error', message: res.error }); return; }
   if (f.kind === 'source') { f.item.running = true; saveDB(); }
   if (S.page === 'tasks') renderPage();

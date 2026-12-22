@@ -4,8 +4,11 @@
 // ready (a log line, or a health URL answering); their output goes to main/logs.js.
 //
 // Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass }
+// With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
+// snapshots (the id of a set) is chosen; recording carries what those need.
 // preflight: the id of a check that must pass first; pass: { runId, confirm } from it (main/preflight.js).
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -13,12 +16,16 @@ const logs = require('./logs');
 const { shellCommand, listShells } = require('./terminal');
 const { broadcast } = require('./windows');
 const preflight = require('./preflight');
+const runs = require('./runs');
+const db = require('./db');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
+const launching = new Map(); // task id → { snapshotId, canceled } while a recorded run is being prepared
 const running = new Map(); // task id → { proc, state, startedAt, readyAt, port, def, readyTimer }
 
 const notify = (payload) => broadcast('task-state', payload);
 const stateOf = (id) => {
+  if (launching.has(id)) return { id, state: 'starting', preparing: true };
   const t = running.get(id);
   return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode } : { id, state: 'stopped' };
 };
@@ -59,7 +66,8 @@ function childEnv(def) {
 
 const PORT_LOG = /(?:Tomcat|Netty|Jetty|Undertow)[^\n]*?started on port[s]?[^\d]*(\d{2,5})|port\(s\)?:?\s*(\d{2,5})/i;
 
-function start(def, allowed = null) {
+// run: the recorded run it belongs to (launch below).
+function start(def, allowed = null, run = null) {
   if (running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
   const cwd = def.cwd || os.homedir();
   if (!fs.existsSync(cwd)) return { ok: false, error: `Folder not found: ${cwd}` };
@@ -68,6 +76,7 @@ function start(def, allowed = null) {
   const shell = def.shell || listShells()[0]?.id;
   const [exe, args, extra] = shellCommand(shell, def.command);
   logs.source(def.id, def.name);
+  logs.tap(def.id, run ? run.add : null);
   logs.addLine(logs.source(def.id), `▶ ${def.command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
   let proc;
@@ -90,7 +99,10 @@ function start(def, allowed = null) {
     clearInterval(t.readyTimer);
     if (running.get(def.id) !== t) return;
     t.proc = null;
+    logs.endInput(def.id);
     logs.addLine(logs.source(def.id), `■ exited ${signal ? `(${signal})` : `with code ${code}`}`, 'system');
+    logs.tap(def.id, null);
+    run?.finish({ state: t.stopping ? 'stopped' : code === 0 ? 'finished' : 'failed', exitCode: code, signal });
     setState(def.id, t.stopping || code === 0 ? 'stopped' : 'failed', { exitCode: code });
   });
   // Health URL: poll until it answers (any status below 500).
@@ -109,6 +121,11 @@ function start(def, allowed = null) {
 
 // SIGTERM the process tree (Spring shuts down gracefully), SIGKILL after 10 s if it's still there.
 function stop(id) {
+  const l = launching.get(id);
+  if (l) { l.canceled = true; db.cancel(l.snapshotId); return { ok: true, ...stateOf(id) }; }
+  return stopProcess(id);
+}
+function stopProcess(id) {
   const t = running.get(id);
   if (!t?.proc) return { ok: true, ...stateOf(id) };
   t.stopping = true;
@@ -131,20 +148,59 @@ function waitStopped(id, ms = 15000) {
 async function restart(def) {
   const allowed = preflight.consume(def);
   if (!allowed.ok) return allowed;
-  stop(def.id); await waitStopped(def.id);
+  stopProcess(def.id); await waitStopped(def.id);
+  await runs.whenSettled(def.id); // it may have been recorded until now
   return start(def, allowed);
 }
 
-function stopAll() { for (const id of running.keys()) stop(id); }
+// Start or restart, as asked for from the app. A recorded task's snapshot is taken after its check has passed and
+// before the process starts, so what the job changed is the difference to the one taken after it.
+async function launch(def, { again = false } = {}) {
+  if (launching.has(def.id)) return { ok: false, error: `${def.name} is already starting` };
+  if (!again && running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
+  const l = { snapshotId: crypto.randomUUID(), canceled: false };
+  const canceled = () => { if (l.canceled) throw new Error('Canceled'); };
+  let run = null;
+  launching.set(def.id, l);
+  try {
+    if (!def.record) {
+      if (!again) await runs.whenSettled(def.id);
+      canceled();
+      launching.delete(def.id);
+      return again ? await restart(def) : start(def);
+    }
+    const allowed = preflight.consume(def);
+    if (!allowed.ok) return allowed;
+    notify(stateOf(def.id));
+    if (again) { stopProcess(def.id); await waitStopped(def.id); }
+    await runs.whenSettled(def.id);
+    canceled();
+    run = await runs.begin(def, { allowed, snapshotId: l.snapshotId });
+    canceled();
+    if (def.preflight && Date.now() - allowed.at > preflight.PASS_MS) throw Object.assign(new Error(`${def.name} was not started: its snapshot took so long that the preflight check is out of date. Run the check again.`), { needsPreflight: true });
+    launching.delete(def.id);
+    const res = start(def, allowed, run);
+    if (!res.ok) throw Object.assign(new Error(res.error), res);
+    return res;
+  } catch (err) {
+    if (run) { logs.tap(def.id, null); await run.discard().catch(() => {}); }
+    return { ok: false, error: err.message === 'Canceled' ? `${def.name} was not started: canceled` : err.message, ...(err.needsPreflight && { needsPreflight: true }) };
+  } finally {
+    if (launching.get(def.id) === l) launching.delete(def.id);
+    notify(stateOf(def.id));
+  }
+}
+
+function stopAll() { for (const id of new Set([...launching.keys(), ...running.keys()])) stop(id); }
 
 function register(ipcMain) {
   ipcMain.handle('task-detect', (_e, folder) => (folder && fs.existsSync(folder) ? detect(folder) : []));
-  ipcMain.handle('task-start', (_e, def) => start(def));
+  ipcMain.handle('task-start', (_e, def) => launch(def));
   ipcMain.handle('task-stop', (_e, id) => stop(id));
-  ipcMain.handle('task-restart', (_e, def) => restart(def));
-  ipcMain.handle('task-states', () => [...running.keys()].map(stateOf));
+  ipcMain.handle('task-restart', (_e, def) => launch(def, { again: true }));
+  ipcMain.handle('task-states', () => [...new Set([...running.keys(), ...launching.keys()])].map(stateOf));
   // Don't leave servers running after the app quits.
   require('electron').app.on('before-quit', stopAll);
 }
 
-module.exports = { detect, childEnv, start, stop, restart, stateOf, DEFAULT_READY_LOG, register };
+module.exports = { detect, childEnv, start, stop, restart, launch, stateOf, DEFAULT_READY_LOG, register };

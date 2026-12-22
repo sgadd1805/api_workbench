@@ -176,6 +176,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dbSnapshotDelete: (opts) => inv('db-snapshot-delete', opts),
   dbSnapshotCompare: (opts) => inv('db-snapshot-compare', opts),
   preflightRun: (opts) => inv('preflight-run', opts),
+  // main/runs.js
+  jobRunList: (opts) => inv('job-run-list', opts),
+  jobRunOpen: (opts) => inv('job-run-open', opts),
+  jobRunLog: (opts) => inv('job-run-log', opts),
+  jobRunChanges: (opts) => inv('job-run-changes', opts),
+  jobRunCompare: (opts) => inv('job-run-compare', opts),
+  jobRunDelete: (opts) => inv('job-run-delete', opts),
+  onJobRun: (cb) => { ipcRenderer.on('job-run', (_e, msg) => cb(msg)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),

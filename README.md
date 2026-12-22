@@ -284,6 +284,9 @@ Choose the protocol in the method dropdown.
   options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
+  - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
+    exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
+    changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
       password. Follow runs `tail -F`. Search runs `grep` on the server, including rotated `.gz` files.
