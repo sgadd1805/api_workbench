@@ -30,6 +30,7 @@ const view = ([id, title, name], action = 'show-view') => ({ id, title, name, ac
 const PAIRED = { branches: 'branches-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', swagger: 'swagger-icon' }; // views that open their page as well
 export const ICONS = [...VIEWS.slice(0, -1).map((v) => view(v, PAIRED[v[0]])),
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
+  { id: 'allfiles', title: 'All files as one page', name: 'pages', action: 'open-allfiles', on: () => showing('allfiles') },
   { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
   { id: 'performance', title: 'Performance', name: 'pulse', action: 'open-performance', on: () => showing('performance') }, view(VIEWS.at(-1))];
 export const barIcons = () => inOrder(ICONS.map((x) => x.id), L().barOrder);

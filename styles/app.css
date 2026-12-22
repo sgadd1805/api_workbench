@@ -1179,6 +1179,18 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 /* ---- AWS Batch (views/aws.js); lists and logs look like GitLab's */
 .aws-page .gl-log-box { min-height: 0; } .aws-facts { flex: none; max-height: 45%; overflow: auto; padding: 8px 14px 0; border-bottom: 1px solid var(--border); } .aws-facts .mono { overflow-wrap: anywhere; } .aws-more { margin: -4px 0 8px; } .aws-more summary { cursor: pointer; } .aws-sign-in { max-width: 560px; padding: 24px; } .aws-page .gp-bar select { max-width: 260px; }
 .secret-text { -webkit-text-security: disc; }
+/* ---- All files as one page (views/allfiles.js). Heights belong to renderer/app/allfiles.js. */
+.page-panel[data-page=allfiles] { display: flex; flex-direction: column; padding: 0; overflow: hidden; } .page-panel[data-page=allfiles] > :is(h2, .gp-pad) { margin: 12px 16px; }
+.af-page { display: flex; flex-direction: column; flex: 1; min-height: 0; } .af-bar input { flex: 0 1 200px; min-width: 80px; } .af-count { white-space: nowrap; }
+.af-body { display: flex; flex: 1; min-height: 0; } .af-body[hidden] { display: none; }
+.af-list { flex: 0 0 230px; overflow: auto; border-right: 1px solid var(--border); background: var(--sidebar-bg); } .af-list-all { position: relative; }
+.af-row { position: absolute; left: 0; right: 0; height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; white-space: nowrap; overflow: hidden; cursor: pointer; } .af-row .hint { overflow: hidden; text-overflow: ellipsis; } .af-row:hover { background: var(--hover-2); } .af-row.active { background: var(--active-bg); }
+.af-scroll { flex: 1; min-width: 0; overflow: auto; overflow-anchor: none; } .af-scroll:focus-visible, .af-list:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; } .af-all { position: relative; min-width: 100%; }
+.af-file { position: absolute; left: 0; min-width: 100%; width: max-content; }
+.af-head { position: sticky; top: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 4px; width: var(--af-width, 100%); height: 30px; padding: 0 14px; border: 0; border-block: 1px solid var(--border); background: var(--panel-bg); color: var(--text); font: inherit; font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; } .af-head:hover { background: var(--hover-bg); } .af-head svg { flex: none; } .af-size { margin-left: auto; padding-left: 12px; }
+.af-text { position: relative; font: 13px/19px ui-monospace, Menlo, Consolas, monospace; tab-size: 4; } .af-wait { padding-left: 74px; }
+.af-line { height: 19px; padding-right: 20px; white-space: pre; } .af-line::before { content: attr(data-n); display: inline-block; width: 60px; margin-right: 14px; text-align: right; color: var(--text-muted); opacity: .7; }
+.af-end { position: absolute; left: 14px; margin: 18px 0; }
 /* ---- Stored data (views/space.js) */
 .space-head { display: flex; align-items: center; gap: 10px; max-width: 900px; margin-top: 14px; } .space-head .grow { flex: 1; }
 .space-table { width: 100%; max-width: 900px; margin: 6px 0 10px; border-collapse: collapse; } .space-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; } .space-size { width: 90px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .space-end { width: 150px; text-align: right; white-space: nowrap; }

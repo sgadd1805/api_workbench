@@ -439,6 +439,13 @@ Choose the protocol in the method dropdown.
     - *Go:* Back and Forward through the places you were, the last edit, a line, a bracket, or a symbol of the open file
       (its classes, functions and headings; `@` in the Ctrl+P / ⌘P box does the same).
     - *Run and Terminal:* the open file with its own program (Node, Python, Go, Java and others), the selected text, and this project's tasks.
+  - **All files as one page** (its icon on the left, the button above the file tree, or a folder's right-click menu): every
+    file of the project one after another in one long page, each under its path, with auto-scroll (F8) running through all
+    of them. F7 / Shift+F7 or the list beside it go from file to file; a click on a path opens that file in the editor, a
+    double-click on a line opens it there. Two fields choose folders and kinds of files (`src, *.java`). It's for reading, and shows
+    what is saved on disk. Left out: what Git ignores, files without text, and files that usually hold secrets (`.env`,
+    keys, `credentials.json` …). Files are read as you get near them, so large projects stay quick; what is too much for one page is
+    counted at its end.
   - **Tabs** hold requests and pages alike. Drag to reorder them, middle-click to close, right-click for more.
   - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
     divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
@@ -838,6 +845,7 @@ main/
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
   localhistory.js       Local history: versions of files on each save or change on disk
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
+  secretfiles.js        Names of files that usually hold secrets
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           The terminal's shells (node-pty); running one command line in a shell
@@ -884,6 +892,7 @@ renderer/
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
     rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
+    allfiles.js         All files as one page: where each file is on it
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     groups.js           The editor area: open tabs and the two sides

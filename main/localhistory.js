@@ -9,12 +9,12 @@ const path = require('path');
 const zlib = require('zlib');
 const { promisify } = require('util');
 const { replaceFile } = require('./fsutil');
+const { isSecretFile } = require('./secretfiles');
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip), DAY = 864e5;
 const MAX_FILE = 2 * 1024 * 1024, MAX_VERSIONS = 100, MAX_TOTAL = 300 * 1024 * 1024;
 const TOGETHER = 10 * 1000; // saves this close count as one
 const MANY = 200; // more files than this at once is a branch switch or a build: Git has the one, nobody wants the other
-const SECRET = /^(\.env(\..*)?|\.netrc|\.pgpass|\.npmrc|id_(rsa|dsa|ecdsa|ed25519)|.*\.(pem|key|p12|pfx|jks|keystore|kdbx))$/i;
 const full = (p) => { if (typeof p !== 'string' || !path.isAbsolute(p) || p.includes('\0')) throw new Error('Not a file path'); return path.resolve(p); };
 const inside = (folder, p) => { const rel = path.relative(folder, p); return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel); };
 const KEY = /^[0-9a-f]{32}$/, ID = /^[0-9a-f]{32}$/;
@@ -38,7 +38,7 @@ function createLocalHistory({ dir, now = Date.now }) {
 
   // The file as it is on disk becomes a version, unless it's the newest already.
   async function take(p, why) {
-    if (!on || SECRET.test(path.basename(p))) return;
+    if (!on || isSecretFile(p)) return;
     const st = await fs.promises.stat(p).catch(() => null); if (!st?.isFile() || st.size > MAX_FILE) return;
     const bytes = await fs.promises.readFile(p); if (bytes.subarray(0, 8000).includes(0)) return;
     const folder = folderOf(p), x = await load(folder) || { path: p, versions: [] }, newest = x.versions.at(-1), id = hashOf(bytes);

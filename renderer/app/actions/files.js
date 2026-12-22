@@ -20,6 +20,7 @@ import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdown
 import { places, lastEdit } from '../places.js';
 import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
+import { openAllFiles, allFilesMoved } from './allfiles.js';
 import { openVersions, versionsMoved } from './localhistory.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
@@ -397,7 +398,7 @@ function rowMenu(rel, isDir, place) {
   openMenu([...(rel ? [{ head: baseName(rel) }] : []),
     ...(isDir ? [] : [{ label: 'Open', run: () => openFile(path) }]),
     { label: 'New file…', run: () => make(dir) }, { label: 'New folder…', run: () => make(dir, true) },
-    ...(isDir ? [{ label: 'Search in this folder', run: () => searchIn(dir) }] : [{ label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }]),
+    ...(isDir ? [{ label: 'Read all its files as one page', run: () => openAllFiles(dir) }, { label: 'Search in this folder', run: () => searchIn(dir) }] : [{ label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }]),
     { label: 'Open a terminal here', run: () => terminalIn(at(dir)) },
     { label: revealLabel(), run: () => api('reveal', { path }) },
     { sep: true }, { label: 'Copy path', run: () => say(path, 'Path') }, ...(rel ? [{ label: 'Copy path from the code folder', run: () => say(rel, 'Path') },
@@ -473,6 +474,7 @@ let gitTimer = 0;
 export async function initFiles() {
   window.electronAPI.onFileIndex((m) => {
     indexes.set(m.folder, { files: m.files, building: m.building });
+    allFilesMoved(m);
     if (m.event === 'state') { if (m.folder === folderNow()) renderStatusBar(); return; }
     checkOpen(); versionsMoved();
     markdownMoved(m.folder, m.list);

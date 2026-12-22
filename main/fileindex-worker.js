@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { filterOf, mayHold, compile, search, globs, rank, piecesOf } = require('./filesearch');
+const { mayHoldSecrets } = require('./secretfiles');
 
 const MAX_FILES = 300000, MAX_TEXT = 3 * 1024 * 1024, AT_ONCE = 24, MAX_ROOTS = 6, MAX_WATCHES = 6000;
 const SKIP = new Set(['.git', 'node_modules', 'target', 'build', 'dist', 'out', '.gradle', '.idea', '.venv', 'venv', '__pycache__']);
@@ -181,6 +182,7 @@ async function rootOf(folder) {
 }
 
 const MARKDOWN = /\.(md|markdown)$/i, LINKED = /\.(md|markdown|png|jpe?g|gif|webp|bmp|ico)$/i;
+const PICTURE = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|jar|class|woff2?|ttf|otf|eot|mp[34]|wav|exe|dll|so|dylib)$/i; // known before they're read
 let searching = 0;
 const OPS = {
   async open({ folder }) { return (await rootOf(folder)).state(); },
@@ -226,6 +228,27 @@ const OPS = {
       if (lines.length) found.push({ path: p, lines });
     });
     return { found: found.sort((a, b) => (a.path < b.path ? -1 : 1)) };
+  },
+  // Every file with text, a folder's own files after its folders, as children() has them → { files: [[path, size]], left: how many aren't in it, building }
+  async all({ folder, include, exclude }) {
+    const r = await rootOf(folder), yes = globs(include), no = globs(exclude), left = { secret: 0, binary: 0 }, files = [];
+    for (const [p, f] of r.files) {
+      if ((yes && !yes(p)) || (no && no(p))) continue;
+      if (mayHoldSecrets(p)) left.secret++; else if (f.skip || PICTURE.test(p)) left.binary++; else files.push([p, f.size, p.split('/')]);
+    }
+    const by = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), order = (x, y) => by.compare(x, y) || (x < y ? -1 : x > y ? 1 : 0);
+    files.sort(([, , a], [, , b]) => { let i = 0; while (a[i] === b[i] && i < a.length - 1 && i < b.length - 1) i++; return (i === a.length - 1) - (i === b.length - 1) || order(a[i], b[i]); });
+    // Sizes that aren't known yet
+    if (files.length <= 20000) await inTurns(files.filter((f) => !f[1]), async (f) => { f[1] = await fs.promises.stat(path.join(r.folder, f[0])).then((s) => s.size, () => 0); });
+    return { files: files.map(([p, size]) => [p, size]), left, building: r.building || null };
+  },
+  // One of them → { text } or { why }
+  async read({ folder, path: p }) {
+    const r = await rootOf(folder); if (!r.files.has(p) || mayHoldSecrets(p)) return { why: 'This file isn\'t shown here.' };
+    const file = path.join(r.folder, p), st = await fs.promises.stat(file);
+    if (st.size > MAX_TEXT) return { why: 'This file is too large to show here.' };
+    const text = textOf(await fs.promises.readFile(file));
+    return text == null ? { why: 'This is not a text file.' } : { text: text.replace(/^\ufeff/, '') };
   },
   // What a folder holds, folders first → [{ name, dir, ignored }]
   async children({ folder, dir = '' }) {

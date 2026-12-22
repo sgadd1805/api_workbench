@@ -115,6 +115,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
   page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed');
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
+  page('All files as one page, one after another', act('open-allfiles'), 'read whole project continuous scroll every file single view');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');
   const copies = p && gitPage(p.codeFolder).copies;

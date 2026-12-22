@@ -1,5 +1,6 @@
 // The Git page (views/gitpage.js): every button and menu runs one operation of main/gitrepo.js, which answers with the
 // repository's new state. While the page is in front it also checks for changes made elsewhere (an editor, a terminal).
+import { stepFile as stepAllFiles } from './allfiles.js';
 import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, viewOpen } from '../store.js';
@@ -113,6 +114,7 @@ function stepFile(by, start) {
 export function stepDiff(by) {
   if (S.page === 'branches') { stepBranchDiff(by); return; }
   if (S.page === 'gitlab') { stepGitlabDiff(by); return; }
+  if (S.page === 'allfiles') { stepAllFiles(by); return; }
   if (S.page === 'versions') { stepVersionDiff(by); return; }
   const pg = page(), el = diffEl(); if (!pg.diff || !el) return;
   if (!stepChange(el, pg.diff, by)) stepFile(by, by > 0 ? 'first' : 'last');
@@ -438,7 +440,7 @@ export function onGitPageChange(el) {
 // → true when the key was used
 // In a diff: F7 goes to the next change (Shift: the one before). There and in a file, F8 starts and pauses scrolling. → true when handled
 export function onDiffKey(e) {
-  const id = { git: 'diff', branches: 'branch-diff', file: `file:${S.file}` }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const id = { git: 'diff', branches: 'branch-diff', file: `file:${S.file}`, allfiles: 'allfiles' }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
   if (e.key === 'F7' && S.page !== 'file') { stepDiff(e.shiftKey ? -1 : 1); return true; }
   if (e.key === 'F8') { toggleScroll(id); return true; }
   return false;

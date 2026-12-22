@@ -6,6 +6,7 @@ import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, u
 import { search, searchKeymap, highlightSelectionMatches, openSearchPanel, selectNextOccurrence, selectSelectionMatches, SearchCursor } from '@codemirror/search';
 import { HighlightStyle, syntaxHighlighting, StreamLanguage, LanguageDescription, LanguageSupport, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, ensureSyntaxTree } from '@codemirror/language';
 import { autocompletion, completionKeymap, completeAnyWord, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { StyleModule } from 'style-mod';
 import { tags as t } from '@lezer/highlight';
 import { baseName, indentOf } from './files.js';
 import { isMarkdown, isImage, stem, wikiName } from './mdlinks.js';
@@ -53,7 +54,7 @@ const colours = HighlightStyle.define([
   { tag: [t.propertyName, t.attributeName, t.tagName, t.definition(t.propertyName)], color: 'var(--json-key)' },
   { tag: [t.typeName, t.className, t.namespace, t.annotation, t.meta, t.macroName], color: 'var(--method-patch)' },
   { tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.labelName], color: 'var(--hunk)' },
-  { tag: [t.comment, t.quote, t.processingInstruction], color: 'var(--text-muted)' }, { tag: t.comment, fontStyle: 'italic' },
+  { tag: [t.quote, t.processingInstruction], color: 'var(--text-muted)' }, { tag: t.comment, color: 'var(--text-muted)', fontStyle: 'italic' }, // a tag's last rule is the one that counts
   { tag: t.null, color: 'var(--json-null)' },
   { tag: t.heading, fontWeight: 'bold', color: 'var(--hunk)' }, { tag: t.strong, fontWeight: 'bold' }, { tag: t.emphasis, fontStyle: 'italic' }, { tag: t.strikethrough, textDecoration: 'line-through' },
   { tag: [t.link, t.url], color: 'var(--accent)' }, { tag: t.monospace, color: 'var(--json-str)' },
@@ -133,6 +134,14 @@ export async function colourCode(root) {
     highlightTree(support.language.parser.parse(text), colours, (from, to, cls) => { const s = document.createElement('span'); s.className = cls; s.textContent = text.slice(from, to); out.push(text.slice(at, from), s); at = to; });
     el.replaceChildren(...out, text.slice(at));
   }));
+}
+// The colours of a whole text → [[from, to, classes]], for text shown without an editor.
+export async function coloursOf(path, text) {
+  const found = languageOf(path); if (!found) return [];
+  const support = await found[2](path).catch(() => null), parser = (support?.language || support)?.parser; if (!parser) return [];
+  StyleModule.mount(document, colours.module);
+  const out = []; highlightTree(parser.parse(text), colours, (from, to, cls) => out.push([from, to, cls]));
+  return out;
 }
 export { toggleTask, insertTable, redrawLive } from './mdlive.js';
 export { renderMarkdown } from './mdrender.js';
