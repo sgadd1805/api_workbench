@@ -456,6 +456,17 @@ Choose the protocol in the method dropdown.
   - **Search in files:** Ctrl/⌘+Shift+F, as you type, with case, whole words, regular expressions, and folders or names to
     include and leave out. An index in the background keeps this fast in large projects; it leaves out what git ignores.
   - **Auto-scroll** (F8) works here as it does in diffs.
+- **Markdown files** open in the same editor, with three views to choose from:
+  - **Live:** headings, lists, links, pictures, callouts and tables look as they will, and the Markdown shows where the caret
+    is. The file changes only where you type.
+  - **Source:** the plain text. **Reading:** the finished page; Ctrl/⌘+E goes there and back. Checkboxes work in all but Source.
+  - **Tables** are edited in place: Tab and Enter go from cell to cell and add a row at the end. Right-click a cell to add, move
+    or delete rows and columns, align or sort. **⋯ → Insert table** makes a new one.
+  - **Links:** `[[Note]]`, `[[Note#Heading|text]]` and ordinary relative links. Typing `[[` suggests the project's files, and a
+    click on a link to a file that doesn't exist offers to create it. In Live, Ctrl/⌘+click follows the link the caret is in.
+  - **Linked from** at the bottom lists the lines in other files that link here.
+  - Pictures from the web are shown as links, so opening a file never contacts another computer. HTML in a file is shown as
+    text. Renaming a file doesn't change the links to it.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -722,6 +733,7 @@ renderer/
     tasks.js            Task / log state in the renderer
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
+    mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
     reviewmd.js         A branch comparison written out as Markdown
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides

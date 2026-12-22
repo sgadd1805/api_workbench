@@ -156,3 +156,11 @@ test('the tree\'s rows and git\'s marks', () => {
   const marks = gitMarks('/r/app', { repo: '/r', files: [{ path: 'app/src/b', unstaged: true, y: 'M', x: ' ' }, { path: 'app/n', untracked: true }, { path: 'other', staged: true, x: 'A' }] });
   assert.deepEqual([...marks], [['src/b', 'M'], ['src', '.'], ['n', '?']]);
 });
+
+test('the index knows Markdown files and images, and the lines that link', async (t) => {
+  const dir = tmp(t), index = createIndex(tmp(t)); t.after(() => index.close());
+  fs.mkdirSync(path.join(dir, 'docs'));
+  for (const [f, text] of [['a.md', '# A\nsee [[Limits]]\n```\n[[Limits]]\n```\nLimits, unlinked\r\n'], ['docs/b.md', '[x](my%20limits.md)\n'], ['docs/Limits.md', 'q\n'], ['c.txt', '[[Limits]]\n'], ['p.PNG', 'x']]) fs.writeFileSync(path.join(dir, f), text);
+  assert.deepEqual((await index.ask('names', { folder: dir })).paths.sort(), ['a.md', 'docs/Limits.md', 'docs/b.md', 'p.PNG']);
+  assert.deepEqual((await index.ask('linking', { folder: dir, texts: ['Limits', 'nothing'] })).found, [{ path: 'a.md', lines: [{ line: 2, text: 'see [[Limits]]' }] }, { path: 'docs/b.md', lines: [{ line: 1, text: '[x](my%20limits.md)' }] }]);
+});

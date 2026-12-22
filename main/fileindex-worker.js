@@ -7,7 +7,7 @@ const { execFile } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { filterOf, mayHold, compile, search, globs, rank } = require('./filesearch');
+const { filterOf, mayHold, compile, search, globs, rank, piecesOf } = require('./filesearch');
 
 const MAX_FILES = 300000, MAX_TEXT = 3 * 1024 * 1024, AT_ONCE = 24, MAX_ROOTS = 6, MAX_WATCHES = 6000;
 const SKIP = new Set(['.git', 'node_modules', 'target', 'build', 'dist', 'out', '.gradle', '.idea', '.venv', 'venv', '__pycache__']);
@@ -180,6 +180,7 @@ async function rootOf(folder) {
   return r;
 }
 
+const MARKDOWN = /\.(md|markdown)$/i, LINKED = /\.(md|markdown|png|jpe?g|gif|webp|bmp|ico)$/i;
 let searching = 0;
 const OPS = {
   async open({ folder }) { return (await rootOf(folder)).state(); },
@@ -207,6 +208,24 @@ const OPS = {
     });
     if (mine !== searching) return { canceled: true };
     return { found: found.sort((a, b) => (a.path < b.path ? -1 : 1)), matches, more: matches >= max, looked, ms: Date.now() - began, building: r.building || null };
+  },
+  // The Markdown files and images, for what links and [[names]] mean → [path]
+  async names({ folder }) { const r = await rootOf(folder); return { paths: [...r.files.keys()].filter((p) => LINKED.test(p)) }; },
+  // Lines of Markdown files that hold a link and one of `texts`, outside code blocks → { found: [{ path, lines: [{ line, text }] }] }
+  async linking({ folder, texts }) {
+    const r = await rootOf(folder), low = texts.map((x) => x.toLowerCase()), pieces = low.map((x) => piecesOf([x])), found = [];
+    await inTurns([...r.files].filter(([p, f]) => MARKDOWN.test(p) && !f.skip && (!f.filter || pieces.some((x) => mayHold(f.filter, x)))).map(([p]) => p), async (p) => {
+      const buf = await fs.promises.readFile(path.join(r.folder, p)).catch(() => null), text = buf && buf.length <= MAX_TEXT ? textOf(buf) : null; if (text == null) return;
+      const lines = []; let fence = '', n = 0;
+      for (const l of text.split('\n')) {
+        n++;
+        const f = /^\s*(?:>\s*)*(`{3,}|~{3,})/.exec(l)?.[1];
+        if (f) { if (!fence) fence = f; else if (f[0] === fence[0] && f.length >= fence.length) fence = ''; continue; }
+        if (!fence && l.length < 20000 && /\[\[|\]\(/.test(l)) { const s = l.toLowerCase(); if (low.some((x) => s.includes(x))) lines.push({ line: n, text: l.replace(/\r$/, '') }); }
+      }
+      if (lines.length) found.push({ path: p, lines });
+    });
+    return { found: found.sort((a, b) => (a.path < b.path ? -1 : 1)) };
   },
   // What a folder holds, folders first → [{ name, dir, ignored }]
   async children({ folder, dir = '' }) {

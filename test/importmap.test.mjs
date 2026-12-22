@@ -28,7 +28,7 @@ test('the import map holds each package the editor uses, and those they use', ()
 });
 
 test('everything the editor imports is in the map', () => {
-  const code = fs.readFileSync(path.join(root, 'renderer/app/codeeditor.js'), 'utf8');
+  const code = ['codeeditor', 'mdlive', 'mdrender'].map((f) => fs.readFileSync(path.join(root, `renderer/app/${f}.js`), 'utf8')).join('\n');
   for (const [, name] of code.matchAll(/(?:from|import\()\s*'([^.'][^']*)'/g)) assert.ok(imports[name], name);
   for (const [, file] of code.matchAll(/old\('([^']+)'/g)) assert.ok(fs.existsSync(path.join(root, imports[`${PER_FILE}/`], 'mode', file)), file);
 });

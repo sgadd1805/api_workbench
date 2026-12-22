@@ -4,10 +4,14 @@ import { EditorState, Compartment } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor, rectangularSelection, crosshairCursor } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab } from '@codemirror/commands';
 import { search, searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { HighlightStyle, syntaxHighlighting, StreamLanguage, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
+import { HighlightStyle, syntaxHighlighting, StreamLanguage, LanguageDescription, LanguageSupport, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { autocompletion, completionKeymap, completeAnyWord, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
 import { baseName, indentOf } from './files.js';
+import { isMarkdown, isImage, stem, wikiName } from './mdlinks.js';
+import { obsidian } from './mdrender.js';
+import { liveView } from './mdlive.js';
+import { highlightTree } from '@lezer/highlight';
 
 // ---- languages, each loaded when a file needs it: [name, what a file name looks like, load()]
 const old = (file, mode) => () => import(`@codemirror/legacy-modes/mode/${file}`).then((m) => StreamLanguage.define(m[mode]));
@@ -16,7 +20,7 @@ const LANGUAGES = [
   ['TypeScript', /\.[cm]?tsx?$/i, (name) => import('@codemirror/lang-javascript').then((m) => m.javascript({ typescript: true, jsx: /x$/i.test(name) }))],
   ['JavaScript', /\.[cm]?jsx?$/i, () => import('@codemirror/lang-javascript').then((m) => m.javascript({ jsx: true }))],
   ['JSON', /\.(json|json5|jsonc|webmanifest|har)$|^\.(babelrc|eslintrc|prettierrc)$/i, () => import('@codemirror/lang-json').then((m) => m.json())],
-  ['Markdown', /\.(md|markdown|mdx)$/i, () => import('@codemirror/lang-markdown').then((m) => m.markdown({ base: m.markdownLanguage }))],
+  ['Markdown', /\.(md|markdown|mdx)$/i, () => import('@codemirror/lang-markdown').then((m) => m.markdown({ base: m.markdownLanguage, extensions: obsidian, codeLanguages: byName }))],
   ['YAML', /\.ya?ml$/i, () => import('@codemirror/lang-yaml').then((m) => m.yaml())],
   ['XML', /\.(xml|xsd|xslt?|wsdl|svg|pom|csproj|props|targets|plist|fxml)$/i, () => import('@codemirror/lang-xml').then((m) => m.xml())],
   ['HTML', /\.(html?|vue|svelte|jsp|ftl)$/i, () => import('@codemirror/lang-html').then((m) => m.html())],
@@ -31,6 +35,13 @@ const LANGUAGES = [
   ['Properties', /\.(properties|ini|cfg|conf|editorconfig)$|^\.(editorconfig|gitconfig|npmrc)$/i, old('properties.js', 'properties')], ['TOML', /\.toml$/i, old('toml.js', 'toml')],
   ['Dockerfile', /^(Dockerfile|Containerfile)|\.dockerfile$/i, old('dockerfile.js', 'dockerFile')], ['Protobuf', /\.proto$/i, old('protobuf.js', 'protobuf')], ['Diff', /\.(diff|patch)$/i, old('diff.js', 'diff')],
 ];
+// ```js, ```java …: a language by its name, or by what its files end in
+const NAMES = { node: 'JavaScript', shell: 'Shell', console: 'Shell', golang: 'Go', docker: 'Dockerfile', csharp: 'C#', postgres: 'SQL', postgresql: 'SQL' }, described = new Map();
+function byName(name) {
+  const n = name.toLowerCase(), l = n && (LANGUAGES.find(([x]) => x.toLowerCase() === (NAMES[n] || n).toLowerCase()) || LANGUAGES.find(([, re]) => re.test(`x.${n}`))); if (!l || l[0] === 'Markdown') return null;
+  if (!described.has(l[0])) described.set(l[0], LanguageDescription.of({ name: l[0], load: async () => { const r = await l[2](`x.${n}`); return r instanceof LanguageSupport ? r : new LanguageSupport(r); } }));
+  return described.get(l[0]);
+}
 const languageOf = (path) => LANGUAGES.find(([, re]) => re.test(baseName(path)));
 export const languageName = (path) => languageOf(path)?.[0] || 'Plain text';
 
@@ -70,11 +81,12 @@ const looks = EditorView.theme({
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--active-bg)', color: 'var(--text)' },
 });
 
-const wrapping = new Compartment(), language = new Compartment();
+const wrapping = new Compartment(), language = new Compartment(), look = new Compartment();
 const PROSE = new Set(['Markdown', 'Plain text']);
 
-// on: { change(view), place(view) }. eol: 'mixed' keeps each line's own end, as a character in the line.
-export function makeEditor({ path, text, eol, readOnly, wrap, on }) {
+// on: { change(view), place(view), md: for a Markdown file, mdlive.js's hooks and names() + file() for [[ ]] }. live: show it as it will look. eol: 'mixed' keeps each line's own end, as a character in the line.
+export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
+  const names = on.md && [{ autocomplete: linkNames(on.md) }]; // one and the same each time it's asked for
   const view = new EditorView({
     state: EditorState.create({
       doc: text,
@@ -88,7 +100,8 @@ export function makeEditor({ path, text, eol, readOnly, wrap, on }) {
         keymap.of([...closeBracketsKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...defaultKeymap, indentWithTab]),
         readOnly ? [EditorState.readOnly.of(true)] : [],
         EditorView.contentAttributes.of({ 'aria-label': baseName(path), spellcheck: 'false' }),
-        wrapping.of(wrap ? EditorView.lineWrapping : []), language.of([]),
+        wrapping.of(wrap ? EditorView.lineWrapping : []), language.of([]), look.of(live ? liveView(on.md) : []),
+        on.md ? EditorState.languageData.of(() => names) : [],
         EditorView.updateListener.of((u) => { if (u.docChanged) on.change(u.view); if (u.docChanged || u.selectionSet) on.place(u.view); }),
       ],
     }),
@@ -101,10 +114,33 @@ export async function setLanguage(view, path) {
   view.dispatch({ effects: language.reconfigure(support) });
 }
 export const setWrap = (view, on) => view.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []) });
+export const setLive = (view, md) => view.dispatch({ effects: look.reconfigure(md ? liveView(md) : []) });
+// After [[: the project's Markdown files, and its images after ![[
+const linkNames = (md) => async (cx) => {
+  const m = cx.matchBefore(/!?\[\[[^[\]|#\n]*$/); if (!m) return null;
+  const names = await md.names(), pictures = m.text[0] === '!', from = m.from + m.text.indexOf('[[') + 2;
+  return { from, validFor: /^[^[\]|#\n]*$/, options: names.filter((n) => (isImage(n) ? pictures : isMarkdown(n) && n !== md.file())).map((n) => ({ label: wikiName(names, md.file(), n), detail: n.includes('/') ? n : '', type: 'text', boost: isMarkdown(n) ? 1 : 0,
+    apply(view, c, a, b) { const shut = view.state.sliceDoc(b, b + 2) === ']]'; view.dispatch({ changes: { from: a, to: b, insert: c.label + (shut ? '' : ']]') }, selection: { anchor: a + c.label.length + 2 }, userEvent: 'input.complete' }); } })) };
+};
+// Colours the code blocks of a rendered page.
+export async function colourCode(root) {
+  await Promise.all([...root.querySelectorAll('code[data-lang]')].map(async (el) => {
+    const d = byName(el.dataset.lang); if (!d) return;
+    const support = await d.load().catch(() => null), text = el.textContent; if (!support || text.length > 100000) return;
+    const out = []; let at = 0;
+    highlightTree(support.language.parser.parse(text), colours, (from, to, cls) => { const s = document.createElement('span'); s.className = cls; s.textContent = text.slice(from, to); out.push(text.slice(at, from), s); at = to; });
+    el.replaceChildren(...out, text.slice(at));
+  }));
+}
+export { toggleTask, insertTable, redrawLive } from './mdlive.js';
+export { renderMarkdown } from './mdrender.js';
 export const asText = (view, s) => view.state.toText(s);
 // Undo stops at a save.
 export const endStep = (view) => view.dispatch({ annotations: isolateHistory.of('full') });
 export const textIn = (doc, eol) => doc.sliceString(0, doc.length, eol === '\r\n' ? '\r\n' : '\n');
+
+// Brings a place to the top of the view, once the lines around it are measured.
+export const showAt = (view, pos) => view.dispatch({ effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'start', yMargin: 8 }) });
 
 // Puts the caret on a line and column (both from 1) and selects `length` characters, in the middle of the view.
 export function goTo(view, { line, col = 1, length = 0 }) {

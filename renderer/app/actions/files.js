@@ -8,13 +8,14 @@ import { DB, S, currentProject, viewOpen, saveDB } from '../store.js';
 import { fileKey, isFile, idOf, closeKey, replaceKey, fileTabs, syncGroups } from '../groups.js';
 import { openFiles, fileDoc, preview, treeOf, rowsOf, indexes, baseName, dirName, onePath, editBetween, find } from '../files.js';
 import { renderAll, renderTabBar, renderSideView, renderStatusBar } from '../views/index.js';
-import { drawFile, drawPlace, onFileShown, describeWith, treeEl } from '../views/files.js';
+import { fileScroller, drawFile, drawPlace, onFileShown, describeWith, treeEl } from '../views/files.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { openTerminalAt } from '../terminal.js';
 import { scrollable } from '../autoscroll.js';
 import { showView, openPanel } from './panel.js';
 import { gitMoved, showFileHistory } from './gitpage.js';
+import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
@@ -42,7 +43,7 @@ export function openFile(where, { at = null, once = false, focus = true, keep = 
 const keepTab = (path) => { if (preview.path === path) { preview.path = null; renderTabBar(); } };
 
 function arrive(doc) {
-  if (!doc.view) return;
+  if (!doc.view || arriveReading(doc)) return;
   if (doc.goto) { editor.goTo(doc.view, doc.goto); doc.goto = null; doc.top = 0; }
   if (doc.focus) { doc.focus = false; doc.view.focus(); }
 }
@@ -52,7 +53,7 @@ async function load(doc) {
   doc.state = 'loading';
   const [r, cm] = await Promise.all([api('read', { path: doc.path }), editor || import('../codeeditor.js').catch(() => null)]);
   if (!cm) { Object.assign(doc, { state: 'cannot', cannot: 'The editor\'s packages are missing. Run npm install in the app\'s folder, then start the app again.' }); drawFile(doc); return; }
-  if (!editor) { editor = cm; describeWith(cm.placeOf, cm.languageName); }
+  if (!editor) { editor = cm; useEditor(cm); describeWith(cm.placeOf, cm.languageName); }
   if (openFiles.get(doc.path) !== doc) return; // closed meanwhile
   const draft = r.ok && !r.cannot && !r.readOnly ? r.draft : null;
   if (!r.ok || r.cannot || (r.gone && !draft)) {
@@ -63,7 +64,8 @@ async function load(doc) {
   Object.assign(doc, { state: 'ready', cannot: '', image: r.image || '', seen: r.gone ? null : { mtimeMs, size }, outside: '' });
   if (!r.image) {
     Object.assign(doc, { bom: !!r.bom, eol: r.eol || '\n', readOnly: r.readOnly || '' });
-    doc.view = editor.makeEditor({ path: doc.path, text: r.text || '', eol: doc.eol, readOnly: !!doc.readOnly, wrap: !!DB.settings.editorWrap, on: { change: () => edited(doc), place: () => drawPlace(doc) } });
+    doc.mode ||= firstMode(doc.path);
+    doc.view = editor.makeEditor({ live: doc.mode === 'live', path: doc.path, text: r.text || '', eol: doc.eol, readOnly: !!doc.readOnly, wrap: !!DB.settings.editorWrap, on: { change: () => edited(doc), place: () => drawPlace(doc), md: hooksFor(doc) } });
     doc.wrap = !!DB.settings.editorWrap;
     doc.saved = doc.view.state.doc;
     if (!doc.readOnly && editor.textIn(doc.saved, doc.eol) !== (r.text || '')) doc.readOnly = 'Its line ends can\'t be kept as they are.'; // never expected
@@ -74,6 +76,7 @@ async function load(doc) {
       if (!doc.dirty) dropDraft(doc);
     }
   }
+  if (doc.view) markdownReady(doc);
   drawFile(doc); renderTabBar();
   if (doc.el?.closest('.editor-body')) arrive(doc);
 }
@@ -95,6 +98,7 @@ function forget(path) {
 
 // ---- edits, and the draft kept of them
 function edited(doc) {
+  markdownEdited(doc);
   const dirty = doc.outside === 'gone' || !doc.view.state.doc.eq(doc.saved);
   if (dirty) { keepTab(doc.path); keepDraft(doc); } else dropDraft(doc);
   if (dirty === doc.dirty) return;
@@ -190,10 +194,10 @@ function takeDisk(doc, text, seen) {
 function reopen(doc) {
   if (doc.view) fileLeft(doc);
   doc.view?.destroy();
-  Object.assign(doc, { view: null, image: '', state: 'new', dirty: false, outside: '' });
+  Object.assign(doc, { view: null, reading: null, image: '', state: 'new', dirty: false, outside: '' });
   drawFile(doc); load(doc);
 }
-const fileLeft = (doc) => { doc.top = [doc.view.scrollDOM.scrollTop, doc.view.scrollDOM.scrollLeft]; };
+const fileLeft = (doc) => { const s = fileScroller(doc); doc.top = [s.scrollTop, s.scrollLeft]; };
 
 // The copies of the repository, or their branches, are known now or have changed.
 export function redrawFiles() { for (const doc of openFiles.values()) drawFile(doc); drawTree(); }
@@ -345,7 +349,7 @@ export const fileActions = {
     const path = el.closest('.file-pane').dataset.file, doc = openFiles.get(path);
     openMenu([{ label: 'Save', disabled: !doc?.dirty, run: () => saveFile(path) }, { label: 'Find in this file', hint: navigator.platform.startsWith('Mac') ? '⌘F' : 'Ctrl+F', disabled: !doc?.view, run: () => editor.openSearch(doc.view) },
       { label: `${DB.settings.editorWrap ? '✓ ' : ''}Wrap long lines`, run: () => { DB.settings.editorWrap = !DB.settings.editorWrap; saveDB(); renderAll(); } },
-      { sep: true }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
+      ...tableItem(doc), { sep: true }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
   },
 };
 
@@ -388,12 +392,13 @@ export async function initFiles() {
     indexes.set(m.folder, { files: m.files, building: m.building });
     if (m.event === 'state') { if (m.folder === folderNow()) renderStatusBar(); return; }
     checkOpen();
+    markdownMoved(m.folder, m.list);
     if (m.folder !== folderNow()) return;
     if (m.list) refreshTree();
     searchAgain();
     clearTimeout(gitTimer); gitTimer = setTimeout(gitMoved, 300);
   });
-  onFileShown((doc) => { if (doc.state === 'new') load(doc); else checkOpen(); });
+  onFileShown((doc) => { if (doc.state === 'new') load(doc); else { checkOpen(); markdownShown(doc); } });
   for (const g of S.groups) if (isFile(g.active)) { const doc = fileDoc(idOf(g.active)); if (doc.state === 'new') load(doc); } // drawn before this
   window.addEventListener('focus', () => { checkOpen(); refreshTree(); });
   window.addEventListener('beforeunload', () => { for (const doc of openFiles.values()) if (doc.keeping) writeDraft(doc); });

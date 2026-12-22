@@ -1,6 +1,7 @@
 // Files: the sidebar's tree of the project's code folder, and the pane of each open file, which keeps its editor for as
 // long as its tab is open.
 import { $, esc } from '../../shared/html.js';
+import { modeButtons } from './markdown.js';
 import { scrollButtons, scrollable } from '../autoscroll.js';
 import { icon } from '../../shared/icons.js';
 import { DB, currentProject } from '../store.js';
@@ -52,15 +53,15 @@ export function filePane(path) {
     doc.el.innerHTML = '<div class="file-head"></div><div class="file-note" hidden></div><div class="file-body"></div>';
     drawFile(doc);
   }
-  scrollable(`file:${path}`, { find: () => scroller(doc) });
+  scrollable(`file:${path}`, { find: () => fileScroller(doc) });
   return doc.el;
 }
-const scroller = (doc) => doc.view?.scrollDOM || doc.el?.querySelector('.file-body');
+export const fileScroller = (doc) => (doc.mode === 'read' && doc.reading) || doc.view?.scrollDOM || doc.el?.querySelector('.file-body');
 // Out of sight an element forgets where it was scrolled to.
-export function fileLeaves(el) { const doc = openFiles.get(el.dataset.file), s = doc && scroller(doc); if (s) doc.top = [s.scrollTop, s.scrollLeft]; }
+export function fileLeaves(el) { const doc = openFiles.get(el.dataset.file), s = doc && fileScroller(doc); if (s) doc.top = [s.scrollTop, s.scrollLeft]; }
 export function fileEnters(el) {
   const doc = openFiles.get(el.dataset.file); if (!doc) return;
-  const s = scroller(doc);
+  const s = fileScroller(doc);
   if (doc.view) doc.view.requestMeasure();
   if (doc.top && s) [s.scrollTop, s.scrollLeft] = doc.top;
   shown(doc);
@@ -81,13 +82,13 @@ export function drawFile(doc) {
   const rel = root ? relPath(root, doc.path) : doc.path, parts = rel.split(/[\\/]/).filter(Boolean);
   doc.el.querySelector('.file-head').innerHTML = `<span class="file-path" title="${esc(doc.path)}">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `<span class="hint">${esc(x)} ›</span>`)).join(' ')}</span>
     ${copy && copyCount(doc.path) > 1 ? `<span class="req-tab-copy" title="${esc(copy.path)}">${esc(copy.name)} ⎇ ${esc(branchLabel(copy))}</span>` : ''}<span class="grow"></span>
-    ${doc.view ? scrollButtons(`file:${doc.path}`) : ''}<span class="hint file-place"></span><span class="hint file-kind"></span>
+    ${modeButtons(doc)}${doc.view ? scrollButtons(`file:${doc.path}`) : ''}<span class="hint file-place"></span><span class="hint file-kind"></span>
     ${doc.dirty ? `<button class="btn-ghost small" data-action="file-save" title="Save (${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'}S)">Save</button>` : ''}
     <button class="row-btn" data-action="file-menu" title="More" aria-label="More">${icon('more')}</button>`;
   const html = noteOf(doc), el = doc.el.querySelector('.file-note');
   el.innerHTML = html; el.hidden = !html;
   const body = doc.el.querySelector('.file-body');
-  if (doc.view) { if (doc.view.dom.parentElement !== body) body.replaceChildren(doc.view.dom); } else {
+  if (doc.view) { const now = (doc.mode === 'read' && doc.reading) || doc.view.dom; if (now.parentElement !== body) body.replaceChildren(now); } else {
     body.innerHTML = doc.image ? `<div class="file-image"><img src="${esc(doc.image)}" alt="${esc(baseName(doc.path))}" /></div>`
       : `<div class="file-none hint">${doc.state === 'cannot' ? `${esc(doc.cannot)}<br><button class="btn-ghost small" data-action="file-reload">Try again</button>` : 'Opening…'}</div>`;
   }

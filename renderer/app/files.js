@@ -9,7 +9,7 @@ export const onePath = (p) => (/^[A-Za-z]:|^\\\\/.test(p) ? p.replace(/\//g, '\\
 
 // ---- open files. path → { path, state: 'new' | 'loading' | 'ready' | 'cannot', cannot: why it can't be shown, image,
 //   bom, eol, readOnly, seen: { mtimeMs, size } its text is based on, view: the editor (codeeditor.js), saved: its text on
-//   disk, dirty, outside: '' | 'edited' | 'gone' (changed by something else while dirty, or deleted), el, top, goto }
+//   disk, mode: a Markdown file's 'live' | 'source' | 'read', reading: the element it's read in, dirty, outside: '' | 'edited' | 'gone' (changed by something else while dirty, or deleted), el, top, goto }
 export const openFiles = new Map();
 export function fileDoc(path) {
   if (!openFiles.has(path)) openFiles.set(path, { path, state: 'new', cannot: '', image: '', bom: false, eol: '\n', readOnly: '', seen: null, view: null, saved: null, dirty: false, outside: '', el: null, top: 0, goto: null });

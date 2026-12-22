@@ -143,6 +143,7 @@ function onKeydown(e) {
     const k = e.key.toLowerCase();
     if (k === 'b') { e.preventDefault(); return ACTIONS['bar-toggle'](); }
     if (k === 'j') { e.preventDefault(); return togglePanel(); }
+    if (k === 'e' && S.page === 'file' && !S.modal && (e.metaKey || !navigator.platform.startsWith('Mac'))) { e.preventDefault(); return ACTIONS['md-toggle-reading'](); }
     if (k === 's' && S.page === 'file' && !S.modal) { e.preventDefault(); return saveFile(); }
     if (k === 'p' && !S.modal) { e.preventDefault(); return openFinder(); }
     if (k === '1' || k === '2') { e.preventDefault(); return focusSide(+k - 1); }
