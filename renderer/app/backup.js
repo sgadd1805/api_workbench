@@ -22,7 +22,8 @@ const isVarRef = (s) => !s || /^\s*\{\{[^}]+\}\}\s*$/.test(s);
 // A token source with literal secrets (client_secret=…, password fields, secret headers) blanked.
 function stripSourceSecrets(t) {
   const blankRows = (list) => (list || []).forEach((r) => { if (SECRET_FIELD.test(r.k) && !isVarRef(r.v)) r.v = ''; });
-  blankRows(t.headers); blankRows(t.body?.form);
+  blankRows(t.headers); blankRows(t.body?.form); blankRows(t.oauth?.params);
+  if (t.oauth && !isVarRef(t.oauth.clientSecret)) t.oauth.clientSecret = '';
   if (t.body?.text) t.body.text = t.body.text
     .replace(/((?:^|[&?\s])[\w.-]*(?:secret|password|passwd|token|api[-_]?key|assertion)[\w.-]*=)([^&\s]*)/gi, (m, k, v) => (isVarRef(v) ? m : k))
     .replace(/("[\w.-]*(?:secret|password|passwd|token|api[-_]?key|assertion)[\w.-]*"\s*:\s*)"((?:[^"\\]|\\.)*)"/gi, (m, k, v) => (isVarRef(v) ? m : `${k}""`));

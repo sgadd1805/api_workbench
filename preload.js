@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   hideLoginWindow: () => inv('hide-login-window'),
   loginSession: (url) => inv('login-session', { url }),
   listTabs: () => inv('list-tabs'),
+  // main/oauth.js
+  oauthSignIn: (opts) => inv('oauth-sign-in', opts),
+  oauthCancel: (id) => inv('oauth-cancel', id),
   // main/accounts.js
   accountsList: () => inv('accounts-list'),
   accountsSave: (edits) => inv('accounts-save', edits),

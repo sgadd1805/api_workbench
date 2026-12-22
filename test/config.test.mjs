@@ -13,6 +13,8 @@ const { validateSchema } = await import('../renderer/app/openapi/schema.js');
 
 test('the example validates; typos and bad values are reported', () => {
   assert.deepEqual(validateSchema(schema, example, { root: schema }), []);
+  const signIn = { version: 1, tokenSources: [{ name: 'S', url: 'u', signIn: { authUrl: 'a', clientId: 'c', clientAuth: 'basic', params: { audience: 'x' } } }] };
+  assert.deepEqual(validateSchema(schema, signIn, { root: schema }), []);
   const bad = structuredClone(example);
   bad.folders[1].requests[0].assertion = ['status === 200'];
   bad.folders[0].requests[0].method = 'FETCH';

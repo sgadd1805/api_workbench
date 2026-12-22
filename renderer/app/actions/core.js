@@ -89,7 +89,7 @@ export async function sendCurrent() {
   tab.sending = id; renderAll();
   await waitForTasks(loc.p); // a local service that's still starting
   const ranFrom = Date.now();
-  const res = await attachValidation(loc, await send(loc, id));
+  const res = await attachValidation(loc, await send(loc, id, { signIn: true }));
   // For log watch: which flagged lines arrived while this ran (re-checked once late lines are in).
   Object.assign(res, { ranFrom, ranTo: Date.now() });
   setTimeout(() => { if (activeTab()?.response === res && showing('request')) renderAll(); }, LATE + 200);

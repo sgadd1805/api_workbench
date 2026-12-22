@@ -241,6 +241,45 @@
           "tokenPath": {
             "type": "string",
             "description": "Where the token is in the response (default access_token), e.g. data.token"
+          },
+          "signIn": {
+            "type": "object",
+            "description": "Sign in through the browser (OAuth 2.0 authorization code with PKCE) instead of sending a fixed token request. url is then the token URL; method, headers, json and body are not used.",
+            "required": [
+              "authUrl",
+              "clientId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "authUrl": {
+                "type": "string",
+                "description": "The sign-in page (authorization endpoint)."
+              },
+              "clientId": {
+                "type": "string"
+              },
+              "clientSecret": {
+                "type": "string",
+                "description": "Only for confidential clients. Use a {{variable}}."
+              },
+              "scope": {
+                "type": "string"
+              },
+              "redirectUri": {
+                "type": "string",
+                "description": "Default http://localhost:8976/callback. http://localhost or http://127.0.0.1 signs in with the default browser (without a port, any free one is used); any other address opens a window in the app."
+              },
+              "clientAuth": {
+                "enum": [
+                  "body",
+                  "basic"
+                ],
+                "description": "How the token request sends the client ID and secret (default body)."
+              },
+              "params": {
+                "$ref": "#/$defs/pairs"
+              }
+            }
           }
         }
       }

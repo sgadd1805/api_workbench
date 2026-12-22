@@ -76,7 +76,7 @@ export const historyActions = {
 // credentials History blanked out.
 async function freshHeaders(loc) {
   const auth = effectiveAuth(loc);
-  const token = auth.type === 'token' ? (await getToken(auth.sourceId, loc.p)).token : undefined;
+  const token = auth.type === 'token' ? (await getToken(auth.sourceId, loc.p, { signIn: true })).token : undefined;
   return buildRequest(loc, { token }).headers;
 }
 
@@ -95,7 +95,7 @@ async function replaySend() {
       const env = p?.envs.find((x) => x.id === change.envId) || activeEnv(p);
       if (!loc || !env) throw new Error(loc ? 'Pick an environment' : 'The request was deleted, so it can\'t be sent in another environment');
       label = describeChange(change, env.name);
-      res = await attachValidation(loc, await send(loc, undefined, { env }));
+      res = await attachValidation(loc, await send(loc, undefined, { env, signIn: true }));
       entry = recordHistory(loc, res, { envId: env.id, extra: { replayOf: e.id, change: label } });
     } else {
       const wire = renewCorrelation(wireFromEntry(e), newCorrelation());

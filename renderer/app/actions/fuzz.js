@@ -16,6 +16,7 @@ import { isJson } from '../../shared/json.js';
 import { renderPage } from '../views/index.js';
 import { openModal } from '../modal.js';
 import { openReq, setPage } from './core.js';
+import { signInForRun } from './tokens.js';
 
 const F = () => S.fuzz;
 const MAX_KEPT_BODY = 4000;
@@ -57,6 +58,7 @@ async function startFuzz() {
   const locs = scopeLocs(f.scopeKey || document.getElementById('fuzz-scope')?.value).filter((l) => !l.r.kind || l.r.kind === 'http');
   if (!locs.length) return notify('No HTTP requests there', 'error');
   await Promise.all([...new Set(locs.map((l) => l.p))].map(ensureProjectSpecs));
+  if (!(await signInForRun(locs)) || f.running) return;
   const env = f.envId ? locs[0].p.envs.find((e) => e.id === f.envId) : null;
   Object.assign(f, { running: true, stop: false, results: [], selected: null, open: {}, skipped: [], progress: { done: 0, total: 0 } });
   renderPage('fuzz');

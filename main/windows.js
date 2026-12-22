@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const { webPreferences } = require('./security');
 // The app icon (assets/logo.svg rendered at 512 px): window and taskbar icon on Windows / Linux, dock icon on macOS.
 const ICON = path.join(ROOT, 'assets', 'icon.png');
-const windows = { main: null, tools: null, notes: null, login: null, logs: new Map() }; // logs: source id → window
+const windows = { main: null, tools: null, notes: null, login: null, signIn: null, logs: new Map() }; // logs: source id → window
 const alive = (w) => (w && !w.isDestroyed() ? w : null);
 
 // App windows get the full electronAPI through the preload, so they must never
@@ -48,7 +48,7 @@ function openMainWindow() {
   // The main window is the app: closing it takes the (possibly hidden) login, tools and notes windows with it.
   windows.main.on('closed', () => {
     windows.main = null;
-    for (const w of [windows.login, windows.tools, windows.notes, ...windows.logs.values()]) alive(w)?.destroy();
+    for (const w of [windows.login, windows.signIn, windows.tools, windows.notes, ...windows.logs.values()]) alive(w)?.destroy();
   });
 }
 

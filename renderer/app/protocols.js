@@ -60,7 +60,7 @@ export const gqlSchemas = new Map(); // request id → { schema, at } | { error 
 export async function fetchGraphqlSchema(loc) {
   const auth = effectiveAuth(loc);
   let token;
-  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p)).token; } catch (err) { return notify(err.message, 'error'); }
+  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
   const { missingVars, ...wire } = buildRequest(loc, { token });
   const res = await window.electronAPI.doFetch({ id: uid(), ...wire, method: 'POST', headers: { ...wire.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: INTROSPECTION }) });
   let schema = null, error = null;
@@ -134,7 +134,7 @@ export async function startStream(loc, tab) {
   const kind = kindOf(loc.r);
   const auth = effectiveAuth(loc);
   let token;
-  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p)).token; } catch (err) { return notify(err.message, 'error'); }
+  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
   const { missingVars, ...wire } = buildRequest(loc, { token });
   if (missingVars.length) notify(`{{${missingVars.join('}}, {{')}}} not defined — sent as written`, 'error');
   const connId = uid();

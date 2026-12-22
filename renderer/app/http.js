@@ -5,7 +5,7 @@ import { markAutomatic } from './edits.js';
 import { effectiveAuth, saveDB, setVar, uid, activeEnv, kindOf } from './store.js';
 import { graphqlBody, graphqlErrors, includeDirs } from './protocols.js';
 import { activeVars, resolve } from './vars.js';
-import { getToken, cachedToken, tokenSource, bearerOf, inspectToken } from './tokens.js';
+import { getToken, cachedToken, tokenSource, isBrowserSource, cancelSignIn, bearerOf, inspectToken } from './tokens.js';
 import { runPhase, applyRequestEdits } from './scripts.js';
 import { newCorrelation } from './tasks.js';
 import { isAbsPath, joinPath } from '../shared/paths.js';
@@ -129,7 +129,7 @@ function applyExtracted(p, extracted, reqName) {
 }
 
 export const newSendId = () => uid();
-export const cancelSend = (id) => { window.electronAPI.cancelFetch(id); window.electronAPI.grpcCancel?.(id); };
+export const cancelSend = (id) => { window.electronAPI.cancelFetch(id); window.electronAPI.grpcCancel?.(id); cancelSignIn(id); };
 
 // The transport for one send: gRPC calls go to main/protocols.js, everything else to main/http.js.
 function transport(loc, id, wire) {
@@ -143,6 +143,7 @@ function transport(loc, id, wire) {
 // Successful results also carry `warnings` (unknown variables) and `extracted` (applied extract rules).
 // opts: { vars (extra variables, e.g. a runner data row), env (environment override), scripts: false to skip scripts,
 //         mutate(wire) → wire: a last change to what's sent, after pre-request scripts (fuzzing; no 401 retry then),
+//         signIn: true to open the browser if a token source needs a sign-in (only when the user pressed Send),
 //         sideEffects: false → nothing is stored: no cookies, extract rules or post-response script, and variables a
 //         pre-request script sets apply to this send only }
 export async function send(loc, id = newSendId(), opts = {}) {
@@ -152,7 +153,7 @@ export async function send(loc, id = newSendId(), opts = {}) {
     // "token source" auth: fetch (or reuse) the token first; on a 401, fetch a fresh one and retry once.
     const auth = effectiveAuth(loc);
     const usesSource = auth.type === 'token';
-    let token = usesSource ? (await getToken(auth.sourceId, loc.p)).token : undefined;
+    let token = usesSource ? (await getToken(auth.sourceId, loc.p, { signIn: opts.signIn, sendId: id })).token : undefined;
     const correlation = loc.p.correlation !== false ? newCorrelation() : null;
     const extraVars = { ...opts.vars };
     const build = () => buildRequest(loc, { token, correlation, vars: extraVars, env: opts.env });
@@ -175,9 +176,16 @@ export async function send(loc, id = newSendId(), opts = {}) {
     requestData = wire;
     const t0 = performance.now();
     let res = await transport(loc, id, wire);
-    let tokenRefreshed = false;
+    let tokenRefreshed = false, signInAgain = '', renewed = null;
     if (usesSource && res.ok && res.status === 401 && !opts.mutate) {
-      token = (await getToken(auth.sourceId, loc.p, { force: true })).token;
+      // A browser sign-in is only refreshed here: the 401 may be about permissions, which signing in again wouldn't change.
+      try { renewed = await getToken(auth.sourceId, loc.p, { force: true }); } catch (err) {
+        if (!isBrowserSource(auth.sourceId)) throw err;
+        signInAgain = err.message;
+      }
+    }
+    if (renewed) {
+      token = renewed.token;
       ({ missingVars, ...wire } = buildRequest(loc, { token, correlation }));
       requestData = wire;
       res = await transport(loc, id, wire);
@@ -196,6 +204,7 @@ export async function send(loc, id = newSendId(), opts = {}) {
     const gqlErrors = kindOf(loc.r) === 'graphql' ? graphqlErrors(res) : [];
     if (gqlErrors.length) warnings.push(`GraphQL errors: ${gqlErrors.slice(0, 3).join(' · ')}${gqlErrors.length > 3 ? ` (+${gqlErrors.length - 3} more)` : ''}`);
     if (tokenRefreshed) warnings.push('Got 401 with the cached token, so a fresh token was fetched and the request retried');
+    if (signInAgain) warnings.push(`Got 401 and the token couldn't be refreshed. ${signInAgain}`);
     const sentToken = !usesSource && bearerOf(wire.headers);
     if (sentToken && inspectToken(sentToken).expired) warnings.push(`The bearer token had expired (at ${new Date(inspectToken(sentToken).expiresAt).toLocaleString()}); log in again or refresh it`);
     const time = Math.round(performance.now() - t0);
@@ -211,7 +220,7 @@ export async function send(loc, id = newSendId(), opts = {}) {
     }
     return { ...res, time, requestData, warnings, extracted, correlation, scriptLogs, scriptTests, next, ...(gqlErrors.length && { graphqlErrors: gqlErrors }) };
   } catch (err) {
-    return { error: String(err?.message || err), requestData, scriptLogs, scriptTests };
+    return { error: String(err?.message || err), cancelled: !!err?.cancelled, requestData, scriptLogs, scriptTests };
   }
 }
 
