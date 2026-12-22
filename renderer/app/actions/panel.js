@@ -29,6 +29,7 @@ export function showView(view, { toggle = false } = {}) {
   if (view === 'git') refreshGit();
   if (view === 'files') refreshTree({ always: true });
   if (view === 'search') { searchAgain(); $('fs-query')?.focus(); }
+  if (view === 'todos') $('todo-new')?.focus();
 }
 export function showSection(name) {
   if (!L().sections.includes(name)) L().sections = [...L().sections, name];

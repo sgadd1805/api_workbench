@@ -66,7 +66,7 @@ guide's feature map lists which key covers which feature.
   - Deleting happens at once, with **Undo** on the notification.
   - **Undo / redo any edit:** ⌘Z / Ctrl+Z and ⌘⇧Z / Ctrl+Y (outside text fields, where they're the
     field's own), or ⌘K "Undo". Covers renames, moves, deletes, request and environment changes,
-    features, notes and token sources.
+    features, notes, to-dos and token sources.
     - Only the items an edit changed go back, so a token or cookie a send stored meanwhile stays.
     - What sends store isn't an undo step.
     - Up to 100 steps.
@@ -99,7 +99,7 @@ guide's feature map lists which key covers which feature.
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
 - **Back up everything:** **Project → Back up everything…** saves one file with all projects,
-  features, notes, token sources, settings, spec documents and test accounts. It can also hold the
+  features, notes, to-dos, token sources, settings, spec documents and test accounts. It can also hold the
   files requests use (`.proto` files with their imports, certificates), History, and secrets.
   - **Import → Restore from backup…** lets you pick which projects and parts to restore.
   - A same-named project can be kept beside the restored one or replaced.
@@ -489,6 +489,11 @@ Choose the protocol in the method dropdown.
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
+- **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
+  - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
+    tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.
+  - Filter by words or ticket, move to-dos up and down, tick them off. Deleting can be undone from the notification.
+  - To-dos stay on this computer. Only a full backup includes them; they are never sent to Rally.
 - **Notes:** Markdown notes per project or global.
   - **Tags:** add them in the Tags field, comma separated. Filter with the tag bar, or type `#tag` in
     the search box.
@@ -643,7 +648,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 
 | File | Contents |
 |---|---|
-| `db.json` | Projects, features, notes, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
+| `db.json` | Projects, features, notes, to-dos, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
@@ -716,6 +721,7 @@ renderer/
     tasks.js            Task / log state in the renderer
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
+    todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules
