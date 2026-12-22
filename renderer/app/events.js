@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onVersionsInput, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onVersionsInput, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { appKey, inTerminal, onTerminalKey, selectShell } from './terminal.js';
@@ -87,6 +87,7 @@ function onInput(e) {
   if (S.page === 'database' && onDatabaseInput(el)) return;
   if (S.page === 'timeline' && onTimelineInput(el)) return;
   if (S.page === 'fakes' && onFakesInput(el)) return;
+  if (S.page === 'aws' && onAwsInput(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageInput(el)) return;
   if (onVersionsInput(el) || onGitlabInput(el) || onBranchesInput(el) || onSwaggerInput(el) || onCommandsInput(el)) return;
   if (onSettingsInput(el) || onNoteInput(el) || onTodoInput(el) || (S.page === 'tokens' && onTokenSourceInput(el))) return;
@@ -114,6 +115,7 @@ function onChange(e) {
   if (S.page === 'database' && onDatabaseChange(el)) return;
   if (S.page === 'timeline' && onTimelineChange(el)) return;
   if (S.page === 'fakes' && onFakesChange(el)) return;
+  if (S.page === 'aws' && onAwsChange(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageChange(el)) return;
   if (onVersionsChange(el) || onGitlabChange(el) || onBranchesChange(el) || onSwaggerChange(el)) return;
   if (S.page === 'specs' && onSpecToolChange(el)) return;

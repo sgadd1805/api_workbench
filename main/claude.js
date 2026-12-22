@@ -34,6 +34,7 @@ const intro = (task, opts) => [task, ...(opts.instructions?.trim() ? ['', 'Addit
 async function knownSecrets(extra = []) {
   const out = [...extra];
   try { out.push(...secretValues((await require('./storage').load())?.db)); } catch { /* no data yet */ }
+  try { out.push(...require('./aws').heldSecrets()); } catch { /* none */ }
   try { for (const a of await require('./accounts').load()) out.push(a.pass, a.totp); } catch { /* no accounts */ }
   return out;
 }

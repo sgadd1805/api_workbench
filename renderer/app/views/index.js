@@ -16,6 +16,7 @@ import { audioPageHtml } from './audio.js';
 import { databasePageHtml } from './database.js';
 import { timelinePageHtml } from './timeline.js';
 import { fakesPageHtml } from './fakes.js';
+import { awsPageHtml } from './aws.js';
 import { gitPageHtml } from './gitpage.js';
 import { branchesPageHtml } from './branches.js';
 import { versionsPageHtml } from './localhistory.js';
@@ -44,7 +45,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, gitlab: gitlabPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, gitlab: gitlabPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 
