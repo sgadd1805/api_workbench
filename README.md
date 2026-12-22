@@ -471,7 +471,8 @@ Choose the protocol in the method dropdown.
   - **Compare branches** (its own icon, or a branch's or worktree's menu): the files, diffs and commits between any two
     branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
-    Uncommitted changes aren't part of it.
+    Uncommitted changes aren't part of it. **Save as Markdown…** writes the files, commits and, if you like, every diff to a
+    document and opens it in the editor.
   - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
     into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
     with the next file; scrolling, clicking in the text or pressing a key pauses it.
@@ -721,6 +722,7 @@ renderer/
     tasks.js            Task / log state in the renderer
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
+    reviewmd.js         A branch comparison written out as Markdown
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js   Snapshot tests, bug reports, proxy → mock routes,
