@@ -279,8 +279,10 @@ const FIELDS = [['Task', (r) => r.task], ['Command', (r) => r.settings.command],
   ['Result', (r) => (r.exitCode === null ? r.state : `${r.state}, exit code ${r.exitCode}`)], ['Error lines', (r) => String(r.errors)]];
 
 // Two runs, the earlier one first: how they were started and ended, and the rows each left behind.
-// → { first, second, settings: [{ name, first, second }], rows: compare() | null, rowsError }
-async function compare(x, y) {
+// pairs, for a set that pairs an old query with a new one: 'forward' (the first run was the old version), 'reverse' (the
+// second was), or '' to compare each query with itself.
+// → { first, second, settings: [{ name, first, second }], pairs (null when the set has none), rows: compare() | null, rowsError }
+async function compare(x, y, { pairs = 'forward' } = {}) {
   let [a, b] = [await open(x.taskId, x.id), await open(y.taskId, y.id)];
   if (a.id === b.id) throw new Error('Choose two different runs');
   if (a.startedAt > b.startedAt) [a, b] = [b, a];
@@ -289,14 +291,14 @@ async function compare(x, y) {
     const [first, second] = [a, b].map((r) => (Object.hasOwn(r.settings.env, k) ? r.settings.env[k] || '(empty)' : '(not set)'));
     if (first !== second) settings.push({ name: k, first, second });
   }
-  const out = { first: { id: a.id, task: a.task, startedAt: a.startedAt }, second: { id: b.id, task: b.task, startedAt: b.startedAt }, settings, rows: null, rowsError: '' };
+  const out = { first: { id: a.id, task: a.task, startedAt: a.startedAt }, second: { id: b.id, task: b.task, startedAt: b.startedAt }, settings, pairs: b.set?.queries?.some((q) => q.other) ? pairs : null, rows: null, rowsError: '' };
   try {
     if (!a.setId && !b.setId) throw new Error('Neither run has snapshots, so their rows can\'t be compared');
     const without = [a, b].find((r) => !r.setId || !r.after);
     if (without) throw new Error(`The ${without === a ? 'first' : 'second'} run has no snapshot after it, so their rows can't be compared`);
     if (a.setId !== b.setId) throw new Error('The two runs used different snapshot sets, so their rows can\'t be compared');
     const get = (r, which) => snapshots.open(r.setId, r[which]);
-    out.rows = snapshots.compare(b.set, await get(a, 'after'), await get(b, 'after'));
+    out.rows = snapshots.compare(b.set, await get(a, 'after'), await get(b, 'after'), { pairs: !!pairs, swap: pairs === 'reverse' });
     // Two versions of a job only compare fairly from the same rows.
     let from = 'error';
     try { from = snapshots.compare(b.set, await get(a, 'before'), await get(b, 'before')).status; } catch { /* a snapshot is gone */ }
@@ -316,7 +318,7 @@ function register(ipcMain) {
   ipcMain.handle('job-run-log', guard(({ taskId, id, filter, level }) => readLog(taskId, id, { filter, level })));
   ipcMain.handle('job-run-scan', guard(({ taskId, id, options }) => scan(taskId, id, options)));
   ipcMain.handle('job-run-changes', guard(async ({ taskId, id }) => ({ rows: await changes(taskId, id) })));
-  ipcMain.handle('job-run-compare', guard(({ a, b }) => compare(a, b)));
+  ipcMain.handle('job-run-compare', guard(({ a, b, pairs }) => compare(a, b, { pairs })));
   ipcMain.handle('job-run-delete', guard(({ taskId, id }) => { remove(taskId, id); return {}; }));
 }
 

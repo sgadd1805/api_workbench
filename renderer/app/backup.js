@@ -182,7 +182,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
       const was = s.id;
       s.id = (old && old.dbSnapshots.find((x) => x.name === s.name)?.id) || uid();
       setIds.set(was, s.id);
-      for (const q of s.queries) { q.id = uid(); q.queryId = queryIds.get(q.queryId) || ''; }
+      for (const q of s.queries) { q.id = uid(); q.queryId = queryIds.get(q.queryId) || ''; if (q.otherId) q.otherId = queryIds.get(q.otherId) || q.otherId; }
     }
     // A check or snapshot set that isn't there stays named, so its task stays blocked. Recorded runs are filed under
     // their task's id, like snapshots.

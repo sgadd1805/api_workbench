@@ -107,6 +107,33 @@ test('a changed query, other variables or another database are pointed out', asy
   assert.equal(snaps.compare(set(), a, b).status, 'error');
 });
 
+const PAIR = { ...Q, id: 'old', name: 'Old', sql: 'select id, status from job', other: { id: 'new', name: 'New', sql: "select id, case id when 2 then 'P' else status end as status from job where id < 3 union all select 9, 'N'" } };
+
+test('paired queries: compared with each other in one snapshot or two, or each with itself', async () => {
+  const s = set(PAIR, Q), a = await take(s);
+  assert.deepEqual(a.queries.map((q) => q.id), ['old', 'new', 'q1']);
+  const one = snaps.compare(s, a, a, { pairs: true });
+  assert.deepEqual(one.queries.map((q) => [q.name, q.sides, q.status]), [['Old → New', ['Old', 'New'], 'different']], 'a query alone isn\'t compared with the same rows');
+  assert.deepEqual([one.queries[0].changed, one.queries[0].added, one.queries[0].removed], [[{ key: ['2'], cells: [{ column: 'status', before: 'N', after: 'P' }] }], [['9', 'N']], [['3', 'P']]]);
+  await pg.admin("update aw_test.job set status = 'X' where id = 1");
+  const b = await take(s);
+  await pg.admin("update aw_test.job set status = 'N' where id = 1");
+  assert.deepEqual(snaps.compare(s, a, b).queries.map((q) => [q.name, q.counts.changed]), [['Old', 1], ['New', 1], ['Jobs', 1]]);
+  const cells = (o) => snaps.compare(s, a, b, { pairs: true, ...o }).queries[0].changed.find((x) => x.key[0] === '1').cells[0];
+  assert.deepEqual([cells(), cells({ swap: true })], [{ column: 'status', before: 'N', after: 'X' }, { column: 'status', before: 'X', after: 'N' }]);
+  const before = { ...a, queries: a.queries.filter((q) => q.id !== 'new') };
+  const r = snaps.compare(s, a, before, { pairs: true });
+  assert.equal(r.status, 'error'); assert.match(r.queries[0].error, /"New" isn't in the snapshot/);
+  assert.equal(snaps.compare(set(Q), a, a, { pairs: true }).status, 'error', 'nothing was compared');
+});
+
+test('a pair with other columns or keys isn\'t saved, and says which query', async () => {
+  const other = (sql) => take(set({ ...PAIR, other: { ...PAIR.other, sql } }));
+  await assert.rejects(other('select id, status as state from job'), /New: The columns differ, only in "Old": status; only in "New": state\. .*AS/);
+  await assert.rejects(other("select 1 as id, status from job"), /New: More than one row has the key/);
+  await assert.rejects(take(set(Q, { ...Q, keys: ['status'] })), /More than one row/, 'the same query again is still checked with its other keys');
+});
+
 test('rows are encrypted on disk when the app encrypts its secrets', async () => {
   snaps.setStore({ dir, vault: sealed });
   const a = await snaps.save(await take(set(Q)));

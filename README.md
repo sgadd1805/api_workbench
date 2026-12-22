@@ -281,7 +281,8 @@ Choose the protocol in the method dropdown.
   in a database: every query runs in a read-only transaction that Postgres enforces and that is rolled back, on a
   database whose name and schema are checked first. Also `api-workbench preflight <check>` for scripts.
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
-  column by column. See [CONFIGURING.md](docs/CONFIGURING.md).
+  column by column. A query can also be compared with another one, such as an old version's table with the new one's.
+  See [CONFIGURING.md](docs/CONFIGURING.md).
 - **Tasks & logs:** start local services (Maven / Gradle / `java -jar` detected) with profile, JVM
   options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
@@ -602,6 +603,16 @@ Choose the protocol in the method dropdown.
     and Shift+F10 opens the menu.
   - Focus outlines are always visible.
   - Icon-only buttons are labelled.
+- **Rally** (its icon in the left bar, or ⌘K → *Rally*): an iteration's stories, defects and tasks, next to your code. The app only reads:
+  nothing in Rally is ever changed.
+  - **Connect** with an API key (Rally: your picture → *API Keys*; *Read Only* is enough), then choose the workspace and team. The key goes to
+    that address and nowhere else; the page never gets it.
+  - **The list** has what is assigned to you, or the whole team's work, in one iteration or everything not accepted yet. Type an ID and press
+    Enter to open any ticket.
+  - **A ticket** shows its description, acceptance criteria, tasks with hours, defects and discussion, and **Your code**: branches and commits in the project's
+    repository that name it. *New branch for this…* makes a branch on this computer, such as `feature/US1042-refund-reasons`.
+  - **To-dos** tagged with a ticket are listed on it, and can be added there. In the to-do list, the tag shows how far the ticket is and opens it.
+    The status bar names the ticket the checked-out branch is for.
 - **GitLab** (its icon in the left bar, or ⌘K → *GitLab*): the project's merge requests, pipelines and issues, from gitlab.com or your own
   GitLab. The app only reads: nothing in GitLab is ever changed.
   - **Connect:** the server's address and a token with the scope `read_api` (GitLab: *Preferences → Access tokens*). A company certificate
@@ -612,6 +623,15 @@ Choose the protocol in the method dropdown.
   - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
     and, if you like, every file's diff and the discussion.
   - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 3 MB). One that is running is read again every 10 seconds.
+- **AWS Batch** (Project menu → *AWS Batch…*, or ⌘K): the jobs of a queue, their status, and their logs from CloudWatch. The app only reads: it can't
+  submit, change or cancel a job.
+  - **Sign in** with temporary credentials: paste the access key, secret key and session token in any form AWS gives them. They stay in memory
+    until you sign out, they expire or the app closes, and are never saved. When they expire, the page says so and asks for new ones. A profile
+    from your `~/.aws` files or the `AWS_…` environment variables work too; a profile with single sign-on or a role needs the AWS command line, version 2.
+  - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
+  - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
+    log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -768,7 +788,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
-| `connections.json` | GitLab servers, their tokens encrypted like the secrets in `db.json` (readable by your user only). |
+| `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
 | `file-index/` | A cache for searching in files. Safe to delete. |
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
@@ -802,7 +822,9 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  aws.js                Reading AWS Batch jobs and CloudWatch logs: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
+  rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
   logscan.js, timeline.js   A log's errors grouped by cause; the log entries that name a record
@@ -860,11 +882,12 @@ renderer/
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
+    rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     groups.js           The editor area: open tabs and the two sides
-    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js   Snapshot tests, bug reports, proxy → mock routes,
+    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases

@@ -105,11 +105,13 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
+  page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
+  page('Rally: stories, defects and tasks', act('open-rally'), 'ticket iteration sprint backlog user story agile');
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
   page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed');
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');

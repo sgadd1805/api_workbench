@@ -39,6 +39,7 @@
 // Row: { k, v, on }
 
 import { recordVar } from './varlog.js';
+import { AWS_DEFAULTS } from './aws.js';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const NEW_REQUEST_NAME = 'New request';
@@ -64,7 +65,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], tokenSourc
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], more: false }, // Project Commands (projectcommands.js). open: entry → its name
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'swagger' | 'timeline' | 'fakes'
+  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -92,7 +93,7 @@ export const S = {
   meetings: { list: null, mics: [], now: null, starting: false, open: null, track: 'mix', convert: false, platform: '' }, // Audio page: meeting recordings (actions/meetings.js); now: the one under way
   transcripts: { setup: false, testing: false, tested: null, job: null, open: null }, // Audio page: speech to text (actions/transcripts.js); job: { id, done, step }, open: the transcript shown
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
-  database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '' }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare
+  database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -153,6 +154,7 @@ export function normalizeProject(p) {
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];
   for (const s of p.fakes.scenarios) s.rules ||= [];
+  p.aws = { ...AWS_DEFAULTS, ...p.aws };
   p.auth ||= { type: 'none' };
   for (const f of p.folders) { f.requests ||= []; f.auth ||= { type: 'inherit' }; }
   for (const e of p.envs) { e.vars ||= []; e.loginUrls ||= []; e.network = { ...NETWORK_DEFAULTS, ...e.network }; }

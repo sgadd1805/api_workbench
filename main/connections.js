@@ -1,6 +1,6 @@
 'use strict';
-// Servers the app reads from on your behalf (GitLab: main/gitlab.js): their addresses and tokens, in connections.json in userData, and
-// asking them something. A token is sealed like every other secret (main/vault.js), never reaches the page, and is only ever sent to
+// Servers the app reads from on your behalf (GitLab: main/gitlab.js, Rally: main/rally.js): their addresses and tokens, in connections.json in userData, and
+// asking them something (main/aws.js does that too, and keeps its own credentials). A token is sealed like every other secret (main/vault.js), never reaches the page, and is only ever sent to
 // the server it was given for.
 const fs = require('fs');
 const path = require('path');
@@ -58,18 +58,18 @@ function cleanUrl(text) {
 
 const WHY = { ENOTFOUND: 'is not known: is the address right, and are you on the network it is in (VPN)?', ECONNREFUSED: 'refuses the connection', ETIMEDOUT: 'does not answer', ECONNRESET: 'closed the connection', EHOSTUNREACH: 'can not be reached' };
 const CERT = /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/;
-// GET → { status, headers, body: Buffer, cut }. last: keep only the last so many bytes. Redirects are followed when allowed, without the token.
-function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0 } = {}) {
+// GET, or POST with a body → { status, headers, body: Buffer, cut }. last: keep only the last so many bytes. Redirects are followed when allowed, without the token.
+function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0, body = null } = {}) {
   const u = new URL(url), net = { caFile: conn.caFile || '', proxy: conn.proxy || '' }, via = httpProxyTarget(u, net);
   return new Promise((resolve, reject) => {
     const fail = (err) => reject(new Error(CERT.test(err.code || '') ? `${u.host} has a certificate this computer doesn't trust. If it is your company's own, set the CA certificate file. (${err.code})` : WHY[err.code] ? `${u.host} ${WHY[err.code]}` : err.message));
     let agent; try { agent = agentFor(u.protocol, net); } catch (err) { return reject(err); }
-    const req = (u.protocol === 'https:' ? https : http).request({ host: via?.host || u.hostname.replace(/^\[|\]$/g, ''), port: via?.port || u.port || undefined, path: via?.path || u.pathname + u.search, agent, servername: u.protocol === 'https:' && !/^[\d.]+$|:/.test(u.hostname) ? u.hostname : undefined,
+    const req = (u.protocol === 'https:' ? https : http).request({ method: body == null ? 'GET' : 'POST', host: via?.host || u.hostname.replace(/^\[|\]$/g, ''), port: via?.port || u.port || undefined, path: via?.path || u.pathname + u.search, agent, servername: u.protocol === 'https:' && !/^[\d.]+$|:/.test(u.hostname) ? u.hostname : undefined,
       headers: { host: u.host, accept: 'application/json', 'accept-encoding': 'gzip', 'user-agent': 'api-workbench', ...headers, ...via?.extraHeaders } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const to = new URL(res.headers.location, u);
-        if (!follow || !/^https?:$/.test(to.protocol) || (u.protocol === 'https:' && to.protocol === 'http:')) return reject(new Error(`${u.host} sends this on to ${to.host}${to.pathname}: is the address right?`));
+        if (!follow || body != null || !/^https?:$/.test(to.protocol) || (u.protocol === 'https:' && to.protocol === 'http:')) return reject(new Error(`${u.host} sends this on to ${to.host}${to.pathname}: is the address right?`));
         return get(conn, to.href, { timeout, last, follow: follow - 1 }).then(resolve, reject);
       }
       const stream = res.headers['content-encoding'] === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
@@ -78,13 +78,13 @@ function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0 }
         parts.push(d); size += d.length;
         if (last) { while (size - parts[0].length >= last) { size -= parts.shift().length; cut = true; } } else if (size > MAX_BYTES) { req.destroy(); reject(new Error('The answer is too large')); }
       });
-      stream.on('end', () => { let body = Buffer.concat(parts); if (last && body.length > last) { body = body.subarray(-last); cut = true; } resolve({ status: res.statusCode, headers: res.headers, body, cut }); });
+      stream.on('end', () => { let all = Buffer.concat(parts); if (last && all.length > last) { all = all.subarray(-last); cut = true; } resolve({ status: res.statusCode, headers: res.headers, body: all, cut }); });
       stream.on('error', fail); res.on('aborted', () => fail(Object.assign(new Error('The connection broke'), { code: 'ECONNRESET' })));
       return undefined;
     });
     req.setTimeout(timeout, () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
     req.on('error', fail);
-    req.end();
+    req.end(body ?? undefined);
     return undefined;
   });
 }

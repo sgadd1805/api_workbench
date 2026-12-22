@@ -167,6 +167,19 @@ test('restart waits for the last run and its snapshot', async () => {
   for (const x of runs.list([def.id])) runs.remove(def.id, x.id);
 });
 
+test('two runs with paired queries: the old one after one run against the new one after the other', async () => {
+  const pair = { ...set, queries: [{ id: 'o', name: 'Old', sql: 'select id, status from job', keys: ['id'], ignore: [], other: { id: 'n', name: 'New', sql: 'select id, note as status from job' } }] };
+  const def = job(HOLD, { ...withRows(), recording: { ...withRows().recording, set: pair } }), ref = (x) => ({ taskId: def.id, id: x.id });
+  const a = await recordChanging(def, "update aw_test.job set status = 'old1' where id = 1"), b = await recordChanging(def, "update aw_test.job set status = 'old2' where id = 1");
+  const cell = async (pairs) => { const r = await runs.compare(ref(a), ref(b), { pairs }); return [r.pairs, r.rows.queries.map((q) => q.name).join(), r.rows.queries[0].changed.find((x) => x.key[0] === '1')?.cells[0].before]; };
+  assert.deepEqual(await cell(), ['forward', 'Old → New', 'old1']);
+  assert.deepEqual(await cell('reverse'), ['reverse', 'Old → New', 'old2']);
+  assert.deepEqual(await cell(''), ['', 'Old,New', 'old1']);
+  assert.deepEqual((await runs.changes(def.id, a.id)).queries.map((q) => [q.name, q.status]), [['Old', 'different'], ['New', 'same']], 'one run: what it changed in each');
+  await pg.admin("update aw_test.job set status = 'N' where id = 1");
+  for (const x of [a, b]) runs.remove(def.id, x.id);
+});
+
 test('two runs compared: settings, results and the rows each left; different starting rows are pointed out', async () => {
   const first = job(HOLD, { ...withRows(), profile: 'old' }), second = job(HOLD, { ...withRows(), profile: 'new', env: [{ k: 'MODE', v: 'true', on: true }] });
   const reset = () => pg.admin("update aw_test.job set status = 'N' where id < 3");
