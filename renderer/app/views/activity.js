@@ -43,7 +43,7 @@ export function renderActivityBar() {
 
 const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
-  ['Watch traffic', [['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline']]],
+  ['Watch traffic', [['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
   ['More', [['side-toggle-notes', 'Notes', 'edit'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio']]],
 ];

@@ -69,7 +69,7 @@ function mockHtml(p) {
     return `<tr><td><span class="method-tag m-${esc(op.method)}">${esc(op.method)}</span> <code>${esc(op.path)}</code> <span class="hint">${esc(op.summary || '')}</span></td>
       <td><select class="mock-ov" data-op="${esc(op.key)}"><option value="">auto (${esc(Object.keys(op.responses).find((c) => /^2/.test(c)) || 'first')})</option>
         ${statusChoices(op).map((c) => `<option value="${c}" ${ov === c ? 'selected' : ''}>${c}${op.responses[c] ? '' : ' (generic)'}</option>`).join('')}
-        <option value="drop" ${ov === 'drop' ? 'selected' : ''}>drop connection</option></select></td></tr>`;
+        ${[['empty', 'empty body'], ['drop', 'drop connection'], ['hang', 'no answer (hang)']].map(([v, label]) => `<option value="${v}" ${ov === v ? 'selected' : ''}>${label}</option>`).join('')}</select></td></tr>`;
   }).join('');
   const hits = (m.hits || []).slice(0, 50).map((h) => `<div class="mock-hit"><span class="hint">${new Date(h.at).toLocaleTimeString()}</span>
     <b>${esc(h.method)}</b> ${esc(h.url)} → <span class="${typeof h.status === 'number' && h.status < 400 ? 'status-ok' : 'status-err'}">${esc(h.status)}</span>

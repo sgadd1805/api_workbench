@@ -397,6 +397,137 @@
         ]
       }
     },
+    "fakeServices": {
+      "type": "array",
+      "description": "Fake services: stand-ins for the services your code calls, answering on this computer. Started in the app.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "Default: a free port, kept from the first start."
+          },
+          "spec": {
+            "type": "string",
+            "description": "One of specs[], as written there. Its examples answer the routes that have no response here."
+          },
+          "responses": {
+            "type": "array",
+            "description": "Replaces the service's responses. The same method and path may be listed again with another status: the first is the usual answer.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "method": {
+                  "enum": [
+                    "GET",
+                    "POST",
+                    "PUT",
+                    "PATCH",
+                    "DELETE",
+                    "HEAD",
+                    "OPTIONS"
+                  ],
+                  "description": "Default: GET."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "e.g. /orders/{id}. A path without {…} wins over one with it."
+                },
+                "status": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 599,
+                  "description": "Default: 200."
+                },
+                "json": {
+                  "description": "A JSON body."
+                },
+                "body": {
+                  "type": "string",
+                  "description": "Any other body, as text."
+                },
+                "contentType": {
+                  "type": "string",
+                  "description": "Default: application/json with json, else text/plain."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "fakeScenarios": {
+      "type": "array",
+      "description": "Named sets of faults for the fake services. The app applies the one chosen on the Fake services page.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "service"
+              ],
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "description": "Name of a service in fakeServices[]."
+                },
+                "route": {
+                  "type": "string",
+                  "description": "e.g. \"GET /orders/{id}\". Without it: every route that has no rule of its own."
+                },
+                "answer": {
+                  "type": "string",
+                  "description": "A status from \"200\" to \"599\", \"empty\" (the usual status without a body), \"drop\" (the connection closes) or \"hang\" (no answer). Default: the usual answer.",
+                  "pattern": "^([2-5]\\d\\d|empty|drop|hang|)$"
+                },
+                "delayMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 600000,
+                  "description": "Wait this long before answering."
+                },
+                "percent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Share of calls the rule applies to. Default: 100."
+                },
+                "first": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "description": "Only the first N calls to each address, then as usual. Default: 0 (every call)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "databases": {
       "type": "array",
       "description": "Postgres connections for read-only queries.",
