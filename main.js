@@ -56,6 +56,8 @@ for (const mod of [
   require('./main/protocols'),
   require('./main/repofiles'),
   require('./main/serverlogs'),
+  require('./main/perf'),
+  require('./main/gitlab'),
   require('./main/otel'),
   require('./main/backup'),
   require('./main/timings'),

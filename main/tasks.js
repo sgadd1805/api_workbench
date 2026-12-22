@@ -191,6 +191,7 @@ async function launch(def, { again = false } = {}) {
   }
 }
 
+const processes = () => [...running].flatMap(([id, t]) => (t.proc?.pid && t.proc.exitCode == null ? [{ id, pid: t.proc.pid }] : [])); // for main/perf.js
 function stopAll() { for (const id of new Set([...launching.keys(), ...running.keys()])) stop(id); }
 
 function register(ipcMain) {
@@ -203,4 +204,4 @@ function register(ipcMain) {
   require('electron').app.on('before-quit', stopAll);
 }
 
-module.exports = { detect, childEnv, start, stop, restart, launch, stateOf, DEFAULT_READY_LOG, register };
+module.exports = { processes, detect, childEnv, start, stop, restart, launch, stateOf, DEFAULT_READY_LOG, register };

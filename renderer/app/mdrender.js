@@ -38,13 +38,15 @@ const HIDDEN = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark', 'S
 const kids = (node) => { const out = []; for (let c = node.firstChild; c; c = c.nextSibling) out.push(c); return out; };
 
 // missing(target): whether a [[link]] leads nowhere yet. shift: where `text` starts in the file, for data-at.
-function writer(text, { missing = () => false, shift = 0 } = {}) {
+// site: the address of the page the text is from, when it isn't a file: links and pictures in it lead there.
+function writer(text, { missing = () => false, shift = 0, site = '' } = {}) {
   const cut = (n) => text.slice(n.from, n.to), refs = new Map();
   const unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
   const web = (url, html) => `<a href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
   const local = (link, html, isWiki = false, gone = false) => `<span class="md-link${gone ? ' md-missing' : ''}" role="link" tabindex="0" data-action="md-follow" data-link="${esc(link)}"${isWiki ? ' data-wiki="1"' : ''}${gone ? ' title="No such file yet: click to create it"' : ''}>${html}</span>`;
-  const to = (url, html) => (isWeb(url) ? web(url, html) : /^[a-z][a-z0-9+.-]+:/i.test(url) ? html : local(url, html));
-  const image = (url, alt) => (isWeb(url) ? web(url, `🖼 ${esc(alt || url)}`) : /^data:|^[a-z][a-z0-9+.-]+:/i.test(url) ? esc(alt) : `<img class="md-img" data-src="${esc(url)}" alt="${esc(alt)}">`);
+  const onSite = (url) => { if (!site || isWeb(url) || /^[a-z][a-z0-9+.-]+:/i.test(url)) return url; try { return new URL(url, site).href; } catch { return url; } };
+  const to = (link, html, url = onSite(link)) => (isWeb(url) ? web(url, html) : /^[a-z][a-z0-9+.-]+:/i.test(url) ? html : local(url, html));
+  const image = (link, alt, url = onSite(link)) => (isWeb(url) ? web(url, `🖼 ${esc(alt || url)}`) : /^data:|^[a-z][a-z0-9+.-]+:/i.test(url) ? esc(alt) : `<img class="md-img" data-src="${esc(url)}" alt="${esc(alt)}">`);
 
   function inline(node, from = node.from, end = node.to) {
     let out = '', at = from;

@@ -1,4 +1,5 @@
 // App settings page (the gear icon): appearance, layout, and what AI assistance may send.
+import { perfInBar } from '../perf.js';
 import { esc } from '../../shared/html.js';
 import { DB, S } from '../store.js';
 import { historySettingsHtml } from './localhistory.js';
@@ -76,6 +77,7 @@ export function settingsPageHtml() {
       <div class="spec-row"><span class="w-110 hint">Panels</span>
         <label class="mr-12"><input type="checkbox" id="set-side" ${l.sideOpen ? 'checked' : ''}/> Side panel (Spec / Git / Tools)</label>
         <label><input type="checkbox" id="set-session" ${l.session ? 'checked' : ''}/> Session toolbar (Login / Creds / Capture)</label></div>
+      <div class="spec-row"><span class="w-110 hint">Status bar</span><label><input type="checkbox" id="set-perf" ${perfInBar() ? 'checked' : ''}/> Show processor, memory, disk and network</label></div>
       <div class="spec-row"><span class="w-110 hint">Left bar</span><button class="btn-ghost small" data-action="bar-icons">Choose icons…</button><span class="hint">Drag an icon to move it, or right-click it.</span></div>
       ${historySettingsHtml()}
       <div class="spec-row"><span class="w-110 hint">Stored data</span><button class="btn-ghost small" data-action="open-space">Show what the app keeps…</button><button class="btn-ghost small" data-action="space-clear-caches">Clear caches and logs</button></div>

@@ -1,7 +1,7 @@
 // A set of changes written out as Markdown: a branch comparison's file, commit and diff sections (actions/branches.js).
 // Everything that comes from a repository is escaped or fenced, so a file name or commit can't break the document.
 const STATUS = { A: 'Added', M: 'Changed', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed' };
-const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
+export const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
 
 // The longest run of backticks in text, for a fence or code span that text can't close.
 const ticksIn = (text) => Math.max(0, ...(text.match(/`+/g) || []).map((x) => x.length));
@@ -31,7 +31,7 @@ export function commitList(commits, more = false) {
 export function diffSections(files, patches) {
   return files.map((f, i) => {
     const p = patches[i] || { left: true }, at = p.left ? -1 : p.text.search(/^@@ /m);
-    const body = p.left ? 'Left out: this document would become too large.'
+    const body = p.left ? p.why || 'Left out: this document would become too large.'
       : at >= 0 ? mdFence(p.text.slice(at), 'diff') + (p.truncated ? '\n\nThe rest of this file\'s diff is left out: it is too large.' : '')
         : /^(Binary files |GIT binary patch)/m.test(p.text) ? 'A binary file: there is no text to compare.' : 'No lines changed.';
     return `### ${mdCode(f.path)}\n\n${f.from ? `Renamed from ${mdCode(f.from)}.\n\n` : ''}${body}`;
