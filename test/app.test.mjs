@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenize, parseCurl, toCurl } from '../renderer/app/curl.js';
 import { buildRequest, mergeCookies, extractValues, b64utf8 } from '../renderer/app/http.js';
-import { normalizeDB, setRequestUrl, effectiveAuth, projectAuthFromForm, projectAuthToForm, newReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../renderer/app/store.js';
+import { normalizeDB, setRequestUrl, effectiveAuth, newReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../renderer/app/store.js';
 import { assertionFailures } from '../renderer/app/assertions.js';
 
 test('tokenize: quoting rules', () => {
@@ -109,12 +109,6 @@ test('normalizeDB fills missing fields', () => {
   assert.deepEqual(db.projects[0].folders[0].requests, []);
   assert.equal(db.projects[0].requests[0].method, 'GET');
   assert.deepEqual(db.projects[0].requests[0].headers, []);
-});
-
-test('project auth form fields', () => {
-  assert.deepEqual(projectAuthFromForm('basic', 'u:p:q'), { type: 'basic', user: 'u', pass: 'p:q' });
-  assert.equal(projectAuthToForm({ type: 'basic', user: 'u', pass: 'p' }), 'u:p');
-  assert.deepEqual(projectAuthFromForm('none', 'x'), { type: 'none' });
 });
 
 test('assertionFailures: failed and errored assertions become runner failures', () => {

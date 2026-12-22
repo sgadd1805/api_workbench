@@ -136,12 +136,18 @@ guide's feature map lists which key covers which feature.
   - cURL import and export (`-F`, `--form-string`, `--data-binary @file`) and Code ▾ handle both.
 - **Code ▾** (next to cURL) copies the request as JavaScript fetch or axios, Python requests, Java
   (Spring RestClient or java.net.http) or C# HttpClient, with variables resolved.
-- **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (inherit / none / bearer / basic /
-  token source), and More:
+- **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (see below), and More:
   - Extract rules;
   - Assertions;
   - Options (timeout, redirects);
   - Pre-request and post-response **scripts**.
+- **Auth** on a request, or in Project settings for every request that inherits it: bearer, basic, token source, and
+  - **API key**, in a header or a URL parameter;
+  - **AWS Signature** (version 4), with temporary credentials too. Region and service are read from
+    `amazonaws.com` addresses when left empty;
+  - **Digest** (MD5, SHA-256 and SHA-512-256) and **NTLM** (NTLMv2, also with Extended Protection over HTTPS). Their
+    extra requests are listed in the response's timing.
+  - AWS Signature also works for WebSocket and event streams; Digest and NTLM only for HTTP and GraphQL.
 - **Scripts** are JavaScript run in a sandboxed worker with a 5 s limit. They can use:
   - `request` (editable before sending) and `response`;
   - `vars.get/set` (saved to the environment);

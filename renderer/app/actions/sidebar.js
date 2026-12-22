@@ -4,7 +4,7 @@
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, project, folder, findReq, feature, addProject, addFolder, addRequest, deleteProject, deleteFolder, deleteRequest,
-  duplicateRequest, placeRequest, openFeatures, featuresWith, addFeature, addToFeature, deleteFeature, projectAuthFromForm, projectAuthToForm } from '../store.js';
+  duplicateRequest, placeRequest, openFeatures, featuresWith, addFeature, addToFeature, deleteFeature } from '../store.js';
 import { renderAll, renderSidebar } from '../views/index.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
@@ -17,6 +17,7 @@ import { openReq } from './core.js';
 import { runnerActions } from './runner.js';
 import { loadActions } from './load.js';
 import { fuzzActions } from './fuzz.js';
+import { AUTH_LABELS, authModalFields, authFromModal } from '../auth.js';
 
 function newFolder(p) {
   openModal({ title: 'New folder', ok: 'Create', fields: [{ key: 'name', label: 'Name' }],
@@ -26,9 +27,9 @@ function newFolder(p) {
 function projectSettings(p) {
   openModal({ title: 'Project: ' + p.name, ok: 'Save', fields: [
     { key: 'name', label: 'Name', value: p.name },
-    { key: 'authType', label: 'Auth (inherited by requests)', type: 'select', options: [{ value: 'none', label: 'none' }, { value: 'bearer', label: 'bearer' }, { value: 'basic', label: 'basic' }, { value: 'token', label: 'token source' }], value: p.auth?.type || 'none' },
-    { key: 'source', label: 'Token source (when auth is "token source")', type: 'select', options: [{ value: '', label: DB.tokenSources.length ? '(choose)' : '(none yet: Project → Token sources…)' }, ...DB.tokenSources.map((t) => ({ value: t.id, label: t.name }))], value: p.auth?.sourceId || '' },
-    { key: 'token', label: 'Bearer token / basic "user:pass" ({{variables}} allowed)', value: projectAuthToForm(p.auth) },
+    { key: 'authType', label: 'Auth (inherited by requests)', type: 'select', options: Object.entries(AUTH_LABELS).filter(([value]) => value !== 'inherit').map(([value, label]) => ({ value, label })), value: p.auth?.type || 'none' },
+    { key: 'source', label: 'Token source', when: ['authType', 'token'], type: 'select', options: [{ value: '', label: DB.tokenSources.length ? '(choose)' : '(none yet: Project → Token sources…)' }, ...DB.tokenSources.map((t) => ({ value: t.id, label: t.name }))], value: p.auth?.sourceId || '' },
+    ...authModalFields(p.auth, 'authType'),
     { key: 'cookies', label: 'Cookie jar (sent with every request unless one sets Cookie)', value: p.cookies || '' },
     { key: 'codeFolder', label: 'Code folder (for git history, the terminal and tasks)', value: p.codeFolder || '' },
     { key: 'correlation', label: 'Tag requests with X-Request-Id and traceparent (for the Logs tab)', type: 'select', value: p.correlation ? 'on' : 'off', options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }] },
@@ -39,7 +40,7 @@ function projectSettings(p) {
     { key: 'repoAuto', label: 'Keep request files in sync (write on every change; offer to reload when they change, e.g. after git pull)', type: 'select', value: p.repo?.auto ? 'on' : 'off', options: [{ value: 'off', label: 'Off (use Project → Save / Load requests)' }, { value: 'on', label: 'On' }] }],
   danger: { label: 'Delete project', run: () => removeProject(p) },
   onOk: (v) => {
-    Object.assign(p, { name: v.name || p.name, auth: projectAuthFromForm(v.authType, v.token, v.source), cookies: v.cookies.trim(), codeFolder: v.codeFolder.trim(),
+    Object.assign(p, { name: v.name || p.name, auth: authFromModal(v.authType, v, v.source), cookies: v.cookies.trim(), codeFolder: v.codeFolder.trim(),
       correlation: v.correlation === 'on', traceUrl: v.traceUrl.trim(), scripts: { pre: v.scriptPre, post: v.scriptPost },
       repo: { ...(p.repo || {}), dir: v.repoDir.trim(), auto: v.repoAuto === 'on' } });
     if (p.repo.auto && !p.codeFolder) notify('Set a code folder for the request files', 'error');

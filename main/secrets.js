@@ -3,14 +3,14 @@
 // { $secret: <ciphertext> } when encryption is on (main/vault.js; main/storage.js seals on save and opens on
 // load). encrypt / decrypt are passed in, so this is testable.
 //
-// Secrets: auth.token / auth.pass (requests, folders, projects), project.cookies, env.network.passphrase,
+// Secrets: auth.token / auth.pass, and auth.user for AWS, the access key ID (requests, folders, projects), project.cookies, env.network.passphrase,
 // environment variables marked { secret: true }, database passwords (project.databases), the proxy for AWS
 // (project.aws.proxy), and the MCP server's token (settings.mcp.token).
 
 const isSealed = (v) => v && typeof v === 'object' && typeof v.$secret === 'string';
 
 function walk(db, fn) {
-  const auth = (a) => { if (a) { fn(a, 'token'); fn(a, 'pass'); } };
+  const auth = (a) => { if (a) { fn(a, 'token'); fn(a, 'pass'); if (a.type === 'aws') fn(a, 'user'); } };
   if (db.settings?.mcp) fn(db.settings.mcp, 'token'); // the MCP server's bearer token
   for (const p of db.projects || []) {
     auth(p.auth); fn(p, 'cookies');
@@ -41,11 +41,13 @@ function openSecrets(db, decrypt) {
 }
 
 // Header values that are credentials; redacted in history.json.
-const SENSITIVE_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'api-key', 'x-auth-token', 'x-csrf-token']);
+const SENSITIVE_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'api-key', 'x-auth-token', 'x-csrf-token', 'x-amz-security-token']);
 const REDACTED = '•••• (redacted)';
-function redactHeaders(headers) {
+// also: more header names, such as the one an API key is sent in.
+function redactHeaders(headers, also = []) {
   if (!headers) return headers;
-  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, SENSITIVE_HEADERS.has(k.toLowerCase()) ? REDACTED : v]));
+  const names = new Set([...SENSITIVE_HEADERS, ...also.map((k) => k.toLowerCase())]);
+  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, names.has(k.toLowerCase()) ? REDACTED : v]));
 }
 
 // The same, with an asynchronous encrypt / decrypt (main/vault.js uses safeStorage's async API).

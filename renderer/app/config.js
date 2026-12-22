@@ -11,6 +11,7 @@ import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapsh
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
 import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS } from './fakes.js';
+import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -505,15 +506,14 @@ const objOf = (list, { keepDisabled = true } = {}) => {
 const parsed = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
 const isVarRef = (s) => !s || /^\s*\{\{[^}]+\}\}\s*$/.test(s);
 
-// Auth without literal secrets: a bearer token or password that isn't a {{variable}} becomes "".
+// Auth without literal secrets: a token, password or key that isn't a {{variable}} becomes "".
 function authOut(a, warnings, where) {
   if (!a || a.type === 'inherit') return undefined;
   if (a.type === 'none') return 'none';
   if (a.type === 'token') return { type: 'token', source: DB.tokenSources.find((t) => t.id === a.sourceId)?.name || '' };
-  const out = { type: a.type };
-  if (a.type === 'bearer') { out.token = isVarRef(a.token) ? a.token || '' : ''; if (!isVarRef(a.token)) warnings.push(`${where}: a literal bearer token was left out; use {{variable}}`); }
-  if (a.type === 'basic') { out.user = a.user || ''; out.pass = isVarRef(a.pass) ? a.pass || '' : ''; if (!isVarRef(a.pass)) warnings.push(`${where}: a literal password was left out; use {{variable}}`); }
-  return out;
+  const { auth, dropped } = withoutSecrets(a, isVarRef), always = { bearer: ['token'], basic: ['user', 'pass'] }[a.type] || [];
+  for (const what of dropped) warnings.push(`${where}: a literal ${a.type === 'bearer' ? 'bearer token' : what} was left out; use {{variable}}`);
+  return { type: a.type, ...Object.fromEntries((AUTH_FIELDS[a.type] || []).filter((f) => auth[f.key] || always.includes(f.key)).map((f) => [f.key, auth[f.key] || ''])) };
 }
 
 // A body file for the export: relative to the code folder; one outside it is written as is, with a warning

@@ -114,7 +114,7 @@ export { DB };
 // The {{variables}} a request uses (URL, headers, body, auth), without dynamic ones ({{$uuid}} …), in order.
 export function varsUsed(r) {
   const texts = [r.url, ...r.headers.flatMap((h) => [h.k, h.v]), r.body?.text, r.body?.file, ...(r.body?.form || []).flatMap((x) => [x.k, x.v]),
-    r.auth?.token, r.auth?.user, r.auth?.pass, r.graphql?.query, r.graphql?.variables];
+    ...Object.values(r.auth || {}), r.graphql?.query, r.graphql?.variables];
   const out = new Set();
   for (const t of texts) for (const m of String(t || '').matchAll(/\{\{\s*([^}$\s][^}]*?)\s*\}\}/g)) out.add(m[1]);
   return [...out];

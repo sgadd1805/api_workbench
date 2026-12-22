@@ -212,7 +212,7 @@ function authCases(analysis, op, wire) {
   if (!present.length && !presentQuery.length) return out;
   out.push(mk('auth', 'auth', 'no credentials', 'auth', (w) => {
     const h = Object.fromEntries(Object.entries(w.headers).filter(([k]) => !names.has(k.toLowerCase())));
-    return { ...w, headers: h, url: presentQuery.reduce((u, q) => withQuery(u, q, null), w.url) };
+    return { ...w, ...(names.has('authorization') && { auth: undefined }), headers: h, url: presentQuery.reduce((u, q) => withQuery(u, q, null), w.url) };
   }));
   if (present.some((k) => k.toLowerCase() === 'authorization') && /^Bearer\s/i.test(wire.headers[headerKey(wire.headers, 'authorization')])) {
     out.push(mk('auth', 'auth', 'an invalid bearer token', 'auth', (w) => ({ ...w, headers: { ...w.headers, [headerKey(w.headers, 'authorization')]: 'Bearer invalid.token.value' } })));

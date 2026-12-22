@@ -1,3 +1,5 @@
+import { awsTarget } from '../shared/awshost.js';
+
 // cURL command ⇄ request conversion (Import cURL / the cURL button).
 
 // Shell-style word splitting: '…', "…" (bash escapes only \ " $ `), $'…' ANSI-C quoting
@@ -54,6 +56,7 @@ export function parseCurl(cmd) {
   const t = tokenize(cmd.trim());
   const req = { name: 'Imported', method: '', url: '', headers: [], body: { type: 'none', text: '' }, auth: { type: 'inherit' }, assertions: [] };
   const data = [], parts = []; let getMode = false, upload = '';
+  let signIn = '', awsScope = [];
   const header = (k, v) => req.headers.push({ k, v, on: true });
   const next = (i) => t[i] || '';
   for (let i = 0; i < t.length; i++) {
@@ -74,7 +77,9 @@ export function parseCurl(cmd) {
     } else if (a === '--json') { data.push(next(++i)); header('Content-Type', 'application/json'); header('Accept', 'application/json'); }
     else if (a === '-u' || a === '--user') {
       const [user, ...p] = next(++i).split(':'); req.auth = { type: 'basic', user, pass: p.join(':') };
-    } else if (a === '-b' || a === '--cookie') header('Cookie', next(++i));
+    } else if (a === '--digest' || a === '--ntlm' || a === '--basic') signIn = a.slice(2);
+    else if (a === '--aws-sigv4') { signIn = 'aws'; awsScope = next(++i).split(':'); }
+    else if (a === '-b' || a === '--cookie') header('Cookie', next(++i));
     else if (a === '-A' || a === '--user-agent') header('User-Agent', next(++i));
     else if (a === '-e' || a === '--referer') header('Referer', next(++i));
     else if (a === '--url') req.url = next(++i);
@@ -83,6 +88,12 @@ export function parseCurl(cmd) {
     else if (CURL_VALUE_OPTS.has(a)) i++;
     else if (a.startsWith('-')) continue;
     else if (!req.url) req.url = a;
+  }
+  // curl's --user means basic unless another scheme is asked for. --aws-sigv4 provider:provider:region:service
+  if (signIn && req.auth.type === 'basic') {
+    const { user, pass } = req.auth, token = signIn === 'aws' && req.headers.find((h) => /^x-amz-security-token$/i.test(h.k));
+    req.auth = { type: signIn, user, pass, ...(signIn === 'aws' && { token: token?.v || '', region: awsScope[2] || '', service: awsScope[3] || '' }) };
+    if (token) req.headers.splice(req.headers.indexOf(token), 1);
   }
   // curl joins repeated -d values with '&'; -G moves them into the query string instead.
   const text = data.join('&');
@@ -107,12 +118,23 @@ export function parseCurl(cmd) {
   return req;
 }
 
+// curl's own options for the sign-ins that are done while sending.
+function signInArgs({ auth, url }, q) {
+  if (auth?.user === undefined) return '';
+  const user = ` \\\n  --user ${q(`${auth.type === 'ntlm' && auth.domain ? `${auth.domain}\\` : ''}${auth.user}:${auth.pass || ''}`)}`;
+  if (auth.type === 'digest' || auth.type === 'ntlm') return ` \\\n  --${auth.type}${user}`;
+  if (auth.type !== 'aws') return '';
+  const { region, service } = awsTarget(url, auth);
+  return ` \\\n  --aws-sigv4 ${q(`aws:amz:${region}:${service}`)}${user}${auth.token ? ` \\\n  -H ${q(`x-amz-security-token: ${auth.token}`)}` : ''}`;
+}
+
 // Takes the output of buildRequest (http.js), so the exported command matches what Send actually sends.
 export function toCurl(req) {
   const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
   let s = `curl -X ${req.method} ${q(req.url)}`;
   if (req.redirect === 'follow') s += ' -L';
   if (req.timeoutMs) s += ` --max-time ${req.timeoutMs / 1000}`;
+  s += signInArgs(req, q);
   // curl writes the multipart Content-Type itself (with its own boundary).
   const skip = (k, v) => req.bodyParts?.length && /^content-type$/i.test(k) && /^multipart\//i.test(v);
   for (const [k, v] of Object.entries(req.headers)) if (!skip(k, v)) s += ` \\\n  -H ${q(k + ': ' + v)}`;

@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { agentFor, httpProxyTarget, h2Session } = require('./network');
+const { signedExchange } = require('./signin');
 
 const MAX_REDIRECTS = 20;
 const DEFAULT_HEADERS = { accept: '*/*', 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'api-workbench/1.0' };
@@ -39,11 +40,12 @@ function decode(buffer, encoding) {
   }
 }
 
-// One HTTP exchange (no redirect following). → { res, body: Buffer, timing }
+// One HTTP exchange (no redirect following). → { res, body: Buffer, timing, sentHeaders, certificate?: the server's, DER }
+// opts.agent: a connection pool of its own (NTLM); otherwise the shared one for these network settings.
 // timing (ms from the start of this hop): { dns, tcp, tls, request, wait, download, total, reused, remoteAddress }
 function exchange(url, opts) {
   if (opts.network?.http2 && url.protocol === 'https:') return exchangeH2(url, opts);
-  const { method, headers, body, signal, network } = opts;
+  const { method, headers, body, signal, network, agent } = opts;
   return new Promise((resolve, reject) => {
     const t0 = performance.now();
     const marks = {};
@@ -55,8 +57,8 @@ function exchange(url, opts) {
     try {
       const viaProxy = httpProxyTarget(url, network);
       req = viaProxy
-        ? http.request({ host: viaProxy.host, port: viaProxy.port, path: viaProxy.path, method, signal, headers: { ...sentHeaders, ...viaProxy.extraHeaders } })
-        : mod.request(url, { method, signal, agent: agentFor(url.protocol, network), headers: sentHeaders });
+        ? http.request({ host: viaProxy.host, port: viaProxy.port, path: viaProxy.path, method, signal, ...(agent && { agent }), headers: { ...sentHeaders, ...viaProxy.extraHeaders } })
+        : mod.request(url, { method, signal, agent: agent || agentFor(url.protocol, network), headers: sentHeaders });
     } catch (err) { return reject(err); }
     let reused = false, remoteAddress = '';
     req.on('socket', (socket) => {
@@ -71,6 +73,7 @@ function exchange(url, opts) {
     req.on('error', reject);
     req.on('response', (res) => {
       mark('firstByte');
+      const certificate = agent && res.socket?.getPeerCertificate?.()?.raw;
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('error', reject);
@@ -90,7 +93,7 @@ function exchange(url, opts) {
           total: round(m.end),
           reused, remoteAddress,
         };
-        resolve({ res, body: Buffer.concat(chunks), timing, sentHeaders });
+        resolve({ res, body: Buffer.concat(chunks), timing, sentHeaders, certificate });
       });
     });
     req.end(payload || undefined);
@@ -193,7 +196,8 @@ function describeError(err) {
 }
 
 // bodyParts / bodyFile (renderer/app/http.js buildRequest): file bodies, read here when sending.
-async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyParts, bodyFile, timeoutMs = 0, redirect = 'follow', network = null }) {
+// auth: sign-in that's done while sending (main/signin.js).
+async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyParts, bodyFile, timeoutMs = 0, redirect = 'follow', network = null, auth = null }) {
   const ctrl = new AbortController();
   if (id) inflight.set(id, ctrl);
   const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(new Error(`Timed out after ${timeoutMs / 1000} s`)), timeoutMs) : null;
@@ -205,7 +209,9 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
     const built = await buildPayload({ body, bodyParts, bodyFile, headers });
     let opts = { method, headers: withDefaults(built.headers), body: built.payload, signal: ctrl.signal, network };
     for (let n = 0; ; n++) {
-      const { res, body: raw, timing, sentHeaders } = await exchange(target, opts);
+      const steps = await signedExchange(exchange, target, opts, auth);
+      const { res, body: raw, timing, sentHeaders } = steps.pop();
+      for (const s of steps) hops.push({ url: target.href, status: s.res.statusCode, timing: s.timing, signIn: true });
       const location = res.headers.location;
       if (redirect === 'follow' && REDIRECT.has(res.statusCode) && location && n < MAX_REDIRECTS) {
         hops.push({ url: target.href, status: res.statusCode, timing });
@@ -215,7 +221,11 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
         let nextHeaders = opts.headers;
         if (toGet) nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => !/^content-(type|length)$/i.test(k)));
         // Don't carry credentials to another origin.
-        if (next.origin !== target.origin) nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => !/^(authorization|cookie)$/i.test(k)));
+        if (next.origin !== target.origin) {
+          const key = auth?.type === 'apikey' && auth.in !== 'query' ? auth.name.toLowerCase() : '';
+          nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => !/^(authorization|cookie)$/i.test(k) && k.toLowerCase() !== key));
+          auth = null;
+        }
         opts = { ...opts, method: toGet ? 'GET' : opts.method, body: toGet ? undefined : opts.body, headers: nextHeaders };
         target = next;
         continue;
