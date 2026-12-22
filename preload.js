@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/storage.js
   storageGet: () => inv('storage-get'),
   storageSet: (data) => inv('storage-set', data),
+  storageSync: (data) => inv('storage-sync', data),
+  onStorageChanged: (cb) => { ipcRenderer.on('storage-changed', () => cb()); },
   // main/login.js
   openLoginWindow: (url) => inv('open-login-window', { url }),
   hideLoginWindow: () => inv('hide-login-window'),

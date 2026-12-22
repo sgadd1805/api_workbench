@@ -249,6 +249,9 @@ export function initMcp() {
   });
   const m = settings();
   if (m.enabled && m.token) api.mcpStart({ port: m.port || 3920, token: m.token, allowEdits: !!m.allowEdits }).then((r) => { S.mcp = r; });
-  // Launched with --mcp (npm run start:mcp): switch it on, as the Settings checkbox would.
-  else api.mcpLaunchRequest?.().then((asked) => { if (asked) import('./actions/mcp.js').then((x) => x.setMcpEnabled(true)); });
+  else mcpIfAsked();
+}
+// Launched with --mcp (npm run start:mcp): switch it on, as the Settings checkbox would.
+export function mcpIfAsked() {
+  window.electronAPI.mcpLaunchRequest?.().then((asked) => { if (asked && !settings().enabled) import('./actions/mcp.js').then((x) => x.setMcpEnabled(true)); });
 }
