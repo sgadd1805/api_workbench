@@ -551,13 +551,19 @@ Choose the protocol in the method dropdown.
     the search box.
   - **⧉ Pop out** moves Notes into their own window. It reopens on restart if it was open when you
     quit. *Dock to main window* brings Notes back into the side panel.
-- **Terminal** (Ctrl+\`): runs commands in the project's code folder with the environment's variables
-  set.
-  - **Tabs**, each with its own shell, folder, output and running command, so they run side by side.
-  - Add a tab with + or Ctrl+Shift+T. Switch with Alt+1…9 or Ctrl+PageUp/PageDown. Double-click a tab
-    to rename it.
-  - A dot marks a running command, or new output in a background tab.
-  - Tabs (name, shell, folder) are restored on restart.
+- **Terminal** (Ctrl+\`): real shells, so prompts, colours, Tab completion, `vim`, `top` and password questions work.
+  They start in the project's code folder with the active environment's variables set.
+  - **Tabs** (+ or Ctrl+Shift+T) and **splits** (Ctrl+Shift+5), up to 4 shells side by side; drag the line between them. Everything goes on
+    running in the background. Switch tabs with Alt+1…9 or Ctrl+PageUp/PageDown, and shells in a split with Alt+←/→ (not on macOS).
+  - A tab is named after its folder, copy and branch, and follows `cd`. Double-click it to rename it. A dot marks a running command, or
+    new output in a background tab.
+  - Ctrl+click (⌘+click) opens a web address, or a path such as `src/Order.java:42` in the editor.
+  - **Find** with Ctrl/⌘+F. Copy and paste with Ctrl+Shift+C and V, right-click, or ⌘C and ⌘V. On Windows Ctrl+C copies when text is selected, and
+    Ctrl+V pastes. The other Ctrl keys, such as Ctrl+R and Ctrl+W, are the shell's while it has the keyboard.
+  - Tabs, splits and folders are restored on restart, with new shells. Variables are read when a shell starts: after changing the environment,
+    use *Start the shell again* in its menu (right-click).
+  - `npm install` brings what it needs for Windows and macOS. On Linux one package (`node-pty`) is compiled then, which needs Python, make and a C++
+    compiler; without them only the terminal is missing.
 - **⌘K / Ctrl+K palette:** requests, every spec operation, actions, and **every setting and page**, so
   the whole app can be driven from the keyboard.
   - Settings show their current state (on / off, current theme, zoom %). Enter flips a toggle and
@@ -771,7 +777,7 @@ main/
   localhistory.js       Local history: versions of files on each save or change on disk
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
-  terminal.js           Shell commands with streamed output
+  terminal.js           The terminal's shells (node-pty); running one command line in a shell
   projectcommands.js    Finds .vscode command files and Spring services below a folder
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files

@@ -13,7 +13,7 @@ import {
   onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onVersionsInput, onVersionsChange, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
-import { onTerminalKey, selectShell } from './terminal.js';
+import { appKey, inTerminal, onTerminalKey, selectShell } from './terminal.js';
 import { wireEditors } from './editor.js';
 import { wireSidebar } from './actions/sidebar.js';
 import { wireAutoScroll } from './autoscroll.js';
@@ -131,7 +131,7 @@ function onKeydown(e) {
   if (e.target.id === 'api-search-input' && onSearchKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'file-find-input' && onFinderKey(e)) { e.preventDefault(); return; }
   if (!S.modal && !S.menu && onFileTreeKey(e)) { e.preventDefault(); return; }
-  if (e.target.id === 'term-input' && onTerminalKey(e)) { e.preventDefault(); return; }
+  if (inTerminal(e.target)) { if (!appKey(e)) return; if (onTerminalKey(e)) { e.preventDefault(); return; } }
   if (e.key === 'Enter' && e.target.classList?.contains('view-search')) { e.preventDefault(); return ACTIONS['view-step']({ dir: e.shiftKey ? -1 : 1 }); }
   if (!S.modal && !S.menu && onDiffKey(e)) { e.preventDefault(); return; }
   if ((S.page === 'git' || e.target.id === 'gp-message') && !S.modal && !S.menu && onGitPageKey(e)) { e.preventDefault(); return; }
@@ -139,7 +139,7 @@ function onKeydown(e) {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); return ACTIONS['git-page-toggle'](); }
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f' && !S.modal) { e.preventDefault(); return openFileSearch({ text: chosenText() }); }
   if (e.ctrlKey && e.key === '`') { e.preventDefault(); return togglePanel('terminal'); }
-  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !(e.ctrlKey && e.target.id === 'term-input')) {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
     const k = e.key.toLowerCase();
     if (k === 'b') { e.preventDefault(); return ACTIONS['bar-toggle'](); }
     if (k === 'j') { e.preventDefault(); return togglePanel(); }

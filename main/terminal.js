@@ -1,15 +1,14 @@
 'use strict';
-// The Terminal panel: run a command in a chosen shell (bash / zsh / sh, or cmd / PowerShell on
-// Windows) in the project's folder, streaming output back; send input to it; stop it. There is no
-// pseudo-terminal, so full-screen/interactive programs (vim, top, password prompts) won't work —
-// "Open external terminal" opens the system terminal in the same folder for those.
+// The Terminal panel's shells: each runs in a pseudo-terminal (node-pty), so prompts, colours, line editing and full-screen programs
+// work as in any terminal. The page (renderer/app/terminal.js) draws them with xterm.js. Also: which shells there are, and running one
+// command line in a shell without a terminal (shellCommand; tasks and logs use it).
 const { spawn, execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
 const WIN = process.platform === 'win32';
-const procs = new Map(); // id → ChildProcess
+const open = new Map(); // id → { pty, shell, sender, waiting: text not sent yet, unread: characters the page hasn't drawn, timer }
 
 const exists = (p) => { try { return fs.existsSync(p); } catch { return false; } };
 const onPath = (exe) => (process.env.PATH || '').split(path.delimiter).some((d) => exists(path.join(d, exe)));
@@ -54,45 +53,87 @@ function shellCommand(shell, command) {
   }
 }
 
-const expandHome = (p) => (p === '~' || p.startsWith('~/') || p.startsWith('~\\') ? path.join(os.homedir(), p.slice(1)) : p);
+// ---- shells in a pseudo-terminal
 
-// A bare `cd <dir>` changes the panel's working folder instead of running (each command is its own process).
-function resolveCd(cwd, command) {
-  const m = /^\s*cd(?:\s+(?:\/d\s+)?(.+?))?\s*$/i.exec(command);
-  if (!m) return null;
-  const target = m[1] ? expandHome(m[1].replace(/^["']|["']$/g, '')) : os.homedir();
-  const next = path.resolve(cwd, target);
-  if (!exists(next) || !fs.statSync(next).isDirectory()) return { error: `cd: no such directory: ${target}` };
-  return { cwd: next };
+// PowerShell and cmd don't tell where they are otherwise: their prompt does, in a sequence the terminal doesn't show (OSC 9;9).
+const PS_PROMPT = "$global:awPrompt = $function:prompt; function global:prompt { $e = [string][char]27; $e + ']9;9;' + $PWD.ProviderPath + $e + '\\' + (& $global:awPrompt) }";
+// → [executable, args, extra environment] of a shell to type in
+function interactiveShell(shell, { win = WIN, mac = process.platform === 'darwin', env = process.env } = {}) {
+  if (win) {
+    if (shell === 'powershell' || shell === 'pwsh') return [`${shell}.exe`, ['-NoLogo', '-NoExit', '-Command', PS_PROMPT], {}];
+    if (shell === 'gitbash') return [listShells().find((s) => s.id === 'gitbash')?.path || 'bash.exe', ['--login', '-i'], { PROMPT_COMMAND: 'printf "\\033]9;9;%s\\033\\\\" "$(cygpath -w "$PWD")"' }];
+    return ['cmd.exe', [], { PROMPT: `$E]9;9;$P$E\\${env.PROMPT || '$P$G'}` }];
+  }
+  const name = ['zsh', 'bash', 'sh'].includes(shell) ? shell : 'sh', exe = exists(`/bin/${name}`) ? `/bin/${name}` : `/usr/bin/${name}`;
+  // macOS starts apps without the PATH of the user's profile, which a login shell reads. Linux gets it from the session.
+  return [exe, mac && name !== 'sh' ? ['-l'] : [], {}];
 }
 
-function run(sender, { id, shell, command, cwd, env = {} }) {
-  const dir = cwd && exists(cwd) ? cwd : os.homedir();
-  const cd = resolveCd(dir, command);
-  if (cd) return cd.error ? { ok: false, error: cd.error } : { ok: true, cwd: cd.cwd, done: true };
-  const [exe, args, extra] = shellCommand(shell, command);
-  // Environment variables from the active environment are added (never replacing existing ones like PATH).
-  const childEnv = { ...Object.fromEntries(Object.entries(env).filter(([k]) => /^[A-Za-z_]\w*$/.test(k))), ...process.env, TERM: 'dumb', NO_COLOR: '1', FORCE_COLOR: '0' };
-  let child;
-  try {
-    child = spawn(exe, args, { cwd: dir, env: childEnv, windowsHide: true, detached: !WIN, ...extra });
-  } catch (err) { return { ok: false, error: err.message }; }
-  procs.set(id, child);
-  const send = (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, { id, ...payload }); };
-  child.stdout.on('data', (d) => send('term-data', { stream: 'stdout', data: d.toString('utf8') }));
-  child.stderr.on('data', (d) => send('term-data', { stream: 'stderr', data: d.toString('utf8') }));
-  child.on('error', (err) => { send('term-data', { stream: 'stderr', data: `${exe}: ${err.message}\n` }); });
-  child.on('close', (code, signal) => { procs.delete(id); send('term-exit', { code, signal }); });
-  return { ok: true, cwd: dir, pid: child.pid };
+// The active environment's variables are added, never replacing one that's there, such as PATH.
+function shellEnv(env = {}, extra = {}) {
+  const all = { ...Object.fromEntries(Object.entries(env).filter(([k]) => /^[A-Za-z_]\w*$/.test(k)).map(([k, v]) => [k, String(v)])), ...process.env, ...extra, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'api-workbench' };
+  if (process.platform === 'darwin' && !all.LANG && !all.LC_ALL) all.LANG = 'en_US.UTF-8'; // started from the Finder there is none, and then only ASCII works
+  delete all.ELECTRON_RUN_AS_NODE;
+  return all;
 }
 
-// Stops the whole process tree (the shell and whatever it started).
-function kill(id) {
-  const child = procs.get(id); if (!child) return false;
-  if (WIN) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {});
-  else { try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); } }
-  return true;
+let lib = null;
+function nodePty() {
+  if (lib) return lib;
+  if (process.platform === 'darwin') { // the published package has lost this file's permission to run
+    const helper = path.join(__dirname, '..', 'node_modules', 'node-pty', 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
+    try { fs.accessSync(helper, fs.constants.X_OK); } catch { try { fs.chmodSync(helper, 0o755); } catch { /* built here instead */ } }
+  }
+  try { lib = require('node-pty'); } catch (err) { throw new Error(`The terminal's package (node-pty) isn't installed: run npm install in the app's folder, then start the app again. On Linux it is compiled then, which needs Python, make and a C++ compiler. (${String(err.message).split('\n')[0]})`); }
+  return lib;
 }
+
+const SEND_MS = 8, STOP_AT = 400_000, GO_AT = 100_000; // how much the page may be behind before a program has to wait
+
+function start(sender, { id, shell, cwd, cols = 80, rows = 24, env }) {
+  if (open.has(id)) throw new Error('This terminal is already running');
+  const dir = cwd && exists(cwd) && fs.statSync(cwd).isDirectory() ? cwd : os.homedir(), [exe, args, extra] = interactiveShell(shell);
+  const pty = nodePty().spawn(exe, args, { name: 'xterm-256color', cwd: dir, cols: size(cols, 80), rows: size(rows, 24), env: shellEnv(env, extra) });
+  const s = { pty, shell: path.basename(exe).replace(/\.exe$/i, ''), sender, waiting: '', unread: 0, timer: null, held: false };
+  open.set(id, s);
+  const send = (channel, msg) => { if (!sender.isDestroyed()) sender.send(channel, { id, ...msg }); };
+  const flush = () => { clearTimeout(s.timer); s.timer = null; if (!s.waiting) return; const data = s.waiting; s.waiting = ''; send('term-data', { data }); };
+  pty.onData((data) => {
+    s.waiting += data; s.unread += data.length;
+    if (!s.held && s.unread > STOP_AT) { s.held = true; pty.pause(); }
+    s.timer ||= setTimeout(flush, SEND_MS);
+  });
+  pty.onExit(({ exitCode, signal }) => { flush(); if (open.get(id) === s) open.delete(id); send('term-exit', { code: exitCode, signal: signal || 0 }); });
+  return { cwd: dir, pid: pty.pid };
+}
+const size = (n, or) => (Number.isInteger(n) && n > 0 ? Math.min(n, 1000) : or);
+
+// The page has drawn this much.
+function drawn({ id, n }) {
+  const s = open.get(id); if (!s) return;
+  s.unread = Math.max(0, s.unread - n);
+  if (s.held && s.unread < GO_AT) { s.held = false; s.pty.resume(); }
+}
+
+const folderOf = (pid) => {
+  if (process.platform === 'linux') return fs.promises.readlink(`/proc/${pid}/cwd`).catch(() => '');
+  if (process.platform === 'darwin') return new Promise((resolve) => { execFile('/usr/sbin/lsof', ['-a', '-d', 'cwd', '-p', String(pid), '-Fn'], { timeout: 3000 }, (_err, out) => resolve(/^n(.+)$/m.exec(String(out || ''))?.[1] || '')); });
+  return Promise.resolve(''); // Windows: the prompt says it
+};
+// Where the shell is and which program it's running ('' = none). program is null where the system doesn't say (Windows).
+async function stateOf({ id }) {
+  const s = open.get(id); if (!s) return { gone: true };
+  const cwd = await folderOf(s.pty.pid); if (WIN) return { cwd, program: null };
+  const name = path.basename(String(s.pty.process || '')).replace(/^-/, '');
+  return { cwd, program: name === s.shell ? '' : name };
+}
+
+function stop(id) {
+  const s = open.get(id); if (!s) return;
+  open.delete(id);
+  try { s.pty.kill(); } catch { /* it ended by itself */ }
+}
+function stopAll(sender) { for (const [id, s] of open) if (!sender || s.sender === sender) stop(id); }
 
 function openExternal(cwd) {
   const dir = cwd && exists(cwd) ? cwd : os.homedir();
@@ -107,11 +148,18 @@ function openExternal(cwd) {
 }
 
 function register(ipcMain) {
-  ipcMain.handle('term-shells', () => ({ shells: listShells(), home: os.homedir(), platform: process.platform }));
-  ipcMain.handle('term-run', (e, opts) => run(e.sender, opts));
-  ipcMain.handle('term-input', (_e, { id, text }) => { procs.get(id)?.stdin.write(text); return true; });
-  ipcMain.handle('term-kill', (_e, id) => kill(id));
+  const guard = (fn) => async (e, args) => { try { return { ok: true, ...await fn(args || {}, e) }; } catch (err) { return { ok: false, error: err.message }; } };
+  // Asked once by each page that opens: shells of the page that was there before it (a reload) have nobody to draw them.
+  ipcMain.handle('term-shells', (e) => { stopAll(e.sender); e.sender.once?.('destroyed', () => stopAll(e.sender)); return { shells: listShells(), home: os.homedir(), platform: process.platform }; });
+  ipcMain.handle('term-start', guard((args, e) => start(e.sender, args)));
+  ipcMain.handle('term-state', guard(stateOf));
+  ipcMain.on('term-input', (_e, { id, text }) => { open.get(id)?.pty.write(text); });
+  ipcMain.on('term-size', (_e, { id, cols, rows }) => { try { open.get(id)?.pty.resize(size(cols, 80), size(rows, 24)); } catch { /* just ended */ } });
+  ipcMain.on('term-drawn', (_e, args) => drawn(args));
+  ipcMain.on('term-kill', (_e, id) => stop(id));
+  // While a terminal has the keyboard, Ctrl+W, Ctrl+R and the like are the shell's, not the window's (macOS uses the Command key for those).
+  ipcMain.on('term-focus', (e, on) => { if (process.platform !== 'darwin') { e.sender.setIgnoreMenuShortcuts(!!on); require('./windows').typingInTerminal(!!on); } });
   ipcMain.handle('term-open-external', (_e, cwd) => openExternal(cwd));
 }
 
-module.exports = { listShells, shellCommand, forWindowsShell, resolveCd, register };
+module.exports = { listShells, shellCommand, forWindowsShell, interactiveShell, shellEnv, stopAll, register };

@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <title>API Workbench</title>
-  <!-- The file editor's packages (renderer/app/codeeditor.js), as they are in node_modules. test/importmap.test.mjs checks this list, and its hash in the policy below. -->
+  <!-- The packages of the file editor (renderer/app/codeeditor.js) and the terminal (xterm.js), as they are in node_modules. test/importmap.test.mjs checks this list, and its hash in the policy below. -->
   <!-- 'unsafe-eval': assertions are user JS expressions (renderer/app/assertions.js). Inline style attributes are used throughout. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-/ZsiQQ996E8F+/uC0s1mAbJ1SGIXoXj/o8mchL3e9Fo='; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-za4ifIyJFSgW+iW3VHaoz/pAdv5OQELWSE1a2tKBRME='; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:" />
   <script type="importmap">
 {
 "imports":{
@@ -43,10 +43,15 @@
 "@codemirror/lang-sql":"./node_modules/@codemirror/lang-sql/dist/index.js",
 "@codemirror/lang-python":"./node_modules/@codemirror/lang-python/dist/index.js",
 "@lezer/python":"./node_modules/@lezer/python/dist/index.js",
-"@codemirror/legacy-modes/":"./node_modules/@codemirror/legacy-modes/"
+"@codemirror/legacy-modes/":"./node_modules/@codemirror/legacy-modes/",
+"@xterm/xterm":"./node_modules/@xterm/xterm/lib/xterm.mjs",
+"@xterm/addon-fit":"./node_modules/@xterm/addon-fit/lib/addon-fit.mjs",
+"@xterm/addon-search":"./node_modules/@xterm/addon-search/lib/addon-search.mjs",
+"@xterm/addon-web-links":"./node_modules/@xterm/addon-web-links/lib/addon-web-links.mjs"
 }
 }
   </script>
+  <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css" />
   <link rel="stylesheet" href="styles/app.css" />
   <link rel="stylesheet" href="styles/toolbar.css" />
 </head>

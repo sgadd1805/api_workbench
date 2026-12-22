@@ -75,6 +75,7 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('will-quit', () => require('./main/terminal').stopAll());
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
