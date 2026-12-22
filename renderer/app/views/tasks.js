@@ -7,6 +7,7 @@ import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
+import { logScanHtml } from './logscan.js';
 import { icon } from '../../shared/icons.js';
 import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RANK } from '../../shared/logview.js';
 
@@ -154,13 +155,15 @@ export function tasksPageHtml() {
        <button class="btn-ghost small" data-action="ls-stop" ${sel.item.running ? '' : 'disabled'}>${icon('stop')} Stop</button>`;
   const searchView = S.tasks.view === 'search';
   const flaggedView = S.tasks.view === 'flagged';
+  const scanView = S.tasks.view === 'scan';
   const runsView = S.tasks.view === 'runs' && sel?.kind === 'task';
   const flaggedCount = hitsFor(p.id).length;
-  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView || runsView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
+  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView || runsView || scanView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
     ${sel.kind === 'task' ? `<button class="tab${runsView ? ' active' : ''}" data-action="log-view" data-view="runs">Runs</button>` : ''}
+    <button class="tab${scanView ? ' active' : ''}" data-action="log-view" data-view="scan" title="This log's errors, grouped by cause">Errors</button>
     <button class="tab${searchView ? ' active' : ''}" data-action="log-view" data-view="search">${icon('search')} Search logs</button>
     <button class="tab${flaggedView ? ' active' : ''}" data-action="log-view" data-view="flagged">Flagged${flaggedCount ? ` <span class="badge-err">${flaggedCount}</span>` : ''}</button></div>` : '';
-  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : runsView ? runsHtml(p, sel.item) : searchView
+  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : scanView ? logScanHtml(p, { kind: 'live', id: sel.item.id }) : runsView ? runsHtml(p, sel.item) : searchView
     ? `${searchForm(p, sel)}<div id="log-search-results">${searchResultsHtml(S.tasks.search.results, S.tasks.search)}</div>`
     : `<div class="log-toolbar">
       <input type="text" id="log-filter" placeholder="Filter lines…" value="${esc(S.tasks.filter)}" spellcheck="false"/>

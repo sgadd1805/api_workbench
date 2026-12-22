@@ -12,6 +12,7 @@ import { openModal } from '../modal.js';
 import { setPage } from './core.js';
 import { startItem, stopItem } from './logwindows.js';
 import { openPreflightFor } from './database.js';
+import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
 
 const p = () => currentProject();
@@ -34,9 +35,9 @@ async function startTask(t) {
 }
 
 export const taskActions = {
-  ...runActions,
+  ...runActions, ...logScanActions,
   'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
-  'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); },
+  'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
   // The buttons on the list's rows; Stop doesn't change what's selected.
   'list-start'(d) { return startItem(d.id); },
   'list-stop'(d) { return stopItem(d.id); },
@@ -102,7 +103,7 @@ export const taskActions = {
     const path = await api.pickFile({ title: 'Log file', filters: [{ name: 'Logs', extensions: ['log', 'txt', 'out'] }, { name: 'All files', extensions: ['*'] }] });
     if (path) { sel.item.path = path; saveDB(); renderPage('tasks'); }
   },
-  'log-view'(d) { S.tasks.view = d.view; if (d.view === 'flagged') { markSeen(); renderStatusBar(); } if (d.view === 'runs') loadRuns(); renderPage('tasks'); if (d.view === 'live') refreshLogView(); else document.getElementById('ls-q')?.focus(); },
+  'log-view'(d) { S.tasks.view = d.view; if (d.view === 'flagged') { markSeen(); renderStatusBar(); } if (d.view === 'runs') loadRuns(); if (d.view === 'scan') { const sel = selected(); if (sel) scanLog({ kind: 'live', id: sel.item.id }); } renderPage('tasks'); if (d.view === 'live') refreshLogView(); else document.getElementById('ls-q')?.focus(); },
   async 'log-search'() {
     const q = S.tasks.search, proj = p(), sel = selected();
     if (!proj || q.running) return;
@@ -137,7 +138,7 @@ async function searchSources(proj, sources, q) {
 // Field edits on the Tasks page.
 export function onTaskInput(el) {
   const sel = selected();
-  if (onRunInput(el)) return true;
+  if (onRunInput(el) || onLogScanInput(el)) return true;
   if (el.id === 'log-filter') { S.tasks.filter = el.value; refreshLogView(); return true; }
   if (el.id === 'ls-q') { S.tasks.search.pattern = el.value; return true; }
   if (!sel) return false;
@@ -161,7 +162,7 @@ export function onTaskInput(el) {
   return false;
 }
 export function onTaskChange(el) {
-  if (onRunChange(el)) return true;
+  if (onRunChange(el) || onLogScanChange(el)) return true;
   if (el.id === 'log-level') { S.tasks.level = el.value; refreshLogView(); return true; }
   if (el.id === 'log-follow') { S.tasks.follow = el.checked; refreshLogView(); return true; }
   const q = S.tasks.search;

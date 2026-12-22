@@ -170,6 +170,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     const fresh = (list) => new Map(list.map((x) => [x.id, (x.id = uid())]));
     const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights);
     for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots]) x.databaseId = dbIds.get(x.databaseId) || '';
+    if (p.logScan?.queryId) p.logScan.queryId = queryIds.get(p.logScan.queryId) || '';
     for (const f of p.preflights) for (const r of f.rules) r.queryId = queryIds.get(r.queryId) || '';
     // Taken snapshots are filed under their set's id: replacing a project keeps it, so they stay with the set.
     const old = pick.sameName === 'replace' && DB.projects.find((x) => x.name === p.name);

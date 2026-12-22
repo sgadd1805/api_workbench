@@ -5,6 +5,7 @@ import { S } from '../store.js';
 import { icon } from '../../shared/icons.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { comparedSetHtml } from './database.js';
+import { logScanHtml } from './logscan.js';
 
 const R = () => S.runs;
 export const runWhen = (at) => new Date(at).toLocaleString();
@@ -67,11 +68,13 @@ function runHtml(p, run) {
       <button class="btn-ghost small" data-action="job-run-delete" ${done ? '' : 'disabled'}>Delete</button></div>
     ${run.notes.map((n) => `<p class="warn-text">⚠ ${esc(n)}</p>`).join('')}
     ${settingsHtml(run)}
-    <div class="spec-row wrap">${run.setId ? `<button class="btn-primary small" data-action="job-run-changes" ${done && sum.after && !st.busy ? '' : 'disabled'}>What changed in the database</button>` : ''}
+    <div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-scan" ${S.scan.busy ? 'disabled' : ''} title="This log's errors, grouped by cause">Errors by cause</button>
+      ${run.setId ? `<button class="btn-primary small" data-action="job-run-changes" ${done && sum.after && !st.busy ? '' : 'disabled'}>What changed in the database</button>` : ''}
       ${others.length ? `<label class="hint" for="run-other">Compare with</label><select id="run-other"><option value="">Choose a run…</option>${others.map((x) => `<option value="${esc(x.id)}" ${x.id === st.other ? 'selected' : ''}>${esc(`${x.task}, ${runWhen(x.startedAt)}`)}</option>`).join('')}</select>
         <button class="btn-ghost small" data-action="job-run-compare" ${st.other && done && !st.busy ? '' : 'disabled'}>Compare</button>` : ''}${st.busy ? `<span class="hint">${esc(st.busy)}</span>` : ''}</div>
     ${st.changes ? (st.changes.error ? `<p class="assert-fail">${esc(st.changes.error)}</p>` : comparedSetHtml(st.changes.rows)) : ''}
     ${st.compared ? (st.compared.error ? `<p class="assert-fail">${esc(st.compared.error)}</p>` : comparisonHtml(st.compared)) : ''}
+    ${S.scan.for === `run:${run.id}` ? logScanHtml(p, { kind: 'run', id: run.id, taskId: run.taskId }) : ''}
     <div class="log-toolbar"><input type="text" id="run-filter" aria-label="Filter this run's log" placeholder="Filter lines…" value="${esc(st.filter)}" spellcheck="false"/>
       <select id="run-level" aria-label="Level">${['all', 'INFO', 'WARN', 'ERROR'].map((l) => `<option value="${l}" ${st.level === l ? 'selected' : ''}>${l === 'all' ? 'All levels' : l + '+'}</option>`).join('')}</select>
       <span class="hint" id="run-log-note">${esc(runLogNote())}</span></div>
