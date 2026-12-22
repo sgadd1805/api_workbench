@@ -6,8 +6,8 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const { agentFor, tlsOptions } = require('./network');
 const { withReflection, listServices, serviceFiles } = require('./grpcreflect');
+const { agentFor, tlsOptions } = require('./network');
 
 let emit = () => {}; // (channel, payload) → renderer; set by register()
 
