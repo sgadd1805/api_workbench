@@ -1,4 +1,4 @@
-// index.html's import map: every package the file editor (renderer/app/codeeditor.js) needs, where node_modules has it,
+// index.html's import map: every package the file editor (renderer/app/codeeditor.js) and the terminal (xterm.js) need, where node_modules has it,
 // and the hash that lets the page's policy accept it. After updating a package, copy what these tests say is right.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,14 +21,14 @@ test('the import map holds each package the editor uses, and those they use', ()
     for (const d of Object.keys(pkg.dependencies || {})) add(d);
   };
   const { dependencies } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  for (const name of Object.keys(dependencies)) if (/^@(codemirror|lezer)\//.test(name) && name !== PER_FILE) add(name);
+  for (const name of Object.keys(dependencies)) if (/^@(codemirror|lezer|xterm)\//.test(name) && name !== PER_FILE) add(name);
   need[`${PER_FILE}/`] = `./node_modules/${PER_FILE}/`;
   assert.deepEqual(Object.fromEntries(Object.entries(imports).sort()), Object.fromEntries(Object.entries(need).sort()));
   for (const file of Object.values(imports)) assert.ok(fs.existsSync(path.join(root, file)), file);
 });
 
 test('everything the editor imports is in the map', () => {
-  const code = ['codeeditor', 'mdlive', 'mdrender'].map((f) => fs.readFileSync(path.join(root, `renderer/app/${f}.js`), 'utf8')).join('\n');
+  const code = ['codeeditor', 'mdlive', 'mdrender', 'xterm'].map((f) => fs.readFileSync(path.join(root, `renderer/app/${f}.js`), 'utf8')).join('\n');
   for (const [, name] of code.matchAll(/(?:from|import\()\s*'([^.'][^']*)'/g)) assert.ok(imports[name], name);
   for (const [, file] of code.matchAll(/old\('([^']+)'/g)) assert.ok(fs.existsSync(path.join(root, imports[`${PER_FILE}/`], 'mode', file)), file);
 });

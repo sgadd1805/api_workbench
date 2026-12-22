@@ -31,12 +31,16 @@ function appWindow(file, options) {
   return win;
 }
 
+// Set while the terminal has the keyboard (main/terminal.js): Ctrl+W deletes a word there.
+let inTerminal = false;
+const typingInTerminal = (on) => { inTerminal = on; };
+
 function openMainWindow() {
   windows.main = appWindow('index.html', { width: 1320, height: 880 });
   // ⌘W / Ctrl+W closes the active request tab rather than the window; the page closes the
   // window itself when no tabs are open. preventDefault here also stops the menu accelerator.
   windows.main.webContents.on('before-input-event', (e, input) => {
-    if (input.type === 'keyDown' && (input.meta || input.control) && !input.shift && !input.alt && input.key.toLowerCase() === 'w') {
+    if (input.type === 'keyDown' && (input.meta || input.control) && !input.shift && !input.alt && input.key.toLowerCase() === 'w' && (input.meta || !inTerminal)) {
       e.preventDefault();
       windows.main.webContents.send('shortcut', 'close-tab');
     }
@@ -129,4 +133,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { windows, alive, broadcast, openMainWindow, register, ICON };
+module.exports = { typingInTerminal, windows, alive, broadcast, openMainWindow, register, ICON };

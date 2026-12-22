@@ -1,4 +1,4 @@
-// Transport timing + exact headers, git history, terminal, API search, docs helpers, markdown.
+// Transport timing + exact headers, git history, API search, docs helpers, markdown.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -17,7 +17,6 @@ import { markdown } from '../renderer/shared/markdown.js';
 const require = createRequire(import.meta.url);
 const { proxyFetch } = require('../main/http.js');
 const { requestHistory, show } = require('../main/git.js');
-const terminal = require('../main/terminal.js');
 
 test('transport: only the request\'s headers plus defaults; gzip; redirects; timing', async (t) => {
   let lastHeaders = null;
@@ -79,33 +78,6 @@ test('git: finds the files defining an endpoint and their commits', { skip: !has
   assert.match(diff.text, /\+\/\/ validate id/);
   await assert.rejects(show({ folder: repo, hash: 'not-a-hash' }), /Bad commit id/);
   await assert.rejects(requestHistory({ folder: os.tmpdir(), terms: ['x'] }), /not a git repository/i);
-});
-
-test('terminal: runs in a shell, streams output, cd changes folder, kill stops it', { skip: process.platform === 'win32' }, async () => {
-  const msgs = [];
-  const sender = { isDestroyed: () => false, send: (ch, p) => msgs.push([ch, p]) };
-  const ipc = { handlers: {}, handle(ch, fn) { this.handlers[ch] = fn; } };
-  terminal.register(ipc);
-  const run = (opts) => ipc.handlers['term-run']({ sender }, opts);
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'term-')));
-  const done = (id) => new Promise((resolve) => { const t = setInterval(() => { const e = msgs.find(([ch, p]) => ch === 'term-exit' && p.id === id); if (e) { clearInterval(t); resolve(e[1]); } }, 20); });
-  const out = (id) => msgs.filter(([ch, p]) => ch === 'term-data' && p.id === id).map(([, p]) => p.data).join('');
-
-  assert.equal((await run({ id: 'a', shell: 'sh', command: 'echo "$GREETING from $(pwd)"; echo oops >&2; exit 3', cwd: dir, env: { GREETING: 'hello', PATH: 'ignored' } })).ok, true);
-  assert.equal((await done('a')).code, 3);
-  assert.equal(out('a'), `hello from ${dir}\noops\n`);
-  assert.ok(msgs.some(([ch, p]) => ch === 'term-data' && p.id === 'a' && p.stream === 'stderr'));
-  fs.mkdirSync(path.join(dir, 'sub'));
-  assert.deepEqual(await run({ id: 'b', shell: 'sh', command: 'cd sub', cwd: dir }), { ok: true, cwd: path.join(dir, 'sub'), done: true });
-  assert.match((await run({ id: 'c', shell: 'sh', command: 'cd nope', cwd: dir })).error, /no such directory/);
-  await run({ id: 'd', shell: 'sh', command: 'sleep 30', cwd: dir });
-  ipc.handlers['term-kill'](null, 'd');
-  assert.ok((await done('d')).signal);
-  await run({ id: 'e', shell: 'sh', command: 'read line; echo "got $line"', cwd: dir });
-  ipc.handlers['term-input'](null, { id: 'e', text: 'abc\n' });
-  await done('e');
-  assert.equal(out('e'), 'got abc\n');
-  assert.ok(terminal.listShells().length >= 1);
 });
 
 const SPEC = {

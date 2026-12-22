@@ -390,11 +390,10 @@ pre.resp-body { background: var(--input-bg); padding: 10px; border-radius: 4px; 
 .term-head select { font-size: 12px; padding: 2px 4px; }
 .term-cwd { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: monospace; }
 .term-actions { display: flex; gap: 4px; }
-.term-output { flex: 1; overflow: auto; margin: 0; padding: 6px 10px; font-family: Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
-.term-stderr { color: var(--term-err); } .term-cmd { color: var(--accent); } .term-system { color: var(--text-muted); }
-.term-input-row { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-top: 1px solid var(--border); }
-.term-prompt { font-family: monospace; color: var(--success); font-size: 12px; min-width: 14px; }
-#term-input { flex: 1; font-family: Menlo, Consolas, monospace; font-size: 12px; background: transparent; border: none; outline: none; }
+.term-body { flex: 1; min-height: 0; display: flex; } .term-pane { flex: 1 1 0; min-width: 60px; display: flex; flex-direction: column; opacity: 1; } .term-host { flex: 1; min-height: 0; padding: 4px 0 2px 8px; overflow: hidden; } .term-host .xterm { height: 100%; }
+.term-pane-head { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; } .term-pane-head:not(:empty) { min-height: 22px; border-bottom: 1px solid var(--border); } .term-pane-head .grow { flex: 1; } .term-pane-name { overflow: hidden; text-overflow: ellipsis; } .term-pane.active .term-pane-head { color: var(--text); box-shadow: inset 0 -1px var(--accent); }
+.term-gutter { flex: none; width: 5px; border-left: 1px solid var(--border); cursor: col-resize; } .term-gutter:hover { background: var(--accent); }
+.term-find { display: flex; align-items: center; gap: 4px; padding: 3px 10px; border-bottom: 1px solid var(--border); } .term-find input { width: 260px; } .term-find .none-found { border-color: var(--danger, #d9534f); }
 /* Sidebar → Current: feature groups (renderer/app/views/current.js) */
 .feature-head .item-name { flex: 1; }
 .feature-branch { font-size: 12px; color: var(--accent); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
