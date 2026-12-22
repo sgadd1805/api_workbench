@@ -12,12 +12,13 @@ import { taskListHtml } from './tasks.js';
 import { fileTreeHtml } from './files.js';
 import { fileSearchHtml } from './filesearch.js';
 import { todosHtml } from './todos.js';
+import { commandsHtml } from './commands.js';
 import { swaggerSideHtml } from './swagger.js';
 import { keepingPlace } from './keep.js';
 import { inOrder } from '../bar.js';
 import { showing } from '../groups.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['tools', 'Tools', 'tools']];
 // The page whose lists a view holds.
 export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', database: 'database', tasks: 'run', swagger: 'swagger' };
 const L = () => DB.settings.layout;
@@ -49,7 +50,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, todos: todosHtml, swagger: swaggerSideHtml, tools: toolsHtml };
+const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'], swagger: ['open-swagger', 'Show the document'] };
 

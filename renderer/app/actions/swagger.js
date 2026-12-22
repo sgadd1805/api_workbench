@@ -4,7 +4,8 @@ import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, currentProject, allRequests, viewOpen } from '../store.js';
 import { activeVars, resolve } from '../vars.js';
 import { specAnalysis, forgetSpec } from '../openapi/registry.js';
-import { currentDoc, docList, schemasLike, schemaKey } from '../apidocs.js';
+import { operationCurl } from '../projectcommands.js';
+import { currentDoc, docList, schemasLike, schemaKey, serversOf, signIn } from '../apidocs.js';
 import { showing } from '../groups.js';
 import { renderAll, renderPage, renderSideView, pageEl } from '../views/index.js';
 import { swaggerItemHtml, swaggerListHtml } from '../views/swagger.js';
@@ -73,6 +74,10 @@ export const swaggerActions = {
     const a = specAnalysis(currentDoc()?.id); if (!a) return;
     if (W.open.size) W.open.clear(); else for (const key of [...a.byKey.keys(), ...schemasLike(a).map((s) => schemaKey(s.name))]) W.open.add(key);
     renderPage('swagger');
+  },
+  'swagger-curl'(d) {
+    const meta = currentDoc(), a = meta && specAnalysis(meta.id), op = a?.byKey.get(d.key); if (!op) return;
+    copyText(operationCurl(a, op, serversOf(a, meta.source)[0])); notify(`Copied as curl${signIn(a, op).length ? '. It reads the token from $AUTH_TOKEN.' : ''}`);
   },
   'swagger-request'(d) { requestOf(d.key); },
   'swagger-menu'(_d, el) {

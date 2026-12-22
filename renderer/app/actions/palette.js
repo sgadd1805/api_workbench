@@ -111,6 +111,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
     page('Git: new worktree…', () => newWorktree(), 'copy branch folder checkout');
     for (const c of copies.list) if (!c.missing && c.path !== copies.current) page(`Git: work in ${c.name} (${branchLabel(c)})`, () => switchCopy(c.path), 'worktree clone copy switch move');
   }
+  page('Project commands', act('open-view', { view: 'commands' }), 'vscode commands.json run shell build test sql endpoints services');
   page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');

@@ -5,7 +5,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initCommands, followCommands, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { renderStatusBar, renderPage, renderPanel, registerStatusItem } from './views/index.js';
 import { initTasks, onTasksChanged, taskInfo } from './tasks.js';
@@ -63,8 +63,9 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(followFolder); followFolder();
+onRenderAll(() => { followFolder(); followCommands(); }); followFolder();
 initFiles();
+initCommands();
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon

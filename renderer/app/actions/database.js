@@ -68,6 +68,22 @@ export function openPreflightFor(t, { restart = false } = {}) {
   return runCheck(f);
 }
 
+// A query from elsewhere (Project Commands): saved with the project's queries, once, and run if it's clear on which connection.
+export function runQuery({ name, sql, writtenFor = '' }) {
+  const proj = p(); if (!proj) return notify('Create or select a project first: a query belongs to one', 'error');
+  let q = proj.queries.find((x) => x.sql.trim() === sql);
+  if (!q) {
+    const fit = proj.databases.filter((d) => d.database === writtenFor), one = fit.length === 1 ? fit[0] : proj.databases.length === 1 ? proj.databases[0] : null;
+    q = newQuery({ name, sql, databaseId: one?.id || '' });
+    proj.queries.push(q); saveDB();
+  }
+  select('query', q.id); toFront();
+  const on = proj.databases.find((d) => d.id === q.databaseId);
+  if (!on) return notify(proj.databases.length ? 'Choose a connection for this query, then press Run' : 'Add a connection first, then choose it for this query', 'info', 7000);
+  if (writtenFor && on.database !== writtenFor) return notify(`This query was written for the database ${writtenFor}, but ${on.name} is ${on.database || 'another one'}. Press Run if that's right.`, 'info', 9000);
+  return databaseActions['db-run']();
+}
+
 export const databaseActions = {
   'open-database'() { setPage('database'); return loadTaken(); },
   'db-select'(d) { select(d.kind, d.id); toFront(); return loadTaken(); },

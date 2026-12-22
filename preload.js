@@ -172,6 +172,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fileIndex: (op, opts) => inv('file-index', { ...opts, op }),
   onFileIndex: (cb) => { ipcRenderer.on('file-index', (_e, m) => cb(m)); },
   // main/projectfiles.js: files open in the editor, and the Files view's operations
+  projectCommands: (folders) => inv('project-commands', { folders }),
+  onProjectCommands: (cb) => { ipcRenderer.on('project-commands', () => cb()); },
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js
   dbRun: (opts) => inv('db-run', opts),
