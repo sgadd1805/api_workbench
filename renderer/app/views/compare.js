@@ -3,6 +3,7 @@ import { $, esc } from '../../shared/html.js';
 import { prettyJson } from '../../shared/json.js';
 import { lineDiff, diffHtml } from '../../shared/diff.js';
 import { DB, S, findReq, allRequests, currentProject } from '../store.js';
+import { showing } from '../groups.js';
 import { responseHtml } from './response.js';
 
 const bodyDiff = (a, b) => `<div class="compare-col" style="flex:1.2"><div class="url-bar"><b>Diff (A → B)</b></div><div class="response-panel">
@@ -40,7 +41,7 @@ function envsMode() {
 
 export function renderCompare() {
   const el = $('compare-layout');
-  const on = S.page === 'compare';
+  const on = showing('compare');
   el.classList.toggle('on', on);
   if (!on) { el.innerHTML = ''; return; }
   const mode = S.compare.mode || 'requests';

@@ -39,15 +39,19 @@ import { logWatchActions } from './logwatch.js';
 import { otelActions } from './otel.js';
 import { pickMenuItem } from '../views/menu.js';
 import { closeModal, submitModal, runModalDanger } from '../modal.js';
-import { openReq, closeReqTab, newRequestTab } from './core.js';
+import { showTab, closeTabs, newRequestTab, bindPages } from './core.js';
+import { focusGroup } from '../groups.js';
+import { openAccounts } from './accounts.js';
+import { panelActions } from './panel.js';
 
 export const ACTIONS = {
   ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions,
-  // ---- request tab bar (views/tabs.js)
-  'switch-tab'(d) { openReq(d.id); },
-  'close-tab'(d) { closeReqTab(d.id); },
-  'new-tab'() { newRequestTab(); },
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  // ---- the tab strips (views/editors.js)
+  'switch-tab'(d) { return showTab(d.key); },
+  'close-tab'(d) { closeTabs([d.key]); },
+  'new-tab'(d) { if (d.group != null) focusGroup(+d.group); newRequestTab(); },
+  'open-test-accounts'() { openAccounts(); },
   'menu-pick'(d) { pickMenuItem(+d.idx); },
   'modal-cancel'() { closeModal(); },
   'modal-ok'() { submitModal(); },
@@ -55,9 +59,11 @@ export const ACTIONS = {
 };
 
 bindActions(ACTIONS);
+bindPages(ACTIONS);
 bindSearchActions(ACTIONS);
 
-export { openReq, sendCurrent, closeReqTab, cycleTab } from './core.js';
+export { openReq, sendCurrent, closeTabs, cycleTab, loadShownPages } from './core.js';
+export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, focusSide } from './panel.js';
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
 export { initRuns } from './runs.js';
@@ -67,7 +73,7 @@ export { onLoadInput } from './load.js';
 export { onFuzzInput, onFuzzChange } from './fuzz.js';
 export { onAudioInput, onAudioChange } from './audio.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
-export { onGitPageInput, onGitPageChange, onGitPageKey, wireGitPage } from './gitpage.js';
+export { onGitPageInput, onGitPageChange, onGitPageKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';
 export { applyAppearance, applyAiSetting, wireLayoutDrag, onSettingsInput, onSettingsChange, openSide, sendToTool, showShortcuts } from './layout.js';
 export { onRowInput } from './rows.js';

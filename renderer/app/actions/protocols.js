@@ -1,6 +1,7 @@
 // Actions for WebSocket / SSE / GraphQL / gRPC requests (renderer/app/protocols.js).
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, findReq, activeTab, kindOf } from '../store.js';
+import { showing } from '../groups.js';
 import { renderRequestPanel, renderResponsePanel, refreshTabBody, renderTabBar, renderSidebar } from '../views/index.js';
 import { streamStatusHtml, streamLogHtml } from '../views/kinds.js';
 import { KIND_TABS, setKind, startStream, stopStream, sendWsMessage, fetchGraphqlSchema, gqlSchemas, fieldSkeleton, describeProto, grpcMethod, wireStreams } from '../protocols.js';
@@ -10,7 +11,7 @@ const loc = () => S.req && findReq(S.req.id);
 // Stream events: update the log in place; re-render the editor when the connection state changed.
 export function initStreams() {
   wireStreams((tab, stateChanged) => {
-    if (S.page !== 'request' || activeTab() !== tab) { if (stateChanged) renderTabBar(); return; }
+    if (!showing('request') || activeTab() !== tab) { if (stateChanged) renderTabBar(); return; }
     refreshStreamView(tab);
     if (stateChanged) { renderRequestPanel(); renderTabBar(); }
   });

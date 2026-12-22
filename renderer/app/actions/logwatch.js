@@ -2,6 +2,7 @@
 // shows a status bar count and notifications, and backs the Tasks page's Flagged tab.
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, currentProject } from '../store.js';
+import { showing } from '../groups.js';
 import { watchMatcher, addHits, unseenCount, markSeen, clearHits } from '../logwatch.js';
 import { renderPage, renderStatusBar, registerStatusItem } from '../views/index.js';
 import { setPage } from './core.js';
@@ -29,11 +30,11 @@ export function initLogWatch() {
     if (!found.length) return;
     addHits(found);
     renderStatusBar();
-    if (watch.notify && Date.now() - (lastNotified.get(id) || 0) > 10000 && !(S.page === 'tasks' && S.tasks.view === 'flagged')) {
+    if (watch.notify && Date.now() - (lastNotified.get(id) || 0) > 10000 && !(showing('tasks') && S.tasks.view === 'flagged')) {
       lastNotified.set(id, Date.now());
       notify(`${o.item.name}: ${found.length} flagged log line${found.length === 1 ? '' : 's'} — ${found[0].text.slice(0, 120)}`, 'error', 6000, { label: 'Show', run: () => logWatchActions['open-log-watch']() });
     }
-    if (S.page === 'tasks' && S.tasks.view === 'flagged' && !renderTimer) renderTimer = setTimeout(() => { renderTimer = 0; markSeen(); renderPage(); }, 300);
+    if (showing('tasks') && S.tasks.view === 'flagged' && !renderTimer) renderTimer = setTimeout(() => { renderTimer = 0; markSeen(); renderPage('tasks'); }, 300);
   });
   registerStatusItem(() => {
     const p = currentProject(); const n = p ? unseenCount(p.id) : 0;
@@ -43,8 +44,8 @@ export function initLogWatch() {
 
 export const logWatchActions = {
   'open-log-watch'() { S.tasks.view = 'flagged'; markSeen(); setPage('tasks'); renderStatusBar(); },
-  'log-watch-clear'() { clearHits(); renderPage(); renderStatusBar(); },
-  'log-hit-open'(d) { Object.assign(S.tasks, { id: d.source, view: 'live', filter: '' }); renderPage(); },
+  'log-watch-clear'() { clearHits(); renderPage('tasks'); renderStatusBar(); },
+  'log-hit-open'(d) { Object.assign(S.tasks, { id: d.source, view: 'live', filter: '' }); renderPage('tasks'); },
 };
 
 export function onLogWatchInput(el) {

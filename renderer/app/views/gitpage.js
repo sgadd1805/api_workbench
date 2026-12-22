@@ -1,9 +1,10 @@
 // Git page (S.page === 'git'; actions/gitpage.js): branches, tags and stashes on the left, the commit graph or an open
-// file's diff in the middle, and the working tree or the selected commit on the right. main/gitrepo.js runs git.
+// file's diff in the middle, and the working tree or the selected commit on the right. While the sidebar shows source
+// control (activity.js), the branches and the working tree are there instead. main/gitrepo.js runs git.
 import { esc } from '../../shared/html.js';
 import { sideBySideHtml, markWords } from '../../shared/diff.js';
 import { icon } from '../../shared/icons.js';
-import { currentProject } from '../store.js';
+import { currentProject, viewOpen } from '../store.js';
 import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pickedIn } from '../gitpage.js';
 import { layoutGraph } from '../gitgraph.js';
 
@@ -141,26 +142,46 @@ function operationHtml(pg) {
     <div class="spec-row">${btn('gp-op', 'Continue', '', { cls: 'btn-primary', off: off || left > 0, data: 'data-step="continue"' })}${o.operation === 'merge' ? '' : btn('gp-op', 'Skip this commit', '', { off, data: 'data-step="skip"' })}${btn('gp-op', 'Abort', 'Go back to how it was before', { off, data: 'data-step="abort"' })}</div></div>`;
 }
 
-function changesHtml(pg) {
-  const o = pg.overview, off = !!pg.busy, conflicts = conflicted(o), unstaged = unstagedFiles(o), staged = stagedFiles(o), cur = currentBranch(o);
+function filesHtml(pg) {
+  const o = pg.overview, off = !!pg.busy, conflicts = conflicted(o), unstaged = unstagedFiles(o), staged = stagedFiles(o);
   const small = (action, label, title) => `<button class="gp-more" data-action="${action}" title="${title}" ${off ? 'disabled' : ''}>${label}</button>`;
   const head = (title, n, extra = '') => `<div class="gp-list-head"><span class="grow">${title} <span class="hint">${n}</span></span>${extra}</div>`;
   const conflictRows = conflicts.map((f) => fileRow(pg, f, 'unstaged', '!', `<button class="btn-ghost small" data-action="gp-conflict-menu">Resolve ▾</button>`)).join('');
-  const pushed = pg.amend && cur?.upstream && !cur.gone && cur.ahead === 0;
-  const canCommit = !off && pg.message.trim() && (staged.length || pg.amend) && !conflicts.length;
-  return `${operationHtml(pg)}
-    <div class="gp-scroll" data-scroll="changes">
-      ${conflicts.length ? head('Conflicts', conflicts.length) + conflictRows : ''}
+  return `${conflicts.length ? head('Conflicts', conflicts.length) + conflictRows : ''}
       ${head('Not staged', unstaged.length, unstaged.length ? `${btn('gp-discard-all', 'Discard all', '', { off })}${btn('gp-stage-all', 'Stage all', '', { off })}` : '')}
       ${unstaged.map((f) => fileRow(pg, f, f.untracked ? 'untracked' : 'unstaged', f.untracked ? '?' : f.y, small('gp-file-menu', '⋯', 'More') + small('gp-stage', '+', 'Stage'))).join('')}
       ${head('Staged', staged.length, staged.length ? btn('gp-unstage-all', 'Unstage all', '', { off }) : '')}
       ${staged.map((f) => fileRow(pg, f, 'staged', f.x, small('gp-file-menu', '⋯', 'More') + small('gp-unstage', '−', 'Unstage'))).join('')}
-      ${o.files.length ? '' : '<p class="hint gp-pad">No changes: the working tree is clean.</p>'}
-    </div>
-    ${o.operation ? '' : `<div class="gp-commit"><textarea id="gp-message" rows="4" placeholder="Commit message (first line is the summary)" spellcheck="true">${esc(pg.message)}</textarea>
+      ${o.files.length ? '' : '<p class="hint gp-pad">No changes: the working tree is clean.</p>'}`;
+}
+
+function commitBoxHtml(pg) {
+  const o = pg.overview, off = !!pg.busy, staged = stagedFiles(o), cur = currentBranch(o);
+  const pushed = pg.amend && cur?.upstream && !cur.gone && cur.ahead === 0;
+  const canCommit = !off && pg.message.trim() && (staged.length || pg.amend) && !conflicted(o).length;
+  return o.operation ? '' : `<div class="gp-commit"><textarea id="gp-message" rows="4" placeholder="Commit message (first line is the summary)" spellcheck="true">${esc(pg.message)}</textarea>
       <label class="hint"><input type="checkbox" id="gp-amend" ${pg.amend ? 'checked' : ''} ${o.head ? '' : 'disabled'}/> Amend the last commit</label>
       ${pushed ? '<p class="warn-text">The last commit is already pushed. Amending it means a force push afterwards.</p>' : ''}
-      ${btn('gp-commit', pg.amend ? 'Amend commit' : `Commit${staged.length ? ` ${plural(staged.length, 'file')}` : ''}${o.detached ? '' : ` to ${esc(o.branch)}`}`, 'Ctrl+Enter / ⌘Enter in the message', { cls: 'btn-primary', off: !canCommit })}</div>`}`;
+      ${btn('gp-commit', pg.amend ? 'Amend commit' : `Commit${staged.length ? ` ${plural(staged.length, 'file')}` : ''}${o.detached ? '' : ` to ${esc(o.branch)}`}`, 'Ctrl+Enter / ⌘Enter in the message', { cls: 'btn-primary', off: !canCommit })}</div>`;
+}
+
+const changesHtml = (pg) => `${operationHtml(pg)}<div class="gp-scroll" data-scroll="changes">${filesHtml(pg)}</div>${commitBoxHtml(pg)}`;
+
+// What to show instead of a repository, or '' when there is one.
+function noRepoHtml(p) {
+  if (!p) return '<p class="hint">Select a project first.</p>';
+  if (!p.codeFolder) return `<p class="mb-8 hint">Choose the folder that holds this project's code.</p>${btn('gp-folder', 'Choose code folder…', '', { cls: 'btn-primary' })}`;
+  const pg = gitPage(p.codeFolder), notRepo = /not a git repository/i.test(pg.error);
+  if (pg.overview) return '';
+  return pg.error ? `<p class="mb-8 ${notRepo ? 'hint' : 'error-text'}">${notRepo ? `${esc(p.codeFolder)} is not a git repository yet.` : esc(pg.error)}</p><div class="spec-row wrap">${notRepo ? btn('gp-init', 'Create a repository here', 'git init', { cls: 'btn-primary' }) : btn('gp-refresh', 'Try again')}${btn('gp-folder', 'Choose another folder…')}</div>` : '<p class="hint">Reading the repository…</p>';
+}
+
+// The sidebar's Source control view.
+export function gitSideHtml() {
+  const p = currentProject(), none = noRepoHtml(p);
+  if (none) return `<div class="gp-pad">${none}</div>`;
+  const pg = gitPage(p.codeFolder);
+  return `${operationHtml(pg)}${commitBoxHtml(pg)}<div class="gp-scroll" data-scroll="side-git">${filesHtml(pg)}<div class="gp-refs">${refsHtml(pg)}</div></div>`;
 }
 
 // ---- right: the selected commit
@@ -180,14 +201,10 @@ function commitHtml(pg) {
 
 export function gitPageHtml() {
   const p = currentProject();
-  const head = (extra = '') => `<div class="page-head gp-head-bar"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Git${p ? `: ${esc(p.name)}` : ''}</h3>${extra}</div>`;
-  if (!p) return head() + '<p class="hint">Select a project first.</p>';
-  if (!p.codeFolder) return head() + `<p class="mb-8 hint">Choose the folder that holds this project's code.</p>${btn('gp-folder', 'Choose code folder…', '', { cls: 'btn-primary' })}`;
-  const pg = gitPage(p.codeFolder), o = pg.overview;
-  if (!o) {
-    const notRepo = /not a git repository/i.test(pg.error);
-    return head() + (pg.error ? `<p class="mb-8 ${notRepo ? 'hint' : 'error-text'}">${notRepo ? `${esc(p.codeFolder)} is not a git repository yet.` : esc(pg.error)}</p><div class="spec-row">${notRepo ? btn('gp-init', 'Create a repository here', 'git init', { cls: 'btn-primary' }) : btn('gp-refresh', 'Try again')}${btn('gp-folder', 'Choose another folder…')}</div>` : '<p class="hint">Reading the repository…</p>');
-  }
+  const head = (extra = '') => `<div class="page-head gp-head-bar"><h3>Git${p ? `: ${esc(p.name)}` : ''}</h3>${extra}</div>`;
+  const none = noRepoHtml(p);
+  if (none) return head() + none;
+  const pg = gitPage(p.codeFolder), o = pg.overview, side = viewOpen('git'), detail = pg.sel !== 'wip' || !side;
   const cur = currentBranch(o), off = !!pg.busy;
   const count = (n, arrow) => (n ? ` ${arrow}${n}` : '');
   const bar = `<span class="gp-branch" title="${esc(o.repo)}">⎇ ${o.detached ? `detached at ${esc(o.head.slice(0, 7))}` : esc(o.branch)}</span>
@@ -198,7 +215,7 @@ export function gitPageHtml() {
     ${btn('gp-branch', 'New branch', '', { off })}${btn('gp-stash', 'Stash', 'Put the uncommitted changes aside', { off: off || !o.files.length || !o.head })}
     ${btn('gp-select', `Changes (${o.files.length})`, 'Show uncommitted changes', { data: 'data-hash="wip"' })}${btn('gp-refresh', '↻', 'Refresh')}`;
   return head(bar) + `${pg.error ? `<div class="gp-error"><pre class="grow">${esc(pg.error)}</pre>${btn('gp-error-close', '✕', 'Dismiss')}</div>` : ''}
-    <div class="gp-wrap"><div class="gp-layout"><div class="gp-refs gp-scroll" data-scroll="refs">${refsHtml(pg)}</div>
+    <div class="gp-wrap"><div class="gp-layout${side ? ' gp-bare' : ''}${detail ? '' : ' gp-wide'}">${side ? '' : `<div class="gp-refs gp-scroll" data-scroll="refs">${refsHtml(pg)}</div>`}
       <div class="gp-main">${pg.diff ? diffHtml(pg) : `${graphBarHtml(pg)}<div class="gp-scroll" data-scroll="graph">${graphHtml(pg)}</div>`}</div>
-      <div class="gp-side">${pg.sel === 'wip' ? changesHtml(pg) : commitHtml(pg)}</div></div></div>`;
+      ${detail ? `<div class="gp-side">${pg.sel === 'wip' ? changesHtml(pg) : commitHtml(pg)}</div>` : ''}</div></div>`;
 }

@@ -1,8 +1,8 @@
 // Persistent data (DB) and UI state (S), plus every function that changes the DB's shape.
 //
 // DB shape:
-//   { settings: { sidebarWidth, sidebarMode: 'projects' | 'current' | 'history', openTabs: [requestId], activeTab: requestId | null,
-//                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (split, side panel, session toolbar),
+//   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null,
+//                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
 //                 ai: AI assistance on, aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page) },
 //     projects: [Project],
@@ -42,7 +42,10 @@ export const NEW_REQUEST_NAME = 'New request';
 export const DEFAULT_OPTIONS = { timeoutSec: 60, followRedirects: true };
 // split: 'row' (request | response) or 'column' (request above response); ratio: the request panel's share.
 export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', keyFile: '', pfxFile: '', passphrase: '', proxy: '', http2: false };
-export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false };
+// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
+// panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
+export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
+  barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5 };
 // Sections of the "Why did this fail?" / "Investigate" prompts (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
   request: true, requestBody: true, response: true, responseBody: true, spec: true, warnings: true, timing: true,
@@ -50,15 +53,18 @@ export const AI_PROMPT_DEFAULTS = {
   instructions: '',
 };
 
+export const viewOpen = (view) => !!DB.settings.layout?.barOpen && DB.settings.layout.view === view; // the sidebar shows it
+
 export const DB = { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
 
 export const S = {
-  page: 'request', // 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git'
+  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git'
   projectId: null, folderOpen: {}, projectOpen: {},
+  groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
   req: null,       // the active tab's request
   tabs: [],        // open request tabs, in tab-bar order: [Tab] (see newTab)
   compare: { mode: 'requests', slots: [null, null], results: [null, null], resTab: 'body', ab: { reqId: null, envA: null, envB: null, results: [null, null] } },
-  sidebarMode: 'projects', // 'projects' | 'current' | 'history'
+  panel: { logId: null, filter: '', level: 'all' }, // the bottom panel's Logs tab
   currentShowDone: false,  // Current view: the Done group is expanded
   notes: { id: null, preview: false, scope: 'project', filter: '', tag: '', popped: false }, // popped: shown in its own window (actions/notes.js)
   tokens: { id: null, test: null },
@@ -104,7 +110,9 @@ export const hasPendingSave = () => saveTimer !== null;
 // Fill in fields older/imported data may lack, so lookups and renders don't throw.
 export function normalizeDB(db) {
   db.settings ||= {};
-  db.settings.layout = { ...LAYOUT_DEFAULTS, ...db.settings.layout };
+  // Up to version 1 the sidebar showed one of its three lists at a time (sidebarMode); now each opens and closes.
+  db.settings.layout = { ...LAYOUT_DEFAULTS, ...(db.settings.sidebarMode && { sections: [db.settings.sidebarMode] }), ...db.settings.layout };
+  delete db.settings.sidebarMode;
   db.settings.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...db.settings.aiPrompt };
   db.settings.theme ||= 'dark';
   db.settings.zoom ||= 1;
@@ -330,13 +338,6 @@ export function closeTab(reqId) {
   return tab;
 }
 
-export function moveTab(reqId, toIndex) {
-  const i = S.tabs.findIndex((t) => t.id === reqId); if (i < 0) return;
-  const [tab] = S.tabs.splice(i, 1);
-  S.tabs.splice(Math.max(0, Math.min(toIndex, S.tabs.length)), 0, tab);
-  rememberTabs();
-}
-
 // Open tabs survive restarts (their responses don't).
 function rememberTabs() {
   DB.settings.openTabs = S.tabs.map((t) => t.id);
@@ -349,7 +350,7 @@ export function restoreTabs() {
   if (active) activateTab(active.id);
 }
 
-// ---- feature groups (sidebar → Current)
+// ---- feature groups (sidebar → Current work)
 export const feature = (id) => DB.features.find((f) => f.id === id) || null;
 export const openFeatures = () => DB.features.filter((f) => !f.done);
 export const featuresWith = (reqId) => DB.features.filter((f) => f.requestIds.includes(reqId));

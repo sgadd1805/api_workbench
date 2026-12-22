@@ -17,7 +17,7 @@ export function duration(run) {
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 }
 
-function stateHtml(run) {
+export function runStateHtml(run) {
   const [label, cls] = STATE[run.state] || [run.state, ''];
   return `<span class="task-state ${cls}">${esc(run.state === 'failed' && run.exitCode !== null ? `✗ exit ${run.exitCode}` : label)}</span>`;
 }
@@ -26,7 +26,7 @@ function facts(run) {
   return [duration(run), run.errors ? plural(run.errors, 'error line') : '', run.setId ? (run.pending ? (run.state === 'running' ? 'snapshot before it saved' : 'saving the snapshot after it…') : run.afterFailed ? '⚠ no snapshot after it' : 'snapshots') : '', run.logFailed ? '⚠ log incomplete' : ''].filter(Boolean).join(' · ');
 }
 
-const runRow = (run) => `<div class="db-result run-row" data-action="job-run-open" data-id="${esc(run.id)}" data-task="${esc(run.taskId)}" role="button" tabindex="0"><span class="grow">${esc(runWhen(run.startedAt))} <span class="hint">${esc(facts(run))}</span></span>${stateHtml(run)}</div>`;
+const runRow = (run) => `<div class="db-result run-row" data-action="job-run-open" data-id="${esc(run.id)}" data-task="${esc(run.taskId)}" role="button" tabindex="0"><span class="grow">${esc(runWhen(run.startedAt))} <span class="hint">${esc(facts(run))}</span></span>${runStateHtml(run)}</div>`;
 
 function settingsHtml(run) {
   const s = run.settings, g = s.git;
@@ -63,7 +63,7 @@ function runHtml(p, run) {
   const st = R(), sum = st.list?.find((x) => x.id === run.id) || run;
   const others = (st.list || []).filter((x) => x.id !== run.id && x.state !== 'running');
   const done = sum.state !== 'running' && !sum.pending;
-  return `<div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} All runs</button><b>${esc(runWhen(run.startedAt))}</b> ${stateHtml(sum)} <span class="hint">${esc(facts(sum))}</span><span class="grow"></span>
+  return `<div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} All runs</button><b>${esc(runWhen(run.startedAt))}</b> ${runStateHtml(sum)} <span class="hint">${esc(facts(sum))}</span><span class="grow"></span>
       <button class="btn-ghost small" data-action="job-run-delete" ${done ? '' : 'disabled'}>Delete</button></div>
     ${run.notes.map((n) => `<p class="warn-text">⚠ ${esc(n)}</p>`).join('')}
     ${settingsHtml(run)}

@@ -66,7 +66,7 @@ export function runnerPageHtml() {
       <td>${r.skipped ? '<span class="hint" title="Skipped at a breakpoint">–</span>' : r.passed ? '✓' : '✗'}</td><td>${R.rows?.length || R.iterations > 1 ? r.iteration : ''}</td>
       <td><span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span> <span data-action="open-req" data-id="${esc(r.reqId)}" class="link-btn">${esc(r.name)}</span>${r.edited ? ' <span class="hint" title="Edited at a breakpoint before sending">(edited)</span>' : ''}${r.skipped ? ' <span class="hint">skipped</span>' : ''}</td>
       <td>${r.status ?? '—'}</td><td>${r.time} ms ${slowBadgeHtml(r.slow, { short: true })}</td><td class="hint">${esc(r.failures.join(' · '))}${capturedNote(r.capturedDiff)}</td></tr>`).join('');
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Collection runner</h3></div>
+  return `<div class="page-head"><h3>Collection runner</h3></div>
     <div class="runner-form">
       <div class="spec-row"><label class="hint net-label" for="run-scope">Run</label>
         <select id="run-scope" class="grow">${scopes.map((o) => `<option value="${esc(o.value)}" ${o.value === R.scopeKey ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>

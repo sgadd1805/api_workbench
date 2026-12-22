@@ -26,10 +26,10 @@ function timelineSvg(tl) {
 export function loadPageHtml() {
   const L = S.load;
   const loc = L.reqId && findReq(L.reqId);
-  if (!loc) return '<div class="page-head"><button class="btn-ghost small" data-action="close-page">' + icon('back') + ' Back</button><h3>Load test</h3></div><p class="hint">Open a request, then choose Load test from its ⋯ menu or the command palette.</p>';
+  if (!loc) return '<div class="page-head"><h3>Load test</h3></div><p class="hint">Open a request, then choose Load test from its ⋯ menu or the command palette.</p>';
   const st = L.stats;
   const stat = (label, value) => `<div class="load-stat"><div class="hint">${label}</div><div class="load-value">${value}</div></div>`;
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Load test: <span class="method-tag m-${esc(loc.r.method)}">${esc(loc.r.method)}</span> ${esc(loc.r.name)}</h3></div>
+  return `<div class="page-head"><h3>Load test: <span class="method-tag m-${esc(loc.r.method)}">${esc(loc.r.method)}</span> ${esc(loc.r.name)}</h3></div>
     <div class="spec-row">
       <label class="hint" for="load-total">Requests</label><input type="text" id="load-total" value="${L.total}" class="w-70" ${L.durationSec ? 'disabled' : ''}/>
       <label class="hint" for="load-duration">or for</label><input type="text" id="load-duration" value="${L.durationSec || ''}" placeholder="—" class="w-50"/><span class="hint">seconds</span>

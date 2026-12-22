@@ -9,13 +9,13 @@ import { openModal } from '../modal.js';
 import { setPage } from './core.js';
 import { sendToTool } from './layout.js';
 
-const changed = () => { saveDB(); renderPage(); };
+const changed = () => { saveDB(); renderPage('tokens'); };
 
 export function openTokenSources(id) { if (id) S.tokens.id = id; S.tokens.test = null; setPage('tokens'); }
 
 export const tokenActions = {
   'open-tokens'(d) { openTokenSources(d?.id); },
-  'ts-open'(d) { S.tokens.id = d.id; S.tokens.test = null; renderPage(); },
+  'ts-open'(d) { S.tokens.id = d.id; S.tokens.test = null; renderPage('tokens'); },
   'ts-new'() { const t = newTokenSource(); DB.tokenSources.push(t); S.tokens.id = t.id; S.tokens.test = null; changed(); document.getElementById('ts-name')?.select(); },
   'ts-duplicate'() {
     const src = selectedTokenSource(); if (!src) return;
@@ -38,12 +38,12 @@ export const tokenActions = {
   },
   async 'ts-test'() {
     const src = selectedTokenSource(); if (!src) return;
-    S.tokens.test = null; renderPage();
+    S.tokens.test = null; renderPage('tokens');
     try { S.tokens.test = { id: src.id, ...(await getToken(src.id, currentProject(), { force: true })) }; }
     catch (err) { S.tokens.test = { id: src.id, error: err.message }; }
-    renderPage();
+    renderPage('tokens');
   },
-  'ts-forget'() { const src = selectedTokenSource(); if (src) { forgetTokens(src.id); renderPage(); } },
+  'ts-forget'() { const src = selectedTokenSource(); if (src) { forgetTokens(src.id); renderPage('tokens'); } },
   // Token inspector line (views/tokenchip.js)
   'token-inspect'() { const loc = S.req && findReq(S.req.id); const t = loc && bearerOf(buildRequest(loc).headers); if (t) sendToTool('jwt', t); },
   async 'token-refresh'() {
@@ -68,6 +68,6 @@ export function onTokenSourceChange(el) {
   const src = selectedTokenSource(); if (!src) return false;
   if (el.id === 'ts-method') { src.method = el.value; forgetTokens(src.id); changed(); return true; }
   if (el.name === 'ts_body_type') { src.body.type = el.value; forgetTokens(src.id); changed(); return true; }
-  if (el.id === 'ts-name') { renderPage(); return true; } // refresh the list label once editing is done
+  if (el.id === 'ts-name') { renderPage('tokens'); return true; } // refresh the list label once editing is done
   return false;
 }

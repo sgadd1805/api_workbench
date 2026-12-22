@@ -53,49 +53,70 @@
   <div id="app">
     <div id="topbar" class="topbar"></div>
     <div class="main">
+      <!-- Icons that choose the sidebar's view (renderer/app/views/activity.js) -->
+      <nav id="activity-bar" class="activity-bar" aria-label="Views"></nav>
       <div class="sidebar" id="sidebar">
-        <div class="sidebar-header sidebar-modes">
-          <button class="sidebar-mode" data-action="sidebar-mode" data-mode="projects">Projects</button>
-          <button class="sidebar-mode" data-action="sidebar-mode" data-mode="current" title="Requests you're working on, grouped by feature">Current</button>
-          <button class="sidebar-mode" data-action="sidebar-mode" data-mode="history">History</button>
+        <div id="requests-view" class="side-view">
+          <section class="side-section" data-section="projects">
+            <button class="side-section-head" data-action="sidebar-section" data-mode="projects">Projects</button>
+            <div id="projects-pane" class="sidebar-pane">
+              <div class="sidebar-new-project">
+                <input type="text" id="new-project-input" placeholder="New project…" />
+                <button class="btn-primary small" data-action="new-project">+</button>
+              </div>
+              <div id="sidebar-list" class="sidebar-list"></div>
+            </div>
+          </section>
+          <!-- renderer/app/views/current.js -->
+          <section class="side-section" data-section="current">
+            <button class="side-section-head" data-action="sidebar-section" data-mode="current" title="Requests you're working on, grouped by feature">Current work</button>
+            <div id="current-pane" class="sidebar-pane">
+              <div class="sidebar-new-project">
+                <input type="text" id="new-feature-input" placeholder="New feature…" />
+                <button class="btn-primary small" data-action="new-feature" title="Add a feature group">+</button>
+              </div>
+              <div id="current-list" class="sidebar-list"></div>
+            </div>
+          </section>
+          <!-- renderer/app/views/history.js -->
+          <section class="side-section" data-section="history">
+            <button class="side-section-head" data-action="sidebar-section" data-mode="history">History</button>
+            <div id="history-pane" class="sidebar-pane">
+              <div class="sidebar-new-project"><input type="text" id="history-search" placeholder="Search: method, URL, status…" spellcheck="false" /></div>
+              <div id="history-list" class="sidebar-list"></div>
+              <div class="history-footer"><span id="history-count" class="hint"></span><button class="btn-ghost small" data-action="history-clear">Clear history</button></div>
+            </div>
+          </section>
         </div>
-        <div id="projects-pane" class="sidebar-pane">
-          <div class="sidebar-new-project">
-            <input type="text" id="new-project-input" placeholder="New project…" />
-            <button class="btn-primary small" data-action="new-project">+</button>
-          </div>
-          <div id="sidebar-list" class="sidebar-list"></div>
-        </div>
-        <!-- renderer/app/views/current.js -->
-        <div id="current-pane" class="sidebar-pane" style="display:none">
-          <div class="sidebar-new-project">
-            <input type="text" id="new-feature-input" placeholder="New feature…" />
-            <button class="btn-primary small" data-action="new-feature" title="Add a feature group">+</button>
-          </div>
-          <div id="current-list" class="sidebar-list"></div>
-        </div>
-        <!-- renderer/app/views/history.js -->
-        <div id="history-pane" class="sidebar-pane" style="display:none">
-          <div class="sidebar-new-project"><input type="text" id="history-search" placeholder="Search: method, URL, status…" spellcheck="false" /></div>
-          <div id="history-list" class="sidebar-list"></div>
-          <div class="history-footer"><span id="history-count" class="hint"></span><button class="btn-ghost small" data-action="history-clear">Clear history</button></div>
-        </div>
+        <!-- The other views: source control, database, run, tools -->
+        <div id="other-view" class="side-view"></div>
       </div>
       <div class="sidebar-resize-handle" id="sidebar-resize"></div>
       <div class="content">
-        <div id="welcome" class="welcome">
-          <h2>API Workbench</h2>
-          <p>Create or select a project to get started.</p>
+        <!-- One or two groups of tabs (renderer/app/groups.js, views/editors.js) -->
+        <div id="editors" class="editors">
+          <div class="editor-group" data-group="0"><div class="tab-bar"><div class="tab-strip" role="tablist" aria-label="Open tabs"></div><button class="tab-bar-btn" data-action="tab-other-side" data-group="0"></button></div><div class="editor-body"></div></div>
+          <div id="group-handle" class="split-handle group-handle" title="Drag to resize"></div>
+          <div class="editor-group" data-group="1"><div class="tab-bar"><div class="tab-strip" role="tablist" aria-label="Open tabs, right side"></div><button class="tab-bar-btn" data-action="tab-other-side" data-group="1"></button></div><div class="editor-body"></div></div>
         </div>
-        <div id="tab-bar" class="tab-bar" style="display:none"></div>
-        <!-- Request and response, side by side or stacked (renderer/app/views/layout.js) -->
-        <div id="workspace" class="workspace" style="display:none">
-          <div id="request-panel" class="request-panel"></div>
-          <div id="split-handle" class="split-handle" title="Drag to resize · double-click to switch side-by-side / stacked"></div>
-          <div id="response-panel" class="response-panel"></div>
+        <!-- Terminal, logs, runs, network, messages (renderer/app/views/panel.js) -->
+        <div id="panel-resize" class="panel-resize-handle" style="display:none"></div>
+        <div id="bottom-panel" class="bottom-panel" style="display:none">
+          <div id="panel-head" class="panel-head"></div>
+          <div id="terminal-panel" class="terminal-panel" style="display:none"></div>
+          <div id="panel-body" class="panel-body"></div>
         </div>
-        <div id="compare-layout"></div>
-        <div id="page-panel" class="page-panel" style="display:none"></div>
+        <!-- Screens no tab shows right now -->
+        <div id="parked" hidden>
+          <div id="welcome" class="welcome"></div>
+          <!-- Request and response, side by side or stacked (renderer/app/views/layout.js) -->
+          <div id="workspace" class="workspace" style="display:none">
+            <div id="request-panel" class="request-panel"></div>
+            <div id="split-handle" class="split-handle" title="Drag to resize · double-click to switch side-by-side / stacked"></div>
+            <div id="response-panel" class="response-panel"></div>
+          </div>
+          <div id="compare-layout"></div>
+        </div>
       </div>
       <div id="side-resize" class="side-resize-handle" style="display:none"></div>
       <!-- Right-hand panel: Spec / Git / Notes / Tools (renderer/app/views/layout.js) -->
@@ -107,7 +128,6 @@
         <div id="side-tools" class="side-body side-tools"></div>
       </aside>
     </div>
-    <div id="terminal-panel" class="terminal-panel" style="display:none"></div>
     <div id="status-bar" class="status-bar"></div>
   </div>
   <div id="modal-root"></div>

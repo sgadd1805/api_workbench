@@ -277,7 +277,7 @@
     },
     "features": {
       "type": "array",
-      "description": "Feature groups (sidebar → Current). Requests are referenced as \"Folder/Request name\" or \"Request name\".",
+      "description": "Feature groups (sidebar → Current work). Requests are referenced as \"Folder/Request name\" or \"Request name\".",
       "items": {
         "type": "object",
         "required": [

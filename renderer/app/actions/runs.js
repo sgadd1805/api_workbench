@@ -2,14 +2,16 @@
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, currentProject } from '../store.js';
-import { renderPage } from '../views/index.js';
+import { showing } from '../groups.js';
+import { renderPage, renderPanel } from '../views/index.js';
+import { panelShows } from '../views/panel.js';
 import { runLogHtml, runLogNote, runWhen } from '../views/runs.js';
 import { openModal } from '../modal.js';
 
 const R = () => S.runs;
 const api = () => window.electronAPI;
-const visible = () => S.page === 'tasks' && S.tasks.view === 'runs';
-const rerender = () => { if (visible()) renderPage(); };
+const visible = () => (showing('tasks') && S.tasks.view === 'runs') || panelShows('runs');
+const rerender = () => { if (S.tasks.view === 'runs') renderPage('tasks'); if (panelShows('runs')) renderPanel(); };
 const closed = { id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '', error: '' };
 
 export async function loadRuns() {
@@ -52,10 +54,10 @@ async function work(key, busy, ask) {
 
 export const runActions = {
   async 'job-run-open'(d) {
-    Object.assign(R(), closed, { id: d.id }); renderPage();
+    Object.assign(R(), closed, { id: d.id }); renderPage('tasks');
     await loadRun(); await loadLog();
   },
-  'job-run-close'() { Object.assign(R(), closed); renderPage(); },
+  'job-run-close'() { Object.assign(R(), closed); renderPage('tasks'); },
   'job-run-changes'() { return work('changes', 'Comparing…', () => api().jobRunChanges(ref(R().id))); },
   'job-run-compare'() { const a = ref(R().id), b = ref(R().other); if (a && b) return work('compared', 'Comparing…', () => api().jobRunCompare({ a, b })); },
   'job-run-delete'() {
@@ -76,7 +78,7 @@ export function onRunInput(el) {
 }
 export function onRunChange(el) {
   if (el.id === 'run-level') { R().level = el.value; loadLog(); return true; }
-  if (el.id === 'run-other') { Object.assign(R(), { other: el.value, compared: null }); renderPage(); return true; }
+  if (el.id === 'run-other') { Object.assign(R(), { other: el.value, compared: null }); renderPage('tasks'); return true; }
   return el.id === 'run-filter';
 }
 

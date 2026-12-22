@@ -3,7 +3,6 @@ import { esc } from '../../shared/html.js';
 import { DB, S, currentProject } from '../store.js';
 import { tokenSource, cachedToken } from '../tokens.js';
 import { kvRows } from './kv.js';
-import { icon } from '../../shared/icons.js';
 
 const METHODS = ['POST', 'GET', 'PUT'];
 const BODY_TYPES = [['none', 'none'], ['raw', 'raw'], ['json', 'JSON'], ['form', 'form (urlencoded)']];
@@ -44,7 +43,7 @@ export function tokensPageHtml() {
   const used = (id) => DB.projects.reduce((n, p) => n + [p.auth, ...p.folders.map((f) => f.auth), ...[...p.requests, ...p.folders.flatMap((f) => f.requests)].map((r) => r.auth)].filter((a) => a?.type === 'token' && a.sourceId === id).length, 0);
   const list = DB.tokenSources.map((t) => `<div class="sidebar-item${t === src ? ' active' : ''}" data-action="ts-open" data-id="${esc(t.id)}">
       <span class="item-name">${esc(t.name)}</span><span class="hint">${used(t.id) || ''}</span></div>`).join('');
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Token sources</h3></div>
+  return `<div class="page-head"><h3>Token sources</h3></div>
     <p class="mb-10 hint">Requests that fetch an access token. Use one from a request's, folder's or project's Auth → <b>token source</b>.
       Sources are shared by all projects and aren't included in collection exports.</p>
     <div class="row gap-14 items-start">

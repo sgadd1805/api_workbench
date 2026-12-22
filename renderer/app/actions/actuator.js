@@ -28,11 +28,11 @@ async function call(path, { method = 'GET', body } = {}) {
 async function load(tab = A().tab) {
   if (!A().base.trim()) return notify('Enter the Actuator address', 'error');
   Object.assign(A(), { loading: true, error: '' });
-  renderPage();
+  renderPage('actuator');
   const res = await call(ENDPOINT[tab]);
   Object.assign(A(), { loading: false, error: res.ok ? '' : res.error });
   if (res.ok) A().data[tab] = res.json;
-  renderPage();
+  renderPage('actuator');
 }
 
 async function setLevel(name, level) {
@@ -62,7 +62,7 @@ export const actuatorActions = {
     if (A().base) load();
   },
   'act-load'() { const p = currentProject(); if (p) { p.actuatorBase = A().base; saveDB(); } A().data = {}; load(); },
-  'act-tab'(d) { A().tab = d.tab; A().filter = ''; if (!A().data[d.tab] && A().base) load(d.tab); else renderPage(); },
+  'act-tab'(d) { A().tab = d.tab; A().filter = ''; if (!A().data[d.tab] && A().base) load(d.tab); else renderPage('actuator'); },
   async 'act-reset-all'() {
     const entries = Object.entries(A().changed);
     let ok = 0;
@@ -113,12 +113,12 @@ export async function onActuatorChange(el) {
     if (await setLevel(name, level)) { notify(`${name} → ${level || 'inherit'}`); load('loggers'); }
     return true;
   }
-  if (el.id === 'act-internal') { A().showInternal = el.checked; renderPage(); return true; }
-  if (el.id === 'act-only-configured') { A().onlyConfigured = el.checked; renderPage(); return true; }
-  if (el.classList.contains('act-pick')) { if (el.checked) A().picked.add(el.dataset.key); else A().picked.delete(el.dataset.key); renderPage(); return true; }
+  if (el.id === 'act-internal') { A().showInternal = el.checked; renderPage('actuator'); return true; }
+  if (el.id === 'act-only-configured') { A().onlyConfigured = el.checked; renderPage('actuator'); return true; }
+  if (el.classList.contains('act-pick')) { if (el.checked) A().picked.add(el.dataset.key); else A().picked.delete(el.dataset.key); renderPage('actuator'); return true; }
   if (el.id === 'act-pick-all') {
     for (const box of document.querySelectorAll('.act-pick')) { if (el.checked) A().picked.add(box.dataset.key); else A().picked.delete(box.dataset.key); }
-    renderPage(); return true;
+    renderPage('actuator'); return true;
   }
   return false;
 }
@@ -127,7 +127,7 @@ export function onActuatorInput(el) {
   if (el.id === 'act-base') { A().base = el.value; return true; }
   if (el.id === 'act-filter') {
     A().filter = el.value; const at = el.selectionStart;
-    renderPage(); const again = document.getElementById('act-filter'); again?.focus(); again?.setSelectionRange(at, at);
+    renderPage('actuator'); const again = document.getElementById('act-filter'); again?.focus(); again?.setSelectionRange(at, at);
     return true;
   }
   return el.id === 'act-new-logger';

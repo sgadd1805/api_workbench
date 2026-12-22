@@ -1,0 +1,118 @@
+// The editor area (groups.js): puts what each group shows into it. Every page has one element of its own, and so does the
+// request editor, moved to the group that shows it. A second request on screen is a still copy until it's clicked.
+import { $, esc } from '../../shared/html.js';
+import { icon } from '../../shared/icons.js';
+import { DB, S, findReq, tabFor, methodLabel } from '../store.js';
+import { isReq, idOf, liveGroup, reqKey } from '../groups.js';
+import { welcomeHtml } from './welcome.js';
+import { scrollsOf, applyScrolls } from './keep.js';
+
+// Every page a tab can show: its tab's title and icon.
+export const PAGE_INFO = { compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'],
+  settings: ['Settings', 'gear'], tokens: ['Token sources', 'key'], tasks: ['Tasks & logs', 'run'], runner: ['Collection runner', 'run'], load: ['Load test', 'gauge'], fuzz: ['Fuzz from spec', 'warning'],
+  audio: ['Audio', 'audio'], database: ['Database', 'database'], git: ['Git graph', 'git'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
+
+// ---- tab strips
+const mac = globalThis.navigator?.platform?.startsWith('Mac');
+const closeBtn = (key) => `<button class="req-tab-close" data-action="close-tab" data-key="${esc(key)}" title="Close tab (${mac ? '⌘' : 'Ctrl+'}W)">${icon('close')}</button>`;
+
+function tabHtml(key, active) {
+  const cls = `req-tab${active ? ' active' : ''}`;
+  if (!isReq(key)) {
+    const [title, ico] = PAGE_INFO[idOf(key)] || [idOf(key), 'file'];
+    return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(title)}">${icon(ico, { size: 13 })}<span class="req-tab-name">${esc(title)}</span>${closeBtn(key)}</div>`;
+  }
+  const loc = findReq(idOf(key)), t = tabFor(idOf(key)); if (!loc || !t) return '';
+  const { p, f, r } = loc;
+  const status = t.sending ? '<span class="req-tab-status sending" title="Sending…"></span>'
+    : t.unseen ? `<span class="req-tab-status ${t.response?.error || t.response?.status >= 400 ? 'err' : 'ok'}" title="New response"></span>` : '';
+  return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(`${[p.name, f?.name].filter(Boolean).join(' / ')}\n${r.method} ${r.url}`)}">
+      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="req-tab-name">${esc(r.name)}</span>${status}${closeBtn(key)}</div>`;
+}
+
+export function renderTabBar() {
+  for (const [i, el] of [...document.querySelectorAll('#editors .tab-bar')].entries()) {
+    const g = S.groups[i], strip = el.querySelector('.tab-strip');
+    el.style.display = g?.tabs.length ? '' : 'none';
+    if (!g) { strip.innerHTML = ''; continue; }
+    strip.innerHTML = g.tabs.map((k) => tabHtml(k, k === g.active)).join('') + `<button class="req-tab-new" data-action="new-tab" data-group="${i}" title="New request">+</button>`;
+    const two = S.groups.length > 1, move = el.querySelector('[data-action="tab-other-side"]');
+    move.title = two ? 'Move this tab to the other side' : 'Split: move this tab to its own side';
+    move.innerHTML = icon('split', { size: 15 }); move.setAttribute('aria-label', move.title);
+    move.disabled = !two && g.tabs.length < 2;
+    strip.querySelector('.req-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+// ---- what each group shows
+const hosts = new Map(); // page → { el, top: its scroll position while it's off screen }
+function hostOf(page) {
+  if (!hosts.has(page)) {
+    const el = document.createElement('div');
+    el.className = 'page-panel'; el.dataset.page = page;
+    hosts.set(page, { el, top: 0 });
+  }
+  return hosts.get(page);
+}
+export const pageEl = (page) => (hosts.get(page)?.el.isConnected ? hosts.get(page).el : null);
+export const visiblePages = () => S.groups.map((g) => g.active).filter((k) => k && !isReq(k)).map(idOf);
+
+// A picture of a request that isn't the live one: the real panels drawn for it, copied, with nothing to click or tab to.
+export function stillCopy(id, draw) {
+  const keep = S.req;
+  S.req = findReq(id).r;
+  let copy;
+  try { draw(); copy = $('workspace').cloneNode(true); } finally { S.req = keep; }
+  copy.classList.add('still'); copy.style.display = '';
+  copy.dataset.still = id;
+  for (const el of [copy, ...copy.querySelectorAll('*')]) {
+    el.removeAttribute('id');
+    if (el.dataset.action) delete el.dataset.action;
+    if (el.matches('input, select, textarea, button, a, summary, [tabindex]')) el.tabIndex = -1;
+  }
+  return copy;
+}
+
+export function renderEditors(draw) {
+  const groups = document.querySelectorAll('#editors .editor-group'), live = liveGroup(), two = S.groups.length > 1;
+  const wanted = S.groups.map((g, i) => {
+    if (!g.active) return $('welcome');
+    if (isReq(g.active)) return i === live ? $('workspace') : stillCopy(idOf(g.active), draw);
+    return g.active === 'p:compare' ? $('compare-layout') : hostOf(idOf(g.active)).el;
+  });
+  $('group-handle').style.display = two ? '' : 'none';
+  const ratio = Math.min(0.85, Math.max(0.15, DB.settings.layout.groupRatio));
+  for (const [i, el] of groups.entries()) {
+    el.style.display = S.groups[i] ? '' : 'none';
+    el.style.flex = two ? `${i ? 1 - ratio : ratio} 1 0` : '';
+    el.classList.toggle('focused', two && i === S.focus);
+    const body = el.querySelector('.editor-body'), want = wanted[i];
+    for (const old of [...body.children]) {
+      if (old === want) continue;
+      if (old.dataset.still) {
+        if (want?.dataset.still === old.dataset.still) { const s = scrollsOf(old); old.replaceWith(want); applyScrolls(want, s); } else old.remove();
+        continue;
+      }
+      if (wanted.includes(old)) continue; // moves to the other group
+      const host = old.dataset.page && hosts.get(old.dataset.page);
+      if (host) { host.top = old.scrollTop; old.innerHTML = ''; }
+      $('parked').append(old);
+    }
+    if (want && want.parentElement !== body) body.append(want);
+  }
+  const welcome = !S.groups[0]?.active;
+  if (welcome) $('welcome').innerHTML = welcomeHtml();
+}
+
+// Puts a page back where it was scrolled to, once it has its content again.
+export function restoreScroll(page) { const h = hosts.get(page); if (h?.top) { h.el.scrollTop = h.top; h.top = 0; } }
+
+// The two sides' copies swap when focus moves between two requests: keep both where they were scrolled to.
+export function swappingFocus(change) {
+  const still = document.querySelector('.workspace.still'), ws = $('workspace');
+  const a = still && scrollsOf(still), b = scrollsOf(ws), was = S.req && reqKey(S.req.id);
+  change();
+  if (a) applyScrolls(ws, a);
+  const now = document.querySelector('.workspace.still');
+  if (now && reqKey(now.dataset.still) === was) applyScrolls(now, b);
+}

@@ -1,4 +1,4 @@
-// Sidebar → Current: feature groups of in-progress requests.
+// Sidebar → Current work: feature groups of in-progress requests.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, feature, addFeature, deleteFeature, addToFeature, removeFromFeature, activateTab } from '../store.js';

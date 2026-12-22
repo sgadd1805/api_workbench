@@ -4,6 +4,7 @@
 import { notify } from '../../shared/notify.js';
 import { copyText, flashDone } from '../../shared/html.js';
 import { DB, S, currentProject, saveDB } from '../store.js';
+import { showing } from '../groups.js';
 import { renderPage } from '../views/index.js';
 import { renderStatusBar } from '../views/layout.js';
 import { clock } from '../views/audio.js';
@@ -11,7 +12,7 @@ import { setPage } from './core.js';
 
 const A = () => S.audio;
 const api = () => window.electronAPI;
-const rerender = () => { if (S.page === 'audio') renderPage(); };
+const rerender = () => { renderPage('audio'); };
 let wired = false, timer = null;
 
 // The recording's time, on the page and in the status bar, without re-rendering either.
@@ -115,7 +116,7 @@ export const audioActions = {
   async 'audio-decode'(d) {
     const a = A();
     if (a.decoding) return;
-    if (S.page !== 'audio') { wire(); setPage('audio'); if (!a.status) await refreshStatus(); }
+    if (!showing('audio')) { wire(); setPage('audio'); if (!a.status) await refreshStatus(); }
     a.decoding = true; rerender();
     try {
       const r = await api().audioDecode({ file: d?.file || undefined, baud: baud() });
