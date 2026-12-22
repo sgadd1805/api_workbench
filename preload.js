@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onJobRun: (cb) => { ipcRenderer.on('job-run', (_e, msg) => cb(msg)); },
   // main/meetings.js
   meeting: (op, args) => (/^[a-z]+$/.test(op) ? inv(`meeting-${op}`, args) : Promise.reject(new Error('Unknown'))),
+  onMeetingProgress: (cb) => { ipcRenderer.on('meeting-progress', (_e, p) => cb(p)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),

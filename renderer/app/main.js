@@ -5,7 +5,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initCommands, followCommands, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { renderStatusBar, renderPage, renderPanel, registerStatusItem } from './views/index.js';
 import { initTasks, onTasksChanged, taskInfo } from './tasks.js';
@@ -69,6 +69,7 @@ onRenderAll(() => { followFolder(); followCommands(); }); followFolder();
 initFiles();
 initCommands();
 initMeetings();
+initTranscripts();
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon

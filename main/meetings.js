@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { oggWriter, secondsOf } = require('./oggopus');
 const { replaceFile } = require('./fsutil');
+const { createTranscripts } = require('./transcript');
 
 const TRACKS = ['mix', 'me', 'others'], ARMED_MS = 90 * 1000; // long enough to answer the system's questions
 const ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
@@ -71,13 +72,15 @@ function createMeetings({ dir, now = () => new Date() }) {
       const tracks = TRACKS.filter((t) => fs.existsSync(path.join(folder, `${t}.ogg`))); if (!tracks.length) return [];
       if (info.seconds == null) { info.seconds = lengthOf(folder, tracks); info.cut = true; try { save(folder, { ...info, tracks }); } catch { /* read-only */ } }
       const bytes = fs.readdirSync(folder).reduce((n, f) => { try { return n + fs.statSync(path.join(folder, f)).size; } catch { return n; } }, 0);
-      return [{ id, title: String(info.title || ''), started: info.started || 0, seconds: info.seconds, cut: !!info.cut, tracks, bytes }];
+      return [{ id, title: String(info.title || ''), started: info.started || 0, seconds: info.seconds, cut: !!info.cut, tracks, bytes, transcript: fs.existsSync(path.join(folder, 'transcript.md')) }];
     });
   }
-  function rename({ id, title }) { const folder = folderOf(id), info = JSON.parse(fs.readFileSync(infoFile(folder), 'utf8')); save(folder, { ...info, title: String(title).slice(0, 200) }); return {}; }
+  const infoOf = (id) => JSON.parse(fs.readFileSync(infoFile(folderOf(id)), 'utf8'));
+  const tracksOf = (id) => { if (current?.id === id) throw new Error('Stop the recording first'); return TRACKS.filter((t) => fs.existsSync(path.join(folderOf(id), `${t}.ogg`))); };
+  function rename({ id, title }) { save(folderOf(id), { ...infoOf(id), title: String(title).slice(0, 200) }); return {}; }
   function remove({ id }) { const folder = folderOf(id); if (current?.id === id) throw new Error('Stop the recording first'); fs.rmSync(folder, { recursive: true, force: true }); return {}; }
   const read = ({ id, track }) => ({ bytes: fs.readFileSync(fileOf(id, track)) });
-  return { start, write, finish, list, rename, remove, read, fileOf, folderOf, recording: () => current?.id || null };
+  return { start, write, finish, list, rename, remove, read, fileOf, folderOf, infoOf, tracksOf, recording: () => current?.id || null };
 }
 
 // Copies a track to where the person chose. Another kind of file than .ogg is made by ffmpeg, when it's there.
@@ -92,8 +95,10 @@ function register(ipcMain) {
   const { app, dialog, shell, session, systemPreferences, powerSaveBlocker } = require('electron');
   const { capture, isAppPage } = require('./security');
   const { findExecutable } = require('./audio');
-  let made = null, awake = null;
+  const whisper = require('./whisper');
+  let made = null, awake = null, texts = null, checking = null;
   const meetings = () => (made ||= createMeetings({ dir: path.join(app.getPath('userData'), 'recordings') }));
+  const transcripts = (e) => (texts ||= createTranscripts({ meetings: meetings(), whisper, progress: (p) => { if (!e.sender.isDestroyed()) e.sender.send('meeting-progress', p); } }));
   const rest = () => { if (awake != null) powerSaveBlocker.stop(awake); awake = null; };
   const handle = (name, fn) => ipcMain.handle(name, async (e, args = {}) => { try { return { ok: true, ...(await fn(args, e)) }; } catch (err) { return { ok: false, error: err.message }; } });
 
@@ -112,9 +117,17 @@ function register(ipcMain) {
   handle('meeting-finish', () => { rest(); return { meeting: meetings().finish() }; });
   handle('meeting-list', () => ({ meetings: meetings().list(), convert: !!findExecutable('ffmpeg'), platform: process.platform }));
   handle('meeting-rename', (args) => meetings().rename(args));
-  handle('meeting-remove', (args) => meetings().remove(args));
+  handle('meeting-remove', (args) => { texts?.end(args.id); return meetings().remove(args); });
   handle('meeting-read', (args) => meetings().read(args));
   handle('meeting-reveal', ({ id }) => { shell.showItemInFolder(path.join(meetings().folderOf(id), 'info.json')); return {}; });
+  // Speech to text: begin, then every part of every track as sound, then write.
+  handle('meeting-textbegin', (args, e) => transcripts(e).begin(args));
+  handle('meeting-textpart', (args, e) => transcripts(e).part(args));
+  handle('meeting-textsound', (args, e) => transcripts(e).sound(args));
+  handle('meeting-textwrite', (args, e) => transcripts(e).write(args));
+  handle('meeting-textend', ({ id }) => (texts?.end(id || texts.running()), {}));
+  handle('meeting-textread', (args, e) => transcripts(e).read(args));
+  handle('meeting-whispercheck', async (settings) => { checking?.abort(); checking = new AbortController(); return whisper.check(settings, { signal: checking.signal }); });
   handle('meeting-export', async ({ id, track, name }) => {
     const from = meetings().fileOf(id, track), ffmpeg = findExecutable('ffmpeg');
     const { filePath, canceled } = await dialog.showSaveDialog({ title: 'Export recording', defaultPath: `${String(name).replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim() || 'recording'}.ogg`,
@@ -125,7 +138,7 @@ function register(ipcMain) {
     await convert(from, to, ffmpeg);
     return { file: to };
   });
-  app.on('before-quit', () => { if (made?.recording()) made.finish(); });
+  app.on('before-quit', () => { if (made?.recording()) made.finish(); texts?.end(texts.running()); checking?.abort(); });
 }
 
 module.exports = { createMeetings, convert, register };

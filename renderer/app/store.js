@@ -5,7 +5,8 @@
 //                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
 //                 ai: AI assistance on, aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
-//                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js) },
+//                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
+//                          whisper: { kind: 'cpp' | 'python' | 'server', program, model, url, language } (actions/transcripts.js) },
 //     projects: [Project],
 //     features: [Feature],
 //     notes: [Note],
@@ -87,6 +88,7 @@ export const S = {
   runner: { scopeKey: '', envId: null, iterations: 1, delayMs: 0, stopOnFailure: false, rows: null, dataName: '', running: false, stop: false, results: [], label: '',
     breakpoints: new Set(), stepMode: false, pauseNext: false, paused: null, overrides: {}, at: null }, // breakpoints: request ids to pause before; paused: the step waiting (actions/runner.js) // Tasks page: selected task / log source and log view // Token sources page: source being edited, last Test result // Notes side tab: open note, Markdown preview, list scope
   meetings: { list: null, mics: [], now: null, starting: false, open: null, track: 'mix', convert: false, platform: '' }, // Audio page: meeting recordings (actions/meetings.js); now: the one under way
+  transcripts: { setup: false, testing: false, tested: null, job: null, open: null }, // Audio page: speech to text (actions/transcripts.js); job: { id, done, step }, open: the transcript shown
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
   database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '' }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
