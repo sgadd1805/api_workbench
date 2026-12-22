@@ -342,6 +342,11 @@ A snapshot set saves the rows of several queries at one moment, to compare befor
 
 `keys` are the columns that together identify a row; changes in `ignore` columns don't count. Repeated or empty keys,
 different columns and results over 50,000 rows are errors, and no rows on both sides is reported as nothing compared.
+
+Add `"against": "New jobs"` to a query to compare its rows with another query's, for a new version of a job that writes to
+another table. Every snapshot saves both. Rows are matched by the same `keys`, and both queries must return the same column
+names, so rename them with `AS` where they differ. Values are compared as text: cast them if the column types differ.
+
 The saved rows stay on that computer, encrypted when the app encrypts its secrets, and are never in this file, an export
 or a backup.
 

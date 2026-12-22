@@ -145,8 +145,8 @@ const normalRule = (c) => ({ ...(c.name && { name: c.name }), query: c.query || 
 // { query, keys: [column], ignore: [column] } ↔ a set's query
 const columnList = (v) => [].concat(v ?? []).join(', ');
 const splitColumns = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
-const snapshotQueryOut = (p, x) => ({ query: p.queries.find((q) => q.id === x.queryId)?.name || '', keys: splitColumns(x.keys), ...(splitColumns(x.ignore).length && { ignore: splitColumns(x.ignore) }) });
-const normalSnapshotQuery = (c) => ({ query: c.query || '', keys: splitColumns(columnList(c.keys)), ...(splitColumns(columnList(c.ignore)).length && { ignore: splitColumns(columnList(c.ignore)) }) });
+const snapshotQueryOut = (p, x) => ({ query: p.queries.find((q) => q.id === x.queryId)?.name || '', ...(x.otherId && { against: p.queries.find((q) => q.id === x.otherId)?.name || '' }), keys: splitColumns(x.keys), ...(splitColumns(x.ignore).length && { ignore: splitColumns(x.ignore) }) });
+const normalSnapshotQuery = (c) => ({ query: c.query || '', ...(c.against && { against: c.against }), keys: splitColumns(columnList(c.keys)), ...(splitColumns(columnList(c.ignore)).length && { ignore: splitColumns(columnList(c.ignore)) }) });
 
 function applyDatabases(p, cfg, base, count, warnings) {
   const upsert = (list, name, make, what) => { let x = list.find((y) => y.name === name); if (!x) { x = make({ name }); list.push(x); count(what); } return x; };
@@ -187,7 +187,9 @@ function applyDatabases(p, cfg, base, count, warnings) {
     if (c.queries) s.queries = c.queries.map((x) => {
       const queryId = p.queries.find((q) => q.name === x.query)?.id || '';
       if (!queryId) warnings.push(`Snapshot set "${c.name}": no query "${x.query}"`);
-      return newSnapshotQuery({ queryId, keys: columnList(x.keys), ignore: columnList(x.ignore) });
+      const otherId = x.against ? p.queries.find((q) => q.name === x.against)?.id || 'missing' : '';
+      if (otherId === 'missing') warnings.push(`Snapshot set "${c.name}": no query "${x.against}", so no snapshot can be taken until one is chosen`);
+      return newSnapshotQuery({ queryId, otherId, keys: columnList(x.keys), ignore: columnList(x.ignore) });
     });
   }
 }

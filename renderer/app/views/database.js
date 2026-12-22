@@ -3,7 +3,7 @@
 // keeps and compares snapshots, main/preflight.js judges the checks.
 import { esc } from '../../shared/html.js';
 import { S, currentProject, viewOpen } from '../store.js';
-import { TLS_MODES, OPS, needsValue } from '../database.js';
+import { TLS_MODES, OPS, needsValue, hasPairs } from '../database.js';
 import { icon } from '../../shared/icons.js';
 
 const LISTS = [['database', 'databases', 'Connections'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
@@ -127,12 +127,13 @@ function changesTable(q, words) {
 }
 
 function comparedHtml(q, words) {
+  if (q.sides) { const [a, b] = q.sides.map(esc); words = { before: a, after: b, added: `Only in ${b}`, removed: `Only in ${a}` }; }
   const [label, cls] = QUERY_STATUS[q.status], n = q.counts;
   const part = (count, list, title, table) => (count ? `<details open><summary class="hint">${title}: ${rowCount(count)}${list.length < count ? ` (first ${list.length} shown)` : ''}</summary>${table}</details>` : '');
-  const found = q.status === 'error' ? q.error : q.status === 'nothing' ? 'no rows in either snapshot' : `${n.changed} changed, ${n.added} ${words.added.toLowerCase()}, ${n.removed} ${words.removed.toLowerCase()}, ${n.same} the same`;
+  const found = q.status === 'error' ? q.error : q.status === 'nothing' ? `no rows in either ${q.sides ? 'query' : 'snapshot'}` : q.sides ? `${n.changed} differ, ${n.added} only in the second, ${n.removed} only in the first, ${n.same} the same` : `${n.changed} changed, ${n.added} ${words.added.toLowerCase()}, ${n.removed} ${words.removed.toLowerCase()}, ${n.same} the same`;
   return `<div class="db-result"><b class="db-status ${cls}">${label}</b><span class="grow">${esc(q.name)}</span><span class="mono db-found">${esc(found)}</span></div>
     ${q.ignored.length ? `<p class="hint">Not compared: ${esc(q.ignored.join(', '))}</p>` : ''}
-    ${part(n.changed, q.changed, 'Changed', changesTable(q, words))}${part(n.added, q.added, words.added, rowsTable({ columns: q.columns, rows: q.added }))}${part(n.removed, q.removed, words.removed, rowsTable({ columns: q.columns, rows: q.removed }))}`;
+    ${part(n.changed, q.changed, q.sides ? 'Different' : 'Changed', changesTable(q, words))}${part(n.added, q.added, words.added, rowsTable({ columns: q.columns, rows: q.added }))}${part(n.removed, q.removed, words.removed, rowsTable({ columns: q.columns, rows: q.removed }))}`;
 }
 
 // main/dbsnapshots.js compare()'s answer, also for recorded runs (views/runs.js)
@@ -144,6 +145,7 @@ function snapshotQueryHtml(p, x, i) {
   return `<div class="db-rule"><div class="spec-row wrap"><select id="${id('queryId')}" aria-label="Query">${pick(p.queries, x.queryId, 'Choose a query…')}</select>
       <input type="text" id="${id('keys')}" aria-label="Key columns" value="${esc(x.keys)}" placeholder="key columns, e.g. id" class="db-column" spellcheck="false"/>
       <input type="text" id="${id('ignore')}" aria-label="Ignored columns" value="${esc(x.ignore)}" placeholder="ignore, e.g. updated_at" class="db-column" spellcheck="false"/>
+      <label class="hint" for="${id('otherId')}">against</label><select id="${id('otherId')}">${x.otherId && !p.queries.some((q) => q.id === x.otherId) ? `<option value="${esc(x.otherId)}" selected>(deleted query)</option>` : ''}${pick(p.queries.filter((q) => q.id !== x.queryId || q.id === x.otherId), x.otherId, 'itself')}</select>
       <button class="btn-ghost small" data-action="db-snap-query-delete" data-index="${i}" title="Remove query" aria-label="Remove query">✕</button></div></div>`;
 }
 
@@ -151,6 +153,7 @@ function snapshotHtml(p, s) {
   const st = S.database, r = st.result?.for === s.id ? st.result : null;
   const taken = st.taken?.for === s.id ? st.taken.list : null;
   const ready = s.databaseId && s.queries.length && s.queries.every((x) => x.queryId && x.keys.trim());
+  const paired = hasPairs(s), pairs = paired && st.pairs;
   const choices = (value) => pick((taken || []).map((x) => ({ id: x.id, name: snapshotTitle(x) })), value, 'Choose…');
   const compared = r?.queries ? comparedSetHtml(r) : '';
   return `<div class="spec-row wrap">${st.runId ? busy('Reading…') : `<button class="btn-primary small" data-action="db-snap-take" ${ready ? '' : 'disabled'}>Take snapshot</button>
@@ -159,15 +162,15 @@ function snapshotHtml(p, s) {
     ${!taken ? '<p><button class="btn-ghost small" data-action="db-snap-list">Show saved snapshots</button></p>' : !taken.length ? '<p class="hint">None taken yet. Take one before the job and one after it, then compare them.</p>' : `
       <div class="db-taken">${taken.slice().reverse().map((x) => `<div class="db-result"><span class="grow">${esc(x.label || 'Snapshot')} <span class="hint">${esc(when(x.at))} · ${esc(x.connection)} · ${esc(x.counts.map((c) => `${c.name}: ${c.rows}`).join(', '))}</span></span>
         <button class="btn-ghost small" data-action="db-snap-delete" data-id="${esc(x.id)}" title="Delete snapshot" aria-label="Delete snapshot">✕</button></div>`).join('')}</div>`}
-    ${taken?.length > 1 ? `<div class="spec-row wrap"><label class="hint" for="db-before">Compare</label><select id="db-before">${choices(st.before)}</select><label class="hint" for="db-after">with</label><select id="db-after">${choices(st.after)}</select>
-      <button class="btn-primary small" data-action="db-snap-compare" ${st.before && st.after && st.before !== st.after ? '' : 'disabled'}>Compare</button></div>` : ''}
+    ${taken?.length > (paired ? 0 : 1) ? `<div class="spec-row wrap">${paired ? `<label class="hint" for="db-pairs">Compare</label><select id="db-pairs">${options([['1', 'the first query against the second'], ['', 'each query with itself']], pairs ? '1' : '')}</select><label class="hint" for="db-before">${pairs ? 'first query from' : 'from'}</label>` : '<label class="hint" for="db-before">Compare</label>'}<select id="db-before">${choices(st.before)}</select><label class="hint" for="db-after">${pairs ? 'second query from' : paired ? 'to' : 'with'}</label><select id="db-after">${choices(st.after)}</select>
+      <button class="btn-primary small" data-action="db-snap-compare" ${st.before && st.after && (pairs || st.before !== st.after) ? '' : 'disabled'}>Compare</button></div>` : ''}
     ${compared}
     <details class="task-editor" ${r || taken?.length ? '' : 'open'}><summary class="section-title" style="cursor:pointer">What it reads (${s.queries.length})</summary>
       ${text('name', 'Name', s.name)}
       ${row('Connection', 'db-databaseId', `<select id="db-databaseId">${pick(p.databases, s.databaseId, 'Choose…')}</select>`)}
       ${s.queries.map((x, i) => snapshotQueryHtml(p, x, i)).join('')}
       <div class="spec-row"><button class="btn-ghost small" data-action="db-snap-query-add">+ Query</button><span class="grow"></span><button class="btn-ghost small" data-action="db-delete">Delete set</button></div>
-      <p class="hint">Key columns together identify a row; separate several with commas. All queries see the same moment. Other people's changes on a shared database show up too. The rows are kept on this computer, and are left out of exports and backups.</p></details>`;
+      <p class="hint">Key columns together identify a row; separate several with commas. All queries see the same moment. To check a new version that writes to another table, choose its query under <b>against</b>: rows are matched by the same key and column names, so rename columns with <code>AS</code> where they differ. Other people's changes on a shared database show up too. The rows are kept on this computer, and are left out of exports and backups.</p></details>`;
 }
 
 // The page's list, or the sidebar's Database view (activity.js).

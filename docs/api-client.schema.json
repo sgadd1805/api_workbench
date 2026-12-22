@@ -720,6 +720,10 @@
                   "type": "string",
                   "description": "Name of a saved query."
                 },
+                "against": {
+                  "type": "string",
+                  "description": "Name of a second saved query whose rows are compared with the first's, e.g. for the table a new version of a job writes. Both need the same column names."
+                },
                 "keys": {
                   "type": "array",
                   "items": {
