@@ -6,7 +6,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { followGitlab } from './actions/gitlab.js';
 import { initPerf, followPerf } from './actions/perf.js';
@@ -41,6 +41,7 @@ onNotificationsChanged(() => { renderStatusBar(); if (panelShows('messages')) re
 // Tasks: status bar summary, and the Tasks page follows state changes / new log lines.
 initTasks();
 registerStatusItem(proxyStatusItem);
+registerStatusItem(fakesStatusItem);
 registerStatusItem(audioStatusItem);
 registerStatusItem(meetingStatusItem);
 registerStatusItem(perfStatusItem);

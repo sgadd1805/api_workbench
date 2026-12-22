@@ -105,6 +105,7 @@ is a complete example that uses every section.
 | Log scan (errors by cause) | `project.logScan` | |
 | Record timeline | `project.timeline` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
+| Fake services and their scenarios | `fakeServices[]`, `fakeScenarios[]` | Starting them and choosing a scenario |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
 | Notes | `notes[]` | |
@@ -150,7 +151,7 @@ traffic and cached tokens. A [full backup](#7-back-up-and-restore-everything) ca
 ```
 
 Top-level keys: `version` (always `1`), `project`, `tokenSources`, `environments`, `folders`,
-`requests` (at the project root), `features`, `specs`, `tasks`, `logSources`, `notes`, `accounts`
+`requests` (at the project root), `features`, `specs`, `fakeServices`, `fakeScenarios`, `tasks`, `logSources`, `notes`, `accounts`
 and `settings`. All are optional.
 
 ### `project`
@@ -237,6 +238,37 @@ sidebar's **Current** view.
 
 Paths relative to the code folder, or `http(s)` URLs such as a running app's `/v3/api-docs`. Each
 is read and stored when the file is applied.
+
+### `fakeServices[]`, `fakeScenarios[]`
+
+Stand-ins for the services your code calls, and named sets of faults for them:
+
+```json
+{
+  "fakeServices": [
+    { "name": "payments", "port": 9101, "responses": [
+      { "method": "GET", "path": "/payments/{id}", "json": { "id": 1, "state": "paid" } },
+      { "method": "GET", "path": "/payments/{id}", "status": 503, "json": { "error": "try later" } }
+    ] },
+    { "name": "documents", "port": 9102, "spec": "docs/documents.yaml" }
+  ],
+  "fakeScenarios": [{ "name": "Payments slow, documents failing", "rules": [
+    { "service": "payments", "delayMs": 5000 },
+    { "service": "documents", "route": "POST /documents", "answer": "503", "first": 2 }
+  ] }]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `port` | Give one, so your code can be pointed at `http://127.0.0.1:<port>`. |
+| `spec` | One of `specs[]`, as written there. Its examples answer every route without a response of its own. |
+| `responses[]` | `method` (default `GET`), `path`, `status` (default 200), and `json` or `body` with `contentType`. List a route again with another status to set what a scenario sends for that status. |
+| `rules[]` | `service`, and `route` as `"METHOD /path"`; without a route, every other one. |
+| `answer` | A status, `empty` (no body), `drop` (the connection closes) or `hang` (no answer). Without it, the usual answer. |
+| `delayMs`, `percent`, `first` | How long to wait first, the share of calls it applies to, and only the first N calls to each address. |
+
+They answer on that computer only. Use made-up responses, since the file is shared.
 
 ### `tasks[]`
 

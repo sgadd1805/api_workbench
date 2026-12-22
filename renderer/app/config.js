@@ -2,7 +2,7 @@
 // code repo and applied by the app, so nobody edits the app's own data files. The format is documented
 // in docs/CONFIGURING.md and docs/api-client.schema.json.
 // Applying merges: things are matched by name (environments, folders, requests within a folder,
-// features, tasks, log sources, databases, queries, preflight checks, token sources, notes by title, test accounts by label) and what the file
+// features, tasks, log sources, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
@@ -10,6 +10,7 @@ import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
+import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS } from './fakes.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -191,6 +192,45 @@ function applyDatabases(p, cfg, base, count, warnings) {
   }
 }
 
+function applyFakes(p, cfg, base, count, warnings) {
+  const f = p.fakes, specs = new Set([...p.specs.map((s) => s.source.location), ...(cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location))]);
+  for (const c of cfg.fakeServices || []) {
+    if (!c.name) { warnings.push('A fake service without a name was skipped'); continue; }
+    const where = `Fake service "${c.name}"`;
+    let s = f.services.find((x) => x.name === c.name);
+    if (!s) { s = newService({ name: c.name }); f.services.push(s); count('fake services'); }
+    if (c.port !== undefined) { s.port = portOf(c.port) || ''; if (!s.port) warnings.push(`${where}: "${c.port}" isn't a port, so a free one is chosen`); }
+    if (c.spec !== undefined) { s.spec = c.spec ? join(base, c.spec) : ''; if (s.spec && !specs.has(s.spec)) warnings.push(`${where}: the spec "${c.spec}" isn't attached; list it under specs`); }
+    if (c.responses) s.routes = c.responses.flatMap((r) => {
+      const method = String(r.method || 'GET').toUpperCase(), status = Number(r.status ?? 200);
+      if (!METHODS.includes(method) || !r.path || !/^[2-5]\d\d$/.test(status)) { warnings.push(`${where}: a response needs a method, a path and a status from 200 to 599; "${method} ${r.path || ''} ${r.status ?? ''}" was left out`); return []; }
+      return [newRoute({ method, path: r.path, status, contentType: r.contentType ?? (r.json !== undefined ? 'application/json' : 'text/plain'), body: r.json !== undefined ? jsonText(r.json) : String(r.body ?? '') })];
+    });
+  }
+  for (const c of cfg.fakeScenarios || []) {
+    if (!c.name) { warnings.push('A fake scenario without a name was skipped'); continue; }
+    let s = f.scenarios.find((x) => x.name === c.name);
+    if (!s) { s = newScenario({ name: c.name }); f.scenarios.push(s); count('fake scenarios'); }
+    if (c.rules) s.rules = c.rules.map((r) => {
+      const serviceId = f.services.find((x) => x.name === r.service)?.id || '', answer = String(r.answer ?? '');
+      if (!serviceId) warnings.push(`Fake scenario "${c.name}": no fake service "${r.service}"`);
+      if (!isAnswer(answer)) warnings.push(`Fake scenario "${c.name}": unknown answer "${answer}"; it answers as usual`);
+      return newFakeRule({ serviceId, route: r.route || '', answer: isAnswer(answer) ? answer : '', delayMs: ruleNumber('delayMs', r.delayMs ?? 0), percent: ruleNumber('percent', r.percent ?? 100), first: ruleNumber('first', r.first ?? 0) });
+    });
+  }
+}
+const fakesOut = (p, base) => {
+  const { services, scenarios } = p.fakes, name = (id) => services.find((s) => s.id === id)?.name;
+  return {
+    ...(services.length && { fakeServices: services.map((s) => ({ name: s.name, ...(portOf(s.port) && { port: portOf(s.port) }), ...(s.spec && { spec: rel(base, s.spec) }),
+      ...(s.routes.length && { responses: s.routes.map((r) => {
+        const json = r.contentType === 'application/json' ? parsed(r.body) : undefined;
+        return { method: r.method, path: r.path, status: r.status, ...(json && typeof json === 'object' ? { json } : { contentType: r.contentType, ...(r.body && { body: r.body }) }) };
+      }) }) })) }),
+    ...(scenarios.length && { fakeScenarios: scenarios.map((x) => ({ name: x.name, rules: x.rules.filter((r) => name(r.serviceId)).map((r) => ({ service: name(r.serviceId), ...(r.route && { route: r.route }), ...(r.answer && { answer: r.answer }), ...(r.delayMs && { delayMs: r.delayMs }), ...(r.percent !== 100 && { percent: r.percent }), ...(r.first && { first: r.first }) })) })) }),
+  };
+};
+
 // → { project, created: bool, summary: { [what]: n }, specs: [locations to attach],
 //     links: [{ id: requestId, operation }] (linkOperations), accounts: [{ label, user, env }] (saved by the
 //     caller: they live in the main process), settings: bool (app settings changed), warnings: [] }
@@ -288,6 +328,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   }
 
   applyDatabases(p, cfg, base, count, warnings);
+  applyFakes(p, cfg, base, count, warnings);
   if (pc.timeline) {
     const { databaseZone, logZone, queries } = pc.timeline, zone = (z) => (z === 'utc' ? 'utc' : 'local');
     if (databaseZone !== undefined) p.timeline.databaseZone = zone(databaseZone);
@@ -586,6 +627,8 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }));
   if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
+  Object.assign(cfg, fakesOut(p, base));
+  if (p.fakes.services.some((s) => s.routes.length)) warnings.push('The fake services\' responses are in the file; check that they hold no real data before sharing it');
   if (p.logSources.length) cfg.logSources = p.logSources.map((s) => {
     const out = { name: s.name, type: s.type };
     if (s.type === 'file' && s.path) out.path = rel(base, s.path);

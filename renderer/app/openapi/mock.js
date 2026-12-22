@@ -17,7 +17,7 @@ function requiredFields(schema, root, depth = 0) {
 
 const toBody = (value, contentType) => (value === undefined ? '' : typeof value === 'string' && !/json/i.test(contentType) ? value : JSON.stringify(value, null, 2));
 
-// overrides: { 'GET /pets/{id}': '404' | 'drop' }
+// overrides: { 'GET /pets/{id}': '404' | 'empty' | 'drop' | 'hang' }
 export function mockRoutes(analysis, overrides = {}) {
   const root = analysis.doc;
   return analysis.operations.map((op) => {

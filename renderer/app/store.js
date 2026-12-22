@@ -64,7 +64,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], tokenSourc
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], more: false }, // Project Commands (projectcommands.js). open: entry → its name
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'swagger' | 'timeline'
+  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'swagger' | 'timeline' | 'fakes'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -84,6 +84,7 @@ export const S = {
   load: { reqId: null, total: 100, concurrency: 10, durationSec: 0, running: false, runId: null, done: 0, target: null, stats: null },
   actuator: { base: '', projectId: null, tab: 'health', data: {}, loading: false, error: '', filter: '', showInternal: false, onlyConfigured: true, changed: {}, picked: new Set() }, // Actuator page
   proxy: { mocks: {}, running: false, port: 8899, lan: [], decryptHttps: false, allowLan: false, insecureUpstream: false, toHistory: true, breakpoints: '', filter: '', exchanges: [], selected: null, paused: [], ca: null }, // Proxy page (actions/proxy.js)
+  fakes: { running: {}, hits: [], open: [] }, // Fake services page (actions/fakes.js). running: service id → { url, sent }; open: the responses shown in full
   specTools: { drift: null, diff: null, mock: {}, mockOpen: null }, // Specs page extras (actions/spectools.js)
   respView: { mode: 'pretty', filter: '', search: '', wrap: true, full: false }, // response body viewer options (views/viewer.js)
   runner: { scopeKey: '', envId: null, iterations: 1, delayMs: 0, stopOnFailure: false, rows: null, dataName: '', running: false, stop: false, results: [], label: '',
@@ -149,6 +150,9 @@ export function normalizeProject(p) {
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
+  p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
+  for (const s of p.fakes.services) s.routes ||= [];
+  for (const s of p.fakes.scenarios) s.rules ||= [];
   p.auth ||= { type: 'none' };
   for (const f of p.folders) { f.requests ||= []; f.auth ||= { type: 'inherit' }; }
   for (const e of p.envs) { e.vars ||= []; e.loginUrls ||= []; e.network = { ...NETWORK_DEFAULTS, ...e.network }; }
