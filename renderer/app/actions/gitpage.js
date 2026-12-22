@@ -225,10 +225,10 @@ const refOf = (d) => ({ kind: d.kind, name: d.name });
 const refHash = (d) => { const o = page().overview; return (d.kind === 'local' ? o.local : d.kind === 'remote' ? o.remote : o.tags).find((b) => b.name === d.name)?.hash; };
 const switchTo = (ref) => run('Switch', 'switchTo', { ref }, { done: (r) => (r.detached ? `At ${r.head.slice(0, 7)}, on no branch` : `On ${r.branch}`) });
 
-function newBranch(from = null, label = '') {
-  openModal({ title: 'New branch', ok: 'Create', hint: label ? `Starts from ${label}.` : 'Starts from where you are now.', fields: [{ key: 'name', label: 'Name' },
+export function newBranch(from = null, label = '', name = '', after = null) {
+  openModal({ title: 'New branch', ok: 'Create', hint: label ? `Starts from ${label}.` : 'Starts from where you are now.', fields: [{ key: 'name', label: 'Name', value: name },
     { key: 'checkout', label: 'Afterwards', type: 'select', value: 'yes', options: [{ value: 'yes', label: 'Switch to it' }, { value: 'no', label: 'Stay on the current branch' }] }],
-  onOk: (v) => { if (v.name.trim()) run('New branch', 'createBranch', { name: v.name.trim(), from, checkout: v.checkout === 'yes' }, { done: `Created ${v.name.trim()}` }); } });
+  onOk: (v) => { if (v.name.trim()) run('New branch', 'createBranch', { name: v.name.trim(), from, checkout: v.checkout === 'yes' }, { done: `Created ${v.name.trim()}` })?.then?.(after); } });
 }
 function newTag(hash) {
   openModal({ title: `Tag ${hash.slice(0, 7)}`, ok: 'Create tag', fields: [{ key: 'name', label: 'Name' }, { key: 'message', label: 'Message (optional)' }],

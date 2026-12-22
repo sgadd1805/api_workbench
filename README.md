@@ -590,6 +590,16 @@ Choose the protocol in the method dropdown.
     and Shift+F10 opens the menu.
   - Focus outlines are always visible.
   - Icon-only buttons are labelled.
+- **Rally** (its icon in the left bar, or ⌘K → *Rally*): an iteration's stories, defects and tasks, next to your code. The app only reads:
+  nothing in Rally is ever changed.
+  - **Connect** with an API key (Rally: your picture → *API Keys*; *Read Only* is enough), then choose the workspace and team. The key goes to
+    that address and nowhere else; the page never gets it.
+  - **The list** has what is assigned to you, or the whole team's work, in one iteration or everything not accepted yet. Type an ID and press
+    Enter to open any ticket.
+  - **A ticket** shows its description, acceptance criteria, tasks with hours, defects and discussion, and **Your code**: branches and commits in the project's
+    repository that name it. *New branch for this…* makes a branch on this computer, such as `feature/US1042-refund-reasons`.
+  - **To-dos** tagged with a ticket are listed on it, and can be added there. In the to-do list, the tag shows how far the ticket is and opens it.
+    The status bar names the ticket the checked-out branch is for.
 - **GitLab** (its icon in the left bar, or ⌘K → *GitLab*): the project's merge requests, pipelines and issues, from gitlab.com or your own
   GitLab. The app only reads: nothing in GitLab is ever changed.
   - **Connect:** the server's address and a token with the scope `read_api` (GitLab: *Preferences → Access tokens*). A company certificate
@@ -756,7 +766,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
-| `connections.json` | GitLab servers, their tokens encrypted like the secrets in `db.json` (readable by your user only). |
+| `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
 | `file-index/` | A cache for searching in files. Safe to delete. |
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
@@ -791,6 +801,7 @@ main/
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
+  rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
   logscan.js, timeline.js   A log's errors grouped by cause; the log entries that name a record
@@ -847,6 +858,7 @@ renderer/
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
+    rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js   Snapshot tests, bug reports, proxy → mock routes,

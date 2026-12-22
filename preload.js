@@ -129,6 +129,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitFetch: (folder) => inv('git-fetch', folder),
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),
+  // main/rally.js
+  rally: (op, args) => inv('rally', { ...args, op }),
   // main/perf.js. level: 0 off, 1 for the status bar, 2 with processes
   perfWatch: (level, folder) => inv('perf-watch', { level, folder }),
   onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },

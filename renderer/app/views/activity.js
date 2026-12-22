@@ -15,18 +15,19 @@ import { todosHtml } from './todos.js';
 import { commandsHtml } from './commands.js';
 import { swaggerSideHtml } from './swagger.js';
 import { gitlabSideHtml } from './gitlab.js';
+import { rallySideHtml } from './rally.js';
 import { keepingPlace } from './keep.js';
 import { inOrder } from '../bar.js';
 import { showing } from '../groups.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['gitlab', 'GitLab', 'gitlab'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['gitlab', 'GitLab', 'gitlab'], ['rally', 'Rally', 'rally'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['tools', 'Tools', 'tools']];
 // The page whose lists a view holds.
-export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', gitlab: 'gitlab', database: 'database', tasks: 'run', swagger: 'swagger' };
+export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', gitlab: 'gitlab', rally: 'rally', database: 'database', tasks: 'run', swagger: 'swagger' };
 const L = () => DB.settings.layout;
 
 // The bar: the views above, and pages and panels worth an icon of their own. It can be rearranged (bar.js, actions/bar.js).
 const view = ([id, title, name], action = 'show-view') => ({ id, title, name, action, on: () => viewOpen(id) });
-const PAIRED = { branches: 'branches-toggle', gitlab: 'gitlab-toggle', swagger: 'swagger-icon' }; // views that open their page as well
+const PAIRED = { branches: 'branches-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', swagger: 'swagger-icon' }; // views that open their page as well
 export const ICONS = [...VIEWS.slice(0, -1).map((v) => view(v, PAIRED[v[0]])),
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
   { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
@@ -52,7 +53,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, gitlab: gitlabSideHtml, database: databaseListHtml, run: taskListHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, tools: toolsHtml };
+const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, database: databaseListHtml, run: taskListHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'], swagger: ['open-swagger', 'Show the document'] };
 
@@ -65,6 +66,6 @@ export function renderSideView() {
   const open = PAGE[view];
   keepingPlace(el, () => {
     el.innerHTML = `<div class="side-view-head"><span class="grow">${TITLE[view]}</span>${open ? `<button class="btn-ghost small" data-action="${open[0]}" title="${open[1]}">${view === 'git' ? 'Graph' : 'Open'}</button>` : ''}</div>
-      <div class="side-view-body side-${view}" ${['git', 'branches', 'gitlab', 'files', 'search'].includes(view) ? '' : `data-scroll="view-${view}"`}>${html()}</div>`;
+      <div class="side-view-body side-${view}" ${['git', 'branches', 'gitlab', 'rally', 'files', 'search'].includes(view) ? '' : `data-scroll="view-${view}"`}>${html()}</div>`;
   });
 }

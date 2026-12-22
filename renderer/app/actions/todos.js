@@ -6,9 +6,11 @@ import { todo, addTodo, setDone, removeTodos, moveTodo, shownTodos, parseTickets
 import { renderSideView } from '../views/activity.js';
 import { renderTodoList } from '../views/todos.js';
 import { openMenu } from '../views/menu.js';
+import { renderPage } from '../views/index.js';
+import { showing } from '../groups.js';
 import { openModal } from '../modal.js';
 
-const changed = () => { saveDB(); renderSideView(); };
+const changed = () => { saveDB(); renderSideView(); if (showing('rally')) renderPage('rally'); };
 
 function remove(match, message) {
   const putBack = removeTodos(match);
@@ -48,6 +50,7 @@ export const todoActions = {
     const { open } = shownTodos(S.todos), at = open.indexOf(t);
     openMenu([
       { label: 'Edit and tag…', run: () => edit(t) },
+      ...t.tickets.filter((id) => id !== S.todos.ticket).map((id) => ({ label: `Show only the to-dos for ${id}`, run: () => { S.todos.ticket = id; renderSideView(); } })),
       ...(t.done ? [] : [{ label: 'Move up', disabled: at < 1, run: () => move(t, -1) }, { label: 'Move down', disabled: at === open.length - 1, run: () => move(t, 1) }]),
       { sep: true },
       { label: 'Delete', run: () => remove((x) => x === t, `Deleted "${t.text}"`) },
