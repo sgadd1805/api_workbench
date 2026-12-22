@@ -3,7 +3,7 @@
 //         cancel? (show Cancel even without fields),
 //         danger?: { label, run() } (a red button on the left, e.g. Delete; closes the dialog first) };
 // values are keyed by field key.
-// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'select' | 'checklist', options?, suggest?: [value] for a text field }
+// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'secret' (several lines, hidden) | 'select' | 'checklist', options?, suggest?: [value] for a text field }
 //   select options: strings or { value, label }
 //   checklist options: [{ value, label, checked? }]; its value is the array of checked values
 import { $, esc } from '../shared/html.js';
@@ -18,6 +18,7 @@ function fieldHtml(f) {
   const id = `mf-${f.key}`;
   switch (f.type) {
     case 'textarea': return `<textarea id="${id}" rows="8">${esc(f.value || '')}</textarea>`;
+    case 'secret': return `<textarea id="${id}" class="secret-text" rows="4" autocomplete="off" spellcheck="false">${esc(f.value || '')}</textarea>`;
     case 'select': return `<select id="${id}">${f.options.map(opt).map((o) =>
       `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
     case 'checklist': return `<div id="${id}" class="checklist">${f.options.length ? f.options.map((o) =>

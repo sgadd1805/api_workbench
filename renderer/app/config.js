@@ -23,6 +23,7 @@ const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
 // use the proxy (opens a port to the network) stay switches only the user flips in the app.
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
 const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
+const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'];
 const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
 
@@ -261,6 +262,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
   if ((pc.repoDir !== undefined && repoDirOk) || pc.repoSync !== undefined) p.repo = { ...(p.repo || {}), ...(pc.repoDir !== undefined && repoDirOk && { dir: pc.repoDir }), ...(pc.repoSync !== undefined && { auto: !!pc.repoSync }) };
   if (pc.actuatorBase !== undefined) p.actuatorBase = pc.actuatorBase;
+  if (pc.aws) { for (const k of AWS_KEYS) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); if (pc.aws.profile) p.aws.source = 'profile'; }
   if (pc.logWatch) {
     const w = pc.logWatch;
     p.logWatch = { ...LOG_WATCH_DEFAULTS, ...p.logWatch, ...pick(w, ['levels', 'notify']), ...(w.patterns !== undefined && { patterns: Array.isArray(w.patterns) ? w.patterns.join(', ') : w.patterns }) };
@@ -425,6 +427,8 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     diff('Environment', e.name, 'proxy', old.proxy, e.network.proxy);
     diff('Environment', e.name, 'CA file', old.caFile, e.network.caFile && join(base, e.network.caFile));
   }
+  // Whose AWS sign-in on this computer is used
+  if (cfg.project?.aws?.profile) diff('Project', cfg.project.name || p?.name || '', 'AWS profile', p?.aws.profile, String(cfg.project.aws.profile));
   for (const tc of cfg.tasks || []) {
     if (!tc.name) continue;
     const t = p?.tasks.find((x) => x.name === tc.name);
@@ -576,6 +580,8 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.repo?.dir) proj.repoDir = p.repo.dir;
   if (p.repo?.auto !== undefined) proj.repoSync = !!p.repo.auto;
   if (p.actuatorBase) proj.actuatorBase = p.actuatorBase;
+  const aws = Object.fromEntries(AWS_KEYS.filter((k) => p.aws[k] && (k !== 'profile' || p.aws.source === 'profile')).map((k) => [k, p.aws[k]]));
+  if (Object.keys(aws).length) proj.aws = aws;
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
