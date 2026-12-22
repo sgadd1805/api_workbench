@@ -11,9 +11,10 @@ import { databaseListHtml } from './database.js';
 import { taskListHtml } from './tasks.js';
 import { fileTreeHtml } from './files.js';
 import { fileSearchHtml } from './filesearch.js';
+import { todosHtml } from './todos.js';
 import { keepingPlace } from './keep.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['todos', 'To-do list', 'todos'], ['tools', 'Tools', 'tools']];
 // The page whose lists a view holds.
 export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', database: 'database', tasks: 'run' };
 const L = () => DB.settings.layout;
@@ -36,7 +37,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, tools: toolsHtml };
+const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, database: databaseListHtml, run: taskListHtml, todos: todosHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'] };
 

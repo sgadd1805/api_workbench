@@ -45,7 +45,7 @@ async function restore(b, v) {
   }
   const { summary, specDocs, idMap } = restoreBackup(b, {
     projects: v.projects, sameName: v.sameName,
-    tokenSources: parts.has('tokenSources'), notes: parts.has('notes'), features: parts.has('features'), settings: parts.has('settings'),
+    tokenSources: parts.has('tokenSources'), notes: parts.has('notes'), todos: parts.has('todos'), features: parts.has('features'), settings: parts.has('settings'),
   }, files);
   for (const { id, doc } of specDocs) { const res = await api.specStoreSave(id, doc); if (res.ok) cacheSpec(id, doc); }
   if (specDocs.length) summary.specs = specDocs.length;
@@ -67,7 +67,7 @@ async function restore(b, v) {
 export const backupActions = {
   'backup-create'() {
     openModal({ title: 'Back up everything', ok: 'Save backup…', wide: true,
-      hint: 'One JSON file with all projects (environments, folders, requests, tasks, log sources), features, notes, token sources, app settings, attached specs and Session test accounts. Restore it with Import → Restore from backup.',
+      hint: 'One JSON file with all projects (environments, folders, requests, tasks, log sources), features, notes, to-dos, token sources, app settings, attached specs and Session test accounts. Restore it with Import → Restore from backup.',
       fields: [{ key: 'opts', label: 'Include', type: 'checklist', options: [
         { value: 'files', label: 'Files requests use: .proto files (with their imports), certificates and keys', checked: true },
         { value: 'history', label: 'History (the last 200 sends, credentials already redacted)' },
@@ -98,7 +98,7 @@ function chooseWhatToRestore(text) {
   let b;
   try { b = parseBackup(text); } catch (err) { return notify(err.message, 'error', 8000); }
   const c = backupContents(b);
-  if (!c.projects.length && !c.tokenSources && !c.notes) return notify('That backup is empty', 'error');
+  if (!c.projects.length && !c.tokenSources && !c.notes && !c.todos) return notify('That backup is empty', 'error');
   const part = (value, label, n, checked = true) => (n ? [{ value, label: `${label} (${n === true ? 'yes' : n})`, checked }] : []);
   openModal({ title: `Restore backup from ${new Date(c.createdAt).toLocaleString()}`, ok: 'Restore', wide: true,
     hint: `Restored projects get new ids, so nothing you have is overwritten unless you choose Replace.${c.secrets ? ' This backup includes secrets.' : ' This backup has no secrets: you\'ll enter tokens and passwords again.'}`,
@@ -110,6 +110,7 @@ function chooseWhatToRestore(text) {
         ...part('tokenSources', 'Token sources (same name: replaced)', c.tokenSources),
         ...part('features', 'Feature groups for the restored requests', c.features),
         ...part('notes', 'Notes', c.notes),
+        ...part('todos', 'To-dos', c.todos),
         ...part('accounts', 'Session test accounts (same label: updated)', c.accounts),
         ...part('files', 'Files requests use (only ones missing on this computer; copied into the app\'s folder)', c.files),
         ...part('history', 'History', c.history, false),

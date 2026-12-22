@@ -66,7 +66,7 @@ guide's feature map lists which key covers which feature.
   - Deleting happens at once, with **Undo** on the notification.
   - **Undo / redo any edit:** ⌘Z / Ctrl+Z and ⌘⇧Z / Ctrl+Y (outside text fields, where they're the
     field's own), or ⌘K "Undo". Covers renames, moves, deletes, request and environment changes,
-    features, notes and token sources.
+    features, notes, to-dos and token sources.
     - Only the items an edit changed go back, so a token or cookie a send stored meanwhile stays.
     - What sends store isn't an undo step.
     - Up to 100 steps.
@@ -99,7 +99,7 @@ guide's feature map lists which key covers which feature.
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
 - **Back up everything:** **Project → Back up everything…** saves one file with all projects,
-  features, notes, token sources, settings, spec documents and test accounts. It can also hold the
+  features, notes, to-dos, token sources, settings, spec documents and test accounts. It can also hold the
   files requests use (`.proto` files with their imports, certificates), History, and secrets.
   - **Import → Restore from backup…** lets you pick which projects and parts to restore.
   - A same-named project can be kept beside the restored one or replaced.
@@ -471,7 +471,8 @@ Choose the protocol in the method dropdown.
   - **Compare branches** (its own icon, or a branch's or worktree's menu): the files, diffs and commits between any two
     branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
-    Uncommitted changes aren't part of it.
+    Uncommitted changes aren't part of it. **Save as Markdown…** writes the files, commits and, if you like, every diff to a
+    document and opens it in the editor.
   - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
     into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
     with the next file; scrolling, clicking in the text or pressing a key pauses it.
@@ -489,6 +490,11 @@ Choose the protocol in the method dropdown.
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
+- **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
+  - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
+    tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.
+  - Filter by words or ticket, move to-dos up and down, tick them off. Deleting can be undone from the notification.
+  - To-dos stay on this computer. Only a full backup includes them; they are never sent to Rally.
 - **Notes:** Markdown notes per project or global.
   - **Tags:** add them in the Tags field, comma separated. Filter with the tag bar, or type `#tag` in
     the search box.
@@ -643,7 +649,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 
 | File | Contents |
 |---|---|
-| `db.json` | Projects, features, notes, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
+| `db.json` | Projects, features, notes, to-dos, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
@@ -716,6 +722,8 @@ renderer/
     tasks.js            Task / log state in the renderer
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
+    reviewmd.js         A branch comparison written out as Markdown
+    todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules

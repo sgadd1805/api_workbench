@@ -62,7 +62,7 @@ export function branchesPageHtml() {
   const main = !d ? `<p class="hint gp-pad">${r?.files.length ? 'Choose a file to see its changes.' : ''}</p>` : `<div class="gp-bar"><span class="grow gp-path" title="${esc(d.from ? `${d.from} → ${d.file}` : d.file)}"><b>${d.from ? `${esc(d.from)} → ` : ''}${esc(d.file)}</b></span>
       ${at >= 0 ? `<span class="hint">${at + 1} of ${files.length}</span>` : ''}${btn('bc-step', icon('chevron-up'), 'Previous file (Alt+↑)', { data: 'data-step="-1"', off: at <= 0 })}${btn('bc-step', icon('chevron-down'), 'Next file (Alt+↓)', { data: 'data-step="1"', off: at < 0 || at >= files.length - 1 })}
       ${diffMoveHtml(d, 'branch-diff')}${btn('bc-split', st.split ? 'Unified' : 'Side by side')}</div><div class="gp-scroll gp-diff" data-scroll="branch-diff">${diffBodyHtml(st)}</div>`;
-  return `<div class="page-head gp-head-bar">${title}${st.a && st.b ? `<span class="bc-title">${sideName(st, st.a)} → ${sideName(st, st.b)}</span>` : ''}<span class="grow"></span>${btn('bc-refresh', '↻', 'Compare again')}</div>
+  return `<div class="page-head gp-head-bar">${title}${st.a && st.b ? `<span class="bc-title">${sideName(st, st.a)} → ${sideName(st, st.b)}</span>` : ''}<span class="grow"></span>${btn('bc-markdown', 'Save as Markdown…', 'Write this comparison to a Markdown file', { off: !r })}${btn('bc-refresh', '↻', 'Compare again')}</div>
     <div class="bc-about">${about}</div>
     <div class="gp-wrap"><div class="gp-layout bc-layout${side ? ' bc-bare' : ''}">${side ? '' : `<div class="gp-side bc-list">${controlsHtml(st)}<div class="gp-scroll" data-scroll="branch-files">${listHtml(st)}</div></div>`}<div class="gp-main">${main}</div></div></div>`;
 }
