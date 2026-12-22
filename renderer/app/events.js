@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, wireGitPage, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, wireGitPage, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { onTerminalKey, selectShell } from './terminal.js';
@@ -84,6 +84,7 @@ function onInput(e) {
   if (S.page === 'audio' && onAudioInput(el)) return;
   if (S.page === 'database' && onDatabaseInput(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageInput(el)) return;
+  if (onBranchesInput(el)) return;
   if (onSettingsInput(el) || onNoteInput(el) || (S.page === 'tokens' && onTokenSourceInput(el))) return;
   if (onProtocolInput(el)) return;
   if (onRowInput(el)) { refreshSideSpecSoon(); return; }
@@ -108,6 +109,7 @@ function onChange(e) {
   if (S.page === 'audio' && onAudioChange(el)) return;
   if (S.page === 'database' && onDatabaseChange(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageChange(el)) return;
+  if (onBranchesChange(el)) return;
   if (S.page === 'specs' && onSpecToolChange(el)) return;
   if (S.page === 'proxy' && onProxyChange(el)) return;
   if (S.page === 'actuator') { onActuatorChange(el); return; }
@@ -125,6 +127,7 @@ function onKeydown(e) {
   if (e.target.id === 'term-input' && onTerminalKey(e)) { e.preventDefault(); return; }
   if (e.key === 'Enter' && e.target.classList?.contains('view-search')) { e.preventDefault(); return ACTIONS['view-step']({ dir: e.shiftKey ? -1 : 1 }); }
   if ((S.page === 'git' || e.target.id === 'gp-message') && !S.modal && !S.menu && onGitPageKey(e)) { e.preventDefault(); return; }
+  if (S.page === 'branches' && !S.modal && !S.menu && onBranchesKey(e)) { e.preventDefault(); return; }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); return ACTIONS['git-page-toggle'](); }
   if (e.ctrlKey && e.key === '`') { e.preventDefault(); return togglePanel('terminal'); }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !(e.ctrlKey && e.target.id === 'term-input')) {

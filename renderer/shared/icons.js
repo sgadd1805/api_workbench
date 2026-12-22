@@ -18,6 +18,8 @@ const P = {
   pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>',
   back: '<path d="M13 8H3M7 4 3 8l4 4"/>',
   'chevron-right': '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
+  'chevron-up': '<path d="m3.5 10 4.5-4.5L12.5 10"/>',
+  branches: '<circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="3.5" r="1.7"/><path d="M4 10.8V5.5a2 2 0 0 1 2-2h2.5M7 1.8l1.7 1.7L7 5.2M12 5.2v5.3a2 2 0 0 1-2 2H7.5M9 10.8l-1.7 1.7L9 14.2"/>',
   'chevron-down': '<path d="m3.5 6 4.5 4.5L12.5 6"/>',
   check: '<path d="m3 8.5 3 3 7-7"/>',
   requests: '<path d="M2.5 5.5h11M10.5 2.5l3 3-3 3M13.5 11h-11M5.5 8l-3 3 3 3"/>',

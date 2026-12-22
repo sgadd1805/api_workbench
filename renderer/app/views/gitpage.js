@@ -10,9 +10,9 @@ import { layoutGraph } from '../gitgraph.js';
 import { copyOf, branchLabel } from '../copies.js';
 
 const ROW = 26, LANE = 14, MAX_LANES = 16, COLORS = 8, MAX_LINES = 4000;
-const plural = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? '' : 's'}`;
-const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-const btn = (action, label, title = '', { cls = 'btn-ghost', off = false, data = '' } = {}) => `<button class="${cls} small" data-action="${action}" ${data} ${off ? 'disabled' : ''} title="${esc(title)}">${label}</button>`;
+export const plural = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? '' : 's'}`;
+export const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+export const btn = (action, label, title = '', { cls = 'btn-ghost', off = false, data = '' } = {}) => `<button class="${cls} small" data-action="${action}" ${data} ${off ? 'disabled' : ''} title="${esc(title)}">${label}</button>`;
 
 // ---- left: worktrees and other clones, branches, tags, stashes
 function copyRow(pg, c) {
@@ -106,7 +106,7 @@ function conflictHtml(text) {
   }).join('')}</div>`;
 }
 
-function diffBodyHtml(pg) {
+export function diffBodyHtml(pg) {
   const d = pg.diff, p = d.patch;
   if (d.error) return `<p class="error-text gp-pad">${esc(d.error)}</p>`;
   if (!p) return '<p class="hint gp-pad">Loading…</p>';
@@ -144,12 +144,12 @@ function diffHtml(pg) {
 
 // ---- right: the working tree
 const STATUS = { M: 'Changed', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', '?': 'New' };
-function fileRow(pg, f, area, letter, buttons = '') {
+export function fileRow(pg, f, area, letter, buttons = '', action = 'gp-file') {
   const slash = f.path.lastIndexOf('/') + 1, d = pg.diff;
   const active = d && d.file === f.path && d.area === area;
   const count = f.added == null ? '' : `<span class="gp-count"><span class="status-ok">+${f.added}</span> <span class="status-err">-${f.removed}</span></span>`;
-  return `<div class="gp-file${active ? ' active' : ''}" data-file="${esc(f.path)}" data-area="${area}" data-gp-menu="file">
-    <button class="gp-file-name" data-action="gp-file" title="${esc(f.from ? `${f.from} → ${f.path}` : f.path)}"><b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${STATUS[letter] || ''}">${letter === '?' ? '+' : esc(letter)}</b><span class="gp-base">${esc(f.path.slice(slash))}</span><span class="hint gp-dir">${esc(f.path.slice(0, slash))}</span></button>${count}${buttons}</div>`;
+  return `<div class="gp-file${active ? ' active' : ''}" data-file="${esc(f.path)}" data-area="${area}"${action === 'gp-file' ? ' data-gp-menu="file"' : ''}>
+    <button class="gp-file-name" data-action="${action}" title="${esc(f.from ? `${f.from} → ${f.path}` : f.path)}"><b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${STATUS[letter] || ''}">${letter === '?' ? '+' : esc(letter)}</b><span class="gp-base">${esc(f.path.slice(slash))}</span><span class="hint gp-dir">${esc(f.path.slice(0, slash))}</span></button>${count}${buttons}</div>`;
 }
 
 function operationHtml(pg) {
@@ -186,7 +186,7 @@ function commitBoxHtml(pg) {
 const changesHtml = (pg) => `${operationHtml(pg)}<div class="gp-scroll" data-scroll="changes">${filesHtml(pg)}</div>${commitBoxHtml(pg)}`;
 
 // What to show instead of a repository, or '' when there is one.
-function noRepoHtml(p) {
+export function noRepoHtml(p) {
   if (!p) return '<p class="hint">Select a project first.</p>';
   if (!p.codeFolder) return `<p class="mb-8 hint">Choose the folder that holds this project's code.</p>${btn('gp-folder', 'Choose code folder…', '', { cls: 'btn-primary' })}`;
   const pg = gitPage(p.codeFolder), notRepo = /not a git repository/i.test(pg.error);

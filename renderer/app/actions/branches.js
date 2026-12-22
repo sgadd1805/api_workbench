@@ -1,0 +1,105 @@
+// Comparing two branches of the project's repository, or of its other clones (views/branches.js, main/gitcompare.js).
+import { notify } from '../../shared/notify.js';
+import { currentProject, viewOpen } from '../store.js';
+import { showing } from '../groups.js';
+import { gitPage } from '../gitpage.js';
+import { branchState, sideOf, sideKey, firstSides, exists, filesShown } from '../branches.js';
+import { parsePatch } from '../gitpatch.js';
+import { renderPage, pageEl } from '../views/index.js';
+import { keepingPlace } from '../views/keep.js';
+import { setPage } from './core.js';
+import { showView } from './panel.js';
+
+const now = () => branchState(currentProject()?.codeFolder || '');
+const api = (op, opts) => window.electronAPI.gitRepo(op, opts);
+const wanted = () => showing('branches') || viewOpen('branches');
+const side = (s) => ({ folder: s.folder, ref: { kind: s.kind, name: s.name } });
+
+function rerender() { const el = pageEl('branches'); if (el) keepingPlace(el, () => renderPage('branches')); else renderPage('branches'); }
+
+// Reads the branches, then compares the chosen two. quiet: only if one of the two has moved.
+export async function loadBranches({ quiet = false } = {}) {
+  const st = now(); if (!st.folder) return rerender();
+  const asked = st.asked = {}, copies = gitPage(st.folder).copies;
+  const clones = [...new Set((copies?.list || []).map((c) => c.clone).filter(Boolean))];
+  const r = await api('branchesIn', { folder: st.folder, folders: [st.folder, ...clones] });
+  if (st.asked !== asked) return null;
+  if (!r.ok) { st.error = r.error; return rerender(); }
+  const hashes = JSON.stringify(r.refs), same = hashes === st.hashes;
+  st.hashes = hashes;
+  st.refs = r.refs.filter((x, i) => !i || x.local.length || x.remote.length);
+  if (!st.a || !st.b) { const first = firstSides(st.refs); st.a ||= first.a; st.b ||= first.b; }
+  if (quiet && same) return null;
+  return compare(st);
+}
+
+async function compare(st) {
+  if (!st.a || !st.b) { st.result = null; st.error = st.refs?.[0].local.length ? '' : 'This repository has no branches yet'; return rerender(); }
+  for (const s of [st.a, st.b]) if (!exists(st.refs, s)) { st.result = null; st.diff = null; st.error = `${s.name} is gone: choose another branch`; return rerender(); }
+  const asked = st.comparing = {};
+  st.loading = true; st.error = '';
+  const r = await api('compareBranches', { folder: st.folder, a: side(st.a), b: side(st.b), since: st.since, spaces: st.spaces });
+  if (st.comparing !== asked) return null;
+  st.loading = false;
+  if (!r.ok) { st.result = null; st.diff = null; st.error = r.error; return rerender(); }
+  st.result = r;
+  // Keep the open file if it still differs, else open the first.
+  const file = r.files.find((f) => f.path === st.diff?.file) || r.files[0];
+  if (!file) { st.diff = null; return rerender(); }
+  return openFile(st, file, { keep: st.diff?.file === file.path });
+}
+
+async function openFile(st, f, { keep = false } = {}) {
+  const d = { file: f.path, from: f.from || '', area: 'commit', patch: null, text: null, truncated: false, error: '' };
+  if (keep) Object.assign(d, { patch: st.diff.patch });
+  st.diff = d; rerender();
+  const r = await api('compareFile', { folder: st.folder, a: side(st.a), b: side(st.b), from: st.result.from, to: st.result.to, file: f.path, was: f.from || '', spaces: st.spaces });
+  if (st.diff !== d) return;
+  Object.assign(d, r.ok ? { text: r.text, patch: parsePatch(r.text), truncated: r.truncated } : { patch: null, error: r.error });
+  rerender();
+  document.querySelector(`.gp-file.active[data-area="commit"][data-file="${CSS.escape(f.path)}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+const choose = (which, s) => { const st = now(); st[which] = s; st.result = null; st.filter = ''; rerender(); return compare(st); };
+function step(by) { const st = now(), files = filesShown(st), next = files[files.findIndex((f) => f.path === st.diff?.file) + by]; if (next) openFile(st, next); }
+
+// From a branch's or copy's menu: b compared with a, in a tab.
+export function compareSides(a, b) {
+  const st = now();
+  Object.assign(st, { a, b, result: null, diff: null, filter: '' });
+  setPage('branches');
+  return loadBranches();
+}
+// The repository changed, here or in another program.
+export const branchesMoved = () => (wanted() ? loadBranches({ quiet: true }) : null);
+
+export const branchActions = {
+  'open-branches'() { setPage('branches'); return loadBranches(); },
+  // The icon opens the list and the page together, and closes the list.
+  'branches-toggle'() { const open = viewOpen('branches'); showView('branches', { toggle: true }); if (!open) { if (!showing('branches')) setPage('branches'); loadBranches(); } },
+  'bc-swap'() { const st = now(); [st.a, st.b] = [st.b, st.a]; st.result = null; rerender(); return compare(st); },
+  'bc-refresh'() { return loadBranches(); },
+  'bc-list'(d) { now().list = d.list; rerender(); },
+  'bc-file'(_d, el) {
+    const st = now(), f = st.result?.files.find((x) => x.path === el.closest('[data-file]').dataset.file); if (!f) return null;
+    if (!showing('branches')) setPage('branches');
+    return openFile(st, f);
+  },
+  'bc-step'(d) { step(+d.step); },
+  'bc-split'() { const st = now(); st.split = !st.split; rerender(); },
+};
+
+export function onBranchesInput(el) {
+  if (el.id !== 'bc-filter') return false;
+  now().filter = el.value; rerender(); return true;
+}
+export function onBranchesChange(el) {
+  const st = now();
+  if (el.id === 'bc-a' || el.id === 'bc-b') { if (el.value) choose(el.id.slice(3), sideOf(el.value)); return true; }
+  if (el.id === 'bc-since') { st.since = el.value === 'yes'; compare(st); return true; }
+  if (el.id === 'bc-spaces') { st.spaces = !el.checked; compare(st); return true; }
+  return el.id === 'bc-filter';
+}
+export function onBranchesKey(e) {
+  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return false;
+  step(e.key === 'ArrowUp' ? -1 : 1); return true;
+}
