@@ -26,7 +26,7 @@ function commandItems() {
     ['Import cURL…', 'import-curl', '', ''],
     ['Import a HAR file into the Network list…', 'import-har', '', 'har devtools chrome firefox network capture'],
     ['Copy request as code…', 'copy-code', '', 'snippet fetch axios python java csharp c# restclient httpclient curl'],
-    ['Import collection file…', 'import-collection', '', 'postman'],
+    ['Import collection or environment file…', 'import-collection', '', 'postman'],
     ['Export project…', 'export-collection', '', 'postman'],
     ['Save requests to repo', 'repo-save', '', 'git files yaml commit share team'],
     ['Load requests from repo…', 'repo-load', '', 'git files yaml pull share team'],

@@ -277,6 +277,9 @@ pre.resp-body { background: var(--input-bg); padding: 10px; border-radius: 4px; 
 /* Modal extras */
 #modal-root .modal.wide { width: 760px; }
 .checklist { max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 4px; }
+.import-report-body { max-height: 55vh; overflow: auto; }
+.import-report { margin: 4px 0 0; padding-left: 18px; }
+.import-report li { margin-bottom: 8px; overflow-wrap: anywhere; }
 .checklist label { display: flex; gap: 6px; align-items: baseline; padding: 2px 4px; font-family: monospace; font-size: 12px; word-break: break-all; cursor: pointer; }
 /* Transient notifications (renderer/shared/notify.js) */
 .notice { position: fixed; right: 16px; bottom: 16px; max-width: 480px; padding: 8px 12px; border-radius: 6px; background: var(--panel-bg);

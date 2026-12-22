@@ -1,12 +1,14 @@
 // Getting requests in and out: cURL import, collection files, captured traffic, and the login session.
 import { recordVar, secretLooking } from '../varlog.js';
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB, currentProject, findReq, addFolder, addRequest, addProject, addEnv, activeEnv, newReq, tabFor } from '../store.js';
+import { DB, S, saveDB, currentProject, findReq, addFolder, addRequest, addProject, addEnv, addNote, updateNote, activeEnv, newReq, tabFor, allRequests } from '../store.js';
 import { activeVars } from '../vars.js';
 import { templatize, buildFlow, checksFor } from '../flow.js';
 import { parseCurl } from '../curl.js';
 import { buildRequest, mergeCookies } from '../http.js';
 import { exportNative, exportPostman, importCollection } from '../collection.js';
+import { addPostmanEnvironment, isPostmanEnvironment, newReport, reportMarkdown } from '../postman.js';
+import { esc } from '../../shared/html.js';
 import { captureLabel, capturedOf } from '../capture.js';
 import { renderAll } from '../views/index.js';
 import { openModal } from '../modal.js';
@@ -15,6 +17,31 @@ import { runnerActions } from './runner.js';
 
 const targetProject = () => currentProject() || DB.projects[0];
 const fileName = (s) => s.replace(/[^\w.-]+/g, '_').slice(0, 60) || 'collection';
+
+// What an import left out or changed, shown once it's done (postman.js newReport). Nothing to say: just the notification.
+const SHOWN = 6; // names listed per line of the report; "Keep as a note" has them all
+function showReport(title, summary, report, projectId) {
+  notify(summary);
+  if (!report.left.length && !report.check.length) return;
+  const list = (heading, items) => (items.length ? `<h4 class="section-title mt-14">${heading}</h4><ul class="import-report">${items.map((x) =>
+    `<li>${esc(x.text)}${x.where.length ? `<div class="hint">${esc(x.where.slice(0, SHOWN).join(' · '))}${x.where.length > SHOWN ? ` and ${x.where.length - SHOWN} more` : ''}</div>` : ''}</li>`).join('')}</ul>` : '');
+  openModal({ title, hint: summary, wide: true, fields: [], cancel: 'Close', ok: 'Keep as a note',
+    html: `<div class="import-report-body">${list('Not imported', report.left)}${list('Imported, but check', report.check)}</div>`,
+    onOk: () => { updateNote(addNote(projectId).id, { title, body: reportMarkdown(title, report) }); saveDB(); notify(`Saved the list to Notes: "${title}"`); } });
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function importEnvironment(data) {
+  if (!DB.projects.length) return notify('Import the collection first: an environment belongs to a project', 'error', 8000);
+  openModal({ title: `Import Postman environment "${data.name || 'Globals'}"`, ok: 'Import', hint: 'It is added to the project and becomes the active environment.',
+    fields: [{ key: 'project', label: 'Into project', type: 'select', value: targetProject().id, options: DB.projects.map((p) => ({ value: p.id, label: p.name })) }],
+    onOk: (v) => {
+      const p = DB.projects.find((x) => x.id === v.project), report = newReport();
+      const { env, copied } = addPostmanEnvironment(p, data, report);
+      S.projectId = p.id; saveDB(); renderAll();
+      showReport(`Imported environment "${env.name}"`, `Added "${env.name}" to "${p.name}" with ${plural(env.vars.length, 'variable')}${copied ? `, ${copied} of them copied from the collection's own` : ''}. It is now the active environment.`, report, p.id);
+    } });
+}
 
 export const ioActions = {
   'import-curl'() {
@@ -30,12 +57,15 @@ export const ioActions = {
     const file = await window.electronAPI.openTextFile();
     if (!file.ok) { if (!file.canceled) notify(file.error, 'error'); return; }
     try {
-      const p = importCollection(file.content);
+      let data; try { data = JSON.parse(file.content); } catch { /* importCollection says so */ }
+      if (isPostmanEnvironment(data)) return importEnvironment(data);
+      const report = newReport(), p = importCollection(file.content, report);
       DB.projects.push(p);
+      DB.tokenSources.push(...report.tokenSources);
+      if (report.docs) updateNote(addNote(p.id).id, { title: `${p.name}: descriptions from Postman`, body: report.docs, tags: ['postman'] });
       S.projectOpen[p.id] = true; S.projectId = p.id;
       saveDB(); renderAll();
-      const count = p.requests.length + p.folders.reduce((n, f) => n + f.requests.length, 0);
-      notify(`Imported "${p.name}": ${count} request${count === 1 ? '' : 's'}`);
+      showReport(`Imported "${p.name}"`, `Imported "${p.name}": ${plural(allRequests(p).length, 'request')}${report.docs ? '. Its descriptions are in Notes' : ''}`, report, p.id);
     } catch (err) { notify('Import failed: ' + err.message, 'error', 8000); }
   },
 

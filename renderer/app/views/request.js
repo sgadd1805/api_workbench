@@ -53,7 +53,8 @@ function scriptsHtml(r) {
       <code>request</code> {method, url, headers, body} (editable before sending) · <code>response</code> {status, headers, body, json(), header(name)} ·
       <code>vars.get(n)</code> / <code>vars.set(n, v)</code> (saved to the active environment) · <code>log(…)</code> ·
       <code>test(name, () => …)</code> with <code>expect(x).toBe(y)</code> · <code>ctx.crypto.hmac('SHA-256', key, msg)</code>, <code>ctx.uuid()</code>, <code>ctx.now()</code> ·
-      <code>ctx.setNextRequest(name)</code> in the collection runner. Scripts may <code>await</code>; each has 5 s. Project-wide scripts (Project settings) run first.</div></details>
+      <code>ctx.setNextRequest(name)</code> in the collection runner. Scripts may <code>await</code>; each has 5 s. Project-wide scripts (Project settings) run first.
+      Postman's <code>pm.test</code>, <code>pm.expect</code>, <code>pm.environment</code>, <code>pm.request</code> and <code>pm.response</code> work too; <code>pm.sendRequest</code> and <code>require()</code> don't.</div></details>
     <label class="hint">Before sending</label>
     ${codeEditorHtml({ id: 'script-pre', value: r.scripts.pre, lang: 'js', rows: 5, placeholder: "request.headers['X-Signature'] = await ctx.crypto.hmac('SHA-256', vars.get('secret'), request.body);" })}
     <label class="mt-6 block hint">After the response</label>

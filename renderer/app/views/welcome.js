@@ -17,7 +17,7 @@ export function welcomeHtml() {
   return `<h2>API Workbench</h2>
     <div class="welcome-actions">
       ${action('welcome-new-project', 'New project', 'Group requests, environments and specs')}
-      ${action('import-collection', 'Import a collection', 'This app\'s export or a Postman collection')}
+      ${action('import-collection', 'Import a collection', 'This app\'s export, or a Postman collection or environment')}
       ${action('welcome-find-specs', 'Find specs in a code folder', 'Swagger / OpenAPI files → requests')}
       ${action('open-search', `Search APIs <span class="kbd">${mac() ? '⌘K' : 'Ctrl+K'}</span>`, 'Requests, operations and commands')}
     </div>

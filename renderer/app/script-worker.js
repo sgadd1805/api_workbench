@@ -4,13 +4,19 @@
 //   - it inherits the page's Content-Security-Policy, so it can't fetch or import anything from the network;
 //   - a slow or looping script is stopped (the worker is terminated on timeout).
 // Network APIs are also removed before any user code runs.
-// workerMain is turned into the worker's source with Function.prototype.toString, so it must not use
-// anything outside its own body.
+// workerMain (and postmanApi, passed to it) is turned into the worker's source with Function.prototype.toString,
+// so it must not use anything outside its own body.
 //
-// Script in:  { code, phase: 'pre' | 'post', request, response?, vars }
+// A script that uses Postman's API (pm.*, postman.*, tests[…]) gets it from postman-api.js. Such a script also runs
+// as Postman runs it: not in strict mode, and with every name we provide a global, so that it can declare its own
+// `const response = …`.
+//
+// Script in:  { code, phase: 'pre' | 'post', request, response?, vars, name (the request's) }
 // Script out: { ok, request, setVars, tests: [{ name, ok, error }], logs: [string], next, error? }
 // Assertions in: { phase: 'assert', assertions: [expr], status, body } → out: { assertions: [{ expr, ok, err? }] }
-export function workerMain() {
+import { postmanApi } from './postman-api.js';
+
+export function workerMain(postmanApi) {
 for (const name of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'EventSource', 'importScripts', 'Request', 'BroadcastChannel', 'SharedWorker', 'Worker', 'indexedDB', 'caches']) {
   // Remove it wherever it's defined (the global or its prototypes), then pin it to undefined.
   for (let o = self; o; o = Object.getPrototypeOf(o)) { try { if (Object.hasOwn(o, name)) delete o[name]; } catch { /* not deletable */ } }
@@ -69,8 +75,19 @@ self.onmessage = async ({ data }) => {
       base64: (s) => btoa(String.fromCharCode(...enc.encode(s))),
     },
   };
+  const AsyncFunction = (async () => {}).constructor;
+  if (/\b(pm|postman)\s*\.|\btests\s*\[|\bresponse(Body|Code)\b/.test(data.code)) {
+    const postman = postmanApi({ request, response, vars: ctx.vars, log: ctx.log, name: data.name, setNext: ctx.setNextRequest });
+    let error;
+    try {
+      for (const [name, value] of Object.entries({ ctx, request, response, vars: ctx.vars, log: ctx.log, test: ctx.test, expect: ctx.expect, ...postman.globals })) Object.defineProperty(self, name, { value, writable: true, configurable: true });
+      await new AsyncFunction(data.code)();
+    } catch (e) { error = `${e?.name || 'Error'}: ${e?.message ?? e}`; }
+    await postman.finish();
+    self.postMessage({ ok: !error, ...(error && { error }), request, setVars, tests: [...postman.tests, ...tests], logs, next });
+    return;
+  }
   try {
-    const AsyncFunction = (async () => {}).constructor;
     await new AsyncFunction('ctx', 'request', 'response', 'vars', 'log', 'test', 'expect', `"use strict";\n${data.code}`)(ctx, ctx.request, ctx.response, ctx.vars, ctx.log, ctx.test, ctx.expect);
     self.postMessage({ ok: true, request, setVars, tests, logs, next });
   } catch (e) {
@@ -78,3 +95,6 @@ self.onmessage = async ({ data }) => {
   }
 };
 }
+
+// The worker's whole source: a Blob in the app, a worker thread on the command line (cli/sandbox.mjs).
+export const WORKER_SOURCE = `(${workerMain.toString()})(${postmanApi.toString()});`;
