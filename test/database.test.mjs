@@ -23,7 +23,7 @@ const secrets = createRequire(import.meta.url)('../main/secrets.js');
 const CFG = { version: 1, project: { name: 'Jobs' },
   databases: [{ name: 'testdb', host: 'db.example.com', port: 5433, database: 'jobs', schema: 'app', user: 'reader', caFile: 'certs/ca.pem' }],
   queries: [{ name: 'Waiting rows', database: 'testdb', sql: ['SELECT count(*)', 'FROM job'] }],
-  preflights: [{ name: 'Safe to run', database: 'testdb', rules: [{ name: 'Few rows', query: 'Waiting rows', op: 'atMost', value: 54, allowOverride: true }, { query: 'Waiting rows', op: 'show' }] }],
+  preflights: [{ name: 'Safe to run', database: 'testdb', rules: [{ name: 'Few rows', query: 'Waiting rows', op: 'atMost', value: 100, allowOverride: true }, { query: 'Waiting rows', op: 'show' }] }],
   dbSnapshots: [{ name: 'Job rows', database: 'testdb', queries: [{ query: 'Waiting rows', keys: ['id', 'day'], ignore: ['updated_at'] }] }],
   tasks: [{ name: 'process', command: 'echo hi', preflight: 'Safe to run', record: true, snapshots: 'Job rows' }] };
 const fresh = () => { Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } }); normalizeDB(DB); };
@@ -36,7 +36,7 @@ test('api-client.json: valid, applied by name, exported the same, re-applied wit
   assert.equal(p.databases[0].port, '5433'); assert.equal(p.databases[0].caFile, '/work/certs/ca.pem'); assert.equal(p.databases[0].tls, 'verify');
   assert.equal(p.tasks[0].preflight, p.preflights[0].id);
   const def = preflightDef(p, p.preflights[0].id);
-  assert.deepEqual(def.rules[0], { name: 'Few rows', sql: 'SELECT count(*)\nFROM job', column: '', op: 'atMost', value: '54', level: 'block', allowOverride: true });
+  assert.deepEqual(def.rules[0], { name: 'Few rows', sql: 'SELECT count(*)\nFROM job', column: '', op: 'atMost', value: '100', level: 'block', allowOverride: true });
   assert.equal(connectionDef(p, p.databases[0].id).cwd, '/work');
   assert.deepEqual(snapshotDef(p, p.dbSnapshots[0].id).queries, [{ id: p.queries[0].id, name: 'Waiting rows', sql: 'SELECT count(*)\nFROM job', keys: ['id', 'day'], ignore: ['updated_at'] }]);
   const { config } = exportConfig(p);
@@ -138,7 +138,7 @@ test('the page: each kind renders, values escaped, Start only when the result al
   let html = databasePageHtml();
   assert.match(html, /<th>&lt;b&gt;/); assert.match(html, />NULL</); assert.match(html, /\(empty\)/); assert.match(html, /&lt;i&gt;/); assert.match(html, /there are more/); assert.match(html, /could change data/);
   Object.assign(S.database, { kind: 'preflight', id: p.preflights[0].id, taskId: p.tasks[0].id });
-  const result = (o) => { S.database.result = { for: p.preflights[0].id, ok: true, connection: 'testdb', runId: 'r', rules: [{ name: 'Few rows', status: 'block', found: '3384 (at most 54)' }], ...o }; return databasePageHtml(); };
+  const result = (o) => { S.database.result = { for: p.preflights[0].id, ok: true, connection: 'testdb', runId: 'r', rules: [{ name: 'Few rows', status: 'block', found: '250 (at most 100)' }], ...o }; return databasePageHtml(); };
   assert.match(result({ outcome: 'pass' }), /data-action="db-start"/);
   assert.match(result({ outcome: 'confirm' }), /data-action="db-start" disabled/);
   assert.doesNotMatch(result({ outcome: 'refused' }), /data-action="db-start"/);
@@ -166,8 +166,8 @@ test('recorded runs on the page: list, one run, a comparison; values escaped', (
   let html = tasksPageHtml();
   assert.match(html, /✗ exit 3/); assert.match(html, /1 h 2 min · 2 error lines · snapshots/); assert.match(html, /interrupted/); assert.match(html, /no snapshot after it/);
   assert.equal(html.match(/data-action="job-run-open"/g).length, 2, 'only this task\'s');
-  Object.assign(S.runs, { id: 'a', run: { ...run('a'), notes: ['<note>'], settings: { command: '<cmd>', cwd: '', profile: '', jvmOpts: '', javaHome: '', env: { V2: '<v>' }, git: null, preflight: '' } }, log: { lines: [{ at: 1, level: 'ERROR', cont: false, text: '<line>' }], entries: 5, matched: 1, damaged: 1 } });
-  S.runs.compared = { first: run('a'), second: run('b'), settings: [{ name: 'V2', first: '', second: '<x>' }], rows: null, rowsError: 'The second run has no snapshot' };
+  Object.assign(S.runs, { id: 'a', run: { ...run('a'), notes: ['<note>'], settings: { command: '<cmd>', cwd: '', profile: '', jvmOpts: '', javaHome: '', env: { MODE: '<v>' }, git: null, preflight: '' } }, log: { lines: [{ at: 1, level: 'ERROR', cont: false, text: '<line>' }], entries: 5, matched: 1, damaged: 1 } });
+  S.runs.compared = { first: run('a'), second: run('b'), settings: [{ name: 'MODE', first: '', second: '<x>' }], rows: null, rowsError: 'The second run has no snapshot' };
   html = tasksPageHtml();
   for (const x of ['note', 'cmd', 'v', 'line', 'x']) { assert.ok(html.includes(`&lt;${x}&gt;`), x); assert.ok(!html.includes(`<${x}>`), x); }
   assert.match(html, /1 of 5 entries/); assert.match(html, /1 part couldn(&#39;|')t be read/); assert.match(html, /second run has no snapshot/);

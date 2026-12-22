@@ -5,6 +5,15 @@ import { health, env, mappings, loggers } from './fixtures/actuator.mjs';
 
 const A = await import('../renderer/app/actuator.js');
 
+test('health: a 503 that says what is down is read, other errors are not', () => {
+  const down = { status: 'DOWN', components: { mail: { status: 'DOWN' } } };
+  assert.deepEqual(A.downHealth(503, JSON.stringify(down)), down);
+  assert.equal(A.downHealth(503, '<h1>Service Unavailable</h1>'), null);
+  assert.equal(A.downHealth(503, '{"status":503,"error":"Service Unavailable"}'), null);
+  assert.equal(A.downHealth(503, 'null'), null);
+  assert.equal(A.downHealth(500, JSON.stringify(down)), null);
+});
+
 test('health: nested components with depth', () => {
   assert.deepEqual(A.healthRows(health).map((r) => [r.name, r.status, r.depth]), [['application', 'UP', 0], ['db', 'UP', 1], ['diskSpace', 'UP', 1], ['payments', 'DOWN', 1]]);
 });

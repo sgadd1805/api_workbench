@@ -44,12 +44,12 @@ async function recordChanging(def, sql) {
 }
 
 test('keeps the settings, the whole log with its last line, the error count and the exit code', async () => {
-  const def = job("console.log('INFO start'); console.log('ERROR boom'); console.log('\\tat a.b.C(C.java:1)'); process.stdout.write('no newline'); process.exitCode = 3", { profile: 'v2', env: [{ k: 'V2', v: 'true', on: true }, { k: 'OFF', v: 'x', on: false }] });
+  const def = job("console.log('INFO start'); console.log('ERROR boom'); console.log('\\tat a.b.C(C.java:1)'); process.stdout.write('no newline'); process.exitCode = 3", { profile: 'new', env: [{ k: 'MODE', v: 'true', on: true }, { k: 'OFF', v: 'x', on: false }] });
   const x = await record(def);
   assert.deepEqual([x.state, x.exitCode, x.errors, x.setId, x.pending], ['failed', 3, 1, null, false]);
   assert.ok(x.endedAt >= x.startedAt);
   const run = await runs.open(def.id, x.id);
-  assert.deepEqual([run.settings.command, run.settings.profile, run.settings.env, run.settings.git], [def.command, 'v2', { V2: 'true' }, null]);
+  assert.deepEqual([run.settings.command, run.settings.profile, run.settings.env, run.settings.git], [def.command, 'new', { MODE: 'true' }, null]);
   const { lines, damaged } = await runs.readLog(def.id, x.id);
   const text = lines.map((l) => l.text);
   assert.match(text[0], /^▶ node/); assert.deepEqual(text.slice(1, 5), ['INFO start', 'ERROR boom', '\tat a.b.C(C.java:1)', 'no newline']); assert.match(text.at(-1), /■ exited with code 3/);
@@ -158,24 +158,24 @@ test('restart waits for the last run and its snapshot', async () => {
 });
 
 test('two runs compared: settings, results and the rows each left; different starting rows are pointed out', async () => {
-  const v1 = job(HOLD, { ...withRows(), profile: 'v1' }), v2 = job(HOLD, { ...withRows(), profile: 'v2', env: [{ k: 'V2', v: 'true', on: true }] });
+  const first = job(HOLD, { ...withRows(), profile: 'old' }), second = job(HOLD, { ...withRows(), profile: 'new', env: [{ k: 'MODE', v: 'true', on: true }] });
   const reset = () => pg.admin("update aw_test.job set status = 'N' where id < 3");
-  const a = await recordChanging(v1, "update aw_test.job set status = 'P' where id < 3"); await reset();
-  const b = await recordChanging(v2, "update aw_test.job set status = 'P' where id < 2"); await reset();
+  const a = await recordChanging(first, "update aw_test.job set status = 'P' where id < 3"); await reset();
+  const b = await recordChanging(second, "update aw_test.job set status = 'P' where id < 2"); await reset();
   const ref = (d, x) => ({ taskId: d.id, id: x.id });
-  const r = await runs.compare(ref(v2, b), ref(v1, a));
+  const r = await runs.compare(ref(second, b), ref(first, a));
   assert.equal(r.first.id, a.id, 'the earlier run comes first');
   const seen = Object.fromEntries(r.settings.map((s) => [s.name, [s.first, s.second]]));
-  assert.deepEqual([seen['Spring profile'], seen.V2, seen.Result], [['v1', 'v2'], ['(not set)', 'true'], undefined]);
+  assert.deepEqual([seen['Spring profile'], seen.MODE, seen.Result], [['old', 'new'], ['(not set)', 'true'], undefined]);
   assert.deepEqual(r.rows.queries[0].changed, [{ key: ['2'], cells: [{ column: 'status', before: 'P', after: 'N' }] }]);
   assert.deepEqual(r.rows.warnings, []);
   await pg.admin("update aw_test.job set status = 'X' where id = 3");
-  const c = await recordChanging(v1, 'select 1'); // its .go file is there already, so it ends by itself
-  assert.match((await runs.compare(ref(v1, a), ref(v1, c))).rows.warnings[0], /started from different rows/);
+  const c = await recordChanging(first, 'select 1'); // its .go file is there already, so it ends by itself
+  assert.match((await runs.compare(ref(first, a), ref(first, c))).rows.warnings[0], /started from different rows/);
   const bare = job(''), d = await record(bare);
-  assert.match((await runs.compare(ref(v1, a), ref(bare, d))).rowsError, /second run has no snapshot/);
-  await assert.rejects(runs.compare(ref(v1, a), ref(v1, a)), /two different runs/);
-  for (const [t, x] of [[v1, a], [v2, b], [v1, c]]) runs.remove(t.id, x.id);
+  assert.match((await runs.compare(ref(first, a), ref(bare, d))).rowsError, /second run has no snapshot/);
+  await assert.rejects(runs.compare(ref(first, a), ref(first, a)), /two different runs/);
+  for (const [t, x] of [[first, a], [second, b], [first, c]]) runs.remove(t.id, x.id);
 });
 
 test('cut short: a run the app did not see end is interrupted, never finished', async () => {
@@ -193,10 +193,10 @@ test('cut short: a run the app did not see end is interrupted, never finished', 
 
 test('encrypted on disk when the app encrypts its secrets', async () => {
   useStore({ vault: sealed });
-  const def = job("console.log('applicant 12345')", { profile: 'secret-profile' }), x = await record(def);
+  const def = job("console.log('customer 12345')", { profile: 'secret-profile' }), x = await record(def);
   const disk = fs.readdirSync(path.join(dir, def.id)).map((f) => fs.readFileSync(path.join(dir, def.id, f), 'utf8')).join('');
-  assert.ok(!/applicant|secret-profile/.test(disk));
-  assert.ok((await runs.readLog(def.id, x.id)).lines.some((l) => l.text === 'applicant 12345'));
+  assert.ok(!/customer|secret-profile/.test(disk));
+  assert.ok((await runs.readLog(def.id, x.id)).lines.some((l) => l.text === 'customer 12345'));
   useStore({ vault: { ...sealed, decrypt: async () => { throw new Error('x'); } } });
   await assert.rejects(runs.open(def.id, x.id), /another computer/);
   useStore();
