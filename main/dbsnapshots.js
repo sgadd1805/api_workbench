@@ -2,7 +2,9 @@
 // Database snapshots: the rows a set of saved queries returned at one moment, kept on this computer, and what changed
 // between two of them (e.g. before and after a job, or two versions of it).
 //
-// Set (from renderer/app/database.js snapshotDef): { id, name, queries: [{ id, name, sql, keys: [column], ignore: [column], error? }] }
+// Set (from renderer/app/database.js snapshotDef): { id, name, queries: [{ id, name, sql, keys: [column], ignore: [column], other?: { id, name, sql }, error? }] }
+//   other: a second query whose rows are compared with the first's, by the same keys and column names, e.g. the table a
+//   new version of a job writes. Every snapshot has the rows of both.
 // Stored as userData/db-snapshots/<set id>/<snapshot id>.json: { version, id, setId, label, at, connection, counts, body }.
 // body holds everything read from the database and is encrypted when the app encrypts its secrets (main/vault.js).
 //
@@ -33,6 +35,13 @@ function positions(columns, names, what) {
   });
 }
 
+function sameColumns(before, after, sides) {
+  const only = (a, b) => a.columns.filter((c) => !b.columns.includes(c)), gone = only(before, after), extra = only(after, before);
+  if (!gone.length && !extra.length) return;
+  const [first, second] = sides ? sides.map((s) => `"${s}"`) : ['the first snapshot', 'the second'];
+  throw new Error(`The columns differ, ${[gone.length && `only in ${first}: ${gone.join(', ')}`, extra.length && `only in ${second}: ${extra.join(', ')}`].filter(Boolean).join('; ')}${sides ? '. Give matching columns the same name with AS, and leave the others out' : ''}`);
+}
+
 // → Map of key → row; throws when the rows can't be told apart.
 function index({ columns, rows, truncated }, keys) {
   if (truncated) throw new Error(`The query returned more than ${MAX_ROWS} rows, so the result was cut off`);
@@ -50,16 +59,15 @@ function index({ columns, rows, truncated }, keys) {
   return out;
 }
 
-// One query in two snapshots. before / after: { columns, rows, truncated }
+// The rows of one query in two snapshots, or of two paired queries. before / after: { columns, rows, truncated };
+// sides: the paired queries' names
 // → { status: 'same' | 'different' | 'nothing' | 'error', error?, counts, columns, added, removed, changed: [{ key, cells: [{ column, before, after }] }] }
-function compareQuery({ keys, ignore = [] }, before, after) {
+function compareQuery({ keys, ignore = [], sides }, before, after) {
   const counts = { before: before?.rows.length ?? 0, after: after?.rows.length ?? 0, added: 0, removed: 0, changed: 0, same: 0 };
   const out = { status: 'same', counts, keys, ignored: ignore, columns: after?.columns || before?.columns || [], added: [], removed: [], changed: [] };
   try {
-    if (!before || !after) throw new Error(`This query isn't in the ${before ? 'second' : 'first'} snapshot`);
-    const only = (a, b) => a.columns.filter((c) => !b.columns.includes(c));
-    const gone = only(before, after), extra = only(after, before);
-    if (gone.length || extra.length) throw new Error([gone.length && `only in the first snapshot: ${gone.join(', ')}`, extra.length && `only in the second: ${extra.join(', ')}`].filter(Boolean).join('; ').replace(/^/, 'The columns differ, '));
+    if (!before || !after) throw new Error(sides ? `"${sides[before ? 1 : 0]}" isn't in the snapshot it's read from. Take a new one` : `This query isn't in the ${before ? 'second' : 'first'} snapshot`);
+    sameColumns(before, after, sides);
     const skip = new Set(positions(before.columns, ignore, 'ignored'));
     for (const i of positions(before.columns, keys, 'key')) if (skip.has(i)) throw new Error(`"${before.columns[i]}" is both a key and ignored`);
     const a = index(before, keys), b = index(after, keys);
@@ -79,17 +87,25 @@ function compareQuery({ keys, ignore = [] }, before, after) {
 }
 
 // Two opened snapshots, with the keys and ignored columns as the set has them now.
+// pairs: compare a pair's first query in one snapshot with its second in the other; else each query with itself.
+//   swap: the pair's first query is read from `after`. One snapshot can be both: then only the pairs are compared.
 // → { status, warnings, queries }; status is the worst of its queries: error, different, nothing, same.
-function compare(set, before, after) {
+function compare(set, before, after, { pairs = false, swap = false } = {}) {
   const warnings = [];
   const where = (s) => `${s.identity.database}.${s.identity.schema}${s.identity.server ? ` on ${s.identity.server}` : ''}`;
   if (where(before) !== where(after)) warnings.push(`Different databases: ${where(before)}, then ${where(after)}`);
-  if (Date.parse(before.at) > Date.parse(after.at)) warnings.push('The first snapshot was taken after the second');
-  const queries = (set.queries || []).map((q) => {
-    const a = before.queries.find((x) => x.id === q.id), b = after.queries.find((x) => x.id === q.id);
-    if (a && b && a.sql !== b.sql) warnings.push(`"${q.name}": its SQL changed between the two snapshots`);
-    if (a && b && a.values !== b.values) warnings.push(`"${q.name}": its {{variables}} had other values`);
-    return { name: q.name, ...(q.error ? { ...compareQuery(q, a, b), status: 'error', error: q.error } : compareQuery(q, a, b)) };
+  if (!pairs && Date.parse(before.at) > Date.parse(after.at)) warnings.push('The first snapshot was taken after the second');
+  const rowsOf = (s, id) => s.queries.find((x) => x.id === id);
+  for (const { id, name } of new Map((set.queries || []).flatMap((q) => [q, q.other].filter(Boolean).map((x) => [x.id, x]))).values()) {
+    const a = rowsOf(before, id), b = rowsOf(after, id);
+    if (a && b && a.sql !== b.sql) warnings.push(`"${name}": its SQL changed between the two snapshots`);
+    if (a && b && a.values !== b.values) warnings.push(`"${name}": its {{variables}} had other values`);
+  }
+  const queries = (set.queries || []).flatMap((q) => {
+    const of = (name, a, b, sides) => { const r = compareQuery({ ...q, sides }, a, b); return { name, ...(sides && { sides }), ...(q.error ? { ...r, status: 'error', error: q.error, added: [], removed: [], changed: [] } : r) }; };
+    const itself = (x) => of(x.name, rowsOf(before, x.id), rowsOf(after, x.id));
+    if (pairs && q.other) return [of(`${q.name} → ${q.other.name}`, rowsOf(swap ? after : before, q.id), rowsOf(swap ? before : after, q.other.id), [q.name, q.other.name])];
+    return before === after ? [] : [q, q.other].filter(Boolean).map(itself);
   });
   const status = !queries.length ? 'error' : ['error', 'different', 'nothing'].find((s) => queries.some((q) => q.status === s)) || 'same';
   return { status, warnings, queries };
@@ -104,16 +120,26 @@ async function take({ id, connection, set, vars = {}, label = '' }) {
   if (!set?.queries?.length) throw new Error('Add at least one query to this snapshot');
   return db.withDatabase(connection, async ({ query, identity }) => {
     const queries = [], problems = [];
+    // A query can be in the set twice, on its own and in a pair: it's read once.
+    const read = async (q, { keys, ignore = [] }) => {
+      let r = queries.find((x) => x.id === q.id);
+      if (!r) {
+        const { columns, rows, truncated } = await query(q.sql, vars, MAX_ROWS);
+        index({ columns, rows, truncated }, keys);
+        queries.push(r = { id: q.id, name: q.name, sql: hash(q.sql), values: hash(db.bindVariables(q.sql, vars).values), columns, rows });
+      } else index(r, keys);
+      positions(r.columns, ignore, 'ignored');
+      return r;
+    };
     for (const q of set.queries) {
+      let now = q;
       try {
         if (q.error) throw new Error(q.error);
-        const { columns, rows, truncated } = await query(q.sql, vars, MAX_ROWS);
-        index({ columns, rows, truncated }, q.keys);
-        positions(columns, q.ignore || [], 'ignored');
-        queries.push({ id: q.id, name: q.name, sql: hash(q.sql), values: hash(db.bindVariables(q.sql, vars).values), columns, rows });
+        const first = await read(q, q);
+        if (q.other) { now = q.other; sameColumns(first, await read(q.other, q), [q.name, q.other.name]); }
       } catch (err) {
         if (err.message === 'Canceled') throw err;
-        problems.push(`${q.name}: ${err.message}`);
+        problems.push(`${now.name}: ${err.message}`);
       }
     }
     if (problems.length) throw new Error(`Not saved. ${problems.join('. ')}`);
@@ -173,9 +199,10 @@ function register(ipcMain) {
   ipcMain.handle('db-snapshot-take', guard(async (opts) => ({ snapshot: await save(await take(opts)) })));
   ipcMain.handle('db-snapshot-list', guard(({ setId }) => ({ snapshots: list(setId) })));
   ipcMain.handle('db-snapshot-delete', guard(({ setId, id }) => { remove(setId, id); return {}; }));
-  ipcMain.handle('db-snapshot-compare', guard(async ({ set, before, after }) => {
-    if (!before || !after || before === after) throw new Error('Choose two different snapshots');
-    return compare(set, await open(set.id, before), await open(set.id, after));
+  ipcMain.handle('db-snapshot-compare', guard(async ({ set, before, after, pairs }) => {
+    if (!before || !after || (before === after && !pairs)) throw new Error('Choose two different snapshots');
+    const a = await open(set.id, before);
+    return compare(set, a, before === after ? a : await open(set.id, after), { pairs });
   }));
 }
 

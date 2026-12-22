@@ -281,7 +281,8 @@ Choose the protocol in the method dropdown.
   in a database: every query runs in a read-only transaction that Postgres enforces and that is rolled back, on a
   database whose name and schema are checked first. Also `api-workbench preflight <check>` for scripts.
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
-  column by column. See [CONFIGURING.md](docs/CONFIGURING.md).
+  column by column. A query can also be compared with another one, such as an old version's table with the new one's.
+  See [CONFIGURING.md](docs/CONFIGURING.md).
 - **Tasks & logs:** start local services (Maven / Gradle / `java -jar` detected) with profile, JVM
   options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
@@ -610,6 +611,15 @@ Choose the protocol in the method dropdown.
   - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
     and, if you like, every file's diff and the discussion.
   - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 3 MB). One that is running is read again every 10 seconds.
+- **AWS Batch** (Project menu → *AWS Batch…*, or ⌘K): the jobs of a queue, their status, and their logs from CloudWatch. The app only reads: it can't
+  submit, change or cancel a job.
+  - **Sign in** with temporary credentials: paste the access key, secret key and session token in any form AWS gives them. They stay in memory
+    until you sign out, they expire or the app closes, and are never saved. When they expire, the page says so and asks for new ones. A profile
+    from your `~/.aws` files or the `AWS_…` environment variables work too; a profile with single sign-on or a role needs the AWS command line, version 2.
+  - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
+  - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
+    log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -800,6 +810,7 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  aws.js                Reading AWS Batch jobs and CloudWatch logs: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
@@ -861,7 +872,7 @@ renderer/
     rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
-    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js   Snapshot tests, bug reports, proxy → mock routes,
+    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases

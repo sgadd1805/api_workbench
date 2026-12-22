@@ -129,6 +129,27 @@ test('snapshots on the page: what differs, what could not be compared, values es
   assert.match(html, /Nothing to compare/); assert.doesNotMatch(html, /No differences/);
 });
 
+test('paired queries: from the project file and back, kept by a restore, checked, and on the page', () => {
+  const cfg = structuredClone(CFG); cfg.queries.push({ name: '<new>', database: 'testdb', sql: 'select 2' }); cfg.dbSnapshots[0].queries[0].against = '<new>';
+  DB.projects = [];
+  const { project: p, warnings } = applyConfig(cfg, { codeFolder: '/work' }), s = p.dbSnapshots[0], fresh = p.queries.find((q) => q.name === '<new>');
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(snapshotDef(p, s.id).queries[0].other, { id: fresh.id, name: '<new>', sql: 'select 2' });
+  assert.equal(exportConfig(p).config.dbSnapshots[0].queries[0].against, '<new>'); assert.deepEqual(validateSchema(schema, exportConfig(p).config, { root: schema }), []);
+  assert.deepEqual(riskyChanges(cfg, { project: p, codeFolder: '/work' }), []);
+  const other = structuredClone(cfg); delete other.dbSnapshots[0].queries[0].against; assert.equal(riskyChanges(other, { project: p, codeFolder: '/work' }).length, 1);
+  restoreBackup({ data: structuredClone({ projects: [p] }) }, { projects: [p.id], sameName: 'keep' });
+  const q = DB.projects.find((x) => x.id !== p.id); assert.equal(q.dbSnapshots[0].queries[0].otherId, q.queries.find((x) => x.name === '<new>').id);
+  S.projectId = p.id;
+  Object.assign(S.database, { kind: 'snapshot', id: s.id, runId: null, result: null, before: 'a', after: 'a', pairs: true, taken: { for: s.id, list: [{ id: 'a', label: '', at: '2026-12-03T10:00:00Z', connection: 'testdb', counts: [] }] } });
+  assert.match(databasePageHtml(), /data-action="db-snap-compare" >/, 'one snapshot is enough');
+  S.database.pairs = false; assert.match(databasePageHtml(), /data-action="db-snap-compare" disabled/);
+  S.database.result = { for: s.id, ok: true, status: 'different', warnings: [], queries: [{ name: 'Waiting rows → <new>', sides: ['Waiting rows', '<new>'], status: 'different', keys: ['id'], ignored: [], columns: ['id'], counts: { changed: 1, added: 1, removed: 0, same: 0 }, added: [['4']], removed: [], changed: [{ key: ['1'], cells: [{ column: 'x', before: 'a', after: 'b' }] }] }] };
+  const html = databasePageHtml(); assert.match(html, /Only in &lt;new&gt;/); assert.match(html, /<th>&lt;new&gt;<\/th>/); assert.doesNotMatch(html, /<new>/);
+  p.queries = p.queries.filter((x) => x !== fresh); assert.match(snapshotDef(p, s.id).queries[0].error, /was deleted/); assert.match(databasePageHtml(), /\(deleted query\)/);
+  s.queries[0].otherId = s.queries[0].queryId; assert.match(snapshotDef(p, s.id).queries[0].error, /another query/);
+});
+
 test('the page: each kind renders, values escaped, Start only when the result allows it', () => {
   const { project: p } = apply(); S.projectId = p.id;
   Object.assign(S.database, { kind: 'database', id: p.databases[0].id, result: null, runId: null, taskId: null, confirm: '' });

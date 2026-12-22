@@ -10,6 +10,7 @@ import { applyAppearance, initMeetings, initTranscripts, initCommands, followCom
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { followGitlab } from './actions/gitlab.js';
 import { followRally } from './actions/rally.js';
+import { followAws } from './actions/aws.js';
 import { initPerf, followPerf } from './actions/perf.js';
 import { perfStatusItem } from './views/perf.js';
 import { renderStatusBar, renderPage, renderPanel, registerStatusItem } from './views/index.js';
@@ -73,7 +74,7 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(() => { followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); }); followFolder();
+onRenderAll(() => { followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followAws(); }); followFolder();
 initLocalHistory();
 initFiles();
 initCommands();

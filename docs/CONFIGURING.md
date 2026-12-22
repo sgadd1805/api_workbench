@@ -106,6 +106,7 @@ is a complete example that uses every section.
 | Record timeline | `project.timeline` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Fake services and their scenarios | `fakeServices[]`, `fakeScenarios[]` | Starting them and choosing a scenario |
+| AWS Batch jobs and their logs | `project.aws` | Signing in to AWS |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
 | Notes | `notes[]` | |
@@ -166,6 +167,7 @@ and `settings`. All are optional.
 | `scripts` | `{ "pre": "…", "post": "…" }`, run before every request's own scripts. |
 | `repoDir`, `repoSync` | Folder for request files (default `api-requests`), and whether to keep them in sync. |
 | `actuatorBase` | Spring Boot Actuator base URL, e.g. `{{baseUrl}}/actuator` or `http://localhost:8081/manage`. |
+| `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-" }`: the queue and the start of the job names on the AWS Batch page. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. |
 | `logWatch` | `{ "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true }`. `levels` flags ERROR / FATAL; patterns are text or `/regex/flags`. |
 | `timeline` | `{ "queries": [{ "query": "Pet events", "time": "created_at", "title": "type" }], "databaseZone": "utc" }`. Saved queries that use `{{recordId}}`, with the column that says when and the one that says what. `databaseZone` and `logZone` say what times without a zone mean: `local` (default) or `utc`. Log lines are found with `logScan.idPattern`, or by the id as a separate word. |
 | `logScan` | `{ "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)", "query": "One pet" }`, all optional. Groups a log's errors by cause. `packages` is the project's own code. `idPattern` is a regular expression whose first group is a record's id, and `query` a saved query that looks one up as `{{recordId}}`. |
@@ -342,6 +344,11 @@ A snapshot set saves the rows of several queries at one moment, to compare befor
 
 `keys` are the columns that together identify a row; changes in `ignore` columns don't count. Repeated or empty keys,
 different columns and results over 50,000 rows are errors, and no rows on both sides is reported as nothing compared.
+
+Add `"against": "New jobs"` to a query to compare its rows with another query's, for a new version of a job that writes to
+another table. Every snapshot saves both. Rows are matched by the same `keys`, and both queries must return the same column
+names, so rename them with `AS` where they differ. Values are compared as text: cast them if the column types differ.
+
 The saved rows stay on that computer, encrypted when the app encrypts its secrets, and are never in this file, an export
 or a backup.
 

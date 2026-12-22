@@ -127,6 +127,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onMockHit: (cb) => { ipcRenderer.on('mock-hit', (_e, h) => cb(h)); },
   gitCheckout: (opts) => inv('git-checkout', opts),
   gitFetch: (folder) => inv('git-fetch', folder),
+  // main/aws.js
+  aws: (op, args) => inv('aws', { ...args, op }),
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),
   // main/rally.js

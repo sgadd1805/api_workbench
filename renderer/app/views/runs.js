@@ -38,6 +38,9 @@ function settingsHtml(run) {
     ${rows.map(([k, v]) => `<div class="spec-row"><span class="hint net-label">${esc(k)}</span><span class="mono grow run-value">${esc(v)}</span></div>`).join('')}</details>`;
 }
 
+// For a snapshot set that pairs two queries: which run was the one the first query is for
+const PAIRS = [['forward', 'first query after the first run, against the second query after the second run'], ['reverse', 'first query after the second run, against the second query after the first run'], ['', 'each query with itself']];
+
 function comparisonHtml(c) {
   const name = (r) => `${r.task}, ${runWhen(r.startedAt)}`;
   const settings = c.settings.length ? `<div class="db-table"><table><thead><tr><th></th><th>first</th><th>second</th></tr></thead><tbody>
@@ -45,7 +48,7 @@ function comparisonHtml(c) {
     : '<p class="hint">Started the same way, with the same result.</p>';
   return `<div class="db-checked"><p><b>First:</b> ${esc(name(c.first))}<br/><b>Second:</b> ${esc(name(c.second))}</p>
     <h4>Settings and result</h4>${settings}<p class="hint">Hidden secrets aren't compared.</p>
-    <h4>Rows after each run</h4>${c.rows ? comparedSetHtml(c.rows, { before: 'first', after: 'second', added: 'Only in the second', removed: 'Only in the first' }) : `<p class="warn-text">${esc(c.rowsError)}</p>`}</div>`;
+    <h4>Rows after each run</h4>${c.pairs === null || c.pairs === undefined ? '' : `<div class="spec-row wrap"><label class="hint" for="run-pairs">Compare</label><select id="run-pairs">${PAIRS.map(([v, label]) => `<option value="${v}" ${v === c.pairs ? 'selected' : ''}>${label}</option>`).join('')}</select></div>`}${c.rows ? comparedSetHtml(c.rows, { before: 'first', after: 'second', added: 'Only in the second', removed: 'Only in the first' }) : `<p class="warn-text">${esc(c.rowsError)}</p>`}</div>`;
 }
 
 export function runLogHtml() {

@@ -53,6 +53,29 @@
           "type": "string",
           "description": "Spring Boot Actuator base URL for Project → Spring Boot Actuator, e.g. {{baseUrl}}/actuator or http://localhost:8081/manage."
         },
+        "aws": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "AWS Batch page: which jobs to show. Credentials are entered in the app, never here.",
+          "properties": {
+            "region": {
+              "type": "string",
+              "description": "AWS region, e.g. eu-west-1. Without it, the profile's own."
+            },
+            "profile": {
+              "type": "string",
+              "description": "Sign in with this profile from each person's own ~/.aws files."
+            },
+            "queue": {
+              "type": "string",
+              "description": "Name of the Batch job queue."
+            },
+            "jobName": {
+              "type": "string",
+              "description": "Show only jobs whose name begins with this."
+            }
+          }
+        },
         "logWatch": {
           "type": "object",
           "additionalProperties": false,
@@ -719,6 +742,10 @@
                 "query": {
                   "type": "string",
                   "description": "Name of a saved query."
+                },
+                "against": {
+                  "type": "string",
+                  "description": "Name of a second saved query whose rows are compared with the first's, e.g. for the table a new version of a job writes. Both need the same column names."
                 },
                 "keys": {
                   "type": "array",

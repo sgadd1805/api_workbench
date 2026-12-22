@@ -59,7 +59,7 @@ export const runActions = {
   },
   'job-run-close'() { Object.assign(R(), closed); renderPage('tasks'); },
   'job-run-changes'() { return work('changes', 'Comparing…', () => api().jobRunChanges(ref(R().id))); },
-  'job-run-compare'() { const a = ref(R().id), b = ref(R().other); if (a && b) return work('compared', 'Comparing…', () => api().jobRunCompare({ a, b })); },
+  'job-run-compare'(d = {}) { const a = ref(R().id), b = ref(R().other); if (a && b) return work('compared', 'Comparing…', () => api().jobRunCompare({ a, b, pairs: d.pairs })); },
   'job-run-delete'() {
     const { run } = R(), target = run && ref(run.id); if (!target) return;
     openModal({ title: `Delete the run of ${runWhen(run.startedAt)}?`, ok: 'Delete', cancel: true, fields: [], hint: 'Its log and the snapshots taken for it are deleted too. They can\'t be made again.', async onOk() {
@@ -78,6 +78,7 @@ export function onRunInput(el) {
 }
 export function onRunChange(el) {
   if (el.id === 'run-level') { R().level = el.value; loadLog(); return true; }
+  if (el.id === 'run-pairs') { runActions['job-run-compare']({ pairs: el.value }); return true; }
   if (el.id === 'run-other') { Object.assign(R(), { other: el.value, compared: null }); renderPage('tasks'); return true; }
   return el.id === 'run-filter';
 }

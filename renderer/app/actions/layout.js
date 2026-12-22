@@ -76,6 +76,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
     { label: 'Record timeline…', hint: 'one record\'s rows and log lines', run: () => ACTIONS_REF['open-timeline'](), disabled: !p },
     { label: 'Fake services…', hint: 'stand-ins that can be slow or fail', run: () => ACTIONS_REF['open-fakes'](), disabled: !p },
+    { label: 'AWS Batch…', hint: 'jobs and their CloudWatch logs', run: () => ACTIONS_REF['open-aws'](), disabled: !p },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator'](), disabled: !p },
     { label: `Token sources…${DB.tokenSources.length ? ` (${DB.tokenSources.length})` : ''}`, run: () => ACTIONS_REF['open-tokens']() },
