@@ -12,7 +12,7 @@ const MAX_LINES = 20000;
 const LEVEL = /\b(FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE)\b/;
 // Lines that continue the previous entry: an exception header right after a log line
 // ("java.lang.IllegalStateException: boom"), stack frames, "Caused by", "... 12 more", indented lines.
-const CONTINUATION = /^(\s+at\s|\s*Caused by:|\s*\.\.\. \d+ more|\s*Suppressed:|\t|\s{4,}\S|[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)+(Exception|Error|Throwable)\b)/;
+const CONTINUATION = /^(\s+at\s|\s*Caused by:|\s*\.\.\. \d+ more|\s*Suppressed:|\t|\s{4,}\S|[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)*\.[\w$]*(Exception|Error|Throwable)\b)/;
 
 const sources = new Map(); // id → { id, name, lines: [{ n, at, text, level, cont }], next, listeners, proc?, watcher? }
 const sendToRenderer = (channel, payload) => broadcast(channel, payload); // main window + popped-out log windows

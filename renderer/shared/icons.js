@@ -26,6 +26,7 @@ const P = {
   requests: '<path d="M2.5 5.5h11M10.5 2.5l3 3-3 3M13.5 11h-11M5.5 8l-3 3 3 3"/>',
   git: '<circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="5.5" r="1.7"/><path d="M4.5 5.2v5.6M11.5 7.2c0 2.6-3.5 2.6-6.4 3.8"/>',
   database: '<ellipse cx="8" cy="3.8" rx="5" ry="2"/><path d="M3 3.8v8.4c0 1.1 2.2 2 5 2s5-.9 5-2V3.8M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
+  timeline: '<path d="M4 2v12M7 4h6.5M7 8h4.5M7 12h6.5"/><circle cx="4" cy="4" r="1.3" fill="currentColor"/><circle cx="4" cy="8" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/>',
   run: '<path d="M4.5 3v10l8-5z"/>',
   commands: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.2"/><path d="m4.5 6 2 2-2 2M8.5 10.2h3"/>',
   book: '<path d="M8 4C6.5 2.8 4.3 2.5 2 2.8v9.7c2.3-.3 4.5 0 6 1.2 1.5-1.2 3.7-1.5 6-1.2V2.8C11.7 2.5 9.5 2.8 8 4zM8 4v9.7"/>',

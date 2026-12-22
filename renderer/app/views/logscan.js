@@ -17,8 +17,11 @@ function settingsHtml(p) {
     <div class="spec-row"><label class="hint net-label" for="scan-queryId">Look up with</label><select id="scan-queryId"><option value="">No query</option>
       ${s.queryId && !q ? `<option value="${esc(s.queryId)}" selected>(deleted query)</option>` : ''}
       ${p.queries.map((x) => `<option value="${esc(x.id)}" ${x.id === s.queryId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-    ${q && !usesRecordId(q.sql) ? `<p class="warn-text">⚠ ${esc(q.name)} doesn't use <code>{{${RECORD_VAR}}}</code>, so it can't look up one record.</p>` : `<p class="hint">Clicking an id runs that saved query with the id as <code>{{${RECORD_VAR}}}</code>. Patterns under Flagged are scanned for too.</p>`}</details>`;
+    ${q && !usesRecordId(q.sql) ? `<p class="warn-text">⚠ ${esc(q.name)} doesn't use <code>{{${RECORD_VAR}}}</code>, so it can't look up one record.</p>` : `<p class="hint">Clicking an id runs that saved query with the id as <code>{{${RECORD_VAR}}}</code>, or opens its timeline when there is none. Patterns under Flagged are scanned for too.</p>`}</details>`;
 }
+
+// Opens the record's timeline, with the log this scan is of.
+const timelineButton = (id, label) => `<button class="btn-ghost small" data-action="open-timeline" data-id="${esc(id)}" data-run="${esc(/^run:(.*)/.exec(S.scan.for)?.[1] || '')}" title="This record's rows and log lines in time order">${esc(label)}</button>`;
 
 function rowsHtml(r) {
   if (r.busy) return '<p class="hint">Reading…</p>';
@@ -28,14 +31,14 @@ function rowsHtml(r) {
 
 function groupHtml(g, i, lookUp) {
   const st = S.scan, title = g.type ? g.type.split('.').at(-1) : g.messages[0];
-  const id = (x) => (lookUp ? `<button class="btn-ghost small${st.rows?.group === i && st.rows.id === x ? ' active' : ''}" data-action="log-scan-rows" data-group="${i}" data-id="${esc(x)}">${esc(x)}</button>` : `<span class="mono">${esc(x)}</span>`);
+  const id = (x) => (lookUp ? `<button class="btn-ghost small${st.rows?.group === i && st.rows.id === x ? ' active' : ''}" data-action="log-scan-rows" data-group="${i}" data-id="${esc(x)}">${esc(x)}</button>` : timelineButton(x, x));
   return `<details class="scan-group" ${st.open.includes(i) ? 'open' : ''}><summary data-action="log-scan-open" data-group="${i}"><b class="scan-count">${g.count.toLocaleString()}×</b>
       <span class="grow"><b title="${esc(g.type)}">${esc(title)}</b>${g.where ? ` <span class="mono hint">${esc(g.where)}${g.source ? ` (${esc(g.source)})` : ''}</span>` : ''}${g.type && g.messages[0] ? `<br/><span class="scan-message">${esc(g.messages[0])}</span>` : ''}</span>
       <span class="log-flag-rule">${esc(g.rule || g.level || 'trace')}</span></summary>
     <p class="hint">${times(g.count)}, ${g.count > 1 ? `from ${esc(when(g.first))} to ${esc(when(g.last))}` : `at ${esc(when(g.first))}`}</p>
     ${g.messages.length > 1 ? `<p class="hint">Also with: ${g.messages.slice(1).map((m) => `<span class="mono">${esc(m || '(no message)')}</span>`).join(' · ')}</p>` : ''}
     ${g.idCount ? `<div class="spec-row wrap scan-ids"><span class="hint">Records (${g.idCount.toLocaleString()}${g.ids.length < g.idCount ? `, first ${g.ids.length} shown` : ''})</span>${g.ids.map(id).join(' ')}</div>` : ''}
-    ${st.rows?.group === i ? rowsHtml(st.rows) : ''}
+    ${st.rows?.group === i ? `${rowsHtml(st.rows)}<p>${timelineButton(st.rows.id, `Timeline of ${st.rows.id}`)}</p>` : ''}
     <div class="log-view small">${g.example.map((l) => `<div class="log-line">${esc(l)}</div>`).join('')}${g.more ? `<div class="hint">… ${g.more.toLocaleString()} more lines</div>` : ''}</div></details>`;
 }
 
