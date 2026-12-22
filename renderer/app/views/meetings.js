@@ -3,6 +3,7 @@ import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S } from '../store.js';
 import { elapsed } from '../meeting.js';
+import { transcriptHtml, whisperHtml } from './transcripts.js';
 
 export const clock = (seconds) => { const s = Math.max(0, Math.floor(seconds)), h = Math.floor(s / 3600); return `${h ? `${h}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
@@ -40,16 +41,22 @@ function listHtml() {
   if (!m.list.length) return '<p class="hint">No recordings yet.</p>';
   return m.list.map((x) => `<div class="meet-item${m.open === x.id ? ' open' : ''}" data-id="${esc(x.id)}"><div class="meet-row">
       <button class="row-btn" data-action="meet-open" data-id="${esc(x.id)}" aria-expanded="${m.open === x.id}" title="${m.open === x.id ? 'Close' : 'Listen'}" aria-label="${m.open === x.id ? 'Close' : 'Listen to'} ${esc(titleOf(x))}">${icon(m.open === x.id ? 'chevron-down' : 'play')}</button>
-      <span class="item-name" title="${esc(titleOf(x))}">${esc(titleOf(x))}</span>${x.cut ? '<span class="hint" title="The app stopped while this was being recorded. What was written until then is here.">cut short</span>' : ''}
+      <span class="item-name" title="${esc(titleOf(x))}">${esc(titleOf(x))}</span>${x.transcript ? '<span class="hint" title="It has a transcript">text</span>' : ''}${x.cut ? '<span class="hint" title="The app stopped while this was being recorded. What was written until then is here.">cut short</span>' : ''}
       <span class="hint">${x.title ? `${esc(when(x.started))} · ` : ''}${clock(x.seconds)} · ${size(x.bytes)}</span>
       <button class="row-btn" data-action="meet-menu" data-id="${esc(x.id)}" title="More" aria-label="More">${icon('more')}</button></div>
-    ${m.open === x.id ? `<div class="meet-play">${x.tracks.length > 1 ? `<select id="meet-track" aria-label="What to hear">${x.tracks.map((t) => `<option value="${t}" ${t === m.track ? 'selected' : ''}>${TRACK[t]}</option>`).join('')}</select>` : `<span class="hint">${TRACK[x.tracks[0]]}</span>`}<meeting-player></meeting-player></div>` : ''}</div>`).join('');
+    ${m.open === x.id ? `<div class="meet-play">${x.tracks.length > 1 ? `<select id="meet-track" aria-label="What to hear">${x.tracks.map((t) => `<option value="${t}" ${t === m.track ? 'selected' : ''}>${TRACK[t]}</option>`).join('')}</select>` : `<span class="hint">${TRACK[x.tracks[0]]}</span>`}<meeting-player></meeting-player></div>${transcriptHtml(x)}` : ''}</div>`).join('');
 }
 
 export const meetingsHtml = () => `<section id="meetings">${meetingsInner()}</section>`;
 const meetingsInner = () => `<h4 class="section-title">Meetings</h4>${recordHtml()}<div class="meet-list">${listHtml()}</div>
-  <p class="hint">Recordings stay in this app's own folder on this computer and are not sent anywhere. They are not part of a backup.</p>`;
-export function renderMeetings() { const el = $('meetings'); if (el) el.innerHTML = meetingsInner(); }
+  <p class="hint">Recordings stay in this app's own folder on this computer and are not sent anywhere. They are not part of a backup.</p>${whisperHtml()}`;
+export function renderMeetings() {
+  const el = $('meetings'); if (!el) return;
+  const top = $('transcript')?.scrollTop, on = document.activeElement?.closest?.('#meetings') ? document.activeElement.id : '';
+  el.innerHTML = meetingsInner();
+  if (top && $('transcript')) $('transcript').scrollTop = top;
+  if (on) $(on)?.focus();
+}
 
 // Status bar, on every page while recording. Clicking goes to the page: stopping by accident would be worse.
 export function meetingStatusItem() {

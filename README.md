@@ -578,6 +578,16 @@ Choose the protocol in the method dropdown.
       System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
       started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
     - With speakers, the microphone also hears the others. A headset keeps the two tracks apart.
+  - **Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
+    - It can be [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with a model file, the Python `whisper` command
+      (or one that takes the same options, or a `python` that has it), or a server running on this computer: whisper.cpp's
+      `whisper-server`, or one that works like OpenAI's `/v1/audio/transcriptions`.
+    - The sound never leaves the computer. Only `localhost`, `127.…` and `::1` are accepted as a server; any other address is refused.
+      What a program or server of yours does with it is up to that program. Python's Whisper downloads a model it was given by name
+      the first time.
+    - Your microphone's lines are marked **Me** and the computer's sound **Others**, with the time of each. Click a time to listen from there.
+      What Whisper makes up where nobody speaks is left out.
+    - The text is `transcript.md` next to the recording, and opens in the Markdown editor. Changes you make there show on the Audio page.
   - **Record** saves a WAV (or `.m4a`, `.mp3`, `.flac`) where you choose. It runs
     [ffmpeg](https://ffmpeg.org) from this computer, or sox's `rec` on macOS and Linux, so install one first
     (`brew install ffmpeg`, `sudo apt install ffmpeg`, `winget install ffmpeg`). The app's pages don't get the
@@ -744,6 +754,7 @@ main/
   projectcommands.js    Finds .vscode command files and Spring services below a folder
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
+  whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             "Why did this fail?" → claude in a terminal (prompt sections from Settings, secrets removed)

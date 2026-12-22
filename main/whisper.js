@@ -1,0 +1,134 @@
+'use strict';
+// Speech to text with the Whisper that is installed on this computer: whisper.cpp's whisper-cli, the Python command (or one that
+// takes the same options), or a server that is running here. The sound never leaves the computer: an address that isn't this
+// computer's own is refused, before and while connecting.
+const fs = require('fs');
+const http = require('http');
+const https = require('https');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const { killTree } = require('./logs');
+const { findExecutable } = require('./audio');
+
+const RATE = 16000; // what Whisper listens to
+const loopback = new net.BlockList(); loopback.addSubnet('127.0.0.0', 8); loopback.addAddress('::1', 'ipv6');
+const isLoopback = (ip) => { const v = net.isIP(ip); return !!v && loopback.check(ip, v === 6 ? 'ipv6' : 'ipv4'); };
+
+// A server's address → URL. A bare one gets whisper.cpp's path.
+function localUrl(text) {
+  let url; try { url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `http://${text}`); } catch { throw new Error('This is not an address. Example: http://127.0.0.1:8080'); }
+  if (!/^https?:$/.test(url.protocol)) throw new Error('The address has to start with http://');
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (host !== 'localhost' && !isLoopback(host)) throw new Error(`${host} is not this computer. Recordings only go to a server on this computer: localhost or 127.0.0.1.`);
+  if (url.pathname === '/') url.pathname = '/inference';
+  return url;
+}
+// Names are looked up while connecting, so "localhost" can't be made to mean another computer either.
+const localLookup = (name, options, done) => require('dns').lookup(name, { ...options, all: true }, (err, found) => {
+  const here = (found || []).filter((x) => isLoopback(x.address));
+  if (err || !here.length) { done(err || new Error(`${name} is not this computer`)); return; }
+  if (options.all) done(null, here); else done(null, here[0].address, here[0].family);
+});
+
+// 16-bit mono sound → a WAV's header for `bytes` of it
+function wavHeader(bytes) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + bytes, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(RATE, 24); h.writeUInt32LE(RATE * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(bytes, 40);
+  return h;
+}
+
+// What any of them answers → [{ start, end, text }], in seconds
+function segmentsOf(json) {
+  const list = Array.isArray(json?.transcription) ? json.transcription.map((s) => ({ start: (s.offsets?.from ?? 0) / 1000, end: (s.offsets?.to ?? 0) / 1000, text: s.text }))
+    : Array.isArray(json?.segments) ? json.segments.map((s) => ({ start: +s.start || 0, end: +s.end || 0, text: s.text }))
+      : typeof json?.text === 'string' ? [{ start: 0, end: 0, text: json.text }] : null;
+  if (!list) throw new Error(json?.error ? `Whisper: ${typeof json.error === 'string' ? json.error : json.error.message || JSON.stringify(json.error)}` : 'Whisper answered with something other than a transcript');
+  return list.map((s) => ({ ...s, text: String(s.text ?? '').replace(/\s+/g, ' ').trim() })).filter((s) => s.text);
+}
+
+function commandOf({ kind, program, model, language }, wav, dir) {
+  if (kind === 'python') {
+    const module = /^(python[\d.]*|py)(\.exe)?$/i.test(path.basename(program)) ? ['-m', 'whisper'] : [];
+    return { args: [...module, wav, ...(model ? ['--model', model] : []), '--output_dir', dir, '--output_format', 'json', ...(language ? ['--language', language] : [])], out: path.join(dir, `${path.parse(wav).name}.json`) };
+  }
+  const out = path.join(dir, 'out');
+  return { args: ['-m', model, '-f', wav, '-l', language || 'auto', '-oj', '-of', out, '-np'], out: `${out}.json` };
+}
+
+const lastTime = (text) => { const m = [...text.matchAll(/-->\s*(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)\]/g)].at(-1); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : null; };
+
+function programOf({ kind, program, model }) {
+  const name = String(program || '').trim() || (kind === 'python' ? 'whisper' : 'whisper-cli');
+  const file = path.isAbsolute(name) ? (fs.existsSync(name) ? name : null) : /[\\/]/.test(name) ? null : findExecutable(name);
+  if (!file) throw new Error(`${name} was not found. Choose the program.`);
+  if (kind !== 'python') {
+    if (!model) throw new Error('Choose a model file (ggml-….bin).');
+    if (!fs.existsSync(model)) throw new Error(`The model file is not there: ${model}`);
+  }
+  return file;
+}
+
+// One WAV → segments. on(seconds) as they are recognized. signal stops it.
+async function run(settings, wav, { signal, on = () => {} } = {}) {
+  if (settings.kind === 'server') return ask(settings, wav, signal);
+  const file = programOf(settings), dir = path.dirname(wav), { args, out } = commandOf(settings, wav, dir);
+  fs.rmSync(out, { force: true });
+  await new Promise((resolve, reject) => {
+    const env = { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' };
+    // The Python command runs ffmpeg by name, which an app started from the Dock doesn't have in its path.
+    const ffmpeg = findExecutable('ffmpeg'), key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+    env[key] = [env[key], path.dirname(file), ffmpeg && path.dirname(ffmpeg)].filter(Boolean).join(path.delimiter);
+    const child = spawn(file, args, { cwd: dir, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '', tail = '';
+    const stop = () => killTree(child, 'SIGKILL');
+    signal?.addEventListener('abort', stop, { once: true });
+    child.stdout.setEncoding('utf8').on('data', (d) => { tail = (tail + d).slice(-4000); const t = lastTime(tail); if (t !== null) on(t); });
+    child.stderr.setEncoding('utf8').on('data', (d) => { err = (err + d).slice(-4000); });
+    child.on('error', (e) => reject(new Error(`${path.basename(file)} could not be started: ${e.message}`)));
+    child.on('close', (code, sig) => {
+      signal?.removeEventListener('abort', stop);
+      if (signal?.aborted) reject(new Error('Stopped'));
+      else if (code || !fs.existsSync(out)) reject(new Error(`${path.basename(file)} ${sig ? `was stopped (${sig})` : code ? `ended with code ${code}` : 'wrote no transcript'}. ${(err || tail).trim().split('\n').filter(Boolean).slice(-3).join(' ').slice(-500)}`.trim()));
+      else resolve();
+    });
+  });
+  return segmentsOf(JSON.parse(fs.readFileSync(out, 'utf8')));
+}
+
+function ask({ url: address, model, language }, wav, signal) {
+  const url = localUrl(address), edge = `----${crypto.randomBytes(16).toString('hex')}`;
+  const field = (name, value) => `--${edge}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  const head = Buffer.from([field('response_format', 'verbose_json'), field('temperature', '0'), model ? field('model', model) : '', language || url.pathname.endsWith('/inference') ? field('language', language || 'auto') : '',
+    `--${edge}\r\nContent-Disposition: form-data; name="file"; filename="recording.wav"\r\nContent-Type: audio/wav\r\n\r\n`].join(''));
+  const foot = Buffer.from(`\r\n--${edge}--\r\n`), lib = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    // An agent of its own: no proxy. A redirect isn't followed.
+    const req = lib.request(url, { method: 'POST', agent: new lib.Agent(), lookup: localLookup, signal, headers: { 'content-type': `multipart/form-data; boundary=${edge}`, 'content-length': head.length + fs.statSync(wav).size + foot.length } }, (res) => {
+      const parts = []; res.on('data', (d) => parts.push(d)); res.on('error', reject);
+      res.on('end', () => {
+        const body = Buffer.concat(parts).toString('utf8');
+        try {
+          let json = null; try { json = JSON.parse(body); } catch { /* told below */ }
+          if (res.statusCode !== 200) throw new Error(`The Whisper server answered ${res.statusCode}${json?.error ? `: ${json.error.message || json.error}` : ''}`);
+          resolve(segmentsOf(json));
+        } catch (err) { reject(err); }
+      });
+    });
+    req.on('error', (err) => reject(new Error(signal?.aborted ? 'Stopped' : err.code === 'ECONNREFUSED' ? `No server answers at ${url.origin}. Start it first.` : err.message || err.code)));
+    req.write(head);
+    const file = fs.createReadStream(wav); file.on('error', (err) => req.destroy(err)); file.on('end', () => req.end(foot)); file.pipe(req, { end: false });
+  });
+}
+
+// Two seconds of a quiet tone: the model is loaded and an answer comes back, whatever it says.
+async function check(settings, { signal } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-workbench-whisper-')), pcm = Buffer.alloc(RATE * 4), began = Date.now();
+  for (let i = 0; i < RATE * 2; i++) pcm.writeInt16LE(Math.round(600 * Math.sin(i * 0.1)), i * 2);
+  try { fs.writeFileSync(path.join(dir, 'test.wav'), Buffer.concat([wavHeader(pcm.length), pcm])); await run(settings, path.join(dir, 'test.wav'), { signal }); return { seconds: (Date.now() - began) / 1000 }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+module.exports = { run, check, localUrl, localLookup, isLoopback, segmentsOf, commandOf, lastTime, wavHeader, RATE };
