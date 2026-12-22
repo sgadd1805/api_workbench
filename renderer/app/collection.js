@@ -1,4 +1,5 @@
 // Project ⇄ file: this app's own JSON format, and Postman Collection v2.1 (import also reads v2.0).
+import { renewFakeIds } from './fakes.js';
 import { uid, normalizeProject, newReq } from './store.js';
 
 export const NATIVE_FORMAT = 'api-workbench-collection';
@@ -74,6 +75,7 @@ function reId(p) {
   p.activeEnv = envIds.get(p.activeEnv) ?? p.envs[0]?.id ?? null;
   for (const f of p.folders) f.id = uid();
   for (const r of [...p.requests, ...p.folders.flatMap((f) => f.requests)]) r.id = uid();
+  renewFakeIds(p);
   return p;
 }
 
