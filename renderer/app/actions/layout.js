@@ -72,6 +72,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Project settings…', run: () => ACTIONS_REF['project-settings']({ id: p.id }), disabled: !p },
     { label: 'Git…', hint: 'graph, changes, branches', run: () => ACTIONS_REF['open-git-page'](), disabled: !p },
     { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
+    { label: 'Record timeline…', hint: 'one record\'s rows and log lines', run: () => ACTIONS_REF['open-timeline'](), disabled: !p },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator'](), disabled: !p },
     { label: `Token sources…${DB.tokenSources.length ? ` (${DB.tokenSources.length})` : ''}`, run: () => ACTIONS_REF['open-tokens']() },

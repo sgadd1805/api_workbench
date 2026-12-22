@@ -9,6 +9,7 @@ import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature,
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
+import { newTimelineQuery } from './timeline.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -287,6 +288,16 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   }
 
   applyDatabases(p, cfg, base, count, warnings);
+  if (pc.timeline) {
+    const { databaseZone, logZone, queries } = pc.timeline, zone = (z) => (z === 'utc' ? 'utc' : 'local');
+    if (databaseZone !== undefined) p.timeline.databaseZone = zone(databaseZone);
+    if (logZone !== undefined) p.timeline.logZone = zone(logZone);
+    if (queries) p.timeline.queries = queries.map((c) => {
+      const queryId = p.queries.find((q) => q.name === c.query)?.id || '';
+      if (!queryId) warnings.push(`project.timeline: no query "${c.query}"`);
+      return newTimelineQuery({ queryId, time: c.time || '', title: c.title || '' });
+    });
+  }
   if (pc.logScan) { // after the queries it names
     const { packages, idPattern, query } = pc.logScan, q = p.queries.find((x) => x.name === query);
     p.logScan = { ...LOG_SCAN_DEFAULTS, ...p.logScan, ...(packages !== undefined && { packages: [].concat(packages).join(', ') }), ...(idPattern !== undefined && { idPattern: String(idPattern) }), ...(query !== undefined && { queryId: q?.id || '' }) };
@@ -525,6 +536,8 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
+  const tl = p.timeline, tq = tl.queries.flatMap((x) => { const q = p.queries.find((y) => y.id === x.queryId); return q ? [{ query: q.name, time: x.time, ...(x.title && { title: x.title }) }] : []; });
+  if (tq.length || tl.databaseZone !== 'local' || tl.logZone !== 'local') proj.timeline = { ...(tq.length && { queries: tq }), ...(tl.databaseZone !== 'local' && { databaseZone: tl.databaseZone }), ...(tl.logZone !== 'local' && { logZone: tl.logZone }) };
   cfg.project = proj;
 
   const sourceIds = new Set();

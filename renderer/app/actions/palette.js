@@ -102,6 +102,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
+  page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');

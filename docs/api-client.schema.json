@@ -82,6 +82,52 @@
             }
           }
         },
+        "timeline": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Record timeline: the saved queries whose rows are shown in time order with the log lines that name a record.",
+          "properties": {
+            "queries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "query",
+                  "time"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Name of a query in queries[] that uses {{recordId}}. List it again for another time column."
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "The column that says when."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The column that says what, e.g. status. Default: the time column's name."
+                  }
+                }
+              }
+            },
+            "databaseZone": {
+              "enum": [
+                "local",
+                "utc"
+              ],
+              "description": "What a database time without a zone means: this computer's zone (default) or UTC."
+            },
+            "logZone": {
+              "enum": [
+                "local",
+                "utc"
+              ],
+              "description": "What a log time without a zone means: this computer's zone (default) or UTC."
+            }
+          }
+        },
         "logScan": {
           "type": "object",
           "additionalProperties": false,

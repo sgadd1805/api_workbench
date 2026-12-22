@@ -301,4 +301,4 @@ function register(ipcMain) {
   ipcMain.handle('job-run-delete', guard(({ taskId, id }) => { remove(taskId, id); return {}; }));
 }
 
-module.exports = { begin, whenSettled, list, open, readLog, scan, changes, compare, remove, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
+module.exports = { begin, whenSettled, list, open, eachEntry, readLog, scan, changes, compare, remove, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };

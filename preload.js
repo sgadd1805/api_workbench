@@ -190,6 +190,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   jobRunChanges: (opts) => inv('job-run-changes', opts),
   jobRunCompare: (opts) => inv('job-run-compare', opts),
   jobRunDelete: (opts) => inv('job-run-delete', opts),
+  timelineLogs: (opts) => inv('timeline-logs', opts),
   onJobRun: (cb) => { ipcRenderer.on('job-run', (_e, msg) => cb(msg)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
