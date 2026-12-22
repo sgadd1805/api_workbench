@@ -6,17 +6,22 @@ import { DB, S, findReq, tabFor, methodLabel } from '../store.js';
 import { isReq, idOf, liveGroup, reqKey } from '../groups.js';
 import { welcomeHtml } from './welcome.js';
 import { scrollsOf, applyScrolls } from './keep.js';
+import { copyOf, branchLabel } from '../copies.js';
 
 // Every page a tab can show: its tab's title and icon.
 export const PAGE_INFO = { compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'],
   settings: ['Settings', 'gear'], tokens: ['Token sources', 'key'], tasks: ['Tasks & logs', 'run'], runner: ['Collection runner', 'run'], load: ['Load test', 'gauge'], fuzz: ['Fuzz from spec', 'warning'],
-  audio: ['Audio', 'audio'], database: ['Database', 'database'], git: ['Git graph', 'git'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
+  audio: ['Audio', 'audio'], database: ['Database', 'database'], git: ['Git graph', 'git'], branches: ['Compare branches', 'branches'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
 
 // ---- tab strips
 const mac = globalThis.navigator?.platform?.startsWith('Mac');
 const closeBtn = (key) => `<button class="req-tab-close" data-action="close-tab" data-key="${esc(key)}" title="Close tab (${mac ? '⌘' : 'Ctrl+'}W)">${icon('close')}</button>`;
 
-function tabHtml(key, active) {
+// The worktree or clone a request's project works in: always in the tooltip, on the tab when open tabs are in different ones.
+const copyOfTab = (key) => (isReq(key) ? copyOf(findReq(idOf(key))?.p.codeFolder) : null);
+const copiesDiffer = () => new Set(S.groups.flatMap((g) => g.tabs).map((k) => copyOfTab(k)?.path).filter(Boolean)).size > 1;
+
+function tabHtml(key, active, differ) {
   const cls = `req-tab${active ? ' active' : ''}`;
   if (!isReq(key)) {
     const [title, ico] = PAGE_INFO[idOf(key)] || [idOf(key), 'file'];
@@ -24,18 +29,20 @@ function tabHtml(key, active) {
   }
   const loc = findReq(idOf(key)), t = tabFor(idOf(key)); if (!loc || !t) return '';
   const { p, f, r } = loc;
+  const copy = copyOfTab(key), where = copy ? `${copy.name} ⎇ ${branchLabel(copy)}` : '';
   const status = t.sending ? '<span class="req-tab-status sending" title="Sending…"></span>'
     : t.unseen ? `<span class="req-tab-status ${t.response?.error || t.response?.status >= 400 ? 'err' : 'ok'}" title="New response"></span>` : '';
-  return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(`${[p.name, f?.name].filter(Boolean).join(' / ')}\n${r.method} ${r.url}`)}">
-      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="req-tab-name">${esc(r.name)}</span>${status}${closeBtn(key)}</div>`;
+  return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(`${[p.name, f?.name].filter(Boolean).join(' / ')}\n${r.method} ${r.url}${where ? `\n${where}` : ''}`)}">
+      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="req-tab-name">${esc(r.name)}</span>${differ && copy ? `<span class="req-tab-copy">${esc(copy.name)}</span>` : ''}${status}${closeBtn(key)}</div>`;
 }
 
 export function renderTabBar() {
+  const differ = copiesDiffer();
   for (const [i, el] of [...document.querySelectorAll('#editors .tab-bar')].entries()) {
     const g = S.groups[i], strip = el.querySelector('.tab-strip');
     el.style.display = g?.tabs.length ? '' : 'none';
     if (!g) { strip.innerHTML = ''; continue; }
-    strip.innerHTML = g.tabs.map((k) => tabHtml(k, k === g.active)).join('') + `<button class="req-tab-new" data-action="new-tab" data-group="${i}" title="New request">+</button>`;
+    strip.innerHTML = g.tabs.map((k) => tabHtml(k, k === g.active, differ)).join('') + `<button class="req-tab-new" data-action="new-tab" data-group="${i}" title="New request">+</button>`;
     const two = S.groups.length > 1, move = el.querySelector('[data-action="tab-other-side"]');
     move.title = two ? 'Move this tab to the other side' : 'Split: move this tab to its own side';
     move.innerHTML = icon('split', { size: 15 }); move.setAttribute('aria-label', move.title);

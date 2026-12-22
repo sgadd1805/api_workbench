@@ -455,6 +455,19 @@ Choose the protocol in the method dropdown.
     branch of the same name. Force push refuses to overwrite commits you haven't fetched.
   - **Conflicts:** take either side, or edit the file and mark it as resolved, then continue or abort.
   - **Stashes:** save, apply, delete.
+  - **Compare branches** (its own icon, or a branch's or worktree's menu): the files, diffs and commits between any two
+    branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
+    split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
+    Uncommitted changes aren't part of it.
+  - **Worktrees and clones:** every worktree of the repository and other clones of it, with branch, uncommitted
+    files and commits ahead or behind. Click one to move the project there: its code folder and the files it names
+    inside it (bodies, .proto files, certificates, specs, task folders) follow, and so do request files kept in sync.
+    - Create a worktree on a new branch, or from a branch's menu; make another clone; lock, unlock and remove.
+      Removing a worktree puts its uncommitted files in a stash first. Files git ignores are deleted.
+    - Clones are found by their remote, in the folder around the repository (two levels), where your other projects
+      are, and in folders you add (**⋯ → Look for clones in a folder**).
+    - With more than one copy, the status bar, terminal tabs, running tasks and request tabs say which one they are in.
+      A task keeps running where it was started.
   - The changed files, commit message and branches are in the sidebar's source control view, or on the page while the
     sidebar shows something else.
   - Changes made outside the app show up within a few seconds.
@@ -641,6 +654,8 @@ main/
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
   git.js                Endpoint history, branches, file versions
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
+  gitcopies.js          Worktrees and other clones of a repository
+  gitcompare.js         Comparing two branches, also between clones
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
   serverlogs.js         Server log sources (ssh / kubectl / docker / files): tail commands and search
   backup.js             Files a full backup carries (.proto files with imports, certificates); restoring missing ones

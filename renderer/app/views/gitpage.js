@@ -5,15 +5,33 @@ import { esc } from '../../shared/html.js';
 import { sideBySideHtml, markWords } from '../../shared/diff.js';
 import { icon } from '../../shared/icons.js';
 import { currentProject, viewOpen } from '../store.js';
-import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pickedIn } from '../gitpage.js';
+import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pickedIn, openElsewhere } from '../gitpage.js';
 import { layoutGraph } from '../gitgraph.js';
+import { copyOf, branchLabel } from '../copies.js';
 
 const ROW = 26, LANE = 14, MAX_LANES = 16, COLORS = 8, MAX_LINES = 4000;
-const plural = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? '' : 's'}`;
-const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-const btn = (action, label, title = '', { cls = 'btn-ghost', off = false, data = '' } = {}) => `<button class="${cls} small" data-action="${action}" ${data} ${off ? 'disabled' : ''} title="${esc(title)}">${label}</button>`;
+export const plural = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? '' : 's'}`;
+export const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+export const btn = (action, label, title = '', { cls = 'btn-ghost', off = false, data = '' } = {}) => `<button class="${cls} small" data-action="${action}" ${data} ${off ? 'disabled' : ''} title="${esc(title)}">${label}</button>`;
 
-// ---- left: branches, tags, stashes
+// ---- left: worktrees and other clones, branches, tags, stashes
+function copyRow(pg, c) {
+  const here = c.path === pg.copies.current, state = c.missing ? 'its folder is gone' : c.error || `${branchLabel(c)}${c.subject ? `: ${c.subject}` : ''}`;
+  return `<div class="gp-ref gp-copy${here ? ' active' : ''}${c.missing ? ' gp-missing' : ''}" data-gp-menu="copy" data-path="${esc(c.path)}">
+      <button class="gp-ref-name" data-action="gp-copy" data-path="${esc(c.path)}" ${c.missing ? 'disabled' : ''} title="${esc(c.path)}&#10;${esc(state)}${c.locked ? `&#10;Locked${c.lockReason ? `: ${esc(c.lockReason)}` : ''}` : ''}${here || c.missing ? '' : '&#10;Click to move this project to it'}">${here ? '● ' : ''}${esc(c.name)} <span class="hint">${c.missing ? 'gone' : `⎇ ${esc(branchLabel(c))}`}</span></button>
+      ${c.changes ? `<span class="hint" title="${plural(c.changes, 'uncommitted file')}">${c.changes}</span>` : ''}${c.ahead || c.behind ? `<span class="hint">${c.ahead ? `↑${c.ahead}` : ''}${c.behind ? `↓${c.behind}` : ''}</span>` : ''}
+      <button class="gp-more" data-action="gp-copy-menu" title="Actions for ${esc(c.name)}">⋯</button></div>`;
+}
+function copiesHtml(pg) {
+  if (!pg.copies) return '';
+  const { list } = pg.copies, open = !pg.closed.has('copies'), mine = list.filter((c) => !c.clone), others = list.filter((c) => c.clone);
+  return `<div class="gp-section-row"><button class="gp-section" data-action="gp-section" data-id="copies" aria-expanded="${open}">${icon(open ? 'chevron-down' : 'chevron-right', { size: 11 })} Worktrees and clones <span class="hint">${list.length}</span></button>
+      <button class="gp-more" data-action="gp-worktree-new" title="New worktree" ${pg.busy || !pg.overview.head ? 'disabled' : ''}>+</button><button class="gp-more" data-action="gp-copies" title="Move this project, new clone, look for clones">⋯</button></div>
+    ${open ? mine.map((c) => copyRow(pg, c)).join('') + (others.length ? `<div class="gp-sub hint">Other clones</div>${others.map((c) => copyRow(pg, c)).join('')}` : '') : ''}`;
+}
+// The copy and branch the project works in, which opens the list of copies.
+const whereHtml = (o) => { const c = copyOf(o.repo); return `${c ? `${esc(c.name)} ` : ''}⎇ ${o.detached ? `detached at ${esc(o.head.slice(0, 7))}` : esc(o.branch)}`; };
+
 function refsHtml(pg) {
   const o = pg.overview, q = pg.refFilter.toLowerCase();
   const section = (id, title, list, row) => {
@@ -23,14 +41,14 @@ function refsHtml(pg) {
       ${open ? shown.slice(0, 500).map(row).join('') : ''}`;
   };
   const ref = (kind) => (b) => `<div class="gp-ref${b.current ? ' active' : ''}" data-gp-menu="ref" data-kind="${kind}" data-name="${esc(b.name)}">
-      <button class="gp-ref-name" data-action="gp-ref" data-hash="${esc(b.hash)}" title="${esc(b.name)}${b.upstream ? ` → ${esc(b.upstream)}${b.gone ? ' (gone)' : ''}` : ''} · ${esc(when(b.date))}&#10;Double-click to switch to it">${b.current ? '● ' : ''}${esc(b.name)}</button>
+      <button class="gp-ref-name" data-action="gp-ref" data-hash="${esc(b.hash)}" title="${esc(b.name)}${b.upstream ? ` → ${esc(b.upstream)}${b.gone ? ' (gone)' : ''}` : ''} · ${esc(when(b.date))}&#10;${b.at ? `Open in ${esc(b.at.path)}: double-click to go there` : 'Double-click to switch to it'}">${b.current ? '● ' : ''}${esc(b.name)}${b.at ? ` <span class="hint">in ${esc(b.at.name)}</span>` : ''}</button>
       ${b.ahead || b.behind ? `<span class="hint">${b.ahead ? `↑${b.ahead}` : ''}${b.behind ? `↓${b.behind}` : ''}</span>` : ''}
       <button class="gp-more" data-action="gp-ref-menu" title="Actions for ${esc(b.name)}">⋯</button></div>`;
   const stash = (s) => `<div class="gp-ref${pg.sel === s.hash ? ' active' : ''}" data-gp-menu="stash" data-hash="${esc(s.hash)}">
       <button class="gp-ref-name" data-action="gp-select" data-hash="${esc(s.hash)}" title="${esc(s.message)} · ${esc(when(s.date))}">${esc(s.message)}</button>
       <button class="gp-more" data-action="gp-stash-menu" title="Actions for this stash">⋯</button></div>`;
   return `<input type="text" id="gp-ref-filter" value="${esc(pg.refFilter)}" placeholder="Filter branches…" spellcheck="false"/>
-    ${section('local', 'Local', o.local, ref('local'))}${section('remote', 'Remote', o.remote, ref('remote'))}
+    ${q ? '' : copiesHtml(pg)}${section('local', 'Local', o.local.map((b) => ({ ...b, at: openElsewhere(pg, b.name) })), ref('local'))}${section('remote', 'Remote', o.remote, ref('remote'))}
     ${section('stashes', 'Stashes', o.stashes, stash)}${section('tags', 'Tags', o.tags, ref('tag'))}`;
 }
 
@@ -88,7 +106,7 @@ function conflictHtml(text) {
   }).join('')}</div>`;
 }
 
-function diffBodyHtml(pg) {
+export function diffBodyHtml(pg) {
   const d = pg.diff, p = d.patch;
   if (d.error) return `<p class="error-text gp-pad">${esc(d.error)}</p>`;
   if (!p) return '<p class="hint gp-pad">Loading…</p>';
@@ -126,12 +144,12 @@ function diffHtml(pg) {
 
 // ---- right: the working tree
 const STATUS = { M: 'Changed', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', '?': 'New' };
-function fileRow(pg, f, area, letter, buttons = '') {
+export function fileRow(pg, f, area, letter, buttons = '', action = 'gp-file') {
   const slash = f.path.lastIndexOf('/') + 1, d = pg.diff;
   const active = d && d.file === f.path && d.area === area;
   const count = f.added == null ? '' : `<span class="gp-count"><span class="status-ok">+${f.added}</span> <span class="status-err">-${f.removed}</span></span>`;
-  return `<div class="gp-file${active ? ' active' : ''}" data-file="${esc(f.path)}" data-area="${area}" data-gp-menu="file">
-    <button class="gp-file-name" data-action="gp-file" title="${esc(f.from ? `${f.from} → ${f.path}` : f.path)}"><b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${STATUS[letter] || ''}">${letter === '?' ? '+' : esc(letter)}</b><span class="gp-base">${esc(f.path.slice(slash))}</span><span class="hint gp-dir">${esc(f.path.slice(0, slash))}</span></button>${count}${buttons}</div>`;
+  return `<div class="gp-file${active ? ' active' : ''}" data-file="${esc(f.path)}" data-area="${area}"${action === 'gp-file' ? ' data-gp-menu="file"' : ''}>
+    <button class="gp-file-name" data-action="${action}" title="${esc(f.from ? `${f.from} → ${f.path}` : f.path)}"><b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${STATUS[letter] || ''}">${letter === '?' ? '+' : esc(letter)}</b><span class="gp-base">${esc(f.path.slice(slash))}</span><span class="hint gp-dir">${esc(f.path.slice(0, slash))}</span></button>${count}${buttons}</div>`;
 }
 
 function operationHtml(pg) {
@@ -168,7 +186,7 @@ function commitBoxHtml(pg) {
 const changesHtml = (pg) => `${operationHtml(pg)}<div class="gp-scroll" data-scroll="changes">${filesHtml(pg)}</div>${commitBoxHtml(pg)}`;
 
 // What to show instead of a repository, or '' when there is one.
-function noRepoHtml(p) {
+export function noRepoHtml(p) {
   if (!p) return '<p class="hint">Select a project first.</p>';
   if (!p.codeFolder) return `<p class="mb-8 hint">Choose the folder that holds this project's code.</p>${btn('gp-folder', 'Choose code folder…', '', { cls: 'btn-primary' })}`;
   const pg = gitPage(p.codeFolder), notRepo = /not a git repository/i.test(pg.error);
@@ -181,7 +199,7 @@ export function gitSideHtml() {
   const p = currentProject(), none = noRepoHtml(p);
   if (none) return `<div class="gp-pad">${none}</div>`;
   const pg = gitPage(p.codeFolder);
-  return `${operationHtml(pg)}${commitBoxHtml(pg)}<div class="gp-scroll" data-scroll="side-git">${filesHtml(pg)}<div class="gp-refs">${refsHtml(pg)}</div></div>`;
+  return `<div class="gp-where"><button class="gp-branch" data-action="gp-copies" title="${esc(pg.overview.repo)}&#10;Move this project to another worktree or clone">${whereHtml(pg.overview)} ▾</button></div>${operationHtml(pg)}${commitBoxHtml(pg)}<div class="gp-scroll" data-scroll="side-git">${filesHtml(pg)}<div class="gp-refs">${refsHtml(pg)}</div></div>`;
 }
 
 // ---- right: the selected commit
@@ -207,7 +225,7 @@ export function gitPageHtml() {
   const pg = gitPage(p.codeFolder), o = pg.overview, side = viewOpen('git'), detail = pg.sel !== 'wip' || !side;
   const cur = currentBranch(o), off = !!pg.busy;
   const count = (n, arrow) => (n ? ` ${arrow}${n}` : '');
-  const bar = `<span class="gp-branch" title="${esc(o.repo)}">⎇ ${o.detached ? `detached at ${esc(o.head.slice(0, 7))}` : esc(o.branch)}</span>
+  const bar = `<button class="gp-branch" data-action="gp-copies" title="${esc(o.repo)}&#10;Move this project to another worktree or clone">${whereHtml(o)} ▾</button>
     <span class="grow">${pg.busy ? `<span class="hint">${esc(pg.busy)}…</span>` : ''}</span>
     ${btn('gp-fetch', 'Fetch', 'git fetch --all --prune', { off: off || !o.remotes.length })}
     <span class="gp-group">${btn('gp-pull', `Pull${count(cur?.behind, '↓')}`, 'Bring in the upstream branch', { off: off || !cur?.upstream || cur.gone })}${btn('gp-pull-menu', '▾', 'Ways to pull', { off: off || !cur?.upstream || cur.gone })}</span>

@@ -15,6 +15,7 @@ import { fuzzPageHtml } from './fuzz.js';
 import { audioPageHtml } from './audio.js';
 import { databasePageHtml } from './database.js';
 import { gitPageHtml } from './gitpage.js';
+import { branchesPageHtml } from './branches.js';
 import { renderSidebar } from './sidebar.js';
 import { syncGroups } from '../groups.js';
 import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, swappingFocus } from './editors.js';
@@ -36,7 +37,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, git: gitPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, git: gitPageHtml, branches: branchesPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

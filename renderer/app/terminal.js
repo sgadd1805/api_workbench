@@ -10,6 +10,7 @@ import { activeVars } from './vars.js';
 import { buildRequest } from './http.js';
 import { toCurl } from './curl.js';
 import { openModal } from './modal.js';
+import { copyOf, branchLabel } from './copies.js';
 
 const MAX_OUTPUT = 400_000; // characters kept per tab
 const MAX_HISTORY = 100;
@@ -23,7 +24,7 @@ const T = { open: false, shells: [], home: '', platform: '', sessions: [], activ
 const session = (id = T.active) => T.sessions.find((s) => s.id === id) || null;
 const sessionOfProcess = (pid) => T.sessions.find((s) => s.running === pid) || null;
 const baseName = (p) => (p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p || '~';
-export const tabLabel = (s) => s.name || baseName(s.cwd);
+export const tabLabel = (s) => { const c = copyOf(s.cwd); return s.name || `${baseName(s.cwd)}${c ? ` ⎇ ${branchLabel(c)}` : ''}`; };
 
 function remember() {
   DB.settings.termTabs = T.sessions.map((s) => ({ name: s.name, shell: s.shell, cwd: s.cwd }));
@@ -141,6 +142,12 @@ function addTab() {
   const cur = session();
   // A new tab starts where the current one is, with the same shell.
   activate(newSession({ shell: cur?.shell, cwd: cur?.cwd }).id);
+}
+
+export const refreshTerminalTabs = renderTabs;
+export function openTerminalAt(cwd) {
+  if (T.sessions.length >= MAX_TABS) { notify(`Up to ${MAX_TABS} terminal tabs`, 'error'); return; }
+  activate(newSession({ shell: session()?.shell, cwd }).id);
 }
 
 function closeTab(id) {

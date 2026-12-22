@@ -13,9 +13,9 @@ const path = require('path');
 const FIELD = '\x1f', RECORD = '\x1e';
 const NETWORK_MS = 5 * 60000, HOOKS_MS = 10 * 60000; // hooks may run a test suite
 
-function run(cwd, args, { input = '', timeout = 60000, okCodes = [0], literal = true, maxBuffer = 64 * 1024 * 1024 } = {}) {
+function run(cwd, args, { input = '', timeout = 60000, okCodes = [0], literal = true, env: more = {}, maxBuffer = 64 * 1024 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: literal ? '1' : '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_PAGER: 'cat' };
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: literal ? '1' : '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_PAGER: 'cat', ...more };
     const child = execFile('git', ['-c', 'core.quotePath=false', '-c', 'color.ui=false', ...args], { cwd, env, timeout, maxBuffer, windowsHide: true }, (err, stdout, stderr) => {
       if (!err || okCodes.includes(err.code)) return resolve(stdout);
       if (err.code === 'ENOENT') return reject(new Error(fs.existsSync(cwd) ? 'git is not installed or not on PATH' : `${cwd} doesn't exist`));
@@ -400,14 +400,16 @@ const OPS = { log, commitDetail, fileDiff, stage, unstage, discard, undoDiscard,
 
 // One channel: ('git-repo', { op, folder, … }) → { ok, … } | { ok: false, error }
 function register(ipcMain) {
+  const { copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain } = require('./gitcopies'); // these two use this file
+  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...require('./gitcompare') };
   const trash = (file) => require('electron').shell.trashItem(file);
   ipcMain.handle('git-repo', async (_e, { op, ...opts } = {}) => {
     try {
-      if (!Object.hasOwn(OPS, op)) throw new Error(`Unknown git operation ${op}`);
+      if (!Object.hasOwn(all, op)) throw new Error(`Unknown git operation ${op}`);
       if (!opts.folder) throw new Error('Choose a code folder first');
-      return { ok: true, ...(await OPS[op](opts, trash)) };
+      return { ok: true, ...(await all[op](opts, trash)) };
     } catch (err) { return { ok: false, error: err.message }; }
   });
 }
 
-module.exports = { ...OPS, parseStatus, parseDecoration, parseChanges, nameArg, register };
+module.exports = { ...OPS, run, topOf, refArg, parseRefs, parseLog, REF_FORMAT, LOG_FORMAT, DIFF, MAX_DIFF, parseStatus, parseDecoration, parseChanges, nameArg, register };

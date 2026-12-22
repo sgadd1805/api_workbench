@@ -458,6 +458,8 @@ folder. The default folder is `api-requests/`; change it in **Project settings**
 - Use **Project → Save requests to repo** / **Load requests from repo…**, or turn on *Keep request
   files in sync* (`project.repoSync`). With sync on, every change is written, and a change from
   outside (e.g. `git pull`) offers **Reload**.
+- Moving the project to another worktree or clone with sync on writes the files in the copy you leave, then loads those
+  of the copy you move to.
 - The layout is `api-requests/project.yaml` (folders and environments, without secret values) plus
   `api-requests/<folder>/<request>.request.yaml`, one file per request.
 - Each file has an `id`. Keep it when editing by hand, because it is how the app matches the file
