@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { replaceFile } = require('./fsutil');
+const { replaceText } = require('./filesearch');
 
 const MAX_TEXT = 5 * 1024 * 1024, MAX_IMAGE = 20 * 1024 * 1024;
 const IMAGES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon' };
@@ -46,6 +47,16 @@ async function write({ path: p, text, bom, seen }) {
   } else await fs.promises.mkdir(path.dirname(file), { recursive: true });
   await fs.promises.writeFile(file, bom ? Buffer.concat([BOM, Buffer.from(text)]) : text);
   return stamp(await fs.promises.stat(file));
+}
+
+// Replaces what a search found in one file. what: as filesearch.js's compile() takes it. → { count } or { count: 0, why }
+async function replace({ path: p, what, to, save = write }) {
+  const r = await read({ path: p });
+  if (r.text === undefined || r.readOnly) return { count: 0, why: r.cannot || r.readOnly || 'This is not a text file.' };
+  const { text, count } = replaceText(r.text, what, to);
+  if (!count) return { count };
+  const w = await save({ path: p, text, bom: r.bom, seen: r });
+  return w.changed ? { count: 0, why: 'It changed just now.' } : { count };
 }
 
 // → for each path its { mtimeMs, size }, or null when it's gone
@@ -104,10 +115,16 @@ function register(ipcMain) {
   const { app, shell } = require('electron');
   const drafts = draftsIn(path.join(app.getPath('userData'), 'drafts'));
   const history = require('./localhistory').localHistory();
+  const save = async (o) => { await history.note(o.path, 'opened'); const r = await write(o); if (!r.changed) history.note(o.path, 'saved'); return r; };
   const ops = {
     read: async (o) => { const draft = await drafts.get(o.path); try { const r = await read(o); if (r.text !== undefined) history.note(o.path, 'opened'); return { ...r, draft }; } catch (err) { if (err.code === 'ENOENT') return { gone: true, draft }; throw err; } },
     // What a save replaces is kept too.
-    write: async (o) => { await history.note(o.path, 'opened'); const r = await write(o); if (!r.changed) history.note(o.path, 'saved'); return r; },
+    write: save,
+    replace: (o) => replace({ ...o, save }),
+    // The same on text that isn't on disk yet
+    replaceIn: async ({ text, what, to }) => replaceText(text, what, to),
+    // Where new files live until they're saved somewhere: only a name, nothing is written there.
+    untitled: async () => ({ dir: path.join(app.getPath('userData'), 'untitled') }),
     rename: async (o) => { const r = await rename(o); await history.moved(o.from, o.to); return r; },
     check, create, drafts: drafts.list, keep: drafts.keep, drop: drafts.drop,
     trash: async ({ path: p }) => { await history.note(p, 'deleted'); await shell.trashItem(full(p)); return {}; },
@@ -118,4 +135,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { read, write, check, create, rename, draftsIn, register };
+module.exports = { read, write, replace, check, create, rename, draftsIn, register };

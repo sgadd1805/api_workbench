@@ -9,6 +9,7 @@ import { openReq } from './core.js';
 import { requestForOperation } from './specs.js';
 import { currentProject } from '../store.js';
 import { selectActiveEnv } from './envs.js';
+import { menuCommands } from './menubar.js';
 import { settingItems } from './palette.js';
 
 // Actions offered in the palette alongside requests and operations. ACTIONS comes from actions/index.js.
@@ -44,7 +45,7 @@ function commandItems() {
 
 let items = [];
 const isCommand = (item) => item.kind === 'command' || item.kind === 'setting' || item.kind === 'page';
-const commandsAndSettings = () => [...commandItems(), ...settingItems(ACTIONS_REF)];
+const commandsAndSettings = () => [...commandItems(), ...menuCommands(), ...settingItems(ACTIONS_REF)];
 
 // The palette's results for a query: ">" keeps to actions, settings and pages, and ">" alone lists them all.
 export function paletteResults(list, query) {

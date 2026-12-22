@@ -8,7 +8,7 @@ import { closeMenu } from './views/menu.js';
 import { filterBranches } from './actions/git.js';
 import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
-  ACTIONS, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
+  ACTIONS, onCommandKey, onZenKey, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
   onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onVersionsInput, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
@@ -132,10 +132,12 @@ const typing = (el) => el.matches?.('input, textarea, select, [contenteditable]'
 
 function onKeydown(e) {
   if (e.key === 'Escape' && S.menu) { closeMenu(); return; }
+  if (onZenKey(e)) return;
   if (e.target.id === 'api-search-input' && onSearchKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'file-find-input' && onFinderKey(e)) { e.preventDefault(); return; }
   if (!S.modal && !S.menu && onFileTreeKey(e)) { e.preventDefault(); return; }
   if (inTerminal(e.target)) { if (!appKey(e)) return; if (onTerminalKey(e)) { e.preventDefault(); return; } }
+  if (!e.defaultPrevented && onCommandKey(e)) { e.preventDefault(); return; } // the menus' keys
   if (e.key === 'Enter' && e.target.classList?.contains('view-search')) { e.preventDefault(); return ACTIONS['view-step']({ dir: e.shiftKey ? -1 : 1 }); }
   if (!S.modal && !S.menu && onDiffKey(e)) { e.preventDefault(); return; }
   if ((S.page === 'git' || e.target.id === 'gp-message') && !S.modal && !S.menu && onGitPageKey(e)) { e.preventDefault(); return; }

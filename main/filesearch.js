@@ -92,6 +92,32 @@ function matchesIn(text, re, max) {
 // Files that hold no match at all are done with before looking at their lines (^ and $ mean a line's ends).
 function search(text, re, max) { re.lastIndex = 0; return /[\^$]/.test(re.source) || re.test(text) ? matchesIn(text, re, max) : []; }
 
+// What a regular expression's replacement stands for: $1, $<name>, $& and $$, \\n and \\t.
+function expand(to, m) {
+  return to.replace(/\$(?:(\$)|(&)|(\d{1,2})|<([^>]*)>)|\\([nt\\])/g, (all, dollar, whole, n, name, esc) => {
+    if (dollar) return '$';
+    if (whole) return m[0];
+    if (esc) return { n: '\n', t: '\t', '\\': '\\' }[esc];
+    if (name !== undefined) return m.groups?.[name] ?? '';
+    return +n && +n < m.length ? m[+n] ?? '' : all;
+  });
+}
+// Replaces what search() finds, line by line as it does → { text, count }
+function replaceText(text, what, to) {
+  const { re } = compile(what); let count = 0;
+  const out = text.split('\n').map((line) => {
+    if (line.length > MAX_LINE) return line;
+    const cr = line.endsWith('\r') ? '\r' : '', s = cr ? line.slice(0, -1) : line;
+    let made = '', last = 0; re.lastIndex = 0;
+    for (let m; (m = re.exec(s));) {
+      if (!m[0]) { if (++re.lastIndex > s.length) break; continue; }
+      made += s.slice(last, m.index) + (what.regex ? expand(to, m) : to); last = m.index + m[0].length; count++;
+    }
+    return last ? made + s.slice(last) + cr : line;
+  });
+  return { text: count ? out.join('\n') : text, count };
+}
+
 // "src/**, *.java" → a test for paths. A name without "/" matches at any depth, and a folder everything in it.
 function globs(list) {
   const res = String(list || '').split(',').map((g) => g.trim().replace(/^\.?\//, '')).filter(Boolean).map((g) => {
@@ -135,4 +161,4 @@ function rank(path, lower, q) {
   return score < 0 ? -1 : score - path.length / 50;
 }
 
-module.exports = { filterOf, piecesOf, mayHold, literalsIn, compile, search, globs, rank };
+module.exports = { filterOf, piecesOf, mayHold, literalsIn, compile, search, replaceText, globs, rank };

@@ -48,6 +48,11 @@ function register(ipcMain) {
     const { filePaths, canceled } = await dialog.showOpenDialog({ title, properties: ['openFile'], filters: filters || [{ name: 'All files', extensions: ['*'] }] });
     return canceled ? null : filePaths[0];
   });
+  // Where to save: the system asks before a file that's there is replaced.
+  ipcMain.handle('pick-save', async (_e, defaultPath) => {
+    const { filePath, canceled } = await dialog.showSaveDialog({ defaultPath });
+    return canceled || !filePath ? null : filePath;
+  });
   ipcMain.handle('open-text-file', async () => {
     const { filePaths, canceled } = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] });
     if (canceled || !filePaths[0]) return { ok: false, canceled: true };

@@ -436,6 +436,8 @@ pre.resp-body { background: var(--input-bg); padding: 10px; border-radius: 4px; 
 .side-tools iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
 /* ---- Status bar ---- */
 .status-bar { display: flex; align-items: center; gap: 14px; padding: 0 10px; height: 24px; flex-shrink: 0; background: var(--bar-bg); border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+/* View → Appearance */
+body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #dev-toolbar) { display: none; }
 .status-bar button { background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 2px 4px; border-radius: 3px; }
 .status-bar button:hover { background: var(--hover-2); color: var(--text); }
 .status-right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
@@ -462,7 +464,7 @@ pre.resp-body { background: var(--input-bg); padding: 10px; border-radius: 4px; 
 .welcome-recent { width: min(520px, 90%); }
 .welcome-recent .sidebar-item { margin: 1px 0; }
 .kbd { font-family: monospace; font-size: 12px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; }
-.shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12px; }
+.shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12px; } .shortcuts h4 { grid-column: 1 / -1; margin: 8px 0 0; }
 /* Git repository panel */
 .git-current { font-size: 13px; margin-bottom: 2px; }
 .git-branch-name { font-family: monospace; }
@@ -995,6 +997,8 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .fs-query { position: relative; } .fs-query input { width: 100%; padding-right: 84px; }
 .fs-option { width: 25px; height: 22px; border: 0; border-radius: 3px; background: none; color: var(--text-muted); font: 12px monospace; cursor: pointer; }
 .fs-query .fs-option { position: absolute; top: 50%; transform: translateY(-50%); right: 56px; } .fs-query .fs-option + .fs-option { right: 30px; } .fs-query .fs-option + .fs-option + .fs-option { right: 4px; }
+.fs-to { display: flex; gap: 4px; } .fs-to input { flex: 1; min-width: 0; } .fs-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 11px; cursor: pointer; } .fs-more:hover { color: var(--text); }
+.fs-one { margin-left: auto; padding: 0 6px; font-size: 11px; }
 .fs-option:hover { background: var(--hover-2); } .fs-option.on { background: var(--active-bg); color: var(--text); }
 .fs-results { flex: 1; min-height: 0; overflow: auto; font-size: 12px; }
 .fs-file { position: sticky; top: 0; display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; background: var(--sidebar-bg); cursor: pointer; white-space: nowrap; }

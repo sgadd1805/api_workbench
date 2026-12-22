@@ -184,6 +184,8 @@ function tabsHtml() {
 }
 // Just the tab strip: dots and names.
 function renderTabs() { const el = $('term-tabs'); if (el) el.innerHTML = tabsHtml(); }
+export const shellKind = () => defaultShell() || '';
+export const terminalHome = () => current()?.cwd || T.home;
 export function refreshTerminalTabs() { renderTabs(); renderPaneHeads(); }
 
 function renderHead() {
@@ -306,7 +308,7 @@ async function paste() { const text = await navigator.clipboard.readText().catch
 export function appKey(e) {
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
   if (mac && e.metaKey) return true;
-  if (ctrl && (e.key === '`' || e.key === 'Tab' || e.key === 'PageUp' || e.key === 'PageDown' || (e.shiftKey && (/^[a-z]$/.test(k) || e.code === 'Digit5')))) return true;
+  if (ctrl && (e.key === '`' || e.key === 'Tab' || e.key === 'PageUp' || e.key === 'PageDown' || (e.shiftKey && (/^[a-z]$/.test(k) || e.code === 'Digit5' || e.code === 'Backquote')))) return true;
   if (mac) return false;
   if (ctrl && !e.shiftKey && (k === 'j' || k === 'f')) return true;
   // As other Windows terminals do: copy what is selected, or else stop the program.
@@ -354,6 +356,7 @@ function tabMenu(at) {
 }
 
 export const terminalActions = {
+  'term-external': external,
   'term-tab'(d) { if (d.id !== T.active) activate(d.id); else focus(); },
   'term-tab-new'() { addTab(); },
   'term-tab-close'(d, _el, e) { e?.stopPropagation(); closeTab(d.id); },

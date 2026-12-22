@@ -55,6 +55,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   notesToWindow: (msg) => inv('notes-to-window', msg),
   notesDock: () => inv('notes-dock'),
   onNotesMessage: (cb) => { ipcRenderer.on('notes-msg', (_e, msg) => cb(msg)); },
+  // main/menu.js
+  menuSet: (menus) => inv('menu-set', menus),
+  onMenu: (cb) => { ipcRenderer.on('menu-run', (_e, id) => cb(id)); },
+  windowDo: (what) => inv('window-do', what),
+  appRoot: () => inv('app-root'),
   onShortcut: (cb) => { ipcRenderer.on('shortcut', (_e, name) => cb(name)); },
   toolsSend: (payload) => inv('tools-send', payload),
   onToolsSend: (cb) => { ipcRenderer.on('tools-send', (_e, payload) => cb(payload)); },
@@ -176,6 +181,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readTextFile: (filePath) => inv('read-text-file', filePath),
   openInDefaultApp: (name, data) => inv('open-in-default-app', { name, ...data }),
   openTextFile: () => inv('open-text-file'),
+  pickSave: (defaultPath) => inv('pick-save', defaultPath),
   pickFile: (opts) => inv('pick-file', opts),
   // main/fileindex.js: names and text of a folder's files; op: 'open' | 'find' | 'search' | 'children'
   fileIndex: (op, opts) => inv('file-index', { ...opts, op }),
