@@ -85,6 +85,8 @@ assert.equal((await run('electronAPI.updateState()')).current, version);
 await run('electronAPI.updateCheck()');
 await until('the download', async () => (await run('electronAPI.updateState()')).phase === 'ready', 120_000);
 const pids = () => (win ? execSync('tasklist /FI "IMAGENAME eq API Workbench.exe" /FO CSV /NH').toString().match(/"API Workbench\.exe","\d+"/g) || [] : []);
+// Ending the main process takes its helpers with it, and taskkill fails for one that is already gone: what counts is that none is left.
+const closeAll = () => until('the app to close', () => { try { execSync('taskkill /F /IM "API Workbench.exe"', { stdio: 'ignore' }); } catch { /* looked at below */ } return !pids().length; });
 const before = new Set(pids());
 // The restart comes before the page would have saved the edit by itself.
 run(`import('./renderer/app/store.js').then((s) => { s.addProject('Made before the update'); s.saveDB(); document.querySelector('.status-item[data-action=update-restart]').click(); })`);
@@ -92,13 +94,12 @@ await sleep(3000);
 if (win) { // the installer starts the app without this script's arguments
   await until('the new version to start by itself', () => pids().some((p) => !before.has(p)), 120_000);
   await sleep(5000);
-  execSync('taskkill /F /T /IM "API Workbench.exe"');
-  await sleep(2000);
+  await closeAll();
   run = await open(exe);
 } else run = await attach();
 assert.equal((await run('electronAPI.updateState()')).current, next);
 assert.deepEqual(await run("import('./renderer/app/store.js').then((s) => s.DB.projects.map((p) => p.name))"), ['Made before the update']);
 await looksRight(run);
 console.log(`Updated from ${version} to ${next} with the last edit kept`);
-if (win) execSync('taskkill /F /T /IM "API Workbench.exe"'); else execSync("pkill -f 'remote-debugging-port=[9]331' || true");
+if (win) await closeAll(); else execSync("pkill -f 'remote-debugging-port=[9]331' || true");
 process.exit(0);
