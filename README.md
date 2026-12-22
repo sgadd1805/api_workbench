@@ -237,7 +237,8 @@ Choose the protocol in the method dropdown.
   - changed response types.
 - **Mock server:** serves the spec's examples on localhost.
   - The base path is kept.
-  - Choose a status per operation (any documented code, common errors, or *drop connection*), or force
+  - Choose what each operation answers (any documented code, common errors, an empty body, a dropped
+    connection or no answer), or force
     one per call with `X-Mock-Status` / `?__status=`.
   - Latency is adjustable.
   - *Use as "mock" environment* points `{{baseUrl}}` at it.
@@ -364,6 +365,10 @@ Choose the protocol in the method dropdown.
     for a downstream service you can't run.
     - Ids in paths are generalised.
     - Each route answers with its latest response, or any other recorded status you pick.
+- **Fake services** (Project menu): stand-ins for the services your code calls, each on its own port of this computer.
+  - Responses come from an attached spec's examples, from your own samples, or from recorded traffic.
+  - A **scenario** makes some of them slow or fail, for every route or one: a delay, an error status, an empty body, a
+    dropped connection or no answer, for a share of calls or only the first ones. Switch scenarios while they run.
 - **Secrets:**
   - **What's encrypted:** tokens, passwords, cookies, secret variables, certificate passphrases,
     Session test-account passwords and TOTP secrets, and the proxy's CA key. They're encrypted on disk
@@ -830,8 +835,8 @@ renderer/
     reviewmd.js         A branch comparison written out as Markdown
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
-    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js   Snapshot tests, bug reports, proxy → mock routes,
-                        Actuator parsing, log watch rules, log scan settings, record timeline
+    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js   Snapshot tests, bug reports, proxy → mock routes,
+                        Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

@@ -10,6 +10,7 @@
 // secret-looking token source fields and account passwords are blanked (the shape stays complete).
 import { DB, uid, normalizeProject, normalizeDB, allRequests, pruneFeatures, findReq } from './store.js';
 import { stripSecrets } from './collection.js';
+import { renewFakeIds } from './fakes.js';
 import { joinPath, relPath, isAbsPath } from '../shared/paths.js';
 
 export const BACKUP_FORMAT = 'api-workbench-backup';
@@ -172,6 +173,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots]) x.databaseId = dbIds.get(x.databaseId) || '';
     if (p.logScan?.queryId) p.logScan.queryId = queryIds.get(p.logScan.queryId) || '';
     for (const x of p.timeline?.queries || []) x.queryId = queryIds.get(x.queryId) || '';
+    renewFakeIds(p);
     for (const f of p.preflights) for (const r of f.rules) r.queryId = queryIds.get(r.queryId) || '';
     // Taken snapshots are filed under their set's id: replacing a project keeps it, so they stay with the set.
     const old = pick.sameName === 'replace' && DB.projects.find((x) => x.name === p.name);

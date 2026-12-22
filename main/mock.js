@@ -3,7 +3,8 @@
 // builds the route table from the spec (renderer/app/openapi/mock.js), so this side only matches
 // method + path template and replies.
 // Per request, the status can be forced with an `X-Mock-Status: 503` header or `?__status=503`;
-// per route, with the override chosen in the app; "drop" closes the connection without a reply.
+// per route, with the override chosen in the app; "drop" closes the connection without a reply, "hang" never answers
+// and "empty" sends the usual status without a body.
 //
 // Stateful mode remembers what clients write, in memory: POST to a collection path stores the body (with an id),
 // GET / PUT / PATCH / DELETE on <collection>/{id} read, replace, merge and remove it, and GET on the collection
@@ -13,14 +14,18 @@
 //   errorRate: % of requests answered with errorStatus ('500' … '504', '429', 'drop' closes the connection,
 //   'hang' never answers); failFirst: the first N calls to each method + path fail the same way, then succeed;
 //   jitterMs: up to this much extra latency at random; slowRate / slowMs: % of requests delayed by slowMs more.
+//
+// Rules (the Fake services page's scenarios) are faults for one route or, with route '', for every other one:
+//   { route: 'GET /pets/{id}', answer: '' (as usual) | '503' … | 'empty' | 'drop' | 'hang', delayMs, percent, first }
+//   percent: share of calls it applies to; first: only the first N calls to each method + path (0 = no limit).
 const http = require('http');
 const crypto = require('crypto');
 const { windows, alive } = require('./windows');
 
-const servers = new Map(); // id → { server, routes, delayMs, port, basePath, stateful, faults, store, attempts, random }
+const servers = new Map(); // id → { server, routes, delayMs, port, basePath, stateful, faults, rules, store, attempts, random }
 const FAULT_DEFAULTS = { errorRate: 0, errorStatus: '503', failFirst: 0, jitterMs: 0, slowRate: 0, slowMs: 0 };
 const MAX_BODY = 1024 * 1024; // request bodies kept by stateful mode
-const MAX_HANG_MS = 10 * 60 * 1000;
+const MAX_HANG_MS = 10 * 60 * 1000; // also the longest delay
 
 // '/pets/{id}' → /^\/pets\/([^/]+)$/
 const compile = (path) => new RegExp('^' + path.split(/\{[^}]+\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([^/]+)') + '/?$');
@@ -34,6 +39,9 @@ function match(routes, method, path) {
 }
 
 const firstSuccess = (responses) => Object.keys(responses).sort().find((c) => /^2/.test(c)) || Object.keys(responses).find((c) => c === 'default') || Object.keys(responses)[0];
+
+// A code Node can send as a final status, else the fallback.
+const statusOf = (code, fallback = 200) => (/^[2-5]\d\d$/.test(code) ? +code : fallback);
 
 const problem = (status, detail) => JSON.stringify({ type: 'about:blank', title: http.STATUS_CODES[status] || 'Error', status, detail });
 
@@ -56,14 +64,35 @@ function pickFault(state, method, path) {
   return null;
 }
 
-function reply(state, req, res, onHit, rawBody) {
+// What this request asks for. → { url, path, route, forced: a status chosen for it or its route, or '' }
+function target(state, req) {
+  const url = new URL(req.url, 'http://mock'), path = routePath(state, url), route = match(state.routes, req.method, path);
+  const forced = req.headers['x-mock-status'] || url.searchParams.get('__status') || route?.override || state.override;
+  return { url, path, route, forced: forced && forced !== 'auto' ? String(forced) : '' };
+}
+
+// The rule for this request, if it applies this time: { answer, delayMs, why }.
+function pickRule(state, { route, path, forced }, method) {
+  if (!route || forced || !state.rules.length) return null;
+  const key = `${route.method} ${route.path}`;
+  const rule = state.rules.find((r) => r.route === key) || state.rules.find((r) => !r.route);
+  if (!rule) return null;
+  let why = 'scenario';
+  if (rule.first > 0) {
+    const n = (state.attempts.get(`rule ${method} ${path}`) || 0) + 1;
+    state.attempts.set(`rule ${method} ${path}`, n);
+    if (n > rule.first) return null;
+    why = `scenario, call ${n} of ${rule.first}`;
+  }
+  if (state.random() * 100 >= (rule.percent ?? 100)) return null;
+  return { answer: rule.answer || '', delayMs: Math.min(MAX_HANG_MS, Math.max(0, Number(rule.delayMs) || 0)), why };
+}
+
+function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule) {
   const t0 = req.receivedAt || Date.now();
-  const url = new URL(req.url, 'http://mock');
-  const path = routePath(state, url);
   const cors = { 'Access-Control-Allow-Origin': req.headers.origin || '*', 'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] || '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD', 'Access-Control-Expose-Headers': 'X-Mock, X-Mock-Fault, X-Mock-State, Retry-After' };
   const log = (status, routeKey, note) => onHit({ id: state.id, at: Date.now(), method: req.method, url: req.url, status, route: routeKey, ms: Date.now() - t0, ...(note && { note }) });
   if (req.method === 'OPTIONS' && req.headers['access-control-request-method']) { res.writeHead(204, cors); res.end(); return log(204, 'CORS preflight'); }
-  const route = match(state.routes, req.method, path);
   const routeKey = route ? `${route.method} ${route.path}` : null;
   const send = (status, body, contentType, headers = {}, note) => {
     res.writeHead(status, { ...headers, ...cors, ...(body != null && { 'Content-Type': contentType || 'application/json' }), 'X-Mock': 'api-workbench' });
@@ -71,21 +100,27 @@ function reply(state, req, res, onHit, rawBody) {
     log(status, routeKey, note);
   };
   if (!route) return send(404, JSON.stringify({ error: 'No operation in the spec matches', method: req.method, path }), 'application/json');
-  const forced = req.headers['x-mock-status'] || url.searchParams.get('__status') || route.override || state.override;
-  if (forced === 'drop') { req.socket.destroy(); return log('dropped', routeKey); }
-  if (forced && forced !== 'auto') return sendCode(String(forced));
-
-  const fault = pickFault(state, req.method, path);
-  if (fault) {
-    const note = `fault: ${fault.why}`;
-    if (fault.status === 'drop') { req.socket.destroy(); return log('dropped', routeKey, note); }
-    if (fault.status === 'hang') {
+  const usual = route.defaultCode || firstSuccess(route.responses);
+  // The answers that aren't a status. → true when it was one
+  const special = (kind, note, headers) => {
+    if (kind === 'drop') { req.socket.destroy(); log('dropped', routeKey, note); return true; }
+    if (kind === 'hang') {
       // Never answers; the connection closes when the client gives up, the mock stops, or after 10 minutes.
       const timer = setTimeout(() => req.socket.destroy(), MAX_HANG_MS);
       req.socket.once('close', () => clearTimeout(timer));
-      return log('hung', routeKey, note);
+      log('hung', routeKey, note); return true;
     }
-    const status = /^\d{3}$/.test(fault.status) ? +fault.status : 503;
+    if (kind === 'empty') { send(statusOf(usual), '', route.responses[usual]?.contentType, headers, note || 'empty body'); return true; }
+    return false;
+  };
+  if (forced) return special(forced) || sendCode(forced);
+
+  const fault = rule?.answer ? { status: rule.answer, why: rule.why } : pickFault(state, req.method, path);
+  const slower = rule?.delayMs ? `fault: ${rule.delayMs} ms slower (${rule.why})` : '';
+  if (fault) {
+    const note = slower || `fault: ${fault.why}`;
+    if (special(fault.status, note, { 'X-Mock-Fault': fault.why })) return;
+    const status = statusOf(fault.status, 503);
     const headers = { 'X-Mock-Fault': fault.why, ...([429, 503].includes(status) && { 'Retry-After': '1' }) };
     const r = route.responses[String(status)];
     return r ? send(status, r.bodyBase64 != null ? Buffer.from(r.bodyBase64, 'base64') : r.body, r.contentType, { ...r.headers, ...headers }, note)
@@ -94,16 +129,16 @@ function reply(state, req, res, onHit, rawBody) {
 
   if (state.stateful) {
     const out = statefulReply(state, route, req.method, path, rawBody);
-    if (out) return send(out.status, out.body === null ? null : JSON.stringify(out.body, null, 2), out.contentType || 'application/json', { 'X-Mock-State': out.note }, out.note);
+    if (out) return send(out.status, out.body === null ? null : JSON.stringify(out.body, null, 2), out.contentType || 'application/json', { 'X-Mock-State': out.note }, slower || out.note);
   }
-  return sendCode(route.defaultCode || firstSuccess(route.responses));
+  return sendCode(usual, slower || undefined);
 
-  function sendCode(code) {
+  function sendCode(code, note) {
     const r = route.responses[code] || route.responses.default;
-    const status = /^\d{3}$/.test(code) ? +code : 200;
-    if (r) return send(status, r.bodyBase64 != null ? Buffer.from(r.bodyBase64, 'base64') : r.body, r.contentType, r.headers);
+    const status = statusOf(code);
+    if (r) return send(status, r.bodyBase64 != null ? Buffer.from(r.bodyBase64, 'base64') : r.body, r.contentType, r.headers, note);
     // A status the spec doesn't describe: a generic problem body.
-    send(status, problem(status, 'Mocked error (not described in the spec)'), 'application/problem+json');
+    send(status, problem(status, 'Mocked error (not described in the spec)'), 'application/problem+json', {}, note);
   }
 }
 
@@ -222,9 +257,9 @@ function statefulReply(state, route, method, path, rawBody) {
 // What stateful mode holds: [{ path, count }]
 const storeSummary = (state) => [...state.store].filter(([, c]) => c.touched).map(([path, c]) => ({ path, count: c.items.size }));
 
-async function start({ id, routes, port = 0, delayMs = 0, basePath = '', override = '', stateful = false, faults = {}, random = Math.random }, onHit) {
+async function start({ id, routes, port = 0, delayMs = 0, basePath = '', override = '', stateful = false, faults = {}, rules = [], random = Math.random }, onHit) {
   await stop(id);
-  const state = { id, routes, delayMs, basePath: basePath.replace(/\/$/, ''), override, stateful: !!stateful, faults: { ...FAULT_DEFAULTS, ...faults },
+  const state = { id, routes, delayMs, basePath: basePath.replace(/\/$/, ''), override, stateful: !!stateful, faults: { ...FAULT_DEFAULTS, ...faults }, rules,
     store: new Map(), attempts: new Map(), random };
   const server = http.createServer((req, res) => {
     req.receivedAt = Date.now();
@@ -235,7 +270,11 @@ async function start({ id, routes, port = 0, delayMs = 0, basePath = '', overrid
       const f = state.faults;
       const extra = (f.jitterMs > 0 ? Math.round(state.random() * f.jitterMs) : 0) + (f.slowRate > 0 && state.random() * 100 < f.slowRate ? f.slowMs : 0);
       const body = state.stateful && size && size <= MAX_BODY ? Buffer.concat(chunks).toString('utf8') : '';
-      setTimeout(() => reply(state, req, res, onHit, body), state.delayMs + extra);
+      // A request that can't be read or answered (a bad address, a content type Node refuses) must not end the app.
+      const failed = (err) => { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end(`Mock: ${err.message}`); onHit({ id, at: Date.now(), method: req.method, url: req.url, status: 500, route: null, ms: Date.now() - req.receivedAt, note: `mock error: ${err.message}` }); };
+      let to, rule;
+      try { to = target(state, req); rule = pickRule(state, to, req.method); } catch (err) { return failed(err); }
+      setTimeout(() => { try { reply(state, req, res, onHit, body, to, rule); } catch (err) { failed(err); } }, state.delayMs + extra + (rule?.delayMs || 0));
     });
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
@@ -244,14 +283,15 @@ async function start({ id, routes, port = 0, delayMs = 0, basePath = '', overrid
   return { port: state.port, url: `http://127.0.0.1:${state.port}${state.basePath}` };
 }
 
-// Changes routes / overrides / latency / stateful mode / faults of a running mock without restarting it.
-function update({ id, routes, delayMs, override, stateful, faults }) {
+// Changes routes / overrides / latency / stateful mode / faults / rules of a running mock without restarting it.
+function update({ id, routes, delayMs, override, stateful, faults, rules }) {
   const s = servers.get(id); if (!s) return false;
   if (routes) s.routes = routes;
   if (delayMs != null) s.delayMs = delayMs;
   if (override != null) s.override = override;
   if (stateful != null) s.stateful = !!stateful;
   if (faults) { s.faults = { ...FAULT_DEFAULTS, ...faults }; s.attempts.clear(); }
+  if (rules) { s.rules = rules; s.attempts.clear(); }
   return true;
 }
 
