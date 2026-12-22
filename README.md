@@ -501,6 +501,14 @@ Choose the protocol in the method dropdown.
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
+- **Swagger viewer** (the book icon): reads a Swagger 2 or OpenAPI 3 document as pages. Open a file, an address such as a running
+  service's `/v3/api-docs`, or one of the project's API specs. A JSON or YAML file in the editor opens there from its ⋯ menu.
+  - The sidebar lists operations by tag, and schemas, with a filter. Each opens to its parameters, fields, responses, sign-in and an
+    example. The page scrolls by itself like a file does.
+  - **Open as request** makes a request in the project, or opens the one it already has. Nothing is sent until you press Send.
+  - A document opened here stays out of the project until **⋯ → Add to** the project, which also checks its requests against it.
+- **Left bar:** drag an icon to move it, or right-click it to move or hide it. **Settings → Left bar** chooses which are shown. Hidden
+  ones still open with Ctrl/⌘+K.
 - **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
   - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
     tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.
@@ -734,6 +742,8 @@ renderer/
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
+    bar.js              The left bar's icons: their order
+    apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides

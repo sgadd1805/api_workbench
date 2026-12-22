@@ -3,7 +3,7 @@ import { esc } from '../../shared/html.js';
 import { currentProject, findReq } from '../store.js';
 import { buildRequest } from '../http.js';
 import { specAnalysis, specLoadError, validateExchange } from '../openapi/registry.js';
-import { operationLabel } from '../openapi/generate.js';
+import { operationLabel, mediaExample } from '../openapi/generate.js';
 import { typeLabel, constraintsOf, fieldRows } from '../openapi/docs.js';
 import { deref } from '../openapi/spec.js';
 import { markdown } from '../../shared/markdown.js';
@@ -24,6 +24,7 @@ export function specsPageHtml() {
       ${err ? `<div class="error-text">Stored document could not be loaded: ${esc(err)}. Reload it from its source.</div>` : ''}
       <div class="spec-card-actions">
         <button class="btn-ghost small" data-action="spec-create-requests" data-id="${esc(s.id)}" ${err ? 'disabled' : ''}>Create requests…</button>
+        <button class="btn-ghost small" data-action="swagger-view" data-id="${esc(s.id)}" ${err ? 'disabled' : ''}>Read</button>
         <button class="btn-ghost small" data-action="spec-reload" data-id="${esc(s.id)}" title="Read the file / URL again">Reload</button>
         ${err ? '' : specCardToolsHtml(s)}
         <button class="btn-ghost small" data-action="spec-remove" data-id="${esc(s.id)}">Remove</button></div></div>`;
@@ -63,7 +64,7 @@ export function specTabBadge(r) {
   return n ? `<span class="badge-err">${n}</span>` : '<span class="assert-pass">✓</span>';
 }
 
-function fieldsTable(schema, root) {
+export function fieldsTable(schema, root) {
   const rows = fieldRows(schema, root);
   if (!rows.length) return `<div class="hint">${esc(typeLabel(schema, root))}</div>`;
   return `<table class="spec-params spec-fields"><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>${rows.map((f) =>
@@ -71,13 +72,19 @@ function fieldsTable(schema, root) {
       <td>${f.description ? `<div class="md">${markdown(f.description)}</div>` : ''}${f.constraints.length ? `<div class="hint">${esc(f.constraints.join(' · '))}</div>` : ''}</td></tr>`).join('')}</table>`;
 }
 
-function contentHtml(content, root) {
+// An example of a body, for the Swagger viewer.
+function exampleHtml(media, root, forResponse) {
+  const v = mediaExample(media, root, forResponse); if (v === undefined) return '';
+  return `<details class="sw-example"><summary>Example</summary><pre>${esc(typeof v === 'string' ? v : JSON.stringify(v, null, 2))}</pre></details>`;
+}
+
+function contentHtml(content, root, reading) {
   return Object.entries(content || {}).map(([mt, m]) =>
-    `<div class="spec-media"><code>${esc(mt)}</code> ${esc(typeLabel(m.schema, root))}</div>${m.schema ? fieldsTable(m.schema, root) : ''}`).join('');
+    `<div class="spec-media"><code>${esc(mt)}</code> ${esc(typeLabel(m.schema, root))}</div>${m.schema ? fieldsTable(m.schema, root) : ''}${reading ? exampleHtml(m, root, reading === 'response') : ''}`).join('');
 }
 
 // The operation's documentation: description, parameters, body fields, responses.
-function docsHtml(op, root) {
+export function docsHtml(op, root, { reading = false } = {}) {
   const params = op.parameters.length ? `<h4 class="section-title">Parameters</h4><table class="spec-params"><tr><th>Name</th><th>In</th><th>Type</th><th></th><th>Description</th></tr>${op.parameters.map((p) => {
     const s = deref(root, p.schema) || {};
     const extra = constraintsOf(s);
@@ -85,13 +92,13 @@ function docsHtml(op, root) {
       <td>${p.description ? `<div class="md">${markdown(p.description)}</div>` : ''}${extra.length ? `<div class="hint">${esc(extra.join(' · '))}</div>` : ''}</td></tr>`;
   }).join('')}</table>` : '';
   const body = op.requestBody ? `<h4 class="section-title">Request body${op.requestBody.required ? ' <span class="badge-err">required</span>' : ''}
-      <button class="btn-ghost small" data-action="spec-example-body" style="margin-left:6px">Insert example body</button></h4>
-    ${op.requestBody.description ? `<div class="md">${markdown(op.requestBody.description)}</div>` : ''}${contentHtml(op.requestBody.content, root)}` : '';
+      ${reading ? '' : '<button class="btn-ghost small" data-action="spec-example-body" style="margin-left:6px">Insert example body</button>'}</h4>
+    ${op.requestBody.description ? `<div class="md">${markdown(op.requestBody.description)}</div>` : ''}${contentHtml(op.requestBody.content, root, reading && 'body')}` : '';
   const responses = Object.entries(op.responses).map(([code, r]) => {
     const hasContent = Object.keys(r.content || {}).length;
     return `<details class="spec-response"${code.startsWith('2') ? ' open' : ''}><summary><span class="${/^[23]/.test(code) ? 'status-ok' : code === 'default' ? 'hint' : 'status-err'}">${esc(code)}</span>
       ${esc((r.description || '').split('\n')[0].slice(0, 120))}${hasContent ? '' : ' <span class="hint">(no body)</span>'}</summary>
-      ${r.description && r.description.length > 120 ? `<div class="md">${markdown(r.description)}</div>` : ''}${contentHtml(r.content, root)}</details>`;
+      ${r.description && r.description.length > 120 ? `<div class="md">${markdown(r.description)}</div>` : ''}${contentHtml(r.content, root, reading && 'response')}</details>`;
   }).join('');
   return `${op.description ? `<div class="md spec-desc">${markdown(op.description)}</div>` : ''}
     ${params}${body}

@@ -11,7 +11,7 @@ import { scrollsOf, applyScrolls } from './keep.js';
 import { copyOf, branchLabel } from '../copies.js';
 
 // Every page a tab can show: its tab's title and icon.
-export const PAGE_INFO = { compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'],
+export const PAGE_INFO = { compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'], swagger: ['Swagger viewer', 'book'],
   settings: ['Settings', 'gear'], tokens: ['Token sources', 'key'], tasks: ['Tasks & logs', 'run'], runner: ['Collection runner', 'run'], load: ['Load test', 'gauge'], fuzz: ['Fuzz from spec', 'warning'],
   audio: ['Audio', 'audio'], database: ['Database', 'database'], git: ['Git graph', 'git'], branches: ['Compare branches', 'branches'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
 

@@ -30,6 +30,7 @@ import { historyPageHtml, renderHistoryList } from './history.js';
 import { specsPageHtml } from './specs.js';
 import { proxyPageHtml } from './proxy.js';
 import { actuatorPageHtml } from './actuator.js';
+import { swaggerPageHtml } from './swagger.js';
 import { icon } from '../../shared/icons.js';
 
 export { renderSidebar, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
@@ -37,7 +38,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, git: gitPageHtml, branches: branchesPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, git: gitPageHtml, branches: branchesPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

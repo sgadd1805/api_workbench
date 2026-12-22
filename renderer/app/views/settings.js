@@ -75,6 +75,7 @@ export function settingsPageHtml() {
       <div class="spec-row"><span class="w-110 hint">Panels</span>
         <label class="mr-12"><input type="checkbox" id="set-side" ${l.sideOpen ? 'checked' : ''}/> Side panel (Spec / Git / Tools)</label>
         <label><input type="checkbox" id="set-session" ${l.session ? 'checked' : ''}/> Session toolbar (Login / Creds / Capture)</label></div>
+      <div class="spec-row"><span class="w-110 hint">Left bar</span><button class="btn-ghost small" data-action="bar-icons">Choose icons…</button><span class="hint">Drag an icon to move it, or right-click it.</span></div>
       <h4 class="section-title">Privacy</h4>
       ${encryptionHtml(s)}
       <div class="spec-row"><span class="w-110 hint">AI assistance</span><label><input type="checkbox" id="set-ai" ${s.ai ? 'checked' : ''}/> “Why did this fail?”, “Ask Claude” and “Investigate”</label></div>

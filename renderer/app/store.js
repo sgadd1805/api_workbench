@@ -46,7 +46,8 @@ export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', key
 // barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
-  barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5 };
+  barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
+  barOrder: null, barHidden: [] }; // the left bar's icons (bar.js)
 // Sections of the "Why did this fail?" / "Investigate" prompts (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
   request: true, requestBody: true, response: true, responseBody: true, spec: true, warnings: true, timing: true,
@@ -59,7 +60,8 @@ export const viewOpen = (view) => !!DB.settings.layout?.barOpen && DB.settings.l
 export const DB = { projects: [], features: [], notes: [], todos: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
 
 export const S = {
-  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches'
+  swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
+  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'swagger'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)

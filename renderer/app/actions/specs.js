@@ -6,6 +6,7 @@ import { activeVars, resolve } from '../vars.js';
 import { specAnalysis, cacheSpec, forgetSpec, ensureProjectSpecs, operationFor } from '../openapi/registry.js';
 import { requestFieldsFor, variablesFor, bodyFor, operationLabel } from '../openapi/generate.js';
 import { buildRequest } from '../http.js';
+import { serversOf } from '../apidocs.js';
 import { renderAll, renderPage, renderRequestPanel, renderSidePanel } from '../views/index.js';
 import { openModal } from '../modal.js';
 import { openReq, setPage } from './core.js';
@@ -59,7 +60,8 @@ function createRequestsDialog(p, meta) {
 function addMissingVars(p, meta, analysis, ops) {
   const env = activeEnv(p) || addEnv(p, meta.title);
   p.activeEnv = env.id;
-  const added = variablesFor(analysis, ops).filter((v) => !env.vars.some((x) => x.k === v.k));
+  const base = serversOf(analysis, meta.source)[0];
+  const added = variablesFor(analysis, ops).map((v) => (v.k === 'baseUrl' && base ? { ...v, v: base } : v)).filter((v) => !env.vars.some((x) => x.k === v.k));
   env.vars.push(...added.map((v) => ({ ...v, on: true })));
   return { env, added };
 }
@@ -69,7 +71,9 @@ function addOperationRequest(p, meta, analysis, op, group) {
   const f = name ? p.folders.find((x) => x.name === name) || addFolder(p, name) : null;
   if (f) S.folderOpen[f.id] = true;
   S.projectOpen[p.id] = true;
-  return addRequest(p, f, newReq(requestFieldsFor(analysis, op, meta.id)));
+  const fields = requestFieldsFor(analysis, op, meta.id);
+  // A document only opened to read isn't the project's, so there's nothing to check the request against.
+  return addRequest(p, f, newReq(p.specs.some((s) => s.id === meta.id) ? fields : { ...fields, spec: null }));
 }
 
 // One operation → a new request in its tag's folder (used by API search). Caller saves.
