@@ -14,10 +14,14 @@ import { searchActions, bindSearchActions } from './search.js';
 import { gitActions } from './git.js';
 import { gitPageActions } from './gitpage.js';
 import { branchActions } from './branches.js';
+import { fileActions } from './files.js';
+import { markdownActions } from './markdown.js';
+import { fileSearchActions } from './filesearch.js';
 import { terminalActions } from '../terminal.js';
 import { currentActions } from './current.js';
 import { layoutActions, bindActions } from './layout.js';
 import { noteActions } from './notes.js';
+import { todoActions } from './todos.js';
 import { tokenActions } from './tokens.js';
 import { networkActions } from './envs.js';
 import { taskActions } from './tasks.js';
@@ -47,7 +51,7 @@ import { panelActions } from './panel.js';
 
 export const ACTIONS = {
   ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -66,7 +70,10 @@ bindSearchActions(ACTIONS);
 export { openReq, sendCurrent, closeTabs, cycleTab, loadShownPages } from './core.js';
 export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, focusSide } from './panel.js';
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
+export { onTodoInput, submitTodo } from './todos.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
+export { initFiles, followFolder, saveFile, onFileTreeKey } from './files.js';
+export { openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput } from './filesearch.js';
 export { initRuns } from './runs.js';
 export { onTaskInput, onTaskChange, waitForTasks } from './tasks.js';
 export { onRunnerInput, onRunnerChange } from './runner.js';

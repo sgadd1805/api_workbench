@@ -4,7 +4,7 @@
 // (.proto files and their imports, certificates and keys), read by main/backup.js.
 //
 // Backup file: { format: BACKUP_FORMAT, version: 1, createdAt, secrets: bool,
-//   data: { projects, features, notes, tokenSources, settings }, specs: { [specId]: document },
+//   data: { projects, features, notes, todos, tokenSources, settings }, specs: { [specId]: document },
 //   accounts: [{ label, user, env, pass?, totp? }], history?: [entry], files: { [absolutePath]: base64 } }
 // Without secrets, auth tokens and passwords, secret variables, cookie jars, certificate passphrases,
 // secret-looking token source fields and account passwords are blanked (the shape stays complete).
@@ -45,7 +45,7 @@ export function filesWanted(projects) {
 
 // → the backup object. specs / accounts / history / files are gathered by the caller (they live in main).
 export function buildBackup({ specs = {}, accounts = [], history = null, files = {}, includeSecrets = false, now = Date.now() } = {}) {
-  const data = structuredClone({ projects: DB.projects, features: DB.features, notes: DB.notes, tokenSources: DB.tokenSources, settings: DB.settings });
+  const data = structuredClone({ projects: DB.projects, features: DB.features, notes: DB.notes, todos: DB.todos, tokenSources: DB.tokenSources, settings: DB.settings });
   for (const k of SESSION_SETTINGS) delete data.settings[k];
   if (!includeSecrets) {
     if (data.settings?.mcp) data.settings.mcp.token = '';
@@ -105,7 +105,7 @@ export function backupContents(b) {
   return {
     createdAt: b.createdAt, secrets: !!b.secrets,
     projects: d.projects.map((p) => ({ id: p.id, name: p.name, requests: allRequests(normalizeProject(structuredClone(p))).length, exists: DB.projects.some((x) => x.name === p.name) })),
-    tokenSources: (d.tokenSources || []).length, notes: (d.notes || []).length, features: (d.features || []).length,
+    tokenSources: (d.tokenSources || []).length, notes: (d.notes || []).length, todos: (d.todos || []).length, features: (d.features || []).length,
     settings: !!d.settings, accounts: (b.accounts || []).length, history: (b.history || []).length, files: Object.keys(b.files || {}).length,
   };
 }
@@ -133,7 +133,7 @@ function relinkFiles(p, moved, root) {
 
 // Restores the chosen parts of backup b into DB. Every restored project gets fresh ids (so it can sit beside
 // the one it came from); references follow (active environment, spec links, token sources, features, notes).
-// pick: { projects: [backup project id], sameName: 'replace' | 'keep', tokenSources, notes, features, settings }
+// pick: { projects: [backup project id], sameName: 'replace' | 'keep', tokenSources, notes, todos, features, settings }
 // files: { moved, root } from main/backup.js writeFiles.
 // → { summary: { [what]: n }, specDocs: [{ id, doc }] (to store), idMap (old request id → new) }
 export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
@@ -221,6 +221,10 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     const projectId = n.projectId ? projectMap.get(n.projectId) : null;
     if (DB.notes.some((x) => x.title === n.title && x.body === n.body && x.projectId === projectId)) continue;
     DB.notes.push({ ...n, id: uid(), projectId }); count('notes');
+  }
+  if (pick.todos) for (const t of d.todos || []) {
+    if (DB.todos.some((x) => x.text === t.text && x.createdAt === t.createdAt)) continue;
+    DB.todos.push({ ...t, id: uid() }); count('to-dos');
   }
   if (pick.settings && d.settings) {
     const keep = Object.fromEntries(SESSION_SETTINGS.filter((k) => k in DB.settings).map((k) => [k, DB.settings[k]]));

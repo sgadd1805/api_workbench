@@ -94,10 +94,11 @@ export function showShortcuts() {
   const mod = mac ? '⌘' : 'Ctrl';
   const rows = [
     [`${mod} K`, 'Search requests, operations, actions, settings and pages'], [`${mod} Shift P`, 'Actions, settings and pages only (or type > after ⌘K)'],
+    [`${mod} P`, 'Open a file by name (name:42 goes to line 42)'], [`${mod} Shift F`, 'Search in files'], [`${mod} S`, 'Save the file'], [`${mod} E`, 'Markdown: reading view and back'],
     [`${mod} Enter`, 'Send the request'], [`${mod} Z`, 'Undo the last edit (outside text fields)'], [mac ? '⌘ Shift Z' : 'Ctrl Y', 'Redo'],
     [`${mod} W`, 'Close the tab'], ['Ctrl Tab', 'Next tab on this side (Shift: previous)'], [`${mod} 1`, 'Go to the left side (2: the right side)'],
     [`${mod} B`, 'Toggle the sidebar'], [`${mod} J`, 'Toggle the bottom panel'], ['Ctrl `', 'Toggle the terminal'], ['Ctrl Shift G', 'Open or close the Git page'],
-    ['F7', 'In a diff: next change, then the next file (Shift: previous)'], ['F8', 'In a diff: scroll by itself, or pause'],
+    ['F7', 'In a diff: next change, then the next file (Shift: previous)'], ['F8', 'In a diff or a file: scroll by itself, or pause'],
     [`${mod} \\`, 'Toggle the side panel'], ['?', 'This list'], ['Esc', 'Close dialogs, menus and search'],
     ['Double-click divider', 'Switch side-by-side / stacked'],
   ];

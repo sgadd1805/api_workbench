@@ -5,11 +5,16 @@ import { showing } from '../groups.js';
 import { gitPage } from '../gitpage.js';
 import { branchState, sideOf, sideKey, firstSides, exists, filesShown } from '../branches.js';
 import { parsePatch } from '../gitpatch.js';
+import { comparisonMd, fileNameOf } from '../reviewmd.js';
+import { copyOf } from '../copies.js';
+import { baseName } from '../files.js';
+import { openModal } from '../modal.js';
 import { renderPage, pageEl } from '../views/index.js';
 import { keepingPlace } from '../views/keep.js';
 import { scrollable } from '../autoscroll.js';
 import { arriveAt, stepChange } from '../diffnav.js';
 import { setPage } from './core.js';
+import { openFile as openInEditor } from './files.js';
 import { showView } from './panel.js';
 
 const now = () => branchState(currentProject()?.codeFolder || '');
@@ -77,6 +82,25 @@ export function compareSides(a, b) {
   setPage('branches');
   return loadBranches();
 }
+// Writes what is compared now to a Markdown file and opens it.
+async function saveMarkdown(st, { diffs }) {
+  const { a, b, since, spaces, result } = st, folder = st.folder;
+  let patches = null;
+  if (diffs && result.files.length) {
+    notify('Reading the diffs…', 'info', 60000);
+    const r = await api('comparePatches', { folder, a: side(a), b: side(b), from: result.from, to: result.to, files: result.files.map((f) => ({ path: f.path, from: f.from || '' })), spaces });
+    if (!r.ok) return notify(`Could not read the diffs: ${r.error}`, 'error', 8000);
+    patches = r.patches; notify('Choose where to save it');
+  }
+  const name = (path) => copyOf(path)?.name || baseName(path);
+  const said = (s) => ({ name: s.kind === 'commit' ? s.name.slice(0, 7) : s.name, clone: s.folder === st.refs[0].folder ? '' : name(s.folder) }), from = said(a), to = said(b);
+  const content = comparisonMd({ a: from, b: to, repo: name(folder), since, spaces, result, patches, at: new Date() });
+  const saved = await window.electronAPI.saveTextFile(fileNameOf(from.name, to.name), content);
+  if (!saved.ok) return saved.canceled ? null : notify(`Could not save it: ${saved.error}`, 'error', 8000);
+  notify(`Saved ${saved.filePath}`);
+  return openInEditor(saved.filePath);
+}
+
 // The repository changed, here or in another program.
 export const branchesMoved = () => (wanted() ? loadBranches({ quiet: true }) : null);
 
@@ -85,6 +109,12 @@ export const branchActions = {
   // The icon opens the list and the page together, and closes the list.
   'branches-toggle'() { const open = viewOpen('branches'); showView('branches', { toggle: true }); if (!open) { if (!showing('branches')) setPage('branches'); loadBranches(); } },
   'bc-swap'() { const st = now(); [st.a, st.b] = [st.b, st.a]; st.result = null; rerender(); return compare(st); },
+  'bc-markdown'() {
+    const st = now(); if (!st.result) return;
+    openModal({ title: 'Save as Markdown', ok: 'Save…', hint: 'The branches, the changed files and the commits, as a document you can read, edit or send.',
+      fields: [{ key: 'with', label: 'Include', type: 'checklist', options: [{ value: 'diffs', label: 'The diff of every file', checked: true }] }],
+      onOk: (v) => (st.result ? saveMarkdown(st, { diffs: v.with.includes('diffs') }) : null) });
+  },
   'bc-refresh'() { return loadBranches(); },
   'bc-list'(d) { now().list = d.list; rerender(); },
   'bc-file'(_d, el) {

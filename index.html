@@ -3,8 +3,50 @@
 <head>
   <meta charset="UTF-8" />
   <title>API Workbench</title>
+  <!-- The file editor's packages (renderer/app/codeeditor.js), as they are in node_modules. test/importmap.test.mjs checks this list, and its hash in the policy below. -->
   <!-- 'unsafe-eval': assertions are user JS expressions (renderer/app/assertions.js). Inline style attributes are used throughout. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-/ZsiQQ996E8F+/uC0s1mAbJ1SGIXoXj/o8mchL3e9Fo='; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <script type="importmap">
+{
+"imports":{
+"@codemirror/state":"./node_modules/@codemirror/state/dist/index.js",
+"@marijn/find-cluster-break":"./node_modules/@marijn/find-cluster-break/src/index.js",
+"@codemirror/view":"./node_modules/@codemirror/view/dist/index.js",
+"crelt":"./node_modules/crelt/index.js",
+"style-mod":"./node_modules/style-mod/src/style-mod.js",
+"w3c-keyname":"./node_modules/w3c-keyname/index.js",
+"@codemirror/commands":"./node_modules/@codemirror/commands/dist/index.js",
+"@codemirror/language":"./node_modules/@codemirror/language/dist/index.js",
+"@codemirror/streamparser":"./node_modules/@codemirror/streamparser/dist/index.js",
+"@lezer/common":"./node_modules/@lezer/common/dist/index.js",
+"@lezer/highlight":"./node_modules/@lezer/highlight/dist/index.js",
+"@lezer/lr":"./node_modules/@lezer/lr/dist/index.js",
+"@codemirror/search":"./node_modules/@codemirror/search/dist/index.js",
+"@codemirror/autocomplete":"./node_modules/@codemirror/autocomplete/dist/index.js",
+"@codemirror/lang-java":"./node_modules/@codemirror/lang-java/dist/index.js",
+"@lezer/java":"./node_modules/@lezer/java/dist/index.js",
+"@codemirror/lang-javascript":"./node_modules/@codemirror/lang-javascript/dist/index.js",
+"@codemirror/lint":"./node_modules/@codemirror/lint/dist/index.js",
+"@lezer/javascript":"./node_modules/@lezer/javascript/dist/index.js",
+"@codemirror/lang-json":"./node_modules/@codemirror/lang-json/dist/index.js",
+"@lezer/json":"./node_modules/@lezer/json/dist/index.js",
+"@codemirror/lang-markdown":"./node_modules/@codemirror/lang-markdown/dist/index.js",
+"@codemirror/lang-html":"./node_modules/@codemirror/lang-html/dist/index.js",
+"@codemirror/lang-css":"./node_modules/@codemirror/lang-css/dist/index.js",
+"@lezer/css":"./node_modules/@lezer/css/dist/index.js",
+"@lezer/html":"./node_modules/@lezer/html/dist/index.js",
+"@lezer/markdown":"./node_modules/@lezer/markdown/dist/index.js",
+"@codemirror/lang-yaml":"./node_modules/@codemirror/lang-yaml/dist/index.js",
+"@lezer/yaml":"./node_modules/@lezer/yaml/dist/index.js",
+"@codemirror/lang-xml":"./node_modules/@codemirror/lang-xml/dist/index.js",
+"@lezer/xml":"./node_modules/@lezer/xml/dist/index.js",
+"@codemirror/lang-sql":"./node_modules/@codemirror/lang-sql/dist/index.js",
+"@codemirror/lang-python":"./node_modules/@codemirror/lang-python/dist/index.js",
+"@lezer/python":"./node_modules/@lezer/python/dist/index.js",
+"@codemirror/legacy-modes/":"./node_modules/@codemirror/legacy-modes/"
+}
+}
+  </script>
   <link rel="stylesheet" href="styles/app.css" />
   <link rel="stylesheet" href="styles/toolbar.css" />
 </head>

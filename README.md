@@ -66,7 +66,7 @@ guide's feature map lists which key covers which feature.
   - Deleting happens at once, with **Undo** on the notification.
   - **Undo / redo any edit:** ⌘Z / Ctrl+Z and ⌘⇧Z / Ctrl+Y (outside text fields, where they're the
     field's own), or ⌘K "Undo". Covers renames, moves, deletes, request and environment changes,
-    features, notes and token sources.
+    features, notes, to-dos and token sources.
     - Only the items an edit changed go back, so a token or cookie a send stored meanwhile stays.
     - What sends store isn't an undo step.
     - Up to 100 steps.
@@ -99,7 +99,7 @@ guide's feature map lists which key covers which feature.
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
 - **Back up everything:** **Project → Back up everything…** saves one file with all projects,
-  features, notes, token sources, settings, spec documents and test accounts. It can also hold the
+  features, notes, to-dos, token sources, settings, spec documents and test accounts. It can also hold the
   files requests use (`.proto` files with their imports, certificates), History, and secrets.
   - **Import → Restore from backup…** lets you pick which projects and parts to restore.
   - A same-named project can be kept beside the restored one or replaced.
@@ -444,6 +444,30 @@ Choose the protocol in the method dropdown.
     - **Regex:** a replace preview, and a table of every match with its groups.
     - **Base64:** a URL-safe (base64url) option.
   - A status bar shows the branch, environment, tasks, proxy, a recording under way and notifications.
+- **Files** (its icon in the left bar): the project's code folder as a tree, with the files git ignores greyed and changed
+  ones marked. Right-click to create, rename or move, delete (to the trash), search in a folder, open a terminal there or
+  see a file's Git history. The tree follows the worktree or clone the project is in.
+  - **Files open as tabs** beside requests and pages, on either side, in an editor with colours for the usual languages,
+    find and replace (Ctrl/⌘+F), folding, several carets, word completion and undo. One click opens a file in a tab the
+    next one reuses; double-click or edit it to keep the tab. Images are shown too.
+  - **Save** with Ctrl/⌘+S. Line ends and byte order marks stay as they were. Unsaved text survives closing the app.
+  - Files changed by another program are read again. If you were editing one, you choose: compare, take the disk's
+    version, or save yours over it.
+  - **Open by name:** Ctrl/⌘+P, then part of the name or path; `Order.java:42` goes to line 42.
+  - **Search in files:** Ctrl/⌘+Shift+F, as you type, with case, whole words, regular expressions, and folders or names to
+    include and leave out. An index in the background keeps this fast in large projects; it leaves out what git ignores.
+  - **Auto-scroll** (F8) works here as it does in diffs.
+- **Markdown files** open in the same editor, with three views to choose from:
+  - **Live:** headings, lists, links, pictures, callouts and tables look as they will, and the Markdown shows where the caret
+    is. The file changes only where you type.
+  - **Source:** the plain text. **Reading:** the finished page; Ctrl/⌘+E goes there and back. Checkboxes work in all but Source.
+  - **Tables** are edited in place: Tab and Enter go from cell to cell and add a row at the end. Right-click a cell to add, move
+    or delete rows and columns, align or sort. **⋯ → Insert table** makes a new one.
+  - **Links:** `[[Note]]`, `[[Note#Heading|text]]` and ordinary relative links. Typing `[[` suggests the project's files, and a
+    click on a link to a file that doesn't exist offers to create it. In Live, Ctrl/⌘+click follows the link the caret is in.
+  - **Linked from** at the bottom lists the lines in other files that link here.
+  - Pictures from the web are shown as links, so opening a file never contacts another computer. HTML in a file is shown as
+    text. Renaming a file doesn't change the links to it.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -459,7 +483,8 @@ Choose the protocol in the method dropdown.
   - **Compare branches** (its own icon, or a branch's or worktree's menu): the files, diffs and commits between any two
     branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
-    Uncommitted changes aren't part of it.
+    Uncommitted changes aren't part of it. **Save as Markdown…** writes the files, commits and, if you like, every diff to a
+    document and opens it in the editor.
   - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
     into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
     with the next file; scrolling, clicking in the text or pressing a key pauses it.
@@ -477,6 +502,11 @@ Choose the protocol in the method dropdown.
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
+- **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
+  - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
+    tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.
+  - Filter by words or ticket, move to-dos up and down, tick them off. Deleting can be undone from the notification.
+  - To-dos stay on this computer. Only a full backup includes them; they are never sent to Rally.
 - **Notes:** Markdown notes per project or global.
   - **Tags:** add them in the Tags field, comma separated. Filter with the tag bar, or type `#tag` in
     the search box.
@@ -631,10 +661,12 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 
 | File | Contents |
 |---|---|
-| `db.json` | Projects, features, notes, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
+| `db.json` | Projects, features, notes, to-dos, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
+| `file-index/` | A cache for searching in files. Safe to delete. |
+| `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
@@ -667,6 +699,8 @@ main/
   history.js            history.json (redacted)
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
+  projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
+  fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           Shell commands with streamed output
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
@@ -700,6 +734,9 @@ renderer/
     tasks.js            Task / log state in the renderer
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
+    mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
+    reviewmd.js         A branch comparison written out as Markdown
+    todos.js            The to-do list and reading ticket IDs out of text
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules

@@ -98,6 +98,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
+  page('Open a file by name…', act('file-find'), 'files quick open go to find');
+  page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');
   const copies = p && gitPage(p.codeFolder).copies;
@@ -105,6 +107,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
     page('Git: new worktree…', () => newWorktree(), 'copy branch folder checkout');
     for (const c of copies.list) if (!c.missing && c.path !== copies.current) page(`Git: work in ${c.name} (${branchLabel(c)})`, () => switchCopy(c.path), 'worktree clone copy switch move');
   }
+  page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
@@ -115,7 +118,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
     hint: 'Every change to an environment variable on this computer, newest first: extract rules, scripts, captures and edits. Secret values are never kept.',
     html: `<div class="var-history-box">${varChangesHtml(varHistory().slice(0, 300), { showEnv: true })}</div>` }), 'variables who set extract script changes log');
   for (const [mode, label] of [['projects', 'Projects'], ['current', 'Current work (feature groups)'], ['history', 'History']]) page(`Sidebar: ${label}`, act('sidebar-mode', { mode }), 'sidebar left panel', 'Sidebar');
-  for (const [view, label] of [['git', 'Source control'], ['branches', 'Compare branches'], ['database', 'Database'], ['run', 'Tasks and logs'], ['tools', 'Tools']]) page(`Sidebar: ${label}`, act('open-view', { view }), 'sidebar left panel view', 'Sidebar');
+  for (const [view, label] of [['files', 'Files'], ['search', 'Search in files'], ['git', 'Source control'], ['branches', 'Compare branches'], ['database', 'Database'], ['run', 'Tasks and logs'], ['todos', 'To-do list'], ['tools', 'Tools']]) page(`Sidebar: ${label}`, act('open-view', { view }), 'sidebar left panel view', 'Sidebar');
   for (const [tab, label] of [['terminal', 'Terminal'], ['logs', 'Logs'], ['runs', 'Runs'], ['network', 'Network'], ['messages', 'Messages']]) page(`Bottom panel: ${label}`, act('panel-tab', { tab }), 'bottom panel', 'Bottom panel');
   for (const [tab, label] of [['spec', 'Spec'], ['git', 'Git'], ['notes', 'Notes'], ['tools', 'Tools']]) page(`Side panel: ${label}`, () => openSide(tab), 'side panel right', 'Side panel');
   for (const [id, label] of TOOLS) page(`Tool: ${label}`, () => sendToTool(id, null), 'tools', 'Tools');

@@ -3,7 +3,9 @@
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S, findReq, tabFor, methodLabel } from '../store.js';
-import { isReq, idOf, liveGroup, reqKey } from '../groups.js';
+import { isReq, isFile, idOf, liveGroup, reqKey } from '../groups.js';
+import { baseName, dirName, isDirty, openFiles, preview } from '../files.js';
+import { filePane, fileLeaves, fileEnters } from './files.js';
 import { welcomeHtml } from './welcome.js';
 import { scrollsOf, applyScrolls } from './keep.js';
 import { copyOf, branchLabel } from '../copies.js';
@@ -17,12 +19,18 @@ export const PAGE_INFO = { compare: ['Compare', 'compare'], envs: ['Environments
 const mac = globalThis.navigator?.platform?.startsWith('Mac');
 const closeBtn = (key) => `<button class="req-tab-close" data-action="close-tab" data-key="${esc(key)}" title="Close tab (${mac ? '⌘' : 'Ctrl+'}W)">${icon('close')}</button>`;
 
-// The worktree or clone a request's project works in: always in the tooltip, on the tab when open tabs are in different ones.
-const copyOfTab = (key) => (isReq(key) ? copyOf(findReq(idOf(key))?.p.codeFolder) : null);
+// The worktree or clone a request's project works in, or a file is in: always in the tooltip, on the tab when open tabs are in different ones.
+const copyOfTab = (key) => (isReq(key) ? copyOf(findReq(idOf(key))?.p.codeFolder) : isFile(key) ? copyOf(idOf(key)) : null);
 const copiesDiffer = () => new Set(S.groups.flatMap((g) => g.tabs).map((k) => copyOfTab(k)?.path).filter(Boolean)).size > 1;
 
 function tabHtml(key, active, differ) {
   const cls = `req-tab${active ? ' active' : ''}`;
+  if (isFile(key)) {
+    const path = idOf(key), name = baseName(path), copy = copyOfTab(key), outside = openFiles.get(path)?.outside;
+    // Files of the same name are told apart by their folder.
+    const twin = S.groups.some((g) => g.tabs.some((k) => k !== key && isFile(k) && baseName(idOf(k)) === name && copyOfTab(k) === copy));
+    return `<div class="${cls} file-tab${isDirty(path) ? ' dirty' : ''}${preview.path === path ? ' once' : ''}${outside === 'gone' ? ' gone' : ''}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(path)}${isDirty(path) ? '\nNot saved' : ''}">${icon('file', { size: 13 })}<span class="req-tab-name">${esc(name)}${twin ? ` <span class="hint">${esc(baseName(dirName(path)))}</span>` : ''}</span>${differ && copy ? `<span class="req-tab-copy">${esc(copy.name)}</span>` : ''}${closeBtn(key)}</div>`;
+  }
   if (!isReq(key)) {
     const [title, ico] = PAGE_INFO[idOf(key)] || [idOf(key), 'file'];
     return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(title)}">${icon(ico, { size: 13 })}<span class="req-tab-name">${esc(title)}</span>${closeBtn(key)}</div>`;
@@ -62,7 +70,7 @@ function hostOf(page) {
   return hosts.get(page);
 }
 export const pageEl = (page) => (hosts.get(page)?.el.isConnected ? hosts.get(page).el : null);
-export const visiblePages = () => S.groups.map((g) => g.active).filter((k) => k && !isReq(k)).map(idOf);
+export const visiblePages = () => S.groups.map((g) => g.active).filter((k) => k && !isReq(k) && !isFile(k)).map(idOf);
 
 // A picture of a request that isn't the live one: the real panels drawn for it, copied, with nothing to click or tab to.
 export function stillCopy(id, draw) {
@@ -85,6 +93,7 @@ export function renderEditors(draw) {
   const wanted = S.groups.map((g, i) => {
     if (!g.active) return $('welcome');
     if (isReq(g.active)) return i === live ? $('workspace') : stillCopy(idOf(g.active), draw);
+    if (isFile(g.active)) return filePane(idOf(g.active));
     return g.active === 'p:compare' ? $('compare-layout') : hostOf(idOf(g.active)).el;
   });
   $('group-handle').style.display = two ? '' : 'none';
@@ -101,11 +110,12 @@ export function renderEditors(draw) {
         continue;
       }
       if (wanted.includes(old)) continue; // moves to the other group
+      if (old.dataset.file) fileLeaves(old);
       const host = old.dataset.page && hosts.get(old.dataset.page);
       if (host) { host.top = old.scrollTop; old.innerHTML = ''; }
       $('parked').append(old);
     }
-    if (want && want.parentElement !== body) body.append(want);
+    if (want && want.parentElement !== body) { if (want.dataset.file && want.closest('.editor-body')) fileLeaves(want); body.append(want); if (want.dataset.file) fileEnters(want); }
   }
   const welcome = !S.groups[0]?.active;
   if (welcome) $('welcome').innerHTML = welcomeHtml();

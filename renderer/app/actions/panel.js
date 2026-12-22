@@ -12,6 +12,8 @@ import { showTerminal } from '../terminal.js';
 import { closeTabs, setPage } from './core.js';
 import { loadRuns, runActions } from './runs.js';
 import { refreshGit } from './gitpage.js';
+import { refreshTree } from './files.js';
+import { searchAgain } from './filesearch.js';
 import { checkConfig } from './config.js';
 import { pushNotes } from './notes.js';
 
@@ -23,7 +25,11 @@ export function showView(view, { toggle = false } = {}) {
   Object.assign(L(), { barOpen: !(same && toggle), view }); saveDB();
   // The page a view belongs to gives up its own copy of the lists, or takes it back.
   renderActivityBar(); renderSidebar(); renderPage(); renderTopbar();
-  if (view === 'git' && L().barOpen) refreshGit();
+  if (!L().barOpen) return;
+  if (view === 'git') refreshGit();
+  if (view === 'files') refreshTree({ always: true });
+  if (view === 'search') { searchAgain(); $('fs-query')?.focus(); }
+  if (view === 'todos') $('todo-new')?.focus();
 }
 export function showSection(name) {
   if (!L().sections.includes(name)) L().sections = [...L().sections, name];

@@ -15,6 +15,7 @@ import { openTerminalAt, refreshTerminalTabs } from '../terminal.js';
 import { gitNow, rerenderGit, refreshGit, sideHere } from './gitpage.js';
 import { refreshRepoWatches } from './repo.js';
 import { loadRepo } from './git.js';
+import { redrawFiles } from './files.js';
 import { checkConfig } from './config.js';
 import { openPanel } from './panel.js';
 import { compareSides, branchesMoved } from './branches.js';
@@ -39,7 +40,7 @@ export async function loadCopies(pg, { search = false } = {}) {
   if (pg.folder === currentProject()?.codeFolder) shown();
 }
 // Everywhere a copy's name or branch is written.
-function shown() { rerenderGit(); renderStatusBar(); renderTabBar(); renderPage('tasks'); refreshTerminalTabs(); branchesMoved(); }
+function shown() { rerenderGit(); renderStatusBar(); renderTabBar(); renderPage('tasks'); refreshTerminalTabs(); branchesMoved(); redrawFiles(); }
 
 const tasksIn = (path) => DB.projects.flatMap((p) => p.tasks.filter((t) => { const s = taskInfo(t.id); return s.cwd && !['stopped', 'failed'].includes(s.state) && inCopy(s.cwd, path); }));
 

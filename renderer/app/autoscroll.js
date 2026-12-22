@@ -9,7 +9,7 @@ const LINE = 19; // px
 const views = new Map(); // id → { find(): the scrolling element, next()?: goes on to the next file → whether there is one, showing()?: which file it's on, or null while loading }
 let playing = null; // { id, pos, last, rest, on }
 
-export const scrollable = (id, view) => views.set(id, view);
+export function scrollable(id, view) { if (view) views.set(id, view); else { if (playing?.id === id) playing = null; views.delete(id); } }
 export const isScrolling = (id) => playing?.id === id;
 const speed = () => (SPEEDS.includes(DB.settings.scrollSpeed) ? DB.settings.scrollSpeed : 2);
 

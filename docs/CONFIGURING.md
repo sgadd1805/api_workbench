@@ -485,7 +485,7 @@ The app keeps its data in its user-data folder:
 
 | File | Contents |
 |---|---|
-| `db.json` | Projects, folders, requests, environments, features, notes, token sources and settings, including secrets (auth tokens, passwords, cookies, secret variables, certificate passphrases), stored as `{ "$secret": … }` encrypted with the operating system's protection (Windows DPAPI, macOS Keychain, Linux keyring; Settings → Privacy). Readable by your user account only. |
+| `db.json` | Projects, folders, requests, environments, features, notes, to-dos, token sources and settings, including secrets (auth tokens, passwords, cookies, secret variables, certificate passphrases), stored as `{ "$secret": … }` encrypted with the operating system's protection (Windows DPAPI, macOS Keychain, Linux keyring; Settings → Privacy). Readable by your user account only. |
 | `history.json` | The last 200 sends. Credentials are removed from headers, URLs and bodies (passwords, tokens, API keys, JWTs, and values the app holds as secrets), and bodies over 100 KB are truncated. |
 | `timings.json` | Each request's last 300 response times (time, status, environment id), for its response-time trend. |
 | `accounts.json` | Saved logins for the Session toolbar; passwords and TOTP secrets encrypted like `db.json`'s. Readable by your user account only. |

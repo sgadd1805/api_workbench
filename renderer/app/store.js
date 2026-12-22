@@ -8,6 +8,7 @@
 //     projects: [Project],
 //     features: [Feature],
 //     notes: [Note],
+//     todos: [Todo] (todos.js),
 //     tokenSources: [TokenSource] (tokens.js; global, not part of collection exports) }
 // Note: { id, title, body (Markdown), tags: [string] (lower case, no '#'), projectId | null (null = not tied to a project), createdAt, updatedAt }
 // Feature: { id, name, notes, branch, done, collapsed, createdAt, requestIds: [requestId] }
@@ -55,10 +56,11 @@ export const AI_PROMPT_DEFAULTS = {
 
 export const viewOpen = (view) => !!DB.settings.layout?.barOpen && DB.settings.layout.view === view; // the sidebar shows it
 
-export const DB = { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
+export const DB = { projects: [], features: [], notes: [], todos: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
 
 export const S = {
   page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches'
+  file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
   req: null,       // the active tab's request
@@ -67,6 +69,7 @@ export const S = {
   panel: { logId: null, filter: '', level: 'all' }, // the bottom panel's Logs tab
   currentShowDone: false,  // Current view: the Done group is expanded
   notes: { id: null, preview: false, scope: 'project', filter: '', tag: '', popped: false }, // popped: shown in its own window (actions/notes.js)
+  todos: { filter: '', ticket: '', showDone: false }, // the sidebar's To-do list; ticket: only the to-dos tagged with it
   tokens: { id: null, test: null },
   tasks: { id: null, filter: '', level: 'all', follow: true, editing: false, view: 'live',
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
@@ -121,6 +124,8 @@ export function normalizeDB(db) {
   db.features ||= [];
   for (const f of db.features) { f.requestIds ||= []; f.notes ??= ''; f.branch ??= ''; f.done ??= false; f.collapsed ??= false; }
   db.notes ||= [];
+  db.todos ||= [];
+  for (const t of db.todos) { t.text ??= ''; t.done ??= false; t.tickets ||= []; t.createdAt ??= Date.now(); t.doneAt ??= t.done ? t.createdAt : null; }
   db.tokenSources ||= [];
   for (const t of db.tokenSources) {
     t.method ||= 'POST'; t.url ??= ''; t.headers ||= []; t.body ||= { type: 'raw', text: '' }; t.body.form ||= []; t.tokenPath ||= 'access_token';

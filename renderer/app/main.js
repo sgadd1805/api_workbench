@@ -5,7 +5,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit } from './actions/index.js';
+import { applyAppearance, applyAiSetting, proxyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { renderStatusBar, renderPage, renderPanel, registerStatusItem } from './views/index.js';
 import { initTasks, onTasksChanged, taskInfo } from './tasks.js';
@@ -13,7 +13,8 @@ import { refreshLogView, stateChip } from './views/tasks.js';
 import { audioStatusItem } from './views/audio.js';
 import { loadHistory, historyEntries } from './history.js';
 import { loadTimings } from './timings.js';
-import { renderAll, PAGE_NAMES } from './views/index.js';
+import { indexStatusItem } from './views/files.js';
+import { renderAll, onRenderAll, PAGE_NAMES } from './views/index.js';
 import { restoreGroups, showing } from './groups.js';
 import { panelShows, renderPanelHead, refreshPanelLog } from './views/panel.js';
 import { wireEvents } from './events.js';
@@ -43,6 +44,7 @@ initLogWindows();
 initLogWatch();
 initRuns();
 initOtel();
+registerStatusItem(indexStatusItem);
 checkConfig();
 registerStatusItem(() => {
   const p = currentProject(); if (!p?.tasks.length) return '';
@@ -61,6 +63,8 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
+onRenderAll(followFolder); followFolder();
+initFiles();
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon
