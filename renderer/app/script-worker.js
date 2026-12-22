@@ -4,19 +4,21 @@
 //   - it inherits the page's Content-Security-Policy, so it can't fetch or import anything from the network;
 //   - a slow or looping script is stopped (the worker is terminated on timeout).
 // Network APIs are also removed before any user code runs.
-// workerMain (and postmanApi, passed to it) is turned into the worker's source with Function.prototype.toString,
+// workerMain (and postmanApi and brunoApi, passed to it) is turned into the worker's source with Function.prototype.toString,
 // so it must not use anything outside its own body.
 //
 // A script that uses Postman's API (pm.*, postman.*, tests[…]) gets it from postman-api.js. Such a script also runs
 // as Postman runs it: not in strict mode, and with every name we provide a global, so that it can declare its own
-// `const response = …`.
+// `const response = …`. The same goes for Insomnia's insomnia.* and for Bruno's API (bruno-api.js), which a script gets
+// if it uses bru.* or starts with the "// From Bruno" line that the import adds (req, res and test alone are too common).
 //
 // Script in:  { code, phase: 'pre' | 'post', request, response?, vars, name (the request's) }
 // Script out: { ok, request, setVars, tests: [{ name, ok, error }], logs: [string], next, error? }
 // Assertions in: { phase: 'assert', assertions: [expr], status, body } → out: { assertions: [{ expr, ok, err? }] }
+import { brunoApi } from './bruno-api.js';
 import { postmanApi } from './postman-api.js';
 
-export function workerMain(postmanApi) {
+export function workerMain(postmanApi, brunoApi) {
 for (const name of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'EventSource', 'importScripts', 'Request', 'BroadcastChannel', 'SharedWorker', 'Worker', 'indexedDB', 'caches']) {
   // Remove it wherever it's defined (the global or its prototypes), then pin it to undefined.
   for (let o = self; o; o = Object.getPrototypeOf(o)) { try { if (Object.hasOwn(o, name)) delete o[name]; } catch { /* not deletable */ } }
@@ -76,11 +78,13 @@ self.onmessage = async ({ data }) => {
     },
   };
   const AsyncFunction = (async () => {}).constructor;
-  if (/\b(pm|postman)\s*\.|\btests\s*\[|\bresponse(Body|Code)\b/.test(data.code)) {
+  const isBruno = /^\s*\/\/ From Bruno\b|\bbru\s*\.\s*\w/.test(data.code);
+  if (isBruno || /\b(pm|postman|insomnia)\s*\.|\btests\s*\[|\bresponse(Body|Code)\b/.test(data.code)) {
     const postman = postmanApi({ request, response, vars: ctx.vars, log: ctx.log, name: data.name, setNext: ctx.setNextRequest });
     let error;
     try {
-      for (const [name, value] of Object.entries({ ctx, request, response, vars: ctx.vars, log: ctx.log, test: ctx.test, expect: ctx.expect, ...postman.globals })) Object.defineProperty(self, name, { value, writable: true, configurable: true });
+      for (const [name, value] of Object.entries({ ctx, request, response, vars: ctx.vars, log: ctx.log, test: ctx.test, expect: ctx.expect, ...postman.globals,
+        ...(isBruno && brunoApi({ request, response, vars: ctx.vars, name: data.name, setNext: ctx.setNextRequest, test: postman.globals.pm.test, expect: postman.globals.pm.expect })) })) Object.defineProperty(self, name, { value, writable: true, configurable: true });
       await new AsyncFunction(data.code)();
     } catch (e) { error = `${e?.name || 'Error'}: ${e?.message ?? e}`; }
     await postman.finish();
@@ -97,4 +101,4 @@ self.onmessage = async ({ data }) => {
 }
 
 // The worker's whole source: a Blob in the app, a worker thread on the command line (cli/sandbox.mjs).
-export const WORKER_SOURCE = `(${workerMain.toString()})(${postmanApi.toString()});`;
+export const WORKER_SOURCE = `(${workerMain.toString()})(${postmanApi.toString()}, ${brunoApi.toString()});`;
