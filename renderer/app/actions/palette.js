@@ -13,6 +13,9 @@ import { watchOf } from './logwatch.js';
 import { openAccounts } from './accounts.js';
 import { setMcpEnabled } from './mcp.js';
 import { openModal } from '../modal.js';
+import { gitPage } from '../gitpage.js';
+import { branchLabel } from '../copies.js';
+import { newWorktree, switchCopy } from './copies.js';
 import { varHistory } from '../varlog.js';
 import { varChangesHtml } from '../views/envs.js';
 
@@ -96,6 +99,11 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
+  const copies = p && gitPage(p.codeFolder).copies;
+  if (copies) {
+    page('Git: new worktree…', () => newWorktree(), 'copy branch folder checkout');
+    for (const c of copies.list) if (!c.missing && c.path !== copies.current) page(`Git: work in ${c.name} (${branchLabel(c)})`, () => switchCopy(c.path), 'worktree clone copy switch move');
+  }
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');

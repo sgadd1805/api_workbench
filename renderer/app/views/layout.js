@@ -10,6 +10,7 @@ import { gitTabHtml } from './git.js';
 import { notesHtml, renderNotesList } from './notes.js';
 import { notesPopOutHtml } from '../actions/notes.js';
 import { icon } from '../../shared/icons.js';
+import { copyOf, copyCount } from '../copies.js';
 
 const L = () => DB.settings.layout;
 
@@ -97,11 +98,12 @@ export function renderStatusBar() {
   // Keep the Session toolbar's login picker and Creds in step with the active environment.
   emit('session-context', { envName: env?.name || '', loginUrls: (env?.loginUrls || []).filter((u) => u.on && u.v).map((u) => ({ label: u.k, url: u.v })) });
   const res = t?.response;
-  const branch = gitBranch(p?.codeFolder);
+  const branch = gitBranch(p?.codeFolder), copy = copyCount(p?.codeFolder) > 1 && copyOf(p.codeFolder);
   const last = !res ? '' : res.error ? `<span class="status-err">✗ ${esc(res.error.slice(0, 60))}</span>`
     : `<span class="${res.status < 400 ? 'status-ok' : 'status-err'}">${res.status}</span> ${res.time} ms`;
   const errors = unseenErrors(), unseen = unseenCount();
   $('status-bar').innerHTML = `
+    ${copy ? `<button class="status-item" data-action="gp-copies" title="${esc(copy.path)}: move this project to another worktree or clone">${icon('folder')} ${esc(copy.name)}</button>` : ''}
     ${branch ? `<button class="status-item" data-action="show-view" data-view="git" title="${esc(p.codeFolder)}: source control">⎇ ${esc(branch)}</button>` : ''}
     ${p ? `<button class="status-item" data-action="status-env" title="Switch environment">◉ ${env ? esc(env.name) : 'no environment'}</button>` : ''}
     ${t?.sending ? '<span class="status-item">Sending…</span>' : ''}

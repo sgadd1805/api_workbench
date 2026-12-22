@@ -4,7 +4,7 @@ import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, viewOpen } from '../store.js';
 import { showing, pageKey } from '../groups.js';
-import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pathsOf, pickedIn } from '../gitpage.js';
+import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pathsOf, pickedIn, openElsewhere } from '../gitpage.js';
 import { parsePatch, buildPatch } from '../gitpatch.js';
 import { renderPage, renderStatusBar, forgetBranch, pageEl } from '../views/index.js';
 import { renderActivityBar } from '../views/activity.js';
@@ -12,16 +12,18 @@ import { keepingPlace } from '../views/keep.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage, closeTabs } from './core.js';
+import { noteBranch } from '../copies.js';
+import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './copies.js';
 import { loadRepo } from './git.js';
 
-const POLL_MS = 4000;
+const POLL_MS = 4000, COPIES_MS = 30000;
 const folderNow = () => currentProject()?.codeFolder || '';
 const page = () => gitPage(folderNow());
 const api = (op, opts = {}) => window.electronAPI.gitRepo(op, { folder: folderNow(), ...opts });
 const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 // The page and the sidebar's source control view, whichever are on screen, keeping scroll positions and the caret.
-function rerender() {
+export function rerenderGit() {
   renderActivityBar();
   const el = pageEl('git');
   if (el) keepingPlace(el, () => renderPage('git')); else renderPage('git');
@@ -39,7 +41,7 @@ async function loadLog(pg) {
   if (pg.logAsked !== asked) return;
   if (r.ok) pg.log = { commits: r.commits, more: r.more, connected: r.connected };
   else { pg.log ||= { commits: [], more: false, connected: true }; pg.error = r.error; }
-  rerender();
+  rerenderGit();
 }
 
 // Takes in a new overview; reloads the graph if a branch moved, and the open diff if it's of the working tree.
@@ -47,6 +49,7 @@ async function take(pg, o) {
   const before = pg.overview && refsKey(pg.overview);
   const { ok, ...overview } = o;
   pg.overview = overview;
+  noteBranch(overview);
   // The open file may have moved between staged and not staged, or be done with.
   const d = pg.diff;
   if (d && d.area !== 'commit') {
@@ -56,16 +59,17 @@ async function take(pg, o) {
     else if (!has[d.area]) Object.assign(d, { area: ['unstaged', 'untracked', 'staged'].find((a) => has[a]), from: f.from || '', patch: null, text: null });
     if (pg.diff) d.conflict = f.conflict;
   }
-  rerender();
+  rerenderGit();
   await Promise.all([before !== refsKey(overview) || !pg.log ? loadLog(pg) : null, pg.diff && pg.diff.area !== 'commit' ? loadDiff(pg) : null]);
 }
 
 async function refresh({ quiet = false } = {}) {
   const pg = page(); if (!pg.folder || pg.busy) return;
+  if (!quiet || !pg.copies) loadCopies(pg);
   const asked = pg.asked = {};
   const o = await api('overview', { folder: pg.folder });
   if (pg.asked !== asked || pg.busy) return;
-  if (!o.ok) { if (!quiet) { pg.error = o.error; pg.overview = null; rerender(); } return; }
+  if (!o.ok) { if (!quiet) { pg.error = o.error; pg.overview = null; rerenderGit(); } return; }
   if (!quiet) pg.error = '';
   const { ok, ...now } = o;
   if (quiet && JSON.stringify(now) === JSON.stringify(pg.overview)) { if (pg.diff && pg.diff.area !== 'commit') await loadDiff(pg); return; }
@@ -81,24 +85,24 @@ async function loadDiff(pg) {
   pg.picked.clear();
   if (r.ok) Object.assign(d, { text: r.text, patch: parsePatch(r.text), truncated: r.truncated, error: '' });
   else Object.assign(d, { text: null, patch: null, error: r.error });
-  rerender();
+  rerenderGit();
 }
 
 async function selectCommit(pg, hash) {
   pg.sel = hash; pg.commit = null;
   if (pg.diff && (hash === 'wip') === (pg.diff.area === 'commit')) pg.diff = null;
-  rerender();
+  rerenderGit();
   if (hash === 'wip') return;
   const r = await api('commitDetail', { folder: pg.folder, hash, stash: !!pg.overview?.stashes.some((s) => s.hash === hash) });
   if (pg.sel !== hash) return;
   pg.commit = r.ok ? r.commit : { error: r.error };
-  rerender();
+  rerenderGit();
 }
 
 // Runs one operation. → its result, or null if it failed (shown at the top of the page) or another is still running.
 async function run(label, op, opts = {}, { done = '', undo = null } = {}) {
   const pg = page(); if (pg.busy) return null;
-  pg.busy = label; pg.error = ''; rerender();
+  pg.busy = label; pg.error = ''; rerenderGit();
   let r;
   try { r = await api(op, { folder: pg.folder, ...opts }); } catch (err) { r = { ok: false, error: err.message }; }
   pg.busy = '';
@@ -107,7 +111,7 @@ async function run(label, op, opts = {}, { done = '', undo = null } = {}) {
     // It may have got part of the way: show where things stand, then what went wrong.
     const o = await api('overview', { folder: pg.folder });
     pg.error = `${label} failed: ${r.error}`;
-    if (o.ok) await take(pg, o); else rerender();
+    if (o.ok) await take(pg, o); else rerenderGit();
     return null;
   }
   const { conflicts, backup, restored, trashed, pushedTo, ...overview } = r;
@@ -116,6 +120,9 @@ async function run(label, op, opts = {}, { done = '', undo = null } = {}) {
   await take(pg, overview);
   return r;
 }
+
+// The page as it is now, for work that isn't one of the page's own operations (actions/copies.js).
+export const gitNow = page;
 
 const confirm = (title, hint, ok, onOk) => openModal({ title, hint, ok, cancel: true, fields: [], onOk });
 
@@ -133,7 +140,7 @@ function discardFiles(files) {
 function showFileHistory(file) {
   const pg = page();
   Object.assign(pg, { file, query: '', diff: null, log: null });
-  toFront(); rerender(); return loadLog(pg);
+  toFront(); rerenderGit(); return loadLog(pg);
 }
 
 function fileMenu({ file, area }, at) {
@@ -192,16 +199,19 @@ function deleteBranch(d) {
 
 function refMenu(d, at) {
   const o = page().overview, ref = refOf(d), hash = refHash(d), current = d.kind === 'local' && o.branch === d.name, on = o.detached ? 'here' : o.branch, off = !!page().busy || !!o.operation;
+  const elsewhere = d.kind === 'local' && openElsewhere(page(), d.name);
   const items = [{ head: d.name },
-    { label: d.kind === 'tag' ? 'Check out this tag' : 'Switch to it', disabled: current || off, run: () => switchTo(ref) },
-    { label: 'New branch from here…', disabled: off, run: () => newBranch(ref, d.name) }];
+    elsewhere ? { label: 'Go to its worktree', hint: elsewhere.name, disabled: !!page().busy, run: () => switchCopy(elsewhere.path) }
+      : { label: d.kind === 'tag' ? 'Check out this tag' : 'Switch to it', disabled: current || off, run: () => switchTo(ref) },
+    { label: 'New branch from here…', disabled: off, run: () => newBranch(ref, d.name) },
+    { label: 'Open in a new worktree…', disabled: current || !!elsewhere || !!page().busy, run: () => newWorktree({ ref }) }];
   if (!current) items.push({ sep: true },
     { label: `Merge into ${on}`, disabled: off, run: () => run('Merge', 'merge', { ref }, { done: `Merged ${d.name}` }) },
     { label: `Rebase ${on} onto it…`, disabled: off || o.detached, run: () => confirm(`Rebase ${o.branch} onto ${d.name}?`, `The commits of ${o.branch} are written again on top of ${d.name}. If ${o.branch} is already pushed, it needs a force push afterwards.`, 'Rebase', () => run('Rebase', 'rebase', { ref }, { done: `Rebased onto ${d.name}` })) });
   items.push({ sep: true });
   if (d.kind === 'local') items.push({ label: 'Push', disabled: off || !o.remotes.length, run: () => push(d.name) },
     { label: 'Rename…', disabled: off, run: () => openModal({ title: `Rename ${d.name}`, ok: 'Rename', fields: [{ key: 'to', label: 'New name', value: d.name }], onOk: (v) => { if (v.to.trim() && v.to.trim() !== d.name) run('Rename', 'renameBranch', { name: d.name, to: v.to.trim() }); } }) },
-    { label: 'Delete…', danger: true, disabled: current || off, run: () => deleteBranch(d) });
+    { label: 'Delete…', danger: true, disabled: current || !!elsewhere || off, run: () => deleteBranch(d) });
   if (d.kind === 'remote') items.push({ label: 'Delete from the remote…', danger: true, disabled: off, run: () => confirm(`Delete ${d.name} from the remote?`, 'Everyone who uses the remote loses this branch.', 'Delete', () => run('Delete branch', 'deleteRef', { ref }, { done: `Deleted ${d.name}` })) });
   if (d.kind === 'tag') items.push({ label: 'Push tag', disabled: off || !o.remotes.length, run: () => run('Push tag', 'pushTag', { name: d.name }, { done: (r) => `Pushed ${d.name} to ${r.pushedTo}` }) },
     { label: 'Delete tag…', danger: true, disabled: off, run: () => confirm(`Delete the tag ${d.name}?`, "Only this computer's copy: a pushed tag stays on the remote.", 'Delete', () => run('Delete tag', 'deleteRef', { ref }, { done: `Deleted ${d.name}` })) });
@@ -221,6 +231,7 @@ function commitMenu(hash, at) {
   const o = page().overview, off = !!page().busy || !!o.operation, on = o.detached ? 'HEAD' : o.branch, short = hash.slice(0, 7), here = hash === o.head;
   openMenu([{ head: short },
     { label: 'New branch from here…', disabled: off, run: () => newBranch({ kind: 'commit', name: hash }, short) },
+    { label: 'New worktree from here…', disabled: !!page().busy, run: () => newWorktree({ from: { kind: 'commit', name: hash }, label: short }) },
     { label: 'Tag this commit…', disabled: off, run: () => newTag(hash) },
     { label: 'Check out this commit', hint: 'on no branch', disabled: off, run: () => switchTo({ kind: 'commit', name: hash }) },
     { sep: true },
@@ -251,11 +262,12 @@ async function commitNow() {
   if (!pg.message.trim() || (!stagedFiles(o).length && !pg.amend) || conflicted(o).length || o.operation) return;
   const amend = pg.amend;
   const r = await run(amend ? 'Amend' : 'Commit', 'commit', { message: pg.message, amend }, { done: (x) => `${amend ? 'Amended' : 'Committed'} ${x.head.slice(0, 7)}` });
-  if (r) { pg.message = ''; pg.amend = false; rerender(); }
+  if (r) { pg.message = ''; pg.amend = false; rerenderGit(); }
 }
 
 // ---- what the page's buttons do
 const MENUS = {
+  copy: (d, at) => copyMenu(d.path, at),
   ref: (d, at) => refMenu(d, at),
   stash: (d, at) => stashMenu(d.hash, at),
   commit: (d, at) => commitMenu(d.hash, at),
@@ -266,22 +278,25 @@ const open = () => { setPage('git'); return refreshGit(); };
 export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
+  ...copyActions,
   'open-git-page': open,
   'git-page-toggle'() { if (showing('git')) closeTabs([pageKey('git')]); else open(); },
   async 'gp-folder'() {
     const p = currentProject(), folder = await window.electronAPI.pickFolder(); if (!p || !folder) return;
-    p.codeFolder = folder; saveDB(); renderStatusBar(); rerender(); refresh();
+    p.codeFolder = folder; saveDB(); renderStatusBar(); rerenderGit(); refresh();
   },
   async 'gp-init'() { await run('Create repository', 'init', {}, { done: 'Repository created' }); },
-  'gp-refresh'() { return refresh(); },
-  'gp-error-close'() { page().error = ''; rerender(); },
-  'gp-section'(d) { const c = page().closed; if (!c.delete(d.id)) c.add(d.id); rerender(); },
+  'gp-refresh'() { loadCopies(page(), { search: true }); return refresh(); },
+  'gp-error-close'() { page().error = ''; rerenderGit(); },
+  'gp-section'(d) { const c = page().closed; if (!c.delete(d.id)) c.add(d.id); rerenderGit(); },
   // A click shows the branch's last commit in the graph; a second one soon after switches to it. (The first click
   // re-renders the list, so the browser doesn't see the two as a double click.)
   async 'gp-ref'(d, el) {
     const pg = page(), ref = refOf(el.closest('[data-name]').dataset), key = `${ref.kind}/${ref.name}`, now = Date.now();
     const twice = pg.refClick?.key === key && now - pg.refClick.at < 450;
     pg.refClick = twice ? null : { key, at: now };
+    const at = twice && ref.kind === 'local' && openElsewhere(pg, ref.name);
+    if (at) { switchCopy(at.path); return; }
     if (twice) { if (!pg.overview.operation && !(ref.kind === 'local' && ref.name === pg.overview.branch)) switchTo(ref); return; }
     if (pg.file || pg.query) { Object.assign(pg, { file: '', query: '', log: null }); loadLog(pg); }
     pg.diff = null; toFront();
@@ -298,12 +313,12 @@ export const gitPageActions = {
     const pg = page(), { file, area } = rowData(el), f = fileIn(file, area); if (!f) return null;
     pg.picked.clear();
     pg.diff = { file, area, from: (area === 'commit' || area === 'staged') && f.from ? f.from : '', hash: area === 'commit' ? f.hash || pg.commit.hash : '', conflict: !!f.conflict, patch: null, text: null, error: '' };
-    toFront(); rerender(); return loadDiff(pg);
+    toFront(); rerenderGit(); return loadDiff(pg);
   },
-  'gp-diff-close'() { page().diff = null; rerender(); },
-  'gp-split'() { const pg = page(); pg.split = !pg.split; pg.picked.clear(); rerender(); },
+  'gp-diff-close'() { page().diff = null; rerenderGit(); },
+  'gp-split'() { const pg = page(); pg.split = !pg.split; pg.picked.clear(); rerenderGit(); },
   'gp-file-history'() { return showFileHistory(page().diff.file); },
-  'gp-file-history-close'() { const pg = page(); Object.assign(pg, { file: '', log: null }); rerender(); return loadLog(pg); },
+  'gp-file-history-close'() { const pg = page(); Object.assign(pg, { file: '', log: null }); rerenderGit(); return loadLog(pg); },
   'gp-file-menu'(_d, el) { fileMenu(rowData(el), el); },
   'gp-conflict-menu'(_d, el) { conflictMenu(rowData(el), el); },
   'gp-stage'(_d, el) { return run('Stage', 'stage', { paths: [rowData(el).file] }); },
@@ -320,7 +335,7 @@ export const gitPageActions = {
     } else if (!pg.picked.delete(key)) pg.picked.add(key);
     pg.lastPick = [h, l];
     window.getSelection?.()?.removeAllRanges();
-    rerender();
+    rerenderGit();
   },
   'gp-hunk-stage'(d) { return applyHunk(+d.hunk, 'stage', 'Stage'); },
   'gp-hunk-unstage'(d) { return applyHunk(+d.hunk, 'unstage', 'Unstage'); },
@@ -360,7 +375,7 @@ export function onGitPageInput(el) {
     if (b) b.disabled = !!pg.busy || !el.value.trim() || !(stagedFiles(pg.overview).length || pg.amend) || conflicted(pg.overview).length > 0;
     return true;
   }
-  if (el.id === 'gp-ref-filter') { pg.refFilter = el.value; rerender(); return true; }
+  if (el.id === 'gp-ref-filter') { pg.refFilter = el.value; rerenderGit(); return true; }
   if (el.id === 'gp-query') { pg.query = el.value; clearTimeout(queryTimer); queryTimer = setTimeout(() => loadLog(pg), 250); return true; }
   return false;
 }
@@ -369,8 +384,8 @@ export function onGitPageChange(el) {
   if (el.id === 'gp-scope') { pg.scope = el.value; loadLog(pg); return true; }
   if (el.id === 'gp-amend') {
     pg.amend = el.checked;
-    if (!pg.amend || pg.message.trim()) { rerender(); return true; }
-    api('commitDetail', { hash: pg.overview.head }).then((r) => { if (r.ok && pg.amend && !pg.message.trim()) pg.message = r.commit.message; rerender(); });
+    if (!pg.amend || pg.message.trim()) { rerenderGit(); return true; }
+    api('commitDetail', { hash: pg.overview.head }).then((r) => { if (r.ok && pg.amend && !pg.message.trim()) pg.message = r.commit.message; rerenderGit(); });
     return true;
   }
   return el.id?.startsWith('gp-') || false;
@@ -401,6 +416,7 @@ export function wireGitPage() {
     // An error is left to be read. Off screen, only the icon's count needs it: on coming back to the window.
     if (checking || !folderNow() || page().error || !document.hasFocus() || S.modal || S.menu) return;
     checking = true;
+    if (onScreen() && Date.now() - (page().copiesAt || 0) > COPIES_MS) loadCopies(page());
     try { await refresh({ quiet: !!page().overview || !onScreen() }); } finally { checking = false; }
   };
   setInterval(() => { if (onScreen()) check(); }, POLL_MS);

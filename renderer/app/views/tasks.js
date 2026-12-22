@@ -3,6 +3,7 @@
 import { $, esc } from '../../shared/html.js';
 import { S, currentProject, viewOpen } from '../store.js';
 import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
+import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
@@ -113,6 +114,14 @@ function flaggedHtml(p) {
 const inList = (p) => [...p.tasks.map((t) => ({ kind: 'task', item: t })), ...p.logSources.map((s) => ({ kind: 'source', item: s }))];
 const chosen = (all) => all.find((x) => x.item.id === S.tasks.id) || all[0];
 
+// The worktree or clone a running task was started in, marked when the project has moved to another since.
+function runsInHtml(p, t, { long = false } = {}) {
+  const { cwd } = taskInfo(t.id), c = copyOf(cwd), now = copyOf(p.codeFolder);
+  if (!c || copyCount(cwd) < 2) return '';
+  const moved = now && c !== now, where = `${c.name} ⎇ ${branchLabel(c)}`;
+  return `<span class="${moved ? 'warn-text' : 'hint'} task-copy" title="Runs in ${esc(cwd)}${moved ? `. ${esc(p.name)} is now in ${esc(now.name)}: restart it to run that code` : ''}">${long ? `${moved ? 'Still runs' : 'Runs'} in ${esc(where)}` : esc(c.name)}</span>`;
+}
+
 // The page's list, or the sidebar's Tasks and logs view (activity.js).
 export function taskListHtml() {
   const p = currentProject();
@@ -123,7 +132,7 @@ export function taskListHtml() {
     const on = !['stopped', 'failed'].includes(state);
     const port = kind === 'task' && taskInfo(item.id).port ? `<span class="hint">:${taskInfo(item.id).port}</span>` : '';
     return `<div class="sidebar-item${sel?.item === item ? ' active' : ''}" data-action="task-select" data-id="${esc(item.id)}">
-      <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${port}${stateChip(state)}
+      <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${kind === 'task' && on ? runsInHtml(p, item) : ''}${port}${stateChip(state)}
       <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button></div>`;
   };
   return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}
@@ -163,7 +172,7 @@ export function tasksPageHtml() {
   return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">
       ${viewOpen('run') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
-      <div class="tasks-main">${sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}<span class="grow"></span>${popOut}</div>
+      <div class="tasks-main">${sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${popOut}</div>
         ${sel.kind === 'task' ? taskEditor(sel.item) : sourceEditor(sel.item)}${viewTabs}${logs}` : '<p class="hint">Add a task to start a local service (e.g. a Spring Boot app), or a log source to follow and search logs on a server (SSH), in Kubernetes or Docker, or in a file.</p>'}</div></div>`;
 }
 

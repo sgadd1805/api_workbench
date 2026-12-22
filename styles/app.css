@@ -844,7 +844,7 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 /* Git page (views/gitpage.js): three columns that scroll on their own; the right one drops below when there's no room. */
 .gp-head-bar { flex-wrap: wrap; }
 .gp-head-bar .grow { flex: 1; }
-.gp-branch { font-family: monospace; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-branch { font-family: monospace; font-size: 12px; max-width: 320px; padding: 3px 6px; background: none; border: 0; border-radius: 4px; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gp-group { display: inline-flex; }
 .gp-group button:first-child { border-radius: 4px 0 0 4px; } .gp-group button:last-child { border-radius: 0 4px 4px 0; border-left: 0; padding: 2px 5px; }
 .gp-head-bar button[disabled], .gp-side button[disabled], .gp-hunk-head button[disabled] { opacity: .45; cursor: default; }
@@ -870,6 +870,17 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
   .gp-layout.gp-bare.gp-wide { grid-template-rows: minmax(0, 1fr); }
   .gp-author { display: none; }
 }
+/* Worktrees and other clones */
+.gp-branch:hover { background: var(--hover-3); }
+.gp-where { padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.gp-where .gp-branch { max-width: 100%; }
+.gp-section-row { display: flex; align-items: center; margin-top: 8px; }
+.gp-section-row .gp-section { margin-top: 0; }
+.gp-sub { padding: 4px 0 2px 12px; }
+.gp-missing .gp-ref-name { text-decoration: line-through; cursor: default; }
+.req-tab-copy { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; padding: 0 5px; border-radius: 3px; background: var(--hover-3); color: var(--text-muted); font-size: 11px; }
+.task-copy { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-main .task-copy { max-width: 340px; }
 .gp-pad { padding: 8px 10px; }
 .gp-section { display: flex; align-items: center; gap: 5px; width: 100%; margin-top: 8px; padding: 2px; background: none; border: 0; color: var(--text-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
 .gp-ref { display: flex; align-items: center; gap: 4px; border-radius: 4px; padding: 0 2px 0 12px; font-size: 12px; }

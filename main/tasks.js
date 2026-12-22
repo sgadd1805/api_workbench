@@ -27,7 +27,7 @@ const notify = (payload) => broadcast('task-state', payload);
 const stateOf = (id) => {
   if (launching.has(id)) return { id, state: 'starting', preparing: true };
   const t = running.get(id);
-  return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode } : { id, state: 'stopped' };
+  return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode, cwd: t.def.cwd } : { id, state: 'stopped' };
 };
 function setState(id, state, extra = {}) {
   const t = running.get(id); if (!t) return;

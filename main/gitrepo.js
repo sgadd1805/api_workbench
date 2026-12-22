@@ -400,14 +400,16 @@ const OPS = { log, commitDetail, fileDiff, stage, unstage, discard, undoDiscard,
 
 // One channel: ('git-repo', { op, folder, … }) → { ok, … } | { ok: false, error }
 function register(ipcMain) {
+  const { copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain } = require('./gitcopies'); // uses this file
+  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain };
   const trash = (file) => require('electron').shell.trashItem(file);
   ipcMain.handle('git-repo', async (_e, { op, ...opts } = {}) => {
     try {
-      if (!Object.hasOwn(OPS, op)) throw new Error(`Unknown git operation ${op}`);
+      if (!Object.hasOwn(all, op)) throw new Error(`Unknown git operation ${op}`);
       if (!opts.folder) throw new Error('Choose a code folder first');
-      return { ok: true, ...(await OPS[op](opts, trash)) };
+      return { ok: true, ...(await all[op](opts, trash)) };
     } catch (err) { return { ok: false, error: err.message }; }
   });
 }
 
-module.exports = { ...OPS, parseStatus, parseDecoration, parseChanges, nameArg, register };
+module.exports = { ...OPS, run, topOf, refArg, parseStatus, parseDecoration, parseChanges, nameArg, register };

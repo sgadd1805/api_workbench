@@ -12,6 +12,8 @@ const fresh = (folder) => ({
   diff: null,            // the open file: { file, from, area, hash, conflict, patch, text, truncated, error }
   picked: new Set(),     // lines chosen in the diff: 'hunk:line'
   split: false,          // side-by-side diff
+  copies: null,          // main/gitcopies.js copies(): worktrees and other clones; copiesAt: when they were read
+  copiesAt: 0,
   message: '', amend: false,
   refFilter: '', closed: new Set(['tags']), // sections of the branch list that are folded
 });
@@ -25,6 +27,8 @@ export const conflicted = (o) => o?.files.filter((f) => f.conflict) || [];
 export const unstagedFiles = (o) => o?.files.filter((f) => f.unstaged) || [];
 export const stagedFiles = (o) => o?.files.filter((f) => f.staged) || [];
 export const currentBranch = (o) => o?.local.find((b) => b.current) || null;
+// The other worktree a local branch is open in, or null: git has a branch in one worktree at a time.
+export const openElsewhere = (page, branch) => page.copies?.list.find((c) => !c.clone && !c.missing && c.branch === branch && c.path !== page.copies.current) || null;
 // Paths git needs to be told about a file: a rename is two.
 export const pathsOf = (f) => (f.from ? [f.from, f.path] : [f.path]);
 // The lines chosen in one hunk, or null for none.
