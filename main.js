@@ -67,10 +67,12 @@ for (const mod of [
   require('./main/mcp'),
   require('./main/audio'),
   require('./main/meetings'),
+  require('./main/update'),
 ]) mod.register(ipc);
 
-// Windows groups taskbar buttons and pins by this id; without it they show as Electron.
-if (process.platform === 'win32') app.setAppUserModelId('API Workbench');
+// Windows groups taskbar buttons and pins by this id; without it they show as Electron. The installer's shortcuts have
+// the appId of electron-builder.yml.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'io.github.sgadd1805.api-workbench' : 'API Workbench');
 
 app.whenReady().then(() => {
   harden(app, session);

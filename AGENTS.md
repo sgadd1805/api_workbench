@@ -20,6 +20,8 @@ it. Do not edit the app's data files (`db.json` etc.).
 - Tests: `npm test` (node:test, `test/*.test.mjs`). Renderer modules are imported directly, with a
   stubbed `window.electronAPI`.
 - Run the app with `npm start`.
+- Installers and releases: [docs/RELEASING.md](docs/RELEASING.md). A new top-level folder the app loads from has to be added to
+  `files` in `electron-builder.yml`, and `main/` can't hand a path inside the app to another program (it's in `app.asar`).
 - The command-line runner (`bin/api-workbench.js`, `cli/`) imports renderer modules in plain Node, with
   `cli/node-api.mjs` standing in for `window.electronAPI`. Modules it uses (store, http, runner,
   verify, config, tokens, openapi) must not touch the DOM, and the `main/` modules it requires

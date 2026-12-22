@@ -159,6 +159,16 @@ function callInWindow(name, args) {
   });
 }
 
+// How to start bin/api-workbench-mcp.js in the installed app, where Node can't read it: a copy in the data folder, run by
+// the app's own Node. An AppImage may not pass that on, so there it takes an installed Node. null when run from source.
+let bridge = null;
+function installedBridge({ app = require('electron').app, exe = process.execPath, appImage = process.env.APPIMAGE } = {}) {
+  if (!app.isPackaged) return null;
+  const file = path.join(app.getPath('userData'), 'api-workbench-mcp.js');
+  try { fs.writeFileSync(file, fs.readFileSync(path.join(__dirname, '..', 'bin', 'api-workbench-mcp.js'))); } catch { return null; }
+  return appImage ? { command: 'node', args: [file] } : { command: exe, args: [file], env: { ELECTRON_RUN_AS_NODE: '1' } };
+}
+
 async function start({ port = 3920, token, allowEdits = false }) {
   await stop();
   if (!token || String(token).length < 24) throw new Error('A token of at least 24 characters is needed');
@@ -166,6 +176,7 @@ async function start({ port = 3920, token, allowEdits = false }) {
   const server = createMcpServer({ port, token, handle, onActivity: (a) => { if (running) running.lastActivity = a; } });
   const actual = await server.listen();
   running = { server, port: actual, token, allowEdits, lastActivity: null };
+  bridge = installedBridge();
   // For bin/api-workbench-mcp.js (stdio clients such as Claude Desktop).
   try { fs.writeFileSync(infoFile(), JSON.stringify({ url: `http://127.0.0.1:${actual}/mcp`, port: actual, token }), { mode: 0o600 }); } catch { /* the bridge then can't find it */ }
   return status();
@@ -177,7 +188,7 @@ async function stop() {
   try { fs.rmSync(infoFile(), { force: true }); } catch { /* already gone */ }
   return status();
 }
-const status = () => (running ? { running: true, port: running.port, url: `http://127.0.0.1:${running.port}/mcp`, allowEdits: running.allowEdits, lastActivity: running.lastActivity } : { running: false });
+const status = () => (running ? { running: true, port: running.port, url: `http://127.0.0.1:${running.port}/mcp`, allowEdits: running.allowEdits, lastActivity: running.lastActivity, bridge } : { running: false });
 
 // Started with --mcp (npm run start:mcp) or API_WORKBENCH_MCP=1: the person launching the app asked for the
 // MCP server, so it's switched on (and stays on) without going through Settings. Asked for once.

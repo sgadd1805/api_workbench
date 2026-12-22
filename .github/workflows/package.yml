@@ -1,0 +1,66 @@
+# Builds the installers (docs/RELEASING.md) and tries them. For a v* tag they go into a draft release, which nobody gets
+# until it's published by hand.
+name: Installers
+on:
+  push: { tags: ['v*'] }
+  pull_request:
+    paths: [package.json, package-lock.json, electron-builder.yml, main.js, 'main/update.js', 'build/**', .github/workflows/package.yml]
+  workflow_dispatch:
+permissions: { contents: read }
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - name: The tag is the version in package.json
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      # Only what is set: electron-builder takes an empty certificate for a wrong one.
+      - name: Signing, where there are certificates
+        if: github.event_name != 'pull_request'
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          put() { if [ -n "$2" ]; then echo "$1=$2" >> "$GITHUB_ENV"; fi; }
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$MAC_CSC_LINK" ]; then
+            put CSC_LINK "$MAC_CSC_LINK"; put CSC_KEY_PASSWORD "$MAC_CSC_KEY_PASSWORD"
+            put APPLE_ID "$APPLE_ID"; put APPLE_APP_SPECIFIC_PASSWORD "$APPLE_APP_SPECIFIC_PASSWORD"; put APPLE_TEAM_ID "$APPLE_TEAM_ID"
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then put WIN_CSC_LINK "$WIN_CSC_LINK"; put WIN_CSC_KEY_PASSWORD "$WIN_CSC_KEY_PASSWORD"; fi
+      # Without a certificate a Mac app is signed ad hoc ("-"): Apple silicon starts no app that isn't signed at all.
+      - run: npm run dist -- ${{ runner.os == 'macOS' && '$([ -n "$CSC_LINK" ] || echo -c.mac.identity=-)' || '' }}
+      - name: Install it, use it, update it
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node build/check.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ runner.os }}
+          path: |
+            dist/API-Workbench-*
+            dist/latest*.yml
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes files/*
+        env: { GH_TOKEN: '${{ github.token }}' }

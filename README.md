@@ -8,21 +8,44 @@ go out. The exceptions are `Host`, `Content-Length`, `Connection`, and default `
 `Accept-Encoding` / `User-Agent: api-workbench/1.0` headers when the request doesn't set its own.
 There is no `Origin`, `Sec-Fetch-*` or `Accept-Language`.
 
+## Installing
+
+Download the newest version from [Releases](https://github.com/sgadd1805/api_workbench/releases). Node isn't needed.
+
+| | File | Updates |
+| --- | --- | --- |
+| Windows 10, 11 | `…-windows-x64.exe`, installs for your user without administrator rights | by itself |
+| macOS | `…-mac-arm64.dmg` (Apple silicon) or `…-mac-x64.dmg` (Intel) | by itself once releases are signed; until then it says when one is out |
+| Linux | `API-Workbench-linux-x86_64.AppImage`, make it executable and run it | by itself |
+| Debian, Ubuntu | `…-linux-amd64.deb` | says when one is out |
+
+- **Updates** are downloaded in the background and installed when you quit, or at once with **Restart to update** in the
+  status bar. Unsaved edits are saved first, and running tasks are named before they are stopped. Switch it off, or check by
+  hand, under Settings → Updates (also Help → Check for Updates…).
+- **Unsigned releases** get a warning the first time: on Windows choose *More info → Run anyway*; on macOS open it once, then
+  *System Settings → Privacy & Security → Open Anyway*.
+- The data stays where it was when the app was run from its source, and uninstalling leaves it.
+
+Making a release: [docs/RELEASING.md](docs/RELEASING.md).
+
+## Running from source
+
 ```bash
 npm install
 npm start      # run the app
 npm test       # unit tests (Node's built-in runner)
+npm run dist   # installers for this system, in dist/
 ```
 
 Use Node 22 LTS. Under newer Node versions, Electron's postinstall step can stop partway through
 unpacking its binary, and `npm start` then fails with "Electron failed to install correctly".
-There is no build step: the main process is CommonJS and the pages load ES modules directly.
+Running it takes no build step: the main process is CommonJS and the pages load ES modules directly.
 
 ### Windows
 
 The app runs on Windows 10 and 11 as well as macOS and Linux.
 
-- **Starting it:** install Node 22 LTS, then double-click `start.bat`. It installs the dependencies
+- **Starting it from source:** install Node 22 LTS, then double-click `start.bat`. It installs the dependencies
   the first time, then runs `npm start`. `npm install`, `npm start` and `npm test` also work from
   Command Prompt or PowerShell.
 - **Terminal panel and tasks** run in Command Prompt by default. Windows PowerShell, PowerShell 7
@@ -416,7 +439,7 @@ Choose the protocol in the method dropdown.
   - **Claude Desktop:** `node <app folder>/bin/api-workbench-mcp.js` as a local MCP server in
     `claude_desktop_config.json`. This small bridge relays stdio to the running app, reading the
     address and token from `mcp.json` in the app's data folder, so no token goes in the client's
-    config.
+    config. The installed app runs the bridge itself, without Node (an AppImage needs Node for it).
 - **Starting with it on:** `npm run start:mcp` (or `API_WORKBENCH_MCP=1 npm start`) switches it on
   as the Settings checkbox would, and it stays on.
 - The token is encrypted with your other secrets, and **New token** cuts off clients set up with the
@@ -826,6 +849,7 @@ main/
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
+  update.js             Updates of the installed app from GitHub releases
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
   logscan.js, timeline.js   A log's errors grouped by cause; the log entries that name a record
   serverlogs.js         Server log sources (ssh / kubectl / docker / files): tail commands and search

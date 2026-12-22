@@ -26,6 +26,7 @@ import { renderAll, onRenderAll, PAGE_NAMES } from './views/index.js';
 import { restoreGroups, showing } from './groups.js';
 import { panelShows, renderPanelHead, refreshPanelLog } from './views/panel.js';
 import { wireEvents } from './events.js';
+import { initUpdates, updateStatusItem } from './update.js';
 
 // Don't lose the last 250 ms of edits when the window closes.
 window.addEventListener('beforeunload', () => { if (hasPendingSave()) flushDB(); });
@@ -49,6 +50,7 @@ registerStatusItem(rallyStatusItem);
 registerStatusItem(audioStatusItem);
 registerStatusItem(meetingStatusItem);
 registerStatusItem(perfStatusItem);
+registerStatusItem(updateStatusItem);
 initStreams();
 initRepoSync();
 initNotesWindow(openSide);
@@ -83,6 +85,7 @@ initCommands();
 initMeetings();
 initTranscripts();
 initPerf();
+initUpdates(() => { renderStatusBar(); renderPage('settings'); });
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon

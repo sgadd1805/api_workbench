@@ -21,7 +21,7 @@ export function setupSnippets(m = M(), port = S.mcp?.port || m.port || MCP_DEFAU
   const url = `http://127.0.0.1:${port}/mcp`;
   return {
     claudeCode: `claude mcp add --transport http api-workbench ${url} --header "Authorization: Bearer ${m.token}"`,
-    claudeDesktop: JSON.stringify({ mcpServers: { 'api-workbench': { command: 'node', args: [bridgePath()] } } }, null, 2),
+    claudeDesktop: JSON.stringify({ mcpServers: { 'api-workbench': S.mcp?.bridge || { command: 'node', args: [bridgePath()] } } }, null, 2),
     http: `${url}  (header Authorization: Bearer ${m.token})`,
   };
 }
