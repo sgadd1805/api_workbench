@@ -305,6 +305,9 @@ Choose the protocol in the method dropdown.
     flagged as they arrive.
     - A status-bar count and notifications.
     - Each response shows "⚠ N flagged log lines" that appeared while it ran, listed in its Logs tab.
+  - **Errors by cause** (Errors tab, or in a recorded run): errors and stack traces are grouped by the exception behind
+    them and the first line of your own code. Each group has its count, first and last time, and an example. With a pattern
+    for record ids and a saved query, click an id to see that record's rows.
   - A response's **Logs** tab has **Search server logs**: finds that request's `X-Request-Id` /
     trace id in every source over the last hour.
 
@@ -661,6 +664,7 @@ main/
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
   tasks.js, logs.js     Local services; log stores, tailing, correlation search
+  logscan.js            A log's errors grouped by cause
   serverlogs.js         Server log sources (ssh / kubectl / docker / files): tail commands and search
   backup.js             Files a full backup carries (.proto files with imports, certificates); restoring missing ones
   otel.js               OpenTelemetry receiver (OTLP/HTTP + gRPC) and per-trace span store
@@ -701,8 +705,8 @@ renderer/
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     groups.js           The editor area: open tabs and the two sides
-    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js   Snapshot tests, bug reports, proxy → mock routes,
-                        Actuator parsing, log watch rules
+    snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js   Snapshot tests, bug reports, proxy → mock routes,
+                        Actuator parsing, log watch rules, log scan settings
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

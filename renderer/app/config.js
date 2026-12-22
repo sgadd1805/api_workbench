@@ -8,6 +8,7 @@
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
+import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -286,6 +287,11 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   }
 
   applyDatabases(p, cfg, base, count, warnings);
+  if (pc.logScan) { // after the queries it names
+    const { packages, idPattern, query } = pc.logScan, q = p.queries.find((x) => x.name === query);
+    p.logScan = { ...LOG_SCAN_DEFAULTS, ...p.logScan, ...(packages !== undefined && { packages: [].concat(packages).join(', ') }), ...(idPattern !== undefined && { idPattern: String(idPattern) }), ...(query !== undefined && { queryId: q?.id || '' }) };
+    if (query && !q) warnings.push(`project.logScan: no query "${query}"`);
+  }
 
   for (const tc of cfg.tasks || []) {
     if (!tc.name) continue;
@@ -517,6 +523,8 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.repo?.auto !== undefined) proj.repoSync = !!p.repo.auto;
   if (p.actuatorBase) proj.actuatorBase = p.actuatorBase;
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
+  const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
+  if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
   cfg.project = proj;
 
   const sourceIds = new Set();

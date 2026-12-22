@@ -765,6 +765,11 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .log-flag-rule { font-size: 12px; padding: 0 6px; border-radius: 8px; background: rgba(244, 67, 54, .14); color: var(--error); flex: none; }
 .log-flag-text { white-space: pre-wrap; word-break: break-all; }
 .log-flagged-during { margin-bottom: 10px; }
+.scan-group { border-left: 3px solid var(--error); margin: 4px 0; padding: 4px 8px; background: var(--input-bg); }
+.scan-group > summary { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.scan-count { min-width: 44px; text-align: right; flex: none; }
+.scan-message { word-break: break-word; }
+.scan-ids { max-height: 120px; overflow: auto; }
 /* Trace tab (views/trace.js). */
 .trace-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; font-size: 12px; }
 .trace-svc { padding: 0 6px; border-radius: 8px; border: 1px solid var(--svc); color: var(--svc); }

@@ -81,6 +81,28 @@
               "description": "Show a notification for flagged lines (default true)."
             }
           }
+        },
+        "logScan": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Log scan (Tasks & logs → Errors, and recorded runs): errors grouped by cause.",
+          "properties": {
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Packages of the project's own code, e.g. [\"com.example.orders\"]. Errors are grouped by the first stack frame in them. Default: anything that isn't a known library."
+            },
+            "idPattern": {
+              "type": "string",
+              "description": "Regular expression that finds a record's id in a log line; its first group is the id, e.g. order[ =](\\d+)."
+            },
+            "query": {
+              "type": "string",
+              "description": "Name of the query in queries[] run for an id, which it receives as {{recordId}}."
+            }
+          }
         }
       }
     },

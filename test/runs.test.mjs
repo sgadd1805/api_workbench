@@ -43,6 +43,16 @@ async function recordChanging(def, sql) {
   return finish(def.id);
 }
 
+test('a recorded log is scanned for its errors, also when it is encrypted', async () => {
+  useStore({ vault: sealed });
+  try {
+    const def = job("for (const id of [1, 2]) { console.log(`ERROR Order ${id} failed`); console.log('java.io.IOException: gone'); console.log('\\tat com.example.Job.run(Job.java:1)'); } console.log('INFO end')"), x = await record(def);
+    const r = await runs.scan(def.id, x.id, { idPattern: 'Order (\\d+)' });
+    assert.deepEqual([r.matched, r.damaged, r.groups.map((g) => [g.type, g.where, g.count, g.ids])], [2, 0, [['java.io.IOException', 'com.example.Job.run', 2, ['1', '2']]]]);
+    await assert.rejects(runs.scan(def.id, x.id, { idPattern: '(' }), /regular expression/);
+  } finally { useStore(); }
+});
+
 test('keeps the settings, the whole log with its last line, the error count and the exit code', async () => {
   const def = job("console.log('INFO start'); console.log('ERROR boom'); console.log('\\tat a.b.C(C.java:1)'); process.stdout.write('no newline'); process.exitCode = 3", { profile: 'new', env: [{ k: 'MODE', v: 'true', on: true }, { k: 'OFF', v: 'x', on: false }] });
   const x = await record(def);
