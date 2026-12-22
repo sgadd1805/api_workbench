@@ -59,6 +59,7 @@ export const DB = { projects: [], features: [], notes: [], tokenSources: [], set
 
 export const S = {
   page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches'
+  file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
   req: null,       // the active tab's request

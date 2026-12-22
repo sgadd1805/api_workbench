@@ -13,6 +13,8 @@ import { scrollable, scrollActions, toggleScroll } from '../autoscroll.js';
 import { arriveAt, stepChange } from '../diffnav.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
+import { joinPath, relPath } from '../../shared/paths.js';
+import { openFile } from './files.js';
 import { setPage, closeTabs } from './core.js';
 import { noteBranch } from '../copies.js';
 import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './copies.js';
@@ -164,10 +166,17 @@ function discardFiles(files) {
     run('Discard', 'discard', { paths: files.map((f) => f.path) }, { done: (r) => `Discarded changes to ${plural(files.length, 'file')}${r.trashed.length ? ' (new files are in the trash)' : ''}`,
       undo: edited ? (r) => run('Undo discard', 'undoDiscard', { backup: r.backup, paths: r.restored }) : null }));
 }
-function showFileHistory(file) {
+// file: from the top of the repository, or with full its whole path
+export async function showFileHistory(file, { full = false } = {}) {
   const pg = page();
+  if (full) {
+    if (!pg.overview) await refresh();
+    const rel = pg.overview && relPath(pg.overview.repo, file);
+    if (!rel || rel === file) { notify('This file isn\'t in the project\'s repository', 'error'); return; }
+    file = rel;
+  }
   Object.assign(pg, { file, query: '', diff: null, log: null });
-  toFront(); rerenderGit(); return loadLog(pg);
+  toFront(); rerenderGit(); await loadLog(pg);
 }
 
 function fileMenu({ file, area }, at) {
@@ -176,6 +185,7 @@ function fileMenu({ file, area }, at) {
   openMenu([{ head: file.split('/').pop() },
     ...(area === 'staged' ? [{ label: 'Unstage', disabled: off, run: () => run('Unstage', 'unstage', { paths: pathsOf(f) }) }]
       : area !== 'commit' && !f.conflict ? [{ label: 'Stage', disabled: off, run: () => run('Stage', 'stage', { paths: [file] }) }, { label: 'Discard changes…', danger: true, disabled: off, run: () => discardFiles([f]) }] : []),
+    { label: 'Open the file', disabled: f.status === 'D' || f.y === 'D', run: () => openFile(joinPath(page().overview.repo, file)) },
     { label: 'File history', disabled: area === 'untracked', run: () => showFileHistory(file) },
     { label: 'Copy path', run: () => { copyText(file); notify('Path copied', 'info', 2000); } }], at);
 }
@@ -187,6 +197,7 @@ function conflictMenu({ file }, at) {
   openMenu([{ head: 'Resolve this file' },
     { label: rebasing ? "Take the other branch's version" : 'Take our version', hint: rebasing ? 'what you rebase onto' : 'current branch', run: side('ours') },
     { label: rebasing ? 'Take your version' : 'Take their version', hint: rebasing ? 'the commit being moved' : 'coming in', run: side('theirs') },
+    { label: 'Open it to edit', run: () => openFile(joinPath(page().overview.repo, file)) },
     { label: 'Mark as resolved', hint: 'after editing it', run: () => markResolved(file) }], at);
 }
 async function markResolved(file) {
@@ -304,6 +315,8 @@ const MENUS = {
 };
 const open = () => { setPage('git'); return refreshGit(); };
 // Reads the repository again if there is one (a project was chosen, the page or the sidebar's view opened).
+// Files changed on disk: the overview follows, unless something is under way or an error is there to be read.
+export const gitMoved = () => (folderNow() && !page().busy && !page().error ? refresh({ quiet: true }) : null);
 export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
@@ -419,10 +432,10 @@ export function onGitPageChange(el) {
   return el.id?.startsWith('gp-') || false;
 }
 // → true when the key was used
-// In a diff: F7 goes to the next change (Shift: the one before), F8 starts and pauses scrolling. → true when handled
+// In a diff: F7 goes to the next change (Shift: the one before). There and in a file, F8 starts and pauses scrolling. → true when handled
 export function onDiffKey(e) {
-  const id = { git: 'diff', branches: 'branch-diff' }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
-  if (e.key === 'F7') { stepDiff(e.shiftKey ? -1 : 1); return true; }
+  const id = { git: 'diff', branches: 'branch-diff', file: `file:${S.file}` }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.key === 'F7' && S.page !== 'file') { stepDiff(e.shiftKey ? -1 : 1); return true; }
   if (e.key === 'F8') { toggleScroll(id); return true; }
   return false;
 }

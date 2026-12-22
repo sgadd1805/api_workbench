@@ -1,0 +1,113 @@
+// Files: the sidebar's tree of the project's code folder, and the pane of each open file, which keeps its editor for as
+// long as its tab is open.
+import { $, esc } from '../../shared/html.js';
+import { scrollButtons, scrollable } from '../autoscroll.js';
+import { icon } from '../../shared/icons.js';
+import { DB, currentProject } from '../store.js';
+import { copyOf, branchLabel, copyCount } from '../copies.js';
+import { gitPage } from '../gitpage.js';
+import { fileDoc, openFiles, treeOf, rowsOf, gitMarks, baseName, indexes } from '../files.js';
+import { relPath } from '../../shared/paths.js';
+import { S } from '../store.js';
+
+// ---- the tree
+const MARKS = { M: 'Changed', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', '?': 'New', '!': 'Conflict' };
+const btn = (action, name, title) => `<button class="row-btn" data-action="${action}" title="${title}" aria-label="${title}">${icon(name)}</button>`;
+
+export function noFolderHtml() {
+  const p = currentProject();
+  if (!p) return '<div class="gp-pad"><p class="hint">Create a project first.</p></div>';
+  return p.codeFolder ? '' : `<div class="gp-pad"><p class="mb-8 hint">Choose the folder that holds this project's code.</p><button class="btn-primary small" data-action="gp-folder">Choose code folder…</button></div>`;
+}
+
+function rowHtml(r, tree, marks, front) {
+  const pad = `padding-left:${4 + r.level * 12}px`;
+  if (r.more) return `<div class="ft-row hint" style="${pad}">${r.more} more: open them by name</div>`;
+  const mark = marks.get(r.path), letter = mark && mark !== '.' ? mark : '';
+  const cls = ['ft-row', r.ignored && 'ft-ignored', mark && `ft-git-${mark === '?' ? 'A' : mark === '.' ? 'dir' : mark === '!' ? 'D' : mark}`, r.path === front && 'active'].filter(Boolean).join(' ');
+  const inFocus = tree.at ? tree.at === r.path : r.first;
+  return `<div class="${cls}" role="treeitem" id="ft:${esc(r.path)}" data-action="ft-open" data-path="${esc(r.path)}"${r.dir ? ` data-dir="1" aria-expanded="${r.open}"` : ''} aria-level="${r.level}" tabindex="${inFocus ? 0 : -1}" style="${pad}" title="${esc(r.path)}">
+    <span class="ft-chevron">${r.dir ? icon(r.open ? 'chevron-down' : 'chevron-right', { size: 11 }) : ''}</span>${icon(r.dir ? 'folder' : 'file')}<span class="item-name">${esc(r.name)}</span>${letter ? `<b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${MARKS[letter] || ''}">${letter === '?' ? '+' : letter}</b>` : mark ? '<span class="ft-dot" title="Has changed files"></span>' : ''}</div>`;
+}
+
+export function fileTreeHtml() {
+  const p = currentProject(), none = noFolderHtml(); if (none) return none;
+  const tree = treeOf(p.codeFolder), rows = rowsOf(tree), marks = gitMarks(p.codeFolder, gitPage(p.codeFolder).overview);
+  const copy = copyCount(p.codeFolder) > 1 && copyOf(p.codeFolder), at = S.page === 'file' && relPath(p.codeFolder, S.file);
+  if (rows.length) { if (!rows.some((r) => r.path === tree.at)) tree.at = ''; rows[0].first = true; }
+  return `<div class="ft-head" title="${esc(p.codeFolder)}"><b class="item-name">${esc(baseName(p.codeFolder.replace(/[\\/]+$/, '')))}</b>${copy ? `<span class="hint item-name">⎇ ${esc(branchLabel(copy))}</span>` : ''}
+      ${btn('ft-new-file', 'plus', 'New file')}${btn('ft-find', 'search', 'Open a file by name')}${btn('ft-collapse', 'chevron-up', 'Close all folders')}${btn('ft-more', 'more', 'More')}</div>
+    <div class="ft-list" role="tree" aria-label="Files" data-scroll="files">${tree.error ? `<p class="gp-pad error-text">${esc(tree.error)}</p>` : rows.map((r) => rowHtml(r, tree, marks, at)).join('') || `<p class="gp-pad hint">${tree.kids.has('') ? 'This folder is empty.' : 'Reading…'}</p>`}</div>`;
+}
+
+// ---- an open file
+let shown = () => {};
+export const onFileShown = (fn) => { shown = fn; };
+
+export function filePane(path) {
+  const doc = fileDoc(path);
+  if (!doc.el) {
+    doc.el = document.createElement('div');
+    doc.el.className = 'file-pane'; doc.el.dataset.file = path;
+    doc.el.innerHTML = '<div class="file-head"></div><div class="file-note" hidden></div><div class="file-body"></div>';
+    drawFile(doc);
+  }
+  scrollable(`file:${path}`, { find: () => scroller(doc) });
+  return doc.el;
+}
+const scroller = (doc) => doc.view?.scrollDOM || doc.el?.querySelector('.file-body');
+// Out of sight an element forgets where it was scrolled to.
+export function fileLeaves(el) { const doc = openFiles.get(el.dataset.file), s = doc && scroller(doc); if (s) doc.top = [s.scrollTop, s.scrollLeft]; }
+export function fileEnters(el) {
+  const doc = openFiles.get(el.dataset.file); if (!doc) return;
+  const s = scroller(doc);
+  if (doc.view) doc.view.requestMeasure();
+  if (doc.top && s) [s.scrollTop, s.scrollLeft] = doc.top;
+  shown(doc);
+}
+
+const note = (text, ...buttons) => `<span class="grow">${esc(text)}</span>${buttons.map(([action, label]) => `<button class="btn-ghost small" data-action="${action}">${label}</button>`).join('')}`;
+function noteOf(doc) {
+  if (doc.outside === 'edited') return note('This file changed on disk while you were editing it.', ['file-compare', 'Compare'], ['file-reload', "Use the disk's version"], ['file-overwrite', 'Save mine over it']);
+  if (doc.outside === 'gone') return note('This file is no longer on disk. Saving puts it back.', ['file-overwrite', 'Save']);
+  if (doc.readOnly) return note(`Read-only. ${doc.readOnly}`);
+  return '';
+}
+
+// Everything around the editor: the path, the buttons, a note, and what stands in for the text when there's none.
+export function drawFile(doc) {
+  if (!doc.el) return;
+  const copy = copyOf(doc.path), root = [copy?.path, currentProject()?.codeFolder, ...DB.projects.map((p) => p.codeFolder)].find((f) => f && relPath(f, doc.path) !== doc.path);
+  const rel = root ? relPath(root, doc.path) : doc.path, parts = rel.split(/[\\/]/).filter(Boolean);
+  doc.el.querySelector('.file-head').innerHTML = `<span class="file-path" title="${esc(doc.path)}">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `<span class="hint">${esc(x)} ›</span>`)).join(' ')}</span>
+    ${copy && copyCount(doc.path) > 1 ? `<span class="req-tab-copy" title="${esc(copy.path)}">${esc(copy.name)} ⎇ ${esc(branchLabel(copy))}</span>` : ''}<span class="grow"></span>
+    ${doc.view ? scrollButtons(`file:${doc.path}`) : ''}<span class="hint file-place"></span><span class="hint file-kind"></span>
+    ${doc.dirty ? `<button class="btn-ghost small" data-action="file-save" title="Save (${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'}S)">Save</button>` : ''}
+    <button class="row-btn" data-action="file-menu" title="More" aria-label="More">${icon('more')}</button>`;
+  const html = noteOf(doc), el = doc.el.querySelector('.file-note');
+  el.innerHTML = html; el.hidden = !html;
+  const body = doc.el.querySelector('.file-body');
+  if (doc.view) { if (doc.view.dom.parentElement !== body) body.replaceChildren(doc.view.dom); } else {
+    body.innerHTML = doc.image ? `<div class="file-image"><img src="${esc(doc.image)}" alt="${esc(baseName(doc.path))}" /></div>`
+      : `<div class="file-none hint">${doc.state === 'cannot' ? `${esc(doc.cannot)}<br><button class="btn-ghost small" data-action="file-reload">Try again</button>` : 'Opening…'}</div>`;
+  }
+  drawPlace(doc);
+}
+export const EOLS = { '\n': 'LF', '\r\n': 'CRLF', mixed: 'Mixed line ends' };
+let placeText = () => '';
+let kindText = () => '';
+export const describeWith = (place, kind) => { placeText = place; kindText = kind; };
+export function drawPlace(doc) {
+  if (!doc.el || !doc.view) return;
+  doc.el.querySelector('.file-place').textContent = placeText(doc.view);
+  doc.el.querySelector('.file-kind').textContent = [kindText(doc.path), EOLS[doc.eol], doc.bom && 'BOM'].filter(Boolean).join(' · ');
+}
+
+// ---- the status bar: only while the index is being built
+export function indexStatusItem() {
+  const i = indexes.get(currentProject()?.codeFolder)?.building;
+  return i && i.of > 500 ? `<span class="status-item" title="Searching works meanwhile, only slower">Indexing files ${Math.floor((i.done / i.of) * 100)}%</span>` : '';
+}
+
+// Only the tree's rows, when the view is open.
+export const treeEl = () => $('other-view')?.querySelector('.side-files') || null;

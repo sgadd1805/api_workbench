@@ -167,6 +167,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openInDefaultApp: (name, data) => inv('open-in-default-app', { name, ...data }),
   openTextFile: () => inv('open-text-file'),
   pickFile: (opts) => inv('pick-file', opts),
+  // main/fileindex.js: names and text of a folder's files; op: 'open' | 'find' | 'search' | 'children'
+  fileIndex: (op, opts) => inv('file-index', { ...opts, op }),
+  onFileIndex: (cb) => { ipcRenderer.on('file-index', (_e, m) => cb(m)); },
+  // main/projectfiles.js: files open in the editor, and the Files view's operations
+  projectFile: (op, opts) => inv('project-file', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js
   dbRun: (opts) => inv('db-run', opts),
   dbTest: (opts) => inv('db-test', opts),

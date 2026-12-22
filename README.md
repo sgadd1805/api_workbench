@@ -443,6 +443,19 @@ Choose the protocol in the method dropdown.
     - **Regex:** a replace preview, and a table of every match with its groups.
     - **Base64:** a URL-safe (base64url) option.
   - A status bar shows the branch, environment, tasks, proxy, a recording under way and notifications.
+- **Files** (its icon in the left bar): the project's code folder as a tree, with the files git ignores greyed and changed
+  ones marked. Right-click to create, rename or move, delete (to the trash), search in a folder, open a terminal there or
+  see a file's Git history. The tree follows the worktree or clone the project is in.
+  - **Files open as tabs** beside requests and pages, on either side, in an editor with colours for the usual languages,
+    find and replace (Ctrl/⌘+F), folding, several carets, word completion and undo. One click opens a file in a tab the
+    next one reuses; double-click or edit it to keep the tab. Images are shown too.
+  - **Save** with Ctrl/⌘+S. Line ends and byte order marks stay as they were. Unsaved text survives closing the app.
+  - Files changed by another program are read again. If you were editing one, you choose: compare, take the disk's
+    version, or save yours over it.
+  - **Open by name:** Ctrl/⌘+P, then part of the name or path; `Order.java:42` goes to line 42.
+  - **Search in files:** Ctrl/⌘+Shift+F, as you type, with case, whole words, regular expressions, and folders or names to
+    include and leave out. An index in the background keeps this fast in large projects; it leaves out what git ignores.
+  - **Auto-scroll** (F8) works here as it does in diffs.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -634,6 +647,8 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
+| `file-index/` | A cache for searching in files. Safe to delete. |
+| `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
@@ -666,6 +681,8 @@ main/
   history.js            history.json (redacted)
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
+  projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
+  fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           Shell commands with streamed output
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes

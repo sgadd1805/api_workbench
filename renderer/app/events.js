@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { onTerminalKey, selectShell } from './terminal.js';
@@ -70,6 +70,7 @@ function onInput(e) {
   if (el.id === 'history-search') { S.history.filter = el.value; renderHistoryList(); return; }
   if (S.page === 'history' && el.id?.startsWith('replay-') && onReplayInput(el)) return;
   if (el.id === 'git-branch-filter') return filterBranches(el.value);
+  if (onFinderInput(el) || onFileSearchInput(el)) return;
   if (el.id === 'api-search-input') return onSearchInput(el.value);
   if (el.classList?.contains('view-filter') || el.classList?.contains('view-search')) return onViewerInput(el);
   if (onSnapshotInput(el)) return;
@@ -120,22 +121,30 @@ function onChange(e) {
   if (handler && S.req) { handler(S.req, el); saveDB(); refreshSideSpecSoon(); }
 }
 
+// What's selected, if it's a piece of one line: searching in files starts with it.
+function chosenText() { const t = String(getSelection()); return t.length < 200 && !t.includes('\n') ? t.trim() : ''; }
+
 const typing = (el) => el.matches?.('input, textarea, select, [contenteditable]');
 
 function onKeydown(e) {
   if (e.key === 'Escape' && S.menu) { closeMenu(); return; }
   if (e.target.id === 'api-search-input' && onSearchKey(e)) { e.preventDefault(); return; }
+  if (e.target.id === 'file-find-input' && onFinderKey(e)) { e.preventDefault(); return; }
+  if (!S.modal && !S.menu && onFileTreeKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'term-input' && onTerminalKey(e)) { e.preventDefault(); return; }
   if (e.key === 'Enter' && e.target.classList?.contains('view-search')) { e.preventDefault(); return ACTIONS['view-step']({ dir: e.shiftKey ? -1 : 1 }); }
   if (!S.modal && !S.menu && onDiffKey(e)) { e.preventDefault(); return; }
   if ((S.page === 'git' || e.target.id === 'gp-message') && !S.modal && !S.menu && onGitPageKey(e)) { e.preventDefault(); return; }
   if (S.page === 'branches' && !S.modal && !S.menu && onBranchesKey(e)) { e.preventDefault(); return; }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); return ACTIONS['git-page-toggle'](); }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f' && !S.modal) { e.preventDefault(); return openFileSearch({ text: chosenText() }); }
   if (e.ctrlKey && e.key === '`') { e.preventDefault(); return togglePanel('terminal'); }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !(e.ctrlKey && e.target.id === 'term-input')) {
     const k = e.key.toLowerCase();
     if (k === 'b') { e.preventDefault(); return ACTIONS['bar-toggle'](); }
     if (k === 'j') { e.preventDefault(); return togglePanel(); }
+    if (k === 's' && S.page === 'file' && !S.modal) { e.preventDefault(); return saveFile(); }
+    if (k === 'p' && !S.modal) { e.preventDefault(); return openFinder(); }
     if (k === '1' || k === '2') { e.preventDefault(); return focusSide(+k - 1); }
   }
   if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); return ACTIONS['side-toggle'](); }
