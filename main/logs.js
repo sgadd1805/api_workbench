@@ -6,6 +6,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const { shellCommand } = require('./terminal');
 const { broadcast } = require('./windows');
+const { scanLines } = require('./logscan');
 
 const MAX_LINES = 20000;
 const LEVEL = /\b(FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE)\b/;
@@ -151,6 +152,7 @@ const clear = (id) => { const src = sources.get(id); if (src) { src.lines = []; 
 
 function register(ipcMain) {
   ipcMain.handle('logs-lines', (_e, { id, after }) => linesSince(id, after));
+  ipcMain.handle('logs-scan', (_e, { id, options }) => { try { return { ok: true, ...scanLines(linesSince(id, 0, MAX_LINES), options) }; } catch (err) { return { ok: false, error: err.message }; } });
   ipcMain.handle('logs-find', (_e, { ids, needles }) => findLines(ids, needles));
   ipcMain.handle('logs-source-start', (_e, def) => startSource(def));
   ipcMain.handle('logs-source-stop', (_e, id) => { stopSource(id); return true; });

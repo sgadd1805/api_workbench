@@ -5,19 +5,21 @@
 const MAX_HITS = 1000;
 const LATE_MS = 2000; // logs can arrive a moment after the response
 
-// 'Timeout, /payment .* failed/i, OutOfMemory' → line → matched pattern | null
+// 'Timeout, /payment .* failed/i, OutOfMemory' → [{ label, re }]; a bad regex is left out
+export function watchTests(watch = {}) {
+  return String(watch.patterns || '').split(',').map((s) => s.trim()).filter(Boolean).flatMap((label) => {
+    const m = /^\/(.+)\/([a-z]*)$/.exec(label);
+    try { return [{ label, re: m ? new RegExp(m[1], m[2].replace(/[gy]/g, '')) : new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }]; } catch { return []; }
+  });
+}
+// → line → matched pattern | null
 export function watchMatcher(watch = {}) {
-  const tests = [];
-  for (const raw of String(watch.patterns || '').split(',').map((s) => s.trim()).filter(Boolean)) {
-    const m = /^\/(.+)\/([a-z]*)$/.exec(raw);
-    if (m) { try { const re = new RegExp(m[1], m[2].replace(/g/g, '')); tests.push([raw, (t) => re.test(t)]); } catch { /* ignore a bad regex */ } }
-    else tests.push([raw, (t) => t.toLowerCase().includes(raw.toLowerCase())]);
-  }
+  const tests = watchTests(watch);
   const levels = watch.levels !== false;
   return (line) => {
     if (line.cont) return null;
     if (levels && /^(ERROR|FATAL)$/.test(line.level)) return line.level;
-    for (const [label, test] of tests) if (test(line.text)) return label;
+    for (const { label, re } of tests) if (re.test(line.text)) return label;
     return null;
   };
 }

@@ -9,7 +9,8 @@
     "repoDir": "api-requests",
     "repoSync": false,
     "actuatorBase": "http://localhost:8080/actuator",
-    "logWatch": { "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true }
+    "logWatch": { "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true },
+    "logScan": { "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)" }
   },
   "tokenSources": [
     {

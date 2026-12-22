@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const snapshots = require('./dbsnapshots');
+const { scanner } = require('./logscan');
 const { redactText, isSecretName } = require('./secrets');
 const { replaceFile } = require('./fsutil');
 
@@ -205,33 +206,42 @@ const whenSettled = (taskId) => settling.get(taskId) || Promise.resolve();
 // ---- reading a log
 
 const RANK = { TRACE: 0, DEBUG: 1, INFO: 2, '': 2, STDERR: 3, WARN: 3, ERROR: 4, FATAL: 4 }; // as renderer/shared/logview.js
-// The latest entries (a line with its stack trace) that match. → { lines: [{ at, level, cont, text }], entries, matched, damaged }
-async function readLog(taskId, id, { filter = '', level = 'all' } = {}) {
+// Calls fn with each entry (a line with its stack trace): [{ at, level, cont, text }]. → how many parts couldn't be read
+async function eachEntry(taskId, id, fn) {
   await store.vault.ready();
   const file = fileOf(taskId, id, 'log');
   if (!fs.existsSync(file)) throw new Error('This run\'s log is missing');
-  const q = String(filter).trim().toLowerCase(), min = level === 'all' ? -1 : RANK[level] ?? -1;
-  let shown = [], entry = null, entries = 0, matched = 0, damaged = 0;
-  const close = () => {
-    if (!entry) return;
-    entries++;
-    if ((RANK[entry[0].level] ?? 2) >= min && (!q || entry.some((l) => l.text.toLowerCase().includes(q)))) {
-      matched++; shown.push(entry);
-      if (shown.length >= SHOWN * 2) shown = shown.slice(-SHOWN);
-    }
-    entry = null;
-  };
+  let entry = null, damaged = 0;
   for await (const text of readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
     if (!text) continue;
     let part;
     try { part = await unseal(JSON.parse(text)); } catch { damaged++; continue; }
     for (const [at, lvl, cont, line] of part) {
       const l = { at, level: lvl, cont: !!cont, text: line };
-      if (cont && entry) entry.push(l); else { close(); entry = [l]; }
+      if (cont && entry) entry.push(l); else { if (entry) fn(entry); entry = [l]; }
     }
   }
-  close();
+  if (entry) fn(entry);
+  return damaged;
+}
+
+// The latest entries that match. → { lines, entries, matched, damaged }
+async function readLog(taskId, id, { filter = '', level = 'all' } = {}) {
+  const q = String(filter).trim().toLowerCase(), min = level === 'all' ? -1 : RANK[level] ?? -1;
+  let shown = [], entries = 0, matched = 0;
+  const damaged = await eachEntry(taskId, id, (entry) => {
+    entries++;
+    if ((RANK[entry[0].level] ?? 2) < min || (q && !entry.some((l) => l.text.toLowerCase().includes(q)))) return;
+    matched++; shown.push(entry);
+    if (shown.length >= SHOWN * 2) shown = shown.slice(-SHOWN);
+  });
   return { lines: shown.slice(-SHOWN).flat(), entries, matched, damaged };
+}
+
+// Its errors, grouped by cause (main/logscan.js).
+async function scan(taskId, id, options) {
+  const s = scanner(options), damaged = await eachEntry(taskId, id, s.add);
+  return { ...s.result(), damaged };
 }
 
 // ---- comparing
@@ -285,9 +295,10 @@ function register(ipcMain) {
   ipcMain.handle('job-run-list', guard(({ taskIds }) => ({ runs: list(taskIds) })));
   ipcMain.handle('job-run-open', guard(async ({ taskId, id }) => ({ run: await open(taskId, id) })));
   ipcMain.handle('job-run-log', guard(({ taskId, id, filter, level }) => readLog(taskId, id, { filter, level })));
+  ipcMain.handle('job-run-scan', guard(({ taskId, id, options }) => scan(taskId, id, options)));
   ipcMain.handle('job-run-changes', guard(async ({ taskId, id }) => ({ rows: await changes(taskId, id) })));
   ipcMain.handle('job-run-compare', guard(({ a, b }) => compare(a, b)));
   ipcMain.handle('job-run-delete', guard(({ taskId, id }) => { remove(taskId, id); return {}; }));
 }
 
-module.exports = { begin, whenSettled, list, open, readLog, changes, compare, remove, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
+module.exports = { begin, whenSettled, list, open, readLog, scan, changes, compare, remove, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
