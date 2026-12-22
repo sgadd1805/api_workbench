@@ -3,7 +3,7 @@
 //         cancel? (show Cancel even without fields),
 //         danger?: { label, run() } (a red button on the left, e.g. Delete; closes the dialog first) };
 // values are keyed by field key.
-// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'select' | 'checklist', options? }
+// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'select' | 'checklist', options?, suggest?: [value] for a text field }
 //   select options: strings or { value, label }
 //   checklist options: [{ value, label, checked? }]; its value is the array of checked values
 import { $, esc } from '../shared/html.js';
@@ -23,7 +23,7 @@ function fieldHtml(f) {
     case 'checklist': return `<div id="${id}" class="checklist">${f.options.length ? f.options.map((o) =>
       `<label><input type="checkbox" value="${esc(o.value)}" ${o.checked ? 'checked' : ''}/> <span>${esc(o.label)}</span></label>`).join('') : '<span class="hint">Nothing to choose from.</span>'}</div>`;
     case 'password': return `<input type="password" id="${id}" autocomplete="new-password" value="${esc(f.value || '')}"/>`;
-    default: return `<input type="text" id="${id}" value="${esc(f.value || '')}"/>`;
+    default: return `<input type="text" id="${id}" value="${esc(f.value || '')}"${f.suggest?.length ? ` list="${id}-list"/><datalist id="${id}-list">${f.suggest.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : '/>'}`;
   }
 }
 

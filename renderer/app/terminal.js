@@ -144,6 +144,19 @@ function addTab() {
   activate(newSession({ shell: cur?.shell, cwd: cur?.cwd }).id);
 }
 
+// Runs a command in a tab kept for its folder and shell. One that's still running something is left alone. shell: its name, or '' for the usual one.
+const SHELLS = (name) => ({ bash: ['bash', 'gitbash'], 'git-bash': ['gitbash'], powershell: ['powershell', 'pwsh'], pwsh: ['pwsh'] })[name] || [name];
+export async function runIn({ name, cwd, shell = '', command }) {
+  await init();
+  const want = shell.split(/[\\/]/).pop().replace(/\.exe$/i, '').toLowerCase(), id = want ? SHELLS(want).find((x) => T.shells.some((s) => s.id === x)) : defaultShell();
+  if (!id) return notify(`This command asks for ${shell}, which wasn't found on this computer`, 'error', 7000);
+  let s = T.sessions.find((x) => x.name === name && x.cwd === cwd && x.shell === id && !x.running);
+  if (!s && T.sessions.length >= MAX_TABS) return notify(`Up to ${MAX_TABS} terminal tabs: close one first`, 'error');
+  s ||= newSession({ name, cwd, shell: id });
+  activate(s.id);
+  return runCommand(command, s);
+}
+
 export const refreshTerminalTabs = renderTabs;
 export function openTerminalAt(cwd) {
   if (T.sessions.length >= MAX_TABS) { notify(`Up to ${MAX_TABS} terminal tabs`, 'error'); return; }

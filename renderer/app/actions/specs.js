@@ -17,7 +17,7 @@ const api = window.electronAPI;
 // the same place). → the spec's metadata, or null on failure.
 export async function attachSpec(p, source) {
   const res = await api.specsRead(source.location);
-  if (!res.ok) { notify(`Could not read ${source.location}: ${res.error}`, 'error', 9000); return null; }
+  if (!res.ok) { notify(/^fetch failed/.test(res.error) ? `Nothing answers at ${source.location}. Is the service running?` : `Could not read ${source.location}: ${res.error}`, 'error', 9000); return null; }
   const existing = p.specs.find((s) => s.source.location === source.location);
   const id = existing?.id || uid();
   const saved = await api.specStoreSave(id, res.doc);

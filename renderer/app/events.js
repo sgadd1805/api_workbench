@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { onTerminalKey, selectShell } from './terminal.js';
@@ -86,7 +86,7 @@ function onInput(e) {
   if (S.page === 'audio' && onAudioInput(el)) return;
   if (S.page === 'database' && onDatabaseInput(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageInput(el)) return;
-  if (onBranchesInput(el) || onSwaggerInput(el)) return;
+  if (onBranchesInput(el) || onSwaggerInput(el) || onCommandsInput(el)) return;
   if (onSettingsInput(el) || onNoteInput(el) || onTodoInput(el) || (S.page === 'tokens' && onTokenSourceInput(el))) return;
   if (onProtocolInput(el)) return;
   if (onRowInput(el)) { refreshSideSpecSoon(); return; }
@@ -199,6 +199,7 @@ export function wireEvents() {
   document.addEventListener('keydown', onKeydown);
   wireEditors();
   wireBar();
+  wireCommands();
   wireSidebar(ACTIONS);
   wireA11y();
   wireSidebarResize();

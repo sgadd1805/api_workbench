@@ -47,7 +47,7 @@ const signInHtml = (list) => (list.length ? list.map((alt) => (alt.length ? alt.
 
 function operationBody(a, op) {
   const auth = signInHtml(signIn(a, op));
-  return `<div class="sw-body"><div class="sw-tools"><button class="btn-primary small" data-action="swagger-request" data-key="${esc(op.key)}">Open as request</button>
+  return `<div class="sw-body"><div class="sw-tools"><button class="btn-primary small" data-action="swagger-request" data-key="${esc(op.key)}">Open as request</button><button class="btn-ghost small" data-action="swagger-curl" data-key="${esc(op.key)}">Copy as curl</button>
       ${op.operationId ? `<span class="hint">${esc(op.operationId)}</span>` : ''}</div>
     ${auth ? `<p class="sw-line"><span class="hint">Sign-in:</span> ${auth}</p>` : ''}${docsHtml(op, a.doc, { reading: true }) || '<p class="hint">Nothing more is described.</p>'}</div>`;
 }

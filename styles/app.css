@@ -1094,3 +1094,19 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .sw-example { margin: 4px 0 8px; font-size: 12px; } .sw-example summary { cursor: pointer; }
 .sw-example pre { margin: 4px 0 0; padding: 8px 10px; max-height: 360px; overflow: auto; border-radius: 4px; background: var(--hover-1); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .side-swagger #sw-list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 8px; }
+
+/* ---- Project commands (views/commands.js) */
+.side-commands { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.cmd-tabs { display: flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.cmd-tabs button { flex: 1 1 auto; padding: 3px 2px; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 11px; cursor: pointer; }
+.cmd-tabs button + button { border-left: 1px solid var(--border); } .cmd-tabs button:hover { background: var(--hover-1); } .cmd-tabs button.on { background: var(--active-bg); color: var(--text); }
+.cmd-find { display: flex; align-items: center; gap: 2px; } .cmd-find input { flex: 1; min-width: 0; }
+.cmd-list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
+:is(.cmd-project, .cmd-category, .cmd-row) { display: flex; align-items: center; gap: 5px; width: 100%; min-height: 24px; padding: 2px 8px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+:is(.cmd-project, .cmd-category, .cmd-row):hover { background: var(--hover-1); } :is(.cmd-project, .cmd-category, .cmd-row) .icon { flex: none; }
+.cmd-project { margin-top: 4px; font-weight: 600; } .cmd-project .hint { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cmd-project .item-name { flex: 0 1 auto; }
+.cmd-category { padding-left: 18px; font-size: 12px; color: var(--text-muted); }
+.cmd-row { padding-left: 34px; } .cmd-row .method-tag { flex: none; min-width: 0; width: 44px; font-size: 10px; }
+.cmd-item.open { background: var(--hover-1); } .cmd-body { padding: 2px 10px 8px 34px; font-size: 12px; } .cmd-body p { margin: 0 0 6px; }
+.cmd-body pre { margin: 0 0 6px; padding: 6px 8px; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.cmd-does { display: flex; flex-wrap: wrap; gap: 6px; } .cmd-problem { display: flex; gap: 6px; margin: 4px 8px; padding: 6px 8px; border: 1px solid var(--warning); border-radius: 4px; font-size: 12px; overflow-wrap: anywhere; } .cmd-problem .icon { flex: none; margin-top: 2px; color: var(--warning); }
