@@ -531,6 +531,8 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .run-table { border-collapse: collapse; width: 100%; font-size: 12px; }
 .run-table th { text-align: left; color: var(--text-muted); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .run-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.cookie-table { overflow: auto; max-height: 320px; margin-bottom: 12px; }
+.cookie-table .cookie-value { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-fail td:first-child { color: var(--error); } .run-pass td:first-child { color: var(--success); }
 .run-summary { margin: 0 8px; }
 #modal-root .modal { max-height: 88vh; overflow: auto; }

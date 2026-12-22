@@ -5,7 +5,8 @@ import { DB, S, saveDB, currentProject, findReq, addFolder, addRequest, addProje
 import { activeVars } from '../vars.js';
 import { templatize, buildFlow, checksFor } from '../flow.js';
 import { parseCurl } from '../curl.js';
-import { buildRequest, mergeCookies } from '../http.js';
+import { buildRequest } from '../http.js';
+import { putCookies } from '../../shared/cookies.js';
 import { exportNative, exportPostman, importCollection } from '../collection.js';
 import { captureLabel, capturedOf } from '../capture.js';
 import { renderAll } from '../views/index.js';
@@ -161,7 +162,7 @@ export async function useLoginSession() {
   const s = await window.electronAPI.loginSession(url);
   if (!s.ok) return notify(s.error, 'error');
   const parts = [];
-  if (s.cookies.length) { p.cookies = mergeCookies(p.cookies, s.cookies); parts.push(`${s.cookies.length} cookie${s.cookies.length === 1 ? '' : 's'}`); }
+  if (s.cookies.length) { p.cookieJar = putCookies(p.cookieJar, s.cookies); parts.push(`${s.cookies.length} cookie${s.cookies.length === 1 ? '' : 's'}`); }
   if (s.token) { p.auth = { type: 'bearer', token: s.token }; parts.push('bearer token'); }
   if (!parts.length) return notify(`No cookies for ${s.target || 'that URL'} and no bearer token in the capture`, 'error', 6000);
   saveDB(); renderAll();

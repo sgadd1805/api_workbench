@@ -8,6 +8,7 @@
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
+import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
 import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS } from './fakes.js';
@@ -256,7 +257,6 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   const auth = authFrom(pc.auth); if (auth) p.auth = auth;
   if (pc.correlation !== undefined) p.correlation = !!pc.correlation;
   if (pc.traceUrl !== undefined) p.traceUrl = pc.traceUrl;
-  if (pc.cookies !== undefined) p.cookies = pc.cookies;
   if (pc.scripts) p.scripts = { pre: pc.scripts.pre || '', post: pc.scripts.post || '' };
   const repoDirOk = pc.repoDir === undefined || pc.repoDir === '' || safeRepoSubdir(pc.repoDir);
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
@@ -390,6 +390,9 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   }
 
   if (cfg.settings) { applySettings(cfg.settings); count('app settings'); }
+  // Last, as cookies without a site need the project's requests to tell which it is.
+  if (typeof pc.cookies === 'string') { p.cookies = pc.cookies; adoptCookies(p); if (p.cookies) warnings.push('project.cookies doesn\'t say which site it is for, so it isn\'t sent yet: write { "api.example.com": "a=1" }, or choose the site in Project → Cookies…'); }
+  else for (const [site, text] of Object.entries(pc.cookies || {})) if (!assignCookies(p, site, text)) warnings.push(`project.cookies: "${site}" isn't a site, such as api.example.com`);
   const accounts = (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
 
   const specs = (cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location)).filter((loc) => !p.specs.some((x) => x.source.location === loc));

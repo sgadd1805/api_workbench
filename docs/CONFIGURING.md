@@ -163,7 +163,7 @@ and `settings`. All are optional.
 | `auth` | Inherited by folders and requests whose auth is `"inherit"`. See [auth](#auth). |
 | `correlation` | Add `X-Request-Id` and W3C `traceparent` to every send (default `true`). |
 | `traceUrl` | Trace viewer link, with `{traceId}` and `{requestId}`, e.g. `http://localhost:16686/trace/{traceId}`. |
-| `cookies` | Cookie jar `"a=1; b=2"`. Usually left out: *Use session* fills it. |
+| `cookies` | Cookies by site: `{ "api.example.com": "a=1; b=2" }`. `.example.com` includes its subdomains. A plain `"a=1; b=2"` works when all the project's requests go to one host. Usually left out: responses and *Use session* fill the jar. |
 | `scripts` | `{ "pre": "…", "post": "…" }`, run before every request's own scripts. |
 | `repoDir`, `repoSync` | Folder for request files (default `api-requests`), and whether to keep them in sync. |
 | `actuatorBase` | Spring Boot Actuator base URL, e.g. `{{baseUrl}}/actuator` or `http://localhost:8081/manage`. |

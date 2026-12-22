@@ -1,6 +1,7 @@
 // Main window entry point (index.html).
 import { initLocalHistory } from './actions/localhistory.js';
 import { resetEdits, track } from './edits.js';
+import { adoptCookies } from './cookies.js';
 import { initMcp } from './mcp.js';
 import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
@@ -32,6 +33,7 @@ window.addEventListener('beforeunload', () => { if (hasPendingSave()) flushDB();
 
 wireEvents();
 const [{ secretsUnreadable }] = await Promise.all([loadDB(), loadHistory()]);
+if (DB.projects.filter(adoptCookies).length) flushDB(); // cookies from before each had a site (cookies.js)
 resetEdits(); onAfterSave(() => track()); // undo / redo of edits (edits.js)
 initMcp(); // the MCP server's tools (mcp.js), and the server itself if it's switched on
 await loadTimings(historyEntries());

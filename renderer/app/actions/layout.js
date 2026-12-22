@@ -73,6 +73,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Run collection…', run: () => ACTIONS_REF['open-runner']() },
     { label: `Tasks & logs…${p?.tasks.length ? ` (${p.tasks.length})` : ''}`, run: () => ACTIONS_REF['open-tasks']() },
     { label: 'Project settings…', run: () => ACTIONS_REF['project-settings']({ id: p.id }), disabled: !p },
+    { label: `Cookies…${p?.cookieJar.length ? ` (${p.cookieJar.length})` : ''}`, hint: 'kept per site', run: () => ACTIONS_REF['open-cookies'](), disabled: !p },
     { label: 'Git…', hint: 'graph, changes, branches', run: () => ACTIONS_REF['open-git-page'](), disabled: !p },
     { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
     { label: 'Record timeline…', hint: 'one record\'s rows and log lines', run: () => ACTIONS_REF['open-timeline'](), disabled: !p },

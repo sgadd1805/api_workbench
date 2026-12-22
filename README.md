@@ -321,6 +321,13 @@ Choose the protocol in the method dropdown.
 - **Token sources:** OAuth client-credentials, password grant, or any login request.
   - The token is fetched before sending, cached until it expires, and refetched after a 401.
   - The token chip decodes JWTs and warns before sending an expired token.
+- **Cookies kept per site:** a cookie goes only to the site that set it, as in a browser: its host (or
+  the subdomains its `Domain` names), its path, and `Secure` over https only.
+  - Redirects are included: cookies set on the way are kept, and each hop gets its own site's.
+  - **Project → Cookies…** lists them by site, to remove some or add your own. Session cookies stay
+    until you remove them. A request's own `Cookie` header is sent instead of them.
+  - Cookies saved before this had no site. When all the project's requests go to one host they move
+    there; otherwise they're kept but not sent until you choose their site in that dialog.
 - **Login URLs per environment** and a Session toolbar for logging in to the real site:
   - use its cookies and bearer token;
   - turn its captured calls into requests: **Capture → Network** lists every call the login window
