@@ -3,11 +3,12 @@
 import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, currentProject, addRequest, newReq } from '../store.js';
+import { showing } from '../groups.js';
 import { recordExchange } from '../history.js';
 import { recordedHosts, recordedRoutes } from '../recorded.js';
 import { openModal } from '../modal.js';
 import { toCurl } from '../curl.js';
-import { renderPage, renderSidebar, renderStatusBar } from '../views/index.js';
+import { renderPage, renderHistoryViews, renderStatusBar } from '../views/index.js';
 import { trafficHtml, detailHtml, pausedCardHtml, pausedTitle } from '../views/proxy.js';
 import { setPage, openReq } from './core.js';
 import { icon } from '../../shared/icons.js';
@@ -27,14 +28,14 @@ function refreshTraffic() {
   if (trafficTimer) return;
   trafficTimer = setTimeout(() => {
     trafficTimer = 0;
-    if (S.page !== 'proxy') return;
+    if (!showing('proxy')) return;
     const t = $id('proxy-traffic'); if (t) t.innerHTML = trafficHtml(P());
     const c = $id('proxy-count'); if (c) c.textContent = P().exchanges.length;
   }, 150);
 }
 function refreshPaused() {
   renderStatusBar();
-  const box = $id('proxy-paused'); if (!box || S.page !== 'proxy') return;
+  const box = $id('proxy-paused'); if (!box || !showing('proxy')) return;
   const ids = new Set(P().paused.map((p) => p.id));
   for (const card of box.querySelectorAll('.paused-card')) if (!ids.has(card.dataset.id)) card.remove();
   for (const p of P().paused) if (!box.querySelector(`.paused-card[data-id="${CSS.escape(p.id)}"]`)) box.insertAdjacentHTML('beforeend', pausedCardHtml(p));
@@ -50,12 +51,12 @@ function wire() {
   api.onProxyExchange((x) => {
     P().exchanges.unshift(x);
     if (P().exchanges.length > MAX_KEPT) P().exchanges.length = MAX_KEPT;
-    if (P().toHistory && !x.tunnel) { recordExchange(x); if (S.sidebarMode === 'history') renderSidebar(); }
+    if (P().toHistory && !x.tunnel) { recordExchange(x); renderHistoryViews(); }
     refreshTraffic();
   });
   api.onProxyPaused((p) => {
     P().paused.push(p);
-    notify(`Paused at a breakpoint: ${p.method} ${p.url}`, 'info', 6000, S.page === 'proxy' ? null : { label: 'Show', run: () => proxyActions['open-proxy']() });
+    notify(`Paused at a breakpoint: ${p.method} ${p.url}`, 'info', 6000, showing('proxy') ? null : { label: 'Show', run: () => proxyActions['open-proxy']() });
     refreshPaused();
   });
 }
@@ -96,7 +97,7 @@ export const proxyActions = {
   async 'open-proxy'() {
     wire();
     setPage('proxy');
-    if (!P().ca) { const ca = await api.proxyCa({ peek: true }); if (ca.ok && !ca.none) { P().ca = ca; renderPage(); } }
+    if (!P().ca) { const ca = await api.proxyCa({ peek: true }); if (ca.ok && !ca.none) { P().ca = ca; renderPage('proxy'); } }
   },
   async 'proxy-start'() {
     wire();
@@ -106,12 +107,12 @@ export const proxyActions = {
     if (!res.ok) return notify(res.error, 'error', 8000);
     Object.assign(P(), { running: true, port: res.port, lan: res.lan || [] });
     if (P().decryptHttps) { const ca = await api.proxyCa(); if (ca.ok) P().ca = ca; }
-    saveSettings(); renderPage(); renderStatusBar();
+    saveSettings(); renderPage('proxy'); renderStatusBar();
   },
   async 'proxy-stop'() {
     await api.proxyStop();
     Object.assign(P(), { running: false, paused: [] });
-    renderPage(); renderStatusBar();
+    renderPage('proxy'); renderStatusBar();
   },
   'proxy-select'(d) { P().selected = P().selected === d.id ? null : d.id; refreshTraffic(); refreshDetail(); },
   'proxy-mock-new'() {
@@ -129,10 +130,10 @@ export const proxyActions = {
       if (!res.ok) return notify(res.error, 'error');
       P().mocks[id] = { host: v.host, url: res.url, port: res.port, routes, hits: 0 };
       notify(`Mock of ${v.host} on ${res.url} (${routes.length} routes)`);
-      renderPage();
+      renderPage('proxy');
     } });
   },
-  async 'proxy-mock-stop'(d) { await api.mockStop(d.id); delete P().mocks[d.id]; renderPage(); },
+  async 'proxy-mock-stop'(d) { await api.mockStop(d.id); delete P().mocks[d.id]; renderPage('proxy'); },
   'proxy-clear'() { Object.assign(P(), { exchanges: [], selected: null }); refreshTraffic(); refreshDetail(); },
   'proxy-forward'(d) { resume(d.id, d.original ? { action: 'forward' } : { action: 'forward', request: editedRequest(d.id) }); },
   'proxy-drop'(d) { resume(d.id, { action: 'drop' }); },
@@ -159,14 +160,14 @@ export const proxyActions = {
     P().ca = ca;
     const res = await api.saveTextFile('api-workbench-proxy-ca.crt', ca.certPem);
     if (res.ok) notify('Saved ' + res.filePath); else if (!res.canceled) notify(res.error, 'error');
-    renderPage();
+    renderPage('proxy');
   },
   async 'proxy-ca-open'() { const res = await api.proxyCaOpen(); if (!res.ok) notify(res.error, 'error'); },
   async 'proxy-ca-regenerate'() {
     const ca = await api.proxyCa({ regenerate: true }); if (!ca.ok) return notify(ca.error, 'error');
     P().ca = ca;
     notify(P().running ? 'New CA created. Restart the proxy, and trust the new certificate where you trusted the old one.' : 'New CA created. Trust the new certificate where you trusted the old one.', 'info', 8000);
-    renderPage();
+    renderPage('proxy');
   },
 };
 
@@ -185,7 +186,7 @@ export function onProxyChange(el) {
   const map = { 'proxy-decrypt': 'decryptHttps', 'proxy-lan': 'allowLan', 'proxy-insecure': 'insecureUpstream', 'proxy-history': 'toHistory' };
   if (map[el.id]) {
     P()[map[el.id]] = el.checked; saveSettings();
-    if (el.id === 'proxy-lan') renderPage(); // shows / hides the warning
+    if (el.id === 'proxy-lan') renderPage('proxy'); // shows / hides the warning
     if (el.id === 'proxy-insecure' && P().running) api.proxyUpdate({ insecureUpstream: el.checked });
     return true;
   }
@@ -198,7 +199,7 @@ export function setProxyOption(key, value) {
   P()[key] = value; saveSettings();
   if (key === 'allowLan' && value) notify('The proxy will be reachable from your network without a password when it starts: use it only on a network you trust', 'error', 9000);
   if (key === 'insecureUpstream' && P().running) api.proxyUpdate({ insecureUpstream: value });
-  if (S.page === 'proxy') renderPage();
+  renderPage('proxy');
 }
 export const proxyOptions = () => { wire(); return P(); };
 

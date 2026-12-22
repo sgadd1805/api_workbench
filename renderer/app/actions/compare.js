@@ -1,9 +1,10 @@
 // Compare mode: two requests side by side, with a diff of their responses.
 import { S, findReq } from '../store.js';
+import { showing, pageKey } from '../groups.js';
 import { recordHistory } from '../history.js';
 import { send } from '../http.js';
 import { renderCompare, renderSidebar } from '../views/index.js';
-import { setPage, attachValidation } from './core.js';
+import { setPage, closeTabs, attachValidation } from './core.js';
 
 // Same request in two environments (Compare → "Same request, two environments").
 async function abSend() {
@@ -19,7 +20,7 @@ async function abSend() {
 export const compareActions = {
   'compare-mode'(d) { S.compare.mode = d.mode; renderCompare(); },
   'ab-send'() { abSend(); },
-  'toggle-compare'() { setPage(S.page === 'compare' ? 'request' : 'compare'); },
+  'toggle-compare'() { if (showing('compare')) closeTabs([pageKey('compare')]); else setPage('compare'); },
   async 'slot-send'(d) {
     const si = +d.slot, id = S.compare.slots[si], loc = id && findReq(id); if (!loc) return;
     const res = await attachValidation(loc, await send(loc));

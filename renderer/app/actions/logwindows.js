@@ -53,7 +53,7 @@ export async function startItem(id) {
   const res = f.kind === 'task' ? await api().taskStart(startDef(f.p, f.item)) : await api().logsSourceStart(sourceDef(f.p, f.item));
   if (!res.ok) { notify(res.error, 'error', 8000); api().logsToWindow(id, { type: 'error', message: res.error }); return; }
   if (f.kind === 'source') { f.item.running = true; saveDB(); }
-  if (S.page === 'tasks') renderPage();
+  renderPage('tasks');
   renderStatusBar(); push(id);
 }
 
@@ -61,7 +61,7 @@ export async function stopItem(id) {
   const f = find(id); if (!f) return;
   if (f.kind === 'task') await api().taskStop(id);
   else { await api().logsSourceStop(id); f.item.running = false; saveDB(); }
-  if (S.page === 'tasks') renderPage();
+  renderPage('tasks');
   push(id);
 }
 
@@ -90,7 +90,7 @@ export function initLogWindows() {
   api().onLogSourceState(({ id, running }) => {
     const f = find(id); if (!f || f.kind !== 'source' || f.item.running === running) return;
     f.item.running = running; saveDB();
-    if (S.page === 'tasks') renderPage();
+    renderPage('tasks');
     push(id);
   });
   onAfterSave(pushAll);       // renames, settings changes

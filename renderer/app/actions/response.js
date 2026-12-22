@@ -1,6 +1,7 @@
 // Response panes (active tab, compare columns, history entry page).
 import { copyText, flashDone } from '../../shared/html.js';
 import { S, DB, activeTab, saveDB } from '../store.js';
+import { showing } from '../groups.js';
 import { compare as compareSnapshot, makeSnapshot } from '../snapshot.js';
 import { buildReport, toMarkdown, toHtml } from '../report.js';
 import { openMenu } from '../views/menu.js';
@@ -28,7 +29,9 @@ export function responseFor(d) {
 
 // Response panes on screen: the compare page, the history entry page, or the active tab's.
 function rerenderResponses() {
-  if (S.page === 'compare') renderCompare(); else if (S.page === 'history' || S.page === 'proxy') renderPage(); else renderResponsePanel();
+  if (showing('compare')) renderCompare();
+  for (const page of ['history', 'proxy']) renderPage(page);
+  if (showing('request')) renderResponsePanel();
   stepMatch(0);
 }
 
@@ -112,7 +115,7 @@ export const responseActions = {
   },
   restab(d) {
     if (S.page === 'compare') { S.compare.resTab = d.tab; renderCompare(); }
-    else if (S.page === 'history') { S.history.resTab = d.tab; renderPage(); }
+    else if (S.page === 'history') { S.history.resTab = d.tab; renderPage('history'); }
     else { activeTab().resTab = d.tab; renderResponsePanel(); if (d.tab === 'logs') loadLogs(activeTab().response); if (d.tab === 'trace') loadTrace(activeTab().response, { force: true }); }
   },
   'history-base'(d) { activeTab().historyBase = +d.idx; renderResponsePanel(); },

@@ -19,7 +19,6 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g;
 
 // sessions: [{ id, name (set by the user, or '' = automatic), shell, cwd, running (process id) | null, output, histIdx, unseen }]
 const T = { open: false, shells: [], home: '', platform: '', sessions: [], active: null };
-export const terminalState = T;
 
 const session = (id = T.active) => T.sessions.find((s) => s.id === id) || null;
 const sessionOfProcess = (pid) => T.sessions.find((s) => s.running === pid) || null;
@@ -113,8 +112,7 @@ export function renderTerminal() {
         <button class="btn-ghost small" data-action="term-cd-project" title="Change to the project's code folder">Project folder</button>
         <button class="btn-ghost small" data-action="term-insert-curl" title="Put the open request into the command line as cURL">Insert request as cURL</button>
         <button class="btn-ghost small" data-action="term-clear">Clear</button>
-        <button class="btn-ghost small" data-action="term-external" title="Open the system terminal in this folder">Open external terminal</button>
-        <button class="btn-ghost small" data-action="term-toggle" title="Hide (Ctrl+\`)">${icon('close')}</button></span></div>
+        <button class="btn-ghost small" data-action="term-external" title="Open the system terminal in this folder">Open external terminal</button></span></div>
     <pre id="term-output" class="term-output"></pre>
     <div class="term-input-row"><span id="term-prompt" class="term-prompt"></span><input type="text" id="term-input" spellcheck="false" autocomplete="off"/>
       <button class="btn-primary small" id="term-run" data-action="term-run">Run</button></div>`;
@@ -124,11 +122,13 @@ export function renderTerminal() {
   renderPrompt();
 }
 
-export async function toggleTerminal(force) {
-  await init();
-  T.open = force ?? !T.open;
+// The bottom panel shows the terminal, or stops showing it (actions/panel.js).
+export async function showTerminal(on) {
+  if (!on && !T.open) return;
+  if (on) await init();
+  T.open = on;
   renderTerminal();
-  if (T.open) $('term-input')?.focus();
+  if (on) $('term-input')?.focus();
 }
 
 function activate(id) {
@@ -148,7 +148,7 @@ function closeTab(id) {
   if (s.running) window.electronAPI.termKill(s.running);
   const i = T.sessions.indexOf(s);
   T.sessions.splice(i, 1);
-  if (!T.sessions.length) { newSession(); T.open = false; }
+  if (!T.sessions.length) newSession();
   if (T.active === id || !session()) T.active = T.sessions[Math.min(i, T.sessions.length - 1)].id;
   remember(); renderTerminal();
   if (T.open) $('term-input')?.focus();
@@ -207,7 +207,6 @@ function renameTab(id) {
 }
 
 export const terminalActions = {
-  'term-toggle'() { toggleTerminal(); },
   'term-tab'(d) { if (d.id !== T.active) activate(d.id); },
   'term-tab-new'() { addTab(); },
   'term-tab-close'(d, _el, e) { e?.stopPropagation(); closeTab(d.id); },

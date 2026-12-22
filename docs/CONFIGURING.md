@@ -97,7 +97,7 @@ is a complete example that uses every section.
 | Snapshot tests | request `snapshot` (`status`, `json` or `body`, `ignore`) | |
 | OpenAPI specs | `specs[]` | |
 | Request ↔ spec operation link | request `operation` | |
-| Feature groups (sidebar → Current) | `features[]` | |
+| Feature groups (sidebar → Current work) | `features[]` | |
 | Server-log correlation (`X-Request-Id`, `traceparent`) | `project.correlation`, `project.traceUrl` | |
 | Tasks (local services), recorded runs | `tasks[]`, `tasks[].record`, `tasks[].snapshots` | |
 | Log sources: file, command, SSH, Kubernetes, Docker | `logSources[]` | |

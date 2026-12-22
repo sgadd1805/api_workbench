@@ -32,9 +32,9 @@ async function start() {
   const res = await api().mcpStart({ port: Number(m.port) || MCP_DEFAULT_PORT, token: m.token, allowEdits: !!m.allowEdits });
   S.mcp = res;
   if (!res.ok) { m.enabled = false; notify(`MCP server: ${res.error}`, 'error', 8000); } else notify(`MCP server on at ${res.url}`, 'info', 5000);
-  saveDB(); if (S.page === 'settings') renderPage();
+  saveDB(); renderPage('settings');
 }
-async function stop() { S.mcp = await api().mcpStop(); if (S.page === 'settings') renderPage(); }
+async function stop() { S.mcp = await api().mcpStop(); renderPage('settings'); }
 
 export async function setMcpEnabled(on) { M().enabled = !!on; saveDB(); if (on) await start(); else await stop(); }
 
@@ -56,6 +56,6 @@ export const mcpActions = {
     M().token = newToken(); saveDB();
     if (M().enabled) await start();
     notify('New token: clients set up with the old one need the new setup', 'info', 7000);
-    renderPage();
+    renderPage('settings');
   },
 };

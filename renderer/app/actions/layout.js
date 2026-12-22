@@ -1,15 +1,16 @@
 // Window frame actions: split view, side panel (Spec / Git / Tools, incl. pop-out), Session toolbar,
 // theme and zoom, top-bar menus, notifications, keyboard-shortcut sheet, settings page.
 import { $, esc } from '../../shared/html.js';
-import { notify, notifications, markAllSeen, clearNotifications } from '../../shared/notify.js';
+import { notify } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
 import { DB, S, saveDB, flushDB, hasPendingSave, findReq, currentProject } from '../store.js';
 import { undo as undoEdit, redo as redoEdit } from '../edits.js';
 import { onMcpSettingChange } from './mcp.js';
-import { renderAll, renderSplit, renderSidePanel, renderStatusBar, renderTopbar, renderPage, toolsFrameReady } from '../views/index.js';
+import { renderAll, renderSplit, renderSidePanel, renderTopbar, renderPage, toolsFrameReady } from '../views/index.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
+import { showSection } from './panel.js';
 import { loadGit, loadRepo } from './git.js';
 import { selectActiveEnv } from './envs.js';
 
@@ -88,21 +89,14 @@ const PROJECT_ITEMS = () => {
 let ACTIONS_REF = {};
 export const bindActions = (actions) => { ACTIONS_REF = actions; };
 
-function showNotifications() {
-  const list = notifications();
-  openModal({ title: 'Recent messages', ok: 'Close', fields: [],
-    html: list.length ? `<div class="notif-list">${list.map((n) => `<div class="notif ${n.kind}">${esc(n.message)}<span class="hint">${new Date(n.at).toLocaleTimeString()}</span></div>`).join('')}</div>
-      <button class="mt-8 btn-ghost small" data-action="notifications-clear">Clear all</button>` : '<p class="hint">Nothing yet.</p>' });
-  markAllSeen();
-}
-
 export function showShortcuts() {
   const k = (s) => s.split(' ').map((x) => `<span class="kbd">${esc(x)}</span>`).join(' ');
   const mod = mac ? '⌘' : 'Ctrl';
   const rows = [
     [`${mod} K`, 'Search requests, operations, actions, settings and pages'], [`${mod} Shift P`, 'Actions, settings and pages only (or type > after ⌘K)'],
     [`${mod} Enter`, 'Send the request'], [`${mod} Z`, 'Undo the last edit (outside text fields)'], [mac ? '⌘ Shift Z' : 'Ctrl Y', 'Redo'],
-    [`${mod} W`, 'Close the request tab'], ['Ctrl Tab', 'Next tab (Shift: previous)'], ['Ctrl `', 'Toggle the terminal'], ['Ctrl Shift G', 'Open or close the Git page'],
+    [`${mod} W`, 'Close the tab'], ['Ctrl Tab', 'Next tab on this side (Shift: previous)'], [`${mod} 1`, 'Go to the left side (2: the right side)'],
+    [`${mod} B`, 'Toggle the sidebar'], [`${mod} J`, 'Toggle the bottom panel'], ['Ctrl `', 'Toggle the terminal'], ['Ctrl Shift G', 'Open or close the Git page'],
     [`${mod} \\`, 'Toggle the side panel'], ['?', 'This list'], ['Esc', 'Close dialogs, menus and search'],
     ['Double-click divider', 'Switch side-by-side / stacked'],
   ];
@@ -112,6 +106,7 @@ export function showShortcuts() {
 export function setSplit(dir) { L().split = dir; saveDB(); renderSplit(); }
 
 export const layoutActions = {
+  'side-toggle'() { if (L().sideOpen) closeSide(); else openSide(L().sideTab); },
   'side-open'(d) { openSide(d.tab); },
   'side-tab'(d) { openSide(d.tab); },
   'side-close'() { closeSide(); },
@@ -131,7 +126,7 @@ export const layoutActions = {
   'redo-edit'() { undoRedo('redo'); },
   'import-har'() { if (!L().session) { L().session = true; saveDB(); renderAll(); } emit('import-har'); },
   'open-settings'() { setPage('settings'); },
-  'zoom-reset'() { DB.settings.zoom = 1; saveDB(); applyAppearance(); renderPage(); },
+  'zoom-reset'() { DB.settings.zoom = 1; saveDB(); applyAppearance(); renderPage('settings'); },
   'menu-import'(_d, el) { openMenu(IMPORT_ITEMS(), el); },
   'menu-project'(_d, el) { openMenu(PROJECT_ITEMS(), el); },
   'status-env'(_d, el) {
@@ -140,10 +135,8 @@ export const layoutActions = {
       ...p.envs.map((e) => ({ label: (e.id === p.activeEnv ? '✓ ' : '') + e.name, run: () => selectActiveEnv(e.id) })),
       { sep: true }, { label: 'Edit environments…', run: () => ACTIONS_REF['open-envs']() }], el);
   },
-  notifications() { showNotifications(); renderStatusBar(); },
-  'notifications-clear'() { clearNotifications(); S.modal = null; renderAll(); },
   shortcuts() { showShortcuts(); },
-  'welcome-new-project'() { S.sidebarMode = 'projects'; renderAll(); $('new-project-input')?.focus(); notify('Type a project name in the sidebar and press Enter'); },
+  'welcome-new-project'() { showSection('projects'); $('new-project-input')?.focus(); notify('Type a project name in the sidebar and press Enter'); },
   'welcome-find-specs'() {
     if (!currentProject()) { notify('Create or select a project first', 'error'); $('new-project-input')?.focus(); return; }
     ACTIONS_REF['specs-find']();
@@ -216,10 +209,20 @@ export function wireLayoutDrag() {
   const ws = $('workspace');
   drag($('split-handle'), (e) => {
     const r = ws.getBoundingClientRect();
-    L().ratio = L().split === 'row' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
+    L().ratio = getComputedStyle(ws).flexDirection === 'row' ? /* stacked when it's narrow */ (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
     renderSplit();
   }, saveDB);
   $('split-handle').addEventListener('dblclick', () => setSplit(L().split === 'row' ? 'column' : 'row'));
+  drag($('group-handle'), (e) => {
+    const r = $('editors').getBoundingClientRect();
+    L().groupRatio = Math.min(0.85, Math.max(0.15, (e.clientX - r.left) / r.width));
+    for (const [i, el] of document.querySelectorAll('.editor-group').entries()) el.style.flex = `${i ? 1 - L().groupRatio : L().groupRatio} 1 0`;
+  }, saveDB);
+  drag($('panel-resize'), (e) => {
+    const r = $('editors').parentElement.getBoundingClientRect();
+    L().panelHeight = Math.round(Math.min(r.height - 120, Math.max(90, r.bottom - e.clientY)));
+    $('bottom-panel').style.height = `${L().panelHeight}px`;
+  }, saveDB);
   drag($('side-resize'), (e) => {
     L().sideWidth = Math.max(260, Math.min(innerWidth * 0.7, innerWidth - e.clientX));
     $('side-panel').style.width = L().sideWidth + 'px';

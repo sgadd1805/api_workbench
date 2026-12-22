@@ -3,6 +3,7 @@ import { copyText, flashDone } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { isJson } from '../../shared/json.js';
 import { DB, S, saveDB, findReq, project, currentProject, addRequest, newReq, activeEnv, effectiveAuth } from '../store.js';
+import { closePage } from '../groups.js';
 import { historyEntry, deleteHistoryEntry, clearHistory, recordHistory, recordReplay } from '../history.js';
 import { send, buildRequest, newSendId } from '../http.js';
 import { getToken } from '../tokens.js';
@@ -10,7 +11,7 @@ import { attachValidation } from '../verify.js';
 import { wireFromEntry, redactedHeaders, fillRedacted, applyChange, describeChange, compareResponses, REDACTED_HEADER, savableHeaders, renewCorrelation } from '../replay.js';
 import { newCorrelation } from '../tasks.js';
 import { toCurl } from '../curl.js';
-import { renderAll, renderSidebar, renderPage } from '../views/index.js';
+import { renderAll, renderHistoryViews, renderPage } from '../views/index.js';
 import { openModal } from '../modal.js';
 import { openReq, setPage } from './core.js';
 
@@ -31,17 +32,12 @@ function requestFromEntry(e, name) {
 }
 
 export const historyActions = {
-  'sidebar-mode'(d) {
-    S.sidebarMode = d.mode; DB.settings.sidebarMode = d.mode; saveDB();
-    renderSidebar();
-    if (d.mode === 'history') document.getElementById('history-search')?.focus();
-  },
   'history-open'(d) {
     if (S.history.id !== d.id) Object.assign(S.history.replay, { name: '', value: '', remove: false, open: [] });
     S.history.id = d.id; S.history.resTab = 'body'; setPage('history');
   },
   'replay-send'() { replaySend(); },
-  'replay-gap'(d) { const R = S.history.replay; R.open = [...R.open, d.gap]; renderPage(); },
+  'replay-gap'(d) { const R = S.history.replay; R.open = [...R.open, d.gap]; renderPage('history'); },
   'history-open-req'() { const e = current(); if (e && findReq(e.reqId)) openReq(e.reqId); },
   'history-save-as'() {
     const e = current(); if (!e) return;
@@ -63,14 +59,14 @@ export const historyActions = {
   },
   'history-delete'() {
     const e = current(); if (!e) return;
-    deleteHistoryEntry(e.id); S.history.id = null; setPage('request');
+    deleteHistoryEntry(e.id); S.history.id = null; closePage('history'); renderAll();
   },
   'history-clear'() {
     openModal({ title: 'Clear all history?', ok: 'Clear', hint: 'This also clears each request\'s History tab.',
       fields: [{ key: 'confirm', label: 'Type CLEAR to confirm' }],
       onOk: (v) => {
         if (v.confirm.trim().toUpperCase() !== 'CLEAR') return;
-        clearHistory(); if (S.page === 'history') S.page = 'request';
+        clearHistory(); closePage('history');
         renderAll(); notify('History cleared');
       } });
   },
@@ -93,7 +89,7 @@ async function replaySend() {
   const change = { kind: R.kind, name: R.name.trim(), value: R.value, remove: R.remove, envId: R.envId };
   const notes = [];
   let res, entry, label;
-  R.running = true; R.result = null; R.open = []; renderPage();
+  R.running = true; R.result = null; R.open = []; renderPage('history');
   try {
     if (change.kind === 'env') {
       const env = p?.envs.find((x) => x.id === change.envId) || activeEnv(p);
@@ -124,13 +120,13 @@ async function replaySend() {
       entry = recordReplay(e, res, { change: label });
     }
   } catch (err) {
-    R.running = false; renderPage();
+    R.running = false; renderPage('history');
     return notify(String(err?.message || err), 'error');
   }
   R.running = false;
   R.result = { baseId: e.id, entryId: entry?.id || null, res, change: label, notes, cmp: res.error ? null : compareResponses(e.response, res) };
-  if (S.page === 'history') renderPage();
-  if (S.sidebarMode === 'history') renderSidebar();
+  renderPage('history');
+  renderHistoryViews();
 }
 
 // Inputs of the "Send again with one change" form. → true when handled
@@ -142,8 +138,8 @@ export function onReplayInput(el) {
 }
 export function onReplayChange(el) {
   const R = S.history.replay;
-  if (el.id === 'replay-kind') { R.kind = el.value; R.name = ''; R.value = ''; R.remove = false; renderPage(); return true; }
-  if (el.id === 'replay-remove') { R.remove = el.checked; renderPage(); return true; }
+  if (el.id === 'replay-kind') { R.kind = el.value; R.name = ''; R.value = ''; R.remove = false; renderPage('history'); return true; }
+  if (el.id === 'replay-remove') { R.remove = el.checked; renderPage('history'); return true; }
   if (el.id === 'replay-env') { R.envId = el.value; return true; }
   return onReplayInput(el);
 }

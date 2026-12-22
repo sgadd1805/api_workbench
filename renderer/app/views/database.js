@@ -2,7 +2,7 @@
 // their rows to compare, and the preflight checks that guard tasks. main/db.js runs the queries, main/dbsnapshots.js
 // keeps and compares snapshots, main/preflight.js judges the checks.
 import { esc } from '../../shared/html.js';
-import { S, currentProject } from '../store.js';
+import { S, currentProject, viewOpen } from '../store.js';
 import { TLS_MODES, OPS, needsValue } from '../database.js';
 import { icon } from '../../shared/icons.js';
 
@@ -170,15 +170,23 @@ function snapshotHtml(p, s) {
       <p class="hint">Key columns together identify a row; separate several with commas. All queries see the same moment. Other people's changes on a shared database show up too. The rows are kept on this computer, and are left out of exports and backups.</p></details>`;
 }
 
-export function databasePageHtml() {
+// The page's list, or the sidebar's Database view (activity.js).
+export function databaseListHtml() {
   const p = currentProject();
-  if (!p) return '<p class="hint">Select a project first.</p>';
+  if (!p) return '<p class="hint pad-10">Select a project first.</p>';
   const sel = selectedDb(p);
   const list = ([kind, key, title]) => `<div class="section-title">${title}</div>
     ${p[key].map((x) => `<div class="sidebar-item${sel?.item === x ? ' active' : ''}" data-action="db-select" data-kind="${kind}" data-id="${esc(x.id)}"><span class="item-name">${esc(x.name)}</span></div>`).join('')}
     <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>`;
+  return LISTS.map(list).join('');
+}
+
+export function databasePageHtml() {
+  const p = currentProject();
+  if (!p) return '<p class="hint">Select a project first.</p>';
+  const sel = selectedDb(p);
   const body = !sel ? '<p class="hint">Add a Postgres connection, then save read-only queries, compare their rows before and after a job, and build checks that must pass before a task starts.</p>'
     : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : sel.kind === 'snapshot' ? snapshotHtml(p, sel.item) : preflightHtml(p, sel.item);
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Database: ${esc(p.name)}</h3></div>
-    <div class="tasks-layout"><div class="tasks-list">${LISTS.map(list).join('')}</div><div class="tasks-main db-main">${body}</div></div>`;
+  return `<div class="page-head"><h3>Database: ${esc(p.name)}</h3></div>
+    <div class="tasks-layout">${viewOpen('database') ? '' : `<div class="tasks-list">${databaseListHtml()}</div>`}<div class="tasks-main db-main">${body}</div></div>`;
 }

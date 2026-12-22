@@ -4,6 +4,7 @@ import { $, esc } from '../../shared/html.js';
 import { unseenCount, unseenErrors } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
 import { DB, S, activeTab, currentProject, activeEnv } from '../store.js';
+import { showing } from '../groups.js';
 import { specTabHtml, specTabBadge } from './specs.js';
 import { gitTabHtml } from './git.js';
 import { notesHtml, renderNotesList } from './notes.js';
@@ -17,16 +18,13 @@ export const SIDE_TABS = [['spec', 'Spec'], ['git', 'Git'], ['notes', 'Notes'], 
 // ---- request / response split
 export function renderSplit() {
   const ws = $('workspace');
-  const show = S.page === 'request' && !!S.req && !!activeTab();
+  const show = showing('request') && !!S.req && !!activeTab();
   ws.style.display = show ? '' : 'none';
   if (!show) return;
   const { split, ratio } = L();
   ws.classList.toggle('split-row', split === 'row');
   ws.classList.toggle('split-column', split === 'column');
-  const pct = `${Math.round(Math.min(0.85, Math.max(0.15, ratio)) * 1000) / 10}%`;
-  const req = $('request-panel');
-  req.style.width = split === 'row' ? pct : '';
-  req.style.height = split === 'column' ? pct : '';
+  ws.style.setProperty('--ratio', `${Math.round(Math.min(0.85, Math.max(0.15, ratio)) * 1000) / 10}%`);
 }
 
 // ---- side panel
@@ -104,9 +102,8 @@ export function renderStatusBar() {
     : `<span class="${res.status < 400 ? 'status-ok' : 'status-err'}">${res.status}</span> ${res.time} ms`;
   const errors = unseenErrors(), unseen = unseenCount();
   $('status-bar').innerHTML = `
-    <span class="status-item">${p ? esc(p.name) : 'No project'}</span>
+    ${branch ? `<button class="status-item" data-action="show-view" data-view="git" title="${esc(p.codeFolder)}: source control">⎇ ${esc(branch)}</button>` : ''}
     ${p ? `<button class="status-item" data-action="status-env" title="Switch environment">◉ ${env ? esc(env.name) : 'no environment'}</button>` : ''}
-    ${branch ? `<button class="status-item" data-action="side-open" data-tab="git" title="${esc(p.codeFolder)} — branches">⎇ ${esc(branch)}</button>` : ''}
     ${t?.sending ? '<span class="status-item">Sending…</span>' : ''}
     <span class="status-right">
       ${statusItems.map((fn) => fn()).filter(Boolean).join('')}

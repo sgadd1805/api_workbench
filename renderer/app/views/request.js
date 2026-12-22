@@ -1,6 +1,7 @@
 import { $, esc } from '../../shared/html.js';
 import { isJson } from '../../shared/json.js';
 import { DB, S, activeTab, kindOf } from '../store.js';
+import { showing } from '../groups.js';
 import { queryRows } from '../query.js';
 import { kvRows } from './kv.js';
 import { specTabBadge, opSummaryHtml } from './specs.js';
@@ -151,7 +152,7 @@ export function refreshTabBody() {
 export function renderRequestPanel() {
   const r = S.req, t = activeTab();
   const el = $('request-panel');
-  if (!r || !t || S.page !== 'request') return; // the workspace is hidden (views/layout.js renderSplit)
+  if (!r || !t || !showing('request')) return; // the workspace is hidden (views/layout.js renderSplit)
   if (OLD_TAB[t.editorTab]) t.editorTab = OLD_TAB[t.editorTab];
   el.innerHTML = `<div class="url-bar">
       ${methodSelectHtml(r)}

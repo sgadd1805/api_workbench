@@ -92,9 +92,9 @@ export function rowMenu(kind, id, pid) {
       disabled: p === loc.p && (f?.id || '') === here,
       run: () => { placeRequest(id, { projectId: p.id, folderId: f?.id }); if (f) S.folderOpen[f.id] = true; S.projectOpen[p.id] = true; saveDB(); renderAll(); },
     })),
-    { head: 'Add to feature (sidebar → Current)' },
+    { head: 'Add to feature (sidebar → Current work)' },
     ...openFeatures().map((f) => ({ label: f.name, disabled: inFeatures.has(f.id), hint: inFeatures.has(f.id) ? 'added' : '', run: () => { addToFeature(f.id, id); saveDB(); renderSidebar(); notify(`Added to "${f.name}"`); } })),
-    { label: '+ New feature named after this request', run: () => { const f = addFeature(loc.r.name); addToFeature(f.id, id); saveDB(); renderSidebar(); notify(`Added to new feature "${f.name}" (sidebar → Current)`); } },
+    { label: '+ New feature named after this request', run: () => { const f = addFeature(loc.r.name); addToFeature(f.id, id); saveDB(); renderSidebar(); notify(`Added to new feature "${f.name}" (sidebar → Current work)`); } },
     { sep: true },
     { label: 'Delete request', danger: true, run: () => removeRequest(loc.r) }];
 }

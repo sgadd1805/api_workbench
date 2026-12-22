@@ -78,7 +78,7 @@ export function fuzzPageHtml() {
       <span class="${by['auth-open'] ? 'assert-fail' : 'hint'}">${by['auth-open'] || 0} worked without credentials</span> ·
       <span class="${by['no-response'] ? 'assert-fail' : 'hint'}">${by['no-response'] || 0} no response</span> ·
       <span class="${s.warn ? 'warn-text' : 'hint'}">${s.warn} off-spec</span></span>` : '';
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Fuzz from spec</h3></div>
+  return `<div class="page-head"><h3>Fuzz from spec</h3></div>
     <p class="hint mb-8">Sends each request once as saved, then once per case: one parameter, header or body field made invalid or unusual
       (missing, wrong type, just past a limit, oversized, odd characters, malformed JSON, no credentials), using the request's spec operation.
       It flags server errors (5xx), invalid input that was accepted, operations that work without credentials, and responses that don't match the spec.

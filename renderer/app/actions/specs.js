@@ -91,7 +91,7 @@ export const specActions = {
   async 'open-specs'() {
     const p = currentProject(); if (!p) return;
     setPage('specs');
-    if (await ensureProjectSpecs(p)) renderPage();
+    if (await ensureProjectSpecs(p)) renderPage('specs');
   },
   async 'specs-find'() {
     const p = currentProject(); if (!p) return;

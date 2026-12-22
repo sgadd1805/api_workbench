@@ -5,6 +5,7 @@
 import { notify } from '../../shared/notify.js';
 import { copyText, flashDone } from '../../shared/html.js';
 import { S, currentProject, findReq, addRequest, newReq, saveDB } from '../store.js';
+import { showing } from '../groups.js';
 import { send } from '../http.js';
 import { requestsInScope, scopeOf } from '../runner.js';
 import { ensureProjectSpecs, operationFor } from '../openapi/registry.js';
@@ -26,15 +27,15 @@ export const fuzzActions = {
   'open-fuzz'(d) {
     const f = F();
     if (d?.scope) f.scopeKey = d.scope;
-    else if (S.req && S.page === 'request') f.scopeKey = `request|${S.req.id}`;
+    else if (S.req && showing('request')) f.scopeKey = `request|${S.req.id}`;
     else if (!f.scopeKey) { const p = currentProject(); if (p) f.scopeKey = `project|${p.id}`; }
     setPage('fuzz');
   },
   'fuzz-start'() { startFuzz(); },
   'fuzz-stop'() { F().stop = true; },
-  'fuzz-toggle'(d) { const f = F(); f.open[d.id] = !f.open[d.id]; renderPage(); },
-  'fuzz-case'(d) { const f = F(); f.selected = f.selected === d.id ? null : d.id; renderPage(); },
-  'fuzz-only-problems'() { const f = F(); f.onlyProblems = !f.onlyProblems; renderPage(); },
+  'fuzz-toggle'(d) { const f = F(); f.open[d.id] = !f.open[d.id]; renderPage('fuzz'); },
+  'fuzz-case'(d) { const f = F(); f.selected = f.selected === d.id ? null : d.id; renderPage('fuzz'); },
+  'fuzz-only-problems'() { const f = F(); f.onlyProblems = !f.onlyProblems; renderPage('fuzz'); },
   'fuzz-curl'(d, el) { const c = findCase(d.id); if (c) { copyText(toCurl(c.wire)); flashDone(el); } },
   'fuzz-save'(d) { saveCase(d.id); },
 };
@@ -58,7 +59,7 @@ async function startFuzz() {
   await Promise.all([...new Set(locs.map((l) => l.p))].map(ensureProjectSpecs));
   const env = f.envId ? locs[0].p.envs.find((e) => e.id === f.envId) : null;
   Object.assign(f, { running: true, stop: false, results: [], selected: null, open: {}, skipped: [], progress: { done: 0, total: 0 } });
-  renderPage();
+  renderPage('fuzz');
   for (const loc of locs) {
     if (f.stop) break;
     if (loc.r.method === 'DELETE' && !f.includeDelete) { f.skipped.push(`${loc.r.name}: DELETE (tick "Include DELETE requests")`); continue; }
@@ -75,7 +76,7 @@ async function startFuzz() {
     f.results.push(group);
     f.open[loc.r.id] = true;
     f.progress.total += cases.length;
-    renderPage();
+    renderPage('fuzz');
     for (const c of cases) {
       if (f.stop) break;
       const res = await send(loc, undefined, { env: env || undefined, sideEffects: false, mutate: c.mutate });
@@ -84,12 +85,12 @@ async function startFuzz() {
         status: res.status ?? null, time: res.time ?? null, error: res.error || null,
         wire: keepWire(res.requestData || {}), response: res.error ? null : { status: res.status, headers: res.headers, body: short(res.body) } });
       f.progress.done++;
-      if (S.page === 'fuzz') renderPage();
+      renderPage('fuzz');
       if (f.delayMs) await new Promise((r) => setTimeout(r, f.delayMs));
     }
   }
   f.running = false;
-  renderPage();
+  renderPage('fuzz');
   const all = f.results.flatMap((g) => g.cases);
   const bad = all.filter((c) => ['server-error', 'accepted', 'auth-open', 'no-response'].includes(c.verdict)).length;
   notify(all.length ? `Fuzzing ${f.stop ? 'stopped' : 'finished'}: ${all.length} cases, ${bad} problem${bad === 1 ? '' : 's'}` : 'Nothing to fuzz: no request matched a spec operation', bad ? 'error' : 'info', 7000);

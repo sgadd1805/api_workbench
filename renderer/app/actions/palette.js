@@ -39,6 +39,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   choice('Layout', 'Request and response side by side', L().split === 'row', () => { L().split = 'row'; }, 'split horizontal columns');
   choice('Layout', 'Request above response (stacked)', L().split === 'column', () => { L().split = 'column'; }, 'split vertical rows');
   toggle('Layout', 'Side panel', () => L().sideOpen, (v) => { L().sideOpen = v; }, 'spec git notes tools right');
+  toggle('Layout', 'Sidebar', () => L().barOpen, (v) => { L().barOpen = v; }, 'left projects icons');
   toggle('Layout', 'Session toolbar', () => L().session, (v) => { L().session = v; }, 'login creds capture accounts');
   toggle('Editor', 'Wrap long lines in editors', () => !!s.editorWrap, (v) => { s.editorWrap = v; }, 'word wrap code body');
 
@@ -83,7 +84,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   }
 
   // ---- Pages, panels and tools
-  page('Requests (close the current page)', () => setPage('request'), 'home main editor');
+  page('Request editor', () => setPage('request'), 'home main');
   page('Settings', act('open-settings'), 'preferences options');
   page('Environments', act('open-envs'), 'variables');
   page('Session test accounts', () => openAccounts(), 'creds logins passwords totp');
@@ -104,7 +105,9 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Variable history', () => openModal({ title: 'Variable history', ok: 'Close', wide: true, fields: [],
     hint: 'Every change to an environment variable on this computer, newest first: extract rules, scripts, captures and edits. Secret values are never kept.',
     html: `<div class="var-history-box">${varChangesHtml(varHistory().slice(0, 300), { showEnv: true })}</div>` }), 'variables who set extract script changes log');
-  for (const [mode, label] of [['projects', 'Projects'], ['current', 'Current (feature groups)'], ['history', 'History']]) page(`Sidebar: ${label}`, act('sidebar-mode', { mode }), 'sidebar left panel', 'Sidebar');
+  for (const [mode, label] of [['projects', 'Projects'], ['current', 'Current work (feature groups)'], ['history', 'History']]) page(`Sidebar: ${label}`, act('sidebar-mode', { mode }), 'sidebar left panel', 'Sidebar');
+  for (const [view, label] of [['git', 'Source control'], ['database', 'Database'], ['run', 'Tasks and logs'], ['tools', 'Tools']]) page(`Sidebar: ${label}`, act('open-view', { view }), 'sidebar left panel view', 'Sidebar');
+  for (const [tab, label] of [['terminal', 'Terminal'], ['logs', 'Logs'], ['runs', 'Runs'], ['network', 'Network'], ['messages', 'Messages']]) page(`Bottom panel: ${label}`, act('panel-tab', { tab }), 'bottom panel', 'Bottom panel');
   for (const [tab, label] of [['spec', 'Spec'], ['git', 'Git'], ['notes', 'Notes'], ['tools', 'Tools']]) page(`Side panel: ${label}`, () => openSide(tab), 'side panel right', 'Side panel');
   for (const [id, label] of TOOLS) page(`Tool: ${label}`, () => sendToTool(id, null), 'tools', 'Tools');
   return items;

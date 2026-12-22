@@ -70,13 +70,13 @@ guide's feature map lists which key covers which feature.
     - Only the items an edit changed go back, so a token or cookie a send stored meanwhile stays.
     - What sends store isn't an undo step.
     - Up to 100 steps.
-- **Current** (sidebar → Current): feature groups for what you're working on. Each holds requests
+- **Current** (Requests view → Current work): feature groups for what you're working on. Each holds requests
   from any project, with notes and a git branch label. *Open all* opens a group as tabs, and ▶ runs
   it as a collection.
 - **Request tabs:** each tab has its own response and send state.
   - Close with × or ⌘W / Ctrl+W, cycle with Ctrl+Tab, and drag to reorder.
   - Open tabs are restored on restart.
-- **History** (sidebar → History): every send, searchable. Proxy-captured traffic appears here too.
+- **History** (Requests view → History): every send, searchable. Proxy-captured traffic appears here too.
   - An entry shows what was sent and what came back. You can reopen it, save it as a request, or
     copy it as cURL.
   - **Send again with one change:** re-send an entry with one header, query parameter or body field
@@ -411,6 +411,17 @@ Choose the protocol in the method dropdown.
   old one. The server isn't something an `api-client.json` can switch on.
 
 ### Workspace
+- **IDE layout:** everything opens as a tab, beside or behind your requests.
+  - The **icons on the left** choose what the sidebar shows: requests (projects, current work and history), source
+    control, database, tasks and logs, or tools. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
+    A number on an icon counts changed files or new flagged log lines.
+  - **Tabs** hold requests and pages alike. Drag to reorder them, middle-click to close, right-click for more.
+  - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
+    divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
+    of it that comes alive when you click it.
+  - The **bottom panel** (Ctrl+J / ⌘J) has the terminal, live logs, recorded runs, the requests sent, and the app's
+    messages.
+  - Open tabs, sides, sidebar view and panel come back when the app restarts.
 - **Layout:** side-by-side or stacked request and response.
   - A resizable side panel with Spec, Git, Notes and Tools. Tools (JWT, Base64, JSON, Diff, Hash,
     Timestamp, Regex, XML …) can pop out into their own window.
@@ -431,8 +442,8 @@ Choose the protocol in the method dropdown.
     - **Hash:** HMAC with a key, and Base64 output.
     - **Regex:** a replace preview, and a table of every match with its groups.
     - **Base64:** a URL-safe (base64url) option.
-  - A status bar shows the project, environment, tasks, proxy, a recording under way and notifications.
-- **Git page** (**Git** in the top bar, or Ctrl+Shift+G): the project's repository, with your own git, its
+  - A status bar shows the branch, environment, tasks, proxy, a recording under way and notifications.
+- **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
   - **Staging** by file, by hunk, or by the lines you click (Shift+click for a range); unified or
@@ -444,6 +455,8 @@ Choose the protocol in the method dropdown.
     branch of the same name. Force push refuses to overwrite commits you haven't fetched.
   - **Conflicts:** take either side, or edit the file and mark it as resolved, then continue or abort.
   - **Stashes:** save, apply, delete.
+  - The changed files, commit message and branches are in the sidebar's source control view, or on the page while the
+    sidebar shows something else.
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
@@ -668,12 +681,14 @@ renderer/
     tasks.js            Task / log state in the renderer
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
+    groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)
-    views/              One render module per region or page
+    views/              One render module per region or page: activity.js (icons, sidebar views), editors.js (tabs, sides),
+                        panel.js (bottom panel), layout.js (request/response split, side panel, status bar)
     actions/            data-action handlers grouped by area
 assets/                 logo.svg (the app's mark) and icon.png (it rendered at 512 px: window and dock icon)
 docs/                   CONFIGURING.md, api-client.schema.json, examples/
@@ -684,7 +699,11 @@ test/                   node:test suites (renderer modules imported directly wit
 
 - **New main-window button:** render it with `data-action="name"` in a `renderer/app/views/`
   module and add a `name` handler to the matching group in `renderer/app/actions/`.
-- **New editor tab:** add it to `REQUEST_TABS` / `TAB_BODIES` in `renderer/app/views/request.js`.
+- **New page:** add its render function to `PAGES` in `renderer/app/views/index.js`, its title and icon to
+  `PAGE_INFO` in views/editors.js, and open it with `setPage('name')`. If its action also reads data, add that action
+  to `PAGE_ACTION` in actions/core.js, so a tab kept from the last start reads it too. Redraw it with
+  `renderPage('name')`, which does nothing while it isn't on screen.
+- **New request tab** (Params, Body …)**:** add it to `REQUEST_TABS` / `TAB_BODIES` in `renderer/app/views/request.js`.
   For other request kinds, use `KIND_TABS` (protocols.js) and `KIND_TAB_BODIES` (views/kinds.js).
   Map its inputs in `ON_INPUT` / `ON_CHANGE` (events.js).
 - **New per-request UI state:** add it to `newTab()` in `store.js` and read it via `activeTab()`.

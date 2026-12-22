@@ -18,7 +18,7 @@ export function accountsPageHtml() {
       ${secret(a, i, 'pass', a.hasPass && !a.clearPass, 'password')}
       ${secret(a, i, 'totp', a.hasTotp && !a.clearTotp, 'TOTP secret (base32, optional)')}
       <button class="btn-ghost small" data-action="account-del" data-idx="${i}" title="Delete account">${icon('close')}</button></div>`).join('');
-  return `<div class="page-head"><button class="btn-ghost small" data-action="close-page">${icon('back')} Back</button><h3>Test accounts</h3></div>
+  return `<div class="page-head"><h3>Test accounts</h3></div>
     <p class="mb-10 hint">These fill the Creds buttons in the toolbar. Passwords and TOTP secrets stay in the main process
       and are stored in a file only your user account can read; leave a field blank to keep what's saved.</p>
     <div class="account-row account-head hint"><span>Env</span><span>Label</span><span>User</span><span>Password</span><span>TOTP secret</span><span></span></div>

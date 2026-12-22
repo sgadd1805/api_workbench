@@ -3,6 +3,7 @@
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentProject, uid } from '../store.js';
+import { showing } from '../groups.js';
 import { activeVars } from '../vars.js';
 import { taskDef, startDef } from '../tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, connectionDef, preflightDef, snapshotDef, DATABASE_FIELDS } from '../database.js';
@@ -17,7 +18,8 @@ const p = () => currentProject();
 const api = () => window.electronAPI;
 const LIST = { database: 'databases', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
 const MAKE = { database: newDatabase, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
-const rerender = () => { if (S.page === 'database') renderPage(); };
+const rerender = () => renderPage('database');
+const toFront = () => (showing('database') ? rerender() : setPage('database')); // chosen in the sidebar
 
 function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '' }); }
 function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
@@ -68,13 +70,13 @@ export function openPreflightFor(t, { restart = false } = {}) {
 
 export const databaseActions = {
   'open-database'() { setPage('database'); return loadTaken(); },
-  'db-select'(d) { select(d.kind, d.id); renderPage(); return loadTaken(); },
+  'db-select'(d) { select(d.kind, d.id); toFront(); return loadTaken(); },
   'db-new'(d) {
     const proj = p(); if (!proj) return;
     const only = proj.databases.length === 1 && d.kind !== 'database' ? { databaseId: proj.databases[0].id } : {};
     const item = MAKE[d.kind](only);
     proj[LIST[d.kind]].push(item); saveDB();
-    select(d.kind, item.id); renderPage(); loadTaken();
+    select(d.kind, item.id); toFront(); loadTaken();
     $('db-name')?.select();
   },
   async 'db-delete'() {
@@ -98,10 +100,10 @@ export const databaseActions = {
     if (!connection) return notify('Choose a connection for this query', 'error');
     await execute(sel.item, (id) => api().dbRun({ id, connection, sql: sel.item.sql, vars: activeVars(proj), limit: D().limit }));
   },
-  'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage(); },
-  'db-rule-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.splice(+d.index, 1); D().result = null; saveDB(); renderPage(); },
-  'db-snap-query-add'() { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.push(newSnapshotQuery()); D().result = null; saveDB(); renderPage(); },
-  'db-snap-query-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.splice(+d.index, 1); D().result = null; saveDB(); renderPage(); },
+  'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage('database'); },
+  'db-rule-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.splice(+d.index, 1); D().result = null; saveDB(); renderPage('database'); },
+  'db-snap-query-add'() { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.push(newSnapshotQuery()); D().result = null; saveDB(); renderPage('database'); },
+  'db-snap-query-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.splice(+d.index, 1); D().result = null; saveDB(); renderPage('database'); },
   'db-snap-list'() { return loadTaken(); },
   async 'db-snap-take'() {
     const sel = selectedDb(), proj = p(); if (sel?.kind !== 'snapshot') return;
@@ -158,7 +160,7 @@ export function onDatabaseInput(el) {
   const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : ['name'];
   if (!allowed.includes(key)) return false;
   sel.item[key] = el.value;
-  if (key === 'name') { const label = document.querySelector('.tasks-list .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
+  if (key === 'name') { const label = document.querySelector(':is(.tasks-list, .side-database) .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
   if (key === 'sql') { const b = document.querySelector('[data-action="db-run"]'); if (b) b.disabled = !el.value.trim() || !sel.item.databaseId; }
   saveDB(); return true;
 }
@@ -166,16 +168,16 @@ export function onDatabaseInput(el) {
 export function onDatabaseChange(el) {
   const st = D(), sel = selectedDb();
   if (el.id === 'db-limit') { st.limit = +el.value; return true; }
-  if (el.id === 'db-taskId') { st.taskId = el.value || null; st.restart = false; st.result = null; renderPage(); return true; }
-  if (el.id === 'db-before' || el.id === 'db-after') { st[el.id.slice(3)] = el.value; st.result = null; renderPage(); return true; }
+  if (el.id === 'db-taskId') { st.taskId = el.value || null; st.restart = false; st.result = null; renderPage('database'); return true; }
+  if (el.id === 'db-before' || el.id === 'db-after') { st[el.id.slice(3)] = el.value; st.result = null; renderPage('database'); return true; }
   if (!sel) return false;
   const snap = /^dbs-(\d+)-queryId$/.exec(el.id);
-  if (snap && sel.kind === 'snapshot') { sel.item.queries[+snap[1]].queryId = el.value; st.result = null; saveDB(); renderPage(); return true; }
+  if (snap && sel.kind === 'snapshot') { sel.item.queries[+snap[1]].queryId = el.value; st.result = null; saveDB(); renderPage('database'); return true; }
   const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') {
     sel.item.rules[+rule[1]][rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
-    st.result = null; saveDB(); renderPage(); return true;
+    st.result = null; saveDB(); renderPage('database'); return true;
   }
-  if (['db-tls', 'db-databaseId'].includes(el.id)) { sel.item[el.id.slice(3)] = el.value; st.result = null; saveDB(); renderPage(); return true; }
+  if (['db-tls', 'db-databaseId'].includes(el.id)) { sel.item[el.id.slice(3)] = el.value; st.result = null; saveDB(); renderPage('database'); return true; }
   return /^db[rs]?-/.test(el.id || '');
 }

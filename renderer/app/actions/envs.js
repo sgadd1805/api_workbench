@@ -8,8 +8,7 @@ import { undoable } from '../undo.js';
 
 export const envActions = {
   'open-envs'() { S.envId = currentProject()?.activeEnv ?? null; setPage('envs'); },
-  'close-page'() { setPage('request'); },
-  'env-open'(d) { S.envId = d.id; renderPage(); },
+  'env-open'(d) { S.envId = d.id; renderPage('envs'); },
   'env-add'() {
     const p = currentProject(); if (!p) return;
     openModal({ title: 'New environment', ok: 'Create', fields: [{ key: 'name', label: 'Name (e.g. dev, staging)' }],
@@ -18,7 +17,7 @@ export const envActions = {
   'env-duplicate'(d) {
     const p = currentProject(), env = p?.envs.find((e) => e.id === d.id); if (!env) return;
     const copy = { ...structuredClone(env), id: uid(), name: env.name + ' copy' };
-    p.envs.push(copy); S.envId = copy.id; saveDB(); renderPage();
+    p.envs.push(copy); S.envId = copy.id; saveDB(); renderPage('envs');
   },
   'env-activate'(d) { const p = currentProject(); if (p) { p.activeEnv = d.id; saveDB(); renderAll(); } },
   'env-delete'(d) {
@@ -39,7 +38,7 @@ export function onNetworkInput(el) {
   if (!env || !field || !(field in env.network)) return false;
   env.network[field] = el.type === 'checkbox' ? el.checked : el.value.trim();
   saveDB();
-  if (el.type === 'checkbox') renderPage();
+  if (el.type === 'checkbox') renderPage('envs');
   return true;
 }
 
@@ -47,7 +46,7 @@ export const networkActions = {
   async 'net-browse'(d) {
     const env = selectedEnv(currentProject()); if (!env) return;
     const path = await window.electronAPI.pickFile({ title: 'Choose file', filters: [...(NET_FILE_FILTERS[d.field] || []), { name: 'All files', extensions: ['*'] }] });
-    if (path) { env.network[d.field] = path; saveDB(); renderPage(); }
+    if (path) { env.network[d.field] = path; saveDB(); renderPage('envs'); }
   },
 };
 
