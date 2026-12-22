@@ -8,6 +8,7 @@ import { renderStatusBar } from '../views/layout.js';
 import { renderMeetings, clock, titleOf, noSound, player, TRACK } from '../views/meetings.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
+import { askTranscribe, loadTranscript, onWhisperChange } from './transcripts.js';
 
 const M = S.meetings, set = () => DB.settings.audio;
 const call = async (name, args) => { const r = await window.electronAPI.meeting(name, args); if (!r.ok) notify(r.error, 'error', 9000); return r; };
@@ -68,7 +69,7 @@ async function end() {
 
 // ---- the list
 let url = '';
-function close() { player.pause(); player.removeAttribute('src'); player.load(); if (url) URL.revokeObjectURL(url); url = ''; M.open = null; }
+function close() { player.pause(); player.removeAttribute('src'); player.load(); if (url) URL.revokeObjectURL(url); url = ''; M.open = null; S.transcripts.open = null; }
 async function listen(id, track, { at = 0, play = true } = {}) {
   const x = M.list.find((m) => m.id === id), t = x.tracks.includes(track) ? track : x.tracks[0];
   const r = await call('read', { id, track: t }); if (!r.ok) return;
@@ -78,6 +79,7 @@ async function listen(id, track, { at = 0, play = true } = {}) {
   player.src = url; renderMeetings();
   if (at) player.currentTime = at;
   if (play) player.play().catch(() => {});
+  if (S.transcripts.open?.id !== id) loadTranscript(id);
 }
 function rename(id) {
   const x = M.list?.find((m) => m.id === id); if (!x) return;
@@ -95,8 +97,9 @@ export const meetingActions = {
     const x = M.list.find((m) => m.id === d.id); if (!x) return;
     openMenu([{ label: 'Rename…', run: () => rename(x.id) },
       ...x.tracks.map((t) => ({ label: x.tracks.length > 1 ? `Export ${TRACK[t].toLowerCase()}…` : 'Export…', hint: M.convert ? 'ogg, mp3, m4a, wav' : 'ogg', run: () => exportAs(x, t) })),
+      { label: x.transcript ? 'Transcribe again…' : 'Transcribe', disabled: !!S.transcripts.job, run: async () => { if (M.open !== x.id) await listen(x.id, 'mix', { play: false }); askTranscribe(x.id); } },
       { label: 'Show in its folder', run: () => call('reveal', { id: x.id }) }, { sep: true },
-      { label: 'Delete…', danger: true, run: () => openModal({ title: `Delete ${titleOf(x)}?`, ok: 'Delete', cancel: true, fields: [], hint: 'The recording is deleted from this computer. This cannot be undone.', onOk: async () => { if (M.open === x.id) close(); if ((await call('remove', { id: x.id })).ok) loadMeetings(); } }) }], el);
+      { label: 'Delete…', danger: true, run: () => openModal({ title: `Delete ${titleOf(x)}?`, ok: 'Delete', cancel: true, fields: [], hint: 'The recording and its transcript are deleted from this computer. This cannot be undone.', onOk: async () => { if (M.open === x.id) close(); if ((await call('remove', { id: x.id })).ok) loadMeetings(); } }) }], el);
   },
 };
 
@@ -104,5 +107,5 @@ export function onMeetingChange(el) {
   if (el.id === 'meet-mic' || el.id === 'meet-computer') { set()[el.id === 'meet-mic' ? 'meetMic' : 'meetComputer'] = el.checked; saveDB(); renderMeetings(); return true; }
   if (el.id === 'meet-mic-id') { set().micId = el.value; saveDB(); return true; }
   if (el.id === 'meet-track') { listen(M.open, el.value, { at: player.currentTime, play: !player.paused }); return true; }
-  return false;
+  return onWhisperChange(el);
 }

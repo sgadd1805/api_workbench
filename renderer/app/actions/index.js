@@ -51,12 +51,13 @@ import { focusGroup } from '../groups.js';
 import { openAccounts } from './accounts.js';
 import { panelActions } from './panel.js';
 import { barActions } from './bar.js';
+import { transcriptActions } from './transcripts.js';
 import { meetingActions } from './meetings.js';
 import { commandActions } from './commands.js';
 import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
-  ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
+  ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions,
   // ---- the tab strips (views/editors.js)
@@ -79,6 +80,7 @@ export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, fo
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
 export { wireBar } from './bar.js';
 export { onCommandsInput, wireCommands, initCommands, followCommands } from './commands.js';
+export { initTranscripts } from './transcripts.js';
 export { initMeetings } from './meetings.js';
 export { onSwaggerInput, onSwaggerChange } from './swagger.js';
 export { onTodoInput, submitTodo } from './todos.js';

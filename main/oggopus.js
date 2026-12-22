@@ -41,6 +41,23 @@ function oggWriter({ serial, preSkip = 312, samples = 960 }) {
   };
 }
 
+// A file's Opus packets, without its two headers. A page that was cut off ends it.
+function packetsOf(file) {
+  const out = []; let part = [], seen = 0;
+  for (let at = 0; at + 27 <= file.length && file.toString('latin1', at, at + 4) === 'OggS';) {
+    const n = file[at + 26]; let from = at + 27 + n, start = from;
+    if (from > file.length) break;
+    for (let i = 0; i < n; i++) {
+      const len = file[at + 27 + i]; if (from + len > file.length) return out;
+      from += len;
+      if (len < 255) { part.push(file.subarray(start, from)); if (seen++ >= 2) out.push(part.length > 1 ? Buffer.concat(part) : part[0]); part = []; start = from; }
+    }
+    if (start < from) part.push(file.subarray(start, from));
+    at = from;
+  }
+  return out;
+}
+
 // The length in seconds, from the last page in the file's tail. preSkip: samples that aren't played.
 function secondsOf(tail, preSkip = 312) {
   for (let at = tail.lastIndexOf('OggS'); at >= 0; at = at ? tail.lastIndexOf('OggS', at - 1) : -1) {
@@ -51,4 +68,4 @@ function secondsOf(tail, preSkip = 312) {
   return 0;
 }
 
-module.exports = { oggWriter, secondsOf, RATE };
+module.exports = { oggWriter, packetsOf, secondsOf, RATE };
