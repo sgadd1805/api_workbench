@@ -3,8 +3,8 @@
 1. `npm version minor` (or `patch`, `major`). It changes `package.json` and makes the tag.
 2. `git push --follow-tags`. The *Installers* workflow builds for Windows, macOS and Linux, tries each build, and puts them in
    a **draft** release.
-3. Read the draft on GitHub, edit its notes and publish it. Only then do installed copies find it, within six hours or at their
-   next start.
+3. Read the draft on GitHub, edit its notes and publish it. Only then do installed copies find it: on **Check now**, or within
+   six hours where looking by itself is turned on (it's off by default).
 
 Keep the `latest*.yml` and `.blockmap` files in the release: the app reads them to update. To take a version back, publish a
 higher one; the app never goes back to a lower number.

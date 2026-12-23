@@ -83,7 +83,7 @@ test('recordings: only its own folders and tracks can be named', (t) => {
 });
 
 test('capture: only for the page and the moment Record was pressed in, and never a camera', () => {
-  let request; const ses = { setPermissionRequestHandler(f) { request = f; }, setPermissionCheckHandler() {} };
+  let request; const ses = { setPermissionRequestHandler(f) { request = f; }, setPermissionCheckHandler() {}, setSpellCheckerLanguages() {}, setSpellCheckerEnabled() {} };
   harden({ on() {} }, { defaultSession: ses });
   const page = (id, url = new URL('../index.html', import.meta.url).href) => ({ id, getURL: () => url });
   const ask = (wc, permission, mediaTypes) => { let got; request(wc, permission, (x) => { got = x; }, { mediaTypes }); return got; };
@@ -100,4 +100,13 @@ test('capture: only for the page and the moment Record was pressed in, and never
   assert.deepEqual(all(page(1)), none, 'too late');
   capture.allow(null);
   assert.deepEqual(all(page(1)), none);
+});
+
+test('spellchecker: off where Chromium would download its dictionary from Google', () => {
+  const calls = [], real = Object.getOwnPropertyDescriptor(process, 'platform');
+  const ses = { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setSpellCheckerLanguages: (l) => calls.push(l), setSpellCheckerEnabled: (on) => calls.push(on) };
+  try {
+    for (const platform of ['win32', 'linux', 'darwin']) { Object.defineProperty(process, 'platform', { ...real, value: platform }); harden({ on() {} }, { defaultSession: ses }); }
+  } finally { Object.defineProperty(process, 'platform', real); }
+  assert.deepEqual(calls, [[], false, [], false]);
 });

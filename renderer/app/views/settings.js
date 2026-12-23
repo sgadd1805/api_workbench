@@ -88,8 +88,8 @@ export function settingsPageHtml() {
       <div class="spec-row"><span class="w-110 hint">AI assistance</span><label><input type="checkbox" id="set-ai" ${s.ai ? 'checked' : ''}/> “Why did this fail?”, “Ask Claude” and “Investigate”</label></div>
       <p class="hint">Off by default. When on, those buttons send the request, response, matching log lines, recent commit messages
         or the login page to Anthropic through your own <code>claude</code> command-line tool, with credentials removed.
-        The installed app asks GitHub for new versions, unless that is off under Updates.
-        Nothing else in the app contacts any service you haven't pointed it at, and there is no telemetry.</p>
+        The app contacts no service you haven't pointed it at, and there is no telemetry. It asks GitHub for new versions
+        only when you press Check now, or by itself if you turn that on under Updates.</p>
       ${s.ai ? `<h4 class="section-title">What Claude is sent</h4>${aiPromptHtml(s.aiPrompt || {})}` : ''}
       ${mcpHtml(s)}
     </div>`;

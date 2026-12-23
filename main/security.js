@@ -8,7 +8,8 @@
 //     the microphone and the computer's sound, for the page and the moment Record was pressed in (capture; main/meetings.js);
 //   - <webview> can't be attached;
 //   - webPreferences for app windows: sandboxed, isolated, no Node, and no spellchecker off macOS
-//     (Chromium's would download dictionaries from Google; macOS uses the system's, offline).
+//     (Chromium's would download dictionaries from Google; macOS uses the system's, offline). A session fetches one as soon
+//     as it's made, whatever its windows say, so its spellchecker is turned off as well.
 const path = require('path');
 const { fileURLToPath } = require('url');
 
@@ -53,6 +54,7 @@ function harden(app, session) {
   // Checks only pass an origin ("file:///"), so the page's own URL decides whether it's an app page.
   const allow = (wc, permission, url) => CLIPBOARD.has(permission) && (isAppPage(wc?.getURL?.()) || isAppPage(url));
   const setup = (ses) => {
+    if (process.platform !== 'darwin') { ses.setSpellCheckerLanguages([]); ses.setSpellCheckerEnabled(false); }
     ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allow(wc, permission, details?.requestingUrl) || (isAppPage(wc?.getURL?.()) && captures(wc, permission, details))));
     // The check also decides whether microphones are listed by name, to choose one. Using one still takes a request.
     ses.setPermissionCheckHandler((wc, permission, origin, details) => allow(wc, permission, origin) || (permission === 'media' && details?.mediaType !== 'video' && isAppPage(wc?.getURL?.())));

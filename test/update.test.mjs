@@ -97,3 +97,17 @@ test('pages shown by the VS Code extension, which has no updater, say who update
   await initUpdates(() => assert.fail('nothing to redraw'));
   assert.deepEqual([updateStatusItem(), updateSettingsHtml()], ['', '']);
 });
+
+test('GitHub is asked for updates only once that is turned on', async () => {
+  const asked = [];
+  globalThis.window = { electronAPI: { updateState: async () => ({ how: 'auto', phase: 'idle', current: '1.0.0', version: null }), onUpdateState() {}, updateAutomatic: (on) => asked.push(on) } };
+  const { initUpdates, setAutoUpdate, updateSettingsHtml } = await import('../renderer/app/update.js');
+  const { DB } = await import('../renderer/app/store.js');
+  delete DB.settings.autoUpdate;
+  await initUpdates(() => {});
+  assert.doesNotMatch(updateSettingsHtml(), /id="set-auto-update" checked/);
+  setAutoUpdate(true);
+  await initUpdates(() => {});
+  assert.match(updateSettingsHtml(), /id="set-auto-update" checked/);
+  assert.deepEqual(asked, [false, true, true]);
+});
