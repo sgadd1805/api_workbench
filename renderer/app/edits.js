@@ -66,6 +66,16 @@ export function track(db = DB) {
 }
 export const markAutomatic = () => { automatic = true; };
 export function resetEdits(db = DB) { base = unitsOf(db); undoStack = []; redoStack = []; automatic = false; }
+// Changes that came from outside (another program sharing the data): not steps here, and steps on the same items go,
+// as undoing one would put back the item as it was before those changes. take() makes the changes. → what it returns
+export function outsideChange(take, db = DB) {
+  const before = unitsOf(db), result = take(), after = unitsOf(db);
+  const keys = new Set(changes(before, after).map((c) => c.key));
+  for (const key of keys) { if (after.has(key)) base?.set(key, after.get(key)); else base?.delete(key); }
+  const untouched = (step) => !step.some((c) => keys.has(c.key));
+  undoStack = undoStack.filter(untouched); redoStack = redoStack.filter(untouched);
+  return result;
+}
 export const canUndo = () => undoStack.length > 0;
 export const canRedo = () => redoStack.length > 0;
 
