@@ -53,8 +53,8 @@ function register(ipcMain) {
     const { filePath, canceled } = await dialog.showSaveDialog({ defaultPath });
     return canceled || !filePath ? null : filePath;
   });
-  ipcMain.handle('open-text-file', async () => {
-    const { filePaths, canceled } = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] });
+  ipcMain.handle('open-text-file', async (_e, extensions = ['json']) => {
+    const { filePaths, canceled } = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: extensions.map((x) => x.toUpperCase()).join(', '), extensions }, { name: 'All files', extensions: ['*'] }] });
     if (canceled || !filePaths[0]) return { ok: false, canceled: true };
     try {
       if (fs.statSync(filePaths[0]).size > MAX_BYTES) return { ok: false, error: 'File is larger than 50 MB' };

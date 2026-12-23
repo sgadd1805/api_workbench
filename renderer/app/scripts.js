@@ -5,14 +5,15 @@
 //   vars.get / vars.set / vars.all  — the active environment (+ runner data); set() is saved to it
 //   log(...), test(name, fn), expect(x).toBe/toEqual/toContain/toBeTruthy, setNextRequest(name)
 //   ctx.uuid(), ctx.now(), ctx.crypto.hmac(algo, key, msg, 'hex'|'base64'), ctx.crypto.sha(algo, msg), ctx.crypto.base64(s)
+// Scripts from Postman keep working: pm.test, pm.expect, pm.environment … (postman-api.js).
 // Scripts and assertions run in a sandboxed worker (script-worker.js): no app API, no network.
-import { workerMain } from './script-worker.js';
+import { WORKER_SOURCE } from './script-worker.js';
 
 export const SCRIPT_TIMEOUT_MS = 5000;
 
 // A Blob URL for the sandbox, so the worker inherits the page's CSP (no network, no remote imports).
 let workerUrl = null;
-const sandboxUrl = () => (workerUrl ||= URL.createObjectURL(new Blob([`(${workerMain.toString()})();`], { type: 'text/javascript' })));
+const sandboxUrl = () => (workerUrl ||= URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' })));
 
 // Assertions (JS expressions over status and body) → [{ expr, ok, err? }], evaluated in the sandbox.
 export function runAssertions(list, status, body, timeoutMs = 2000) {
@@ -47,7 +48,7 @@ export function scriptsFor(loc, phase) {
 export async function runPhase(loc, phase, { request, response, vars }) {
   const out = { request, setVars: {}, tests: [], logs: [], errors: [], next: undefined };
   for (const code of scriptsFor(loc, phase)) {
-    const r = await runScript(code, phase, { request: out.request, response, vars: { ...vars, ...out.setVars } });
+    const r = await runScript(code, phase, { request: out.request, response, vars: { ...vars, ...out.setVars }, name: loc.r.name });
     out.request = r.request || out.request;
     Object.assign(out.setVars, r.setVars || {});
     out.tests.push(...(r.tests || []));

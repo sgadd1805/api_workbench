@@ -186,9 +186,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveBinaryFile: (defaultName, base64) => inv('save-text-file', { defaultName, base64 }),
   readTextFile: (filePath) => inv('read-text-file', filePath),
   openInDefaultApp: (name, data) => inv('open-in-default-app', { name, ...data }),
-  openTextFile: () => inv('open-text-file'),
+  openTextFile: (extensions) => inv('open-text-file', extensions),
   pickSave: (defaultPath) => inv('pick-save', defaultPath),
   pickFile: (opts) => inv('pick-file', opts),
+  // main/importfiles.js: YAML text → { ok, data }; a Bruno collection's folder → { ok, folder, files }
+  importYaml: (text) => inv('import-yaml', text),
+  importBrunoFolder: (folder) => inv('import-bruno-folder', folder),
   // main/fileindex.js: names and text of a folder's files; op: 'open' | 'find' | 'search' | 'children'
   fileIndex: (op, opts) => inv('file-index', { ...opts, op }),
   onFileIndex: (cb) => { ipcRenderer.on('file-index', (_e, m) => cb(m)); },
