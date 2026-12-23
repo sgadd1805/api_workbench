@@ -7,8 +7,9 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
+import { showFailures } from '../shared/failures.js';
 import { followGitlab } from './actions/gitlab.js';
 import { initMenu, followMenu } from './actions/menubar.js';
 import { followRally } from './actions/rally.js';
@@ -33,6 +34,7 @@ import { initOutside } from './outside.js';
 // Don't lose the last 250 ms of edits when the window closes.
 window.addEventListener('beforeunload', () => { if (hasPendingSave()) flushDB(); });
 
+showFailures();
 wireEvents();
 const [{ secretsUnreadable }] = await Promise.all([loadDB(), loadHistory()]);
 if (DB.projects.filter(adoptCookies).length) flushDB(); // cookies from before each had a site (cookies.js)
@@ -62,7 +64,7 @@ initLogWatch();
 initRuns();
 initOtel();
 registerStatusItem(indexStatusItem);
-checkConfig();
+checkConfig().then((offered) => offered || checkOpenFolders());
 registerStatusItem(() => {
   const p = currentProject(); if (!p?.tasks.length) return '';
   const states = p.tasks.map((t) => taskInfo(t.id).state);

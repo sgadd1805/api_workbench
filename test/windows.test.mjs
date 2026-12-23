@@ -9,7 +9,7 @@ import path from 'node:path';
 
 globalThis.window = { electronAPI: { storageSet() {} } };
 const require = createRequire(import.meta.url);
-const { joinPath, relPath, isAbsPath } = await import('../renderer/shared/paths.js');
+const { joinPath, relPath, isAbsPath, samePath } = await import('../renderer/shared/paths.js');
 const { DB, addProject, addFolder, addRequest, newReq, normalizeDB } = await import('../renderer/app/store.js');
 const { toRepo, fromRepo } = await import('../renderer/app/repo.js');
 const { applyConfig, exportConfig } = await import('../renderer/app/config.js');
@@ -27,6 +27,8 @@ test('paths: Windows forms are absolute, joined with backslashes, made relative 
   assert.equal(relPath('C:/code/pets', 'C:\\code\\pets\\certs\\ca.pem'), 'certs/ca.pem');
   assert.equal(relPath('C:\\code\\pets', 'C:\\code\\petshop\\x.proto'), 'C:\\code\\petshop\\x.proto');
   assert.equal(relPath('/work/Pets', '/work/pets/x'), '/work/pets/x', 'macOS / Linux paths stay case-sensitive');
+  assert.ok(samePath('c:\\code\\pets', 'C:/Code/Pets/')); assert.ok(samePath('/work/pets/', '/work/pets'));
+  assert.ok(!samePath('/work/Pets', '/work/pets')); assert.ok(!samePath('C:\\code\\pets', 'C:\\code\\petshop'));
 });
 
 test('request files from a Windows code folder: relative "/" paths, no device names', () => {

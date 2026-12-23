@@ -32,7 +32,9 @@ Put `api-client.json` at the root of the project's code (the folder you'd set as
   is new or changed since it was last applied;
 - from **Project → Apply api-client.json**, or the command palette (⌘K / Ctrl+K → "api-client");
 - from **Import → api-client.json (project setup file)…** for a file anywhere. Its folder becomes
-  the code folder for relative paths.
+  the code folder for relative paths;
+- in the VS Code extension, also when the app opens and a folder open in VS Code has the file at its root and no project
+  uses that folder yet: **Import** on that notice puts it in the project the file names, or a new one.
 
 Before applying, the app lists anything the file would add or change that runs on your computer or
 affects TLS, and waits for you to confirm. That covers task and log-source commands (and their

@@ -943,7 +943,7 @@ cli/
 
 renderer/
   shared/               html.js, json.js, mime.js, highlight.js (syntax colouring), icons.js (SVG icon set), dynvars.js ({{$uuid}} …),
-                        notesview.js, logview.js (shared by windows), diff.js, markdown.js, notify.js
+                        notesview.js, logview.js (shared by windows), diff.js, markdown.js, notify.js, failures.js (errors nothing caught, as notices)
   toolbar/              Session toolbar
   tools/                Tools (side panel / own window)
   app/

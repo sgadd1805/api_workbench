@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveTextFile: (defaultName, content) => inv('save-text-file', { defaultName, content }),
   saveBinaryFile: (defaultName, base64) => inv('save-text-file', { defaultName, base64 }),
   readTextFile: (filePath) => inv('read-text-file', filePath),
+  openFolders: () => inv('open-folders'),
   openInDefaultApp: (name, data) => inv('open-in-default-app', { name, ...data }),
   openTextFile: (extensions) => inv('open-text-file', extensions),
   pickSave: (defaultPath) => inv('pick-save', defaultPath),

@@ -25,6 +25,12 @@ export function relPath(base, file) {
   return inside ? f.slice(b.length + 1) : file;
 }
 
+// The same folder or file, whichever separators and (on Windows) case it is written with.
+export function samePath(a, b) {
+  const norm = (p) => trimEnd(String(p || '').replace(/\\/g, '/'));
+  return isWindowsPath(a) || isWindowsPath(b) ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
+}
+
 // A path from a shared file (api-client.json, request files in the repo) that stays inside the folder it's
 // relative to: not absolute, no ".." segments. Files outside the code folder must be chosen on this computer.
 export const isInsideRel = (p) => !!p && !isAbsPath(p) && !/^[A-Za-z]:/.test(p) && !String(p).split(/[\\/]+/).includes('..');
