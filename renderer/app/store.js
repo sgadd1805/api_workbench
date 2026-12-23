@@ -47,6 +47,10 @@ export const NEW_REQUEST_NAME = 'New request';
 export const DEFAULT_OPTIONS = { timeoutSec: 60, followRedirects: true };
 // split: 'row' (request | response) or 'column' (request above response); ratio: the request panel's share.
 export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', keyFile: '', pfxFile: '', passphrase: '', proxy: '', http2: false };
+// A token source's browser sign-in (oauth.js). clientAuth: how the token request identifies the app: 'body' (client_id and
+// client_secret fields) or 'basic' (an Authorization header). params: [Row], extra parameters for the sign-in page (audience, prompt …).
+export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', scope: '', redirectUri: 'http://localhost:8976/callback', clientAuth: 'body', params: [] };
+export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
 // barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
@@ -158,7 +162,8 @@ export function normalizeDB(db) {
   for (const t of db.todos) { t.text ??= ''; t.done ??= false; t.tickets ||= []; t.createdAt ??= Date.now(); t.doneAt ??= t.done ? t.createdAt : null; }
   db.tokenSources ||= [];
   for (const t of db.tokenSources) {
-    t.method ||= 'POST'; t.url ??= ''; t.headers ||= []; t.body ||= { type: 'raw', text: '' }; t.body.form ||= []; t.tokenPath ||= 'access_token';
+    t.method ||= 'POST'; t.url ??= ''; t.headers ||= []; t.body ||= { type: 'raw', text: '' }; t.body.form ||= []; t.tokenPath ||= 'access_token'; t.kind ||= 'request';
+    if (t.kind === 'browser') t.oauth = oauthFields(t.oauth);
   }
   for (const n of db.notes) { n.title ??= ''; n.body ??= ''; n.tags ||= []; n.projectId ??= null; n.updatedAt ??= n.createdAt ?? Date.now(); }
   if (db === DB) pruneFeatures();

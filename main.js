@@ -40,6 +40,7 @@ for (const mod of [
   require('./main/folders'),
   require('./main/har'),
   require('./main/login'),
+  require('./main/oauth'),
   require('./main/accounts'),
   require('./main/claude'),
   require('./main/files'),

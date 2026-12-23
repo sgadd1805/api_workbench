@@ -8,6 +8,7 @@ import { activeVars } from '../vars.js';
 import { parseCsv, requestsInScope, runCollection, toJUnit, scopeLabel, varsUsed, scopeOf } from '../runner.js';
 import { renderPage } from '../views/index.js';
 import { setPage, attachValidation } from './core.js';
+import { signInForRun } from './tokens.js';
 
 const R = () => S.runner;
 
@@ -30,6 +31,7 @@ export const runnerActions = {
     const scope = scopeOf(r.scopeKey || document.getElementById('run-scope')?.value);
     const locs = requestsInScope(scope);
     if (!locs.length) return notify('Nothing to run there', 'error');
+    if (!(await signInForRun(locs)) || r.running) return;
     const env = r.envId ? locs[0].p.envs.find((e) => e.id === r.envId) : null;
     Object.assign(r, { running: true, stop: false, results: [], label: scopeLabel(scope), overrides: {}, paused: null, pauseNext: false, at: null });
     renderPage('runner');
