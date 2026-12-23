@@ -13,6 +13,8 @@ const { validateSchema } = await import('../renderer/app/openapi/schema.js');
 
 test('the example validates; typos and bad values are reported', () => {
   assert.deepEqual(validateSchema(schema, example, { root: schema }), []);
+  const signIn = { version: 1, tokenSources: [{ name: 'S', url: 'u', signIn: { authUrl: 'a', clientId: 'c', clientAuth: 'basic', params: { audience: 'x' } } }] };
+  assert.deepEqual(validateSchema(schema, signIn, { root: schema }), []);
   const bad = structuredClone(example);
   bad.folders[1].requests[0].assertion = ['status === 200'];
   bad.folders[0].requests[0].method = 'FETCH';
@@ -205,4 +207,16 @@ test('riskyChanges: commands, scripts and TLS settings a file would change; re-a
   fresh();
   assert.ok(riskyChanges(example, { codeFolder: '/work/pets' }).some((c) => c.what === 'Task' && c.before === '' && c.after === example.tasks[0].command));
   assert.deepEqual(riskyChanges({ requests: [{ name: 'a', url: 'http://x' }] }), []);
+});
+
+test('gRPC: "proto": "" asks the server for its methods, and exports that way; left out, a chosen file stays', () => {
+  fresh();
+  const cfg = (grpc) => ({ project: { name: 'G' }, requests: [{ name: 'g', kind: 'grpc', url: 'grpc://localhost:1', grpc: { service: 's', method: 'm', ...grpc } }] });
+  const apply = (grpc) => applyConfig(cfg(grpc), { codeFolder: '/work/g' }).project;
+  assert.equal(apply({}).requests[0].grpc.protoFile, '');
+  assert.equal(apply({ proto: 'x.proto' }).requests[0].grpc.protoFile, '/work/g/x.proto');
+  assert.equal(apply({}).requests[0].grpc.protoFile, '/work/g/x.proto');
+  const p = apply({ proto: '' });
+  assert.equal(p.requests[0].grpc.protoFile, '');
+  assert.equal(exportConfig(p).config.requests[0].grpc.proto, '');
 });

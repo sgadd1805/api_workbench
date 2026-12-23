@@ -27,7 +27,7 @@ export const loadActions = {
     const l = L(), loc = l.reqId && findReq(l.reqId); if (!loc) return;
     const auth = effectiveAuth(loc);
     let token;
-    try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p)).token; } catch (err) { return notify(err.message, 'error'); }
+    try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
     const { missingVars, ...request } = buildRequest(loc, { token });
     if (missingVars.length) notify(`{{${missingVars.join('}}, {{')}}} not defined — sent as written`, 'error');
     Object.assign(l, { runId: uid(), running: true, done: 0, stats: null });

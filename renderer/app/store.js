@@ -15,7 +15,7 @@
 // Note: { id, title, body (Markdown), tags: [string] (lower case, no '#'), projectId | null (null = not tied to a project), createdAt, updatedAt }
 // Feature: { id, name, notes, branch, done, collapsed, createdAt, requestIds: [requestId] }
 //          (the sidebar's Current view: requests being worked on, grouped by feature, across projects)
-// Project: { id, name, auth, cookies: 'a=1; b=2', activeEnv: envId | null,
+// Project: { id, name, auth, cookieJar: [Cookie] (shared/cookies.js), cookies: 'a=1; b=2' (from before cookies had a site; cookies.js), activeEnv: envId | null,
 //            envs: [{ id, name, vars: [Row], loginUrls: [Row] (k = label, v = URL; the Session toolbar's Login picker),
 //                     network: NETWORK_DEFAULTS (TLS / client certificate / proxy / HTTP/2; see main/network.js) }], folders: [{ id, name, auth, requests }], requests: [Request],
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
@@ -29,7 +29,8 @@
 //                    file?: path of the file sent as the body (binary) },
 //                    (multipart rows: { k, v, on, file?: true → v is a file path, type?: its Content-Type };
 //                     file paths are absolute, or relative to the project's code folder; main/http.js reads them when sending)
-//            auth: { type: 'inherit' | 'none' | 'bearer' | 'basic' | 'token', token?, user?, pass?, sourceId? (tokens.js) },
+//            auth: { type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey' | 'aws' | 'digest' | 'ntlm' | 'token', sourceId? (tokens.js),
+//                    and the fields of its type (auth.js AUTH_FIELDS): token?, user?, pass?, name?, in?, region?, service?, domain? },
 //            assertions: [string],
 //            chain: [Row]  (k = response path, v = target: 'bearer' or a variable name),
 //            options: { timeoutSec, followRedirects },
@@ -40,12 +41,17 @@
 
 import { recordVar } from './varlog.js';
 import { AWS_DEFAULTS } from './aws.js';
+import { mergeDB, updateInPlace, same } from '../shared/merge.js';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const NEW_REQUEST_NAME = 'New request';
 export const DEFAULT_OPTIONS = { timeoutSec: 60, followRedirects: true };
 // split: 'row' (request | response) or 'column' (request above response); ratio: the request panel's share.
 export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', keyFile: '', pfxFile: '', passphrase: '', proxy: '', http2: false };
+// A token source's browser sign-in (oauth.js). clientAuth: how the token request identifies the app: 'body' (client_id and
+// client_secret fields) or 'basic' (an Authorization header). params: [Row], extra parameters for the sign-in page (audience, prompt …).
+export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', scope: '', redirectUri: 'http://localhost:8976/callback', clientAuth: 'body', params: [] };
+export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
 // barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
@@ -116,7 +122,25 @@ export async function loadDB() {
 
 let saveTimer = null;
 export function saveDB() { clearTimeout(saveTimer); saveTimer = setTimeout(flushDB, 250); }
-export function flushDB() { clearTimeout(saveTimer); saveTimer = null; window.electronAPI.storageSet({ db: DB }); for (const fn of afterSave) fn(); }
+export function flushDB() { clearTimeout(saveTimer); saveTimer = null; answered(window.electronAPI.storageSet({ db: DB, rev })); for (const fn of afterSave) fn(); }
+
+// Another program sharing the data (the VS Code extension) saved: main/storage.js merges what it changed with this
+// page's data and answers a save with the result. rev: the last such answer taken in here.
+let rev = 0;
+let around = (take) => take(); // see onOutsideChange
+export const syncDB = () => answered(window.electronAPI.storageSync({ db: DB, rev }));
+// fn(take) runs when DB is about to change that way: take() changes it. → [names of items both sides changed]
+export const onOutsideChange = (fn) => { around = fn; };
+async function answered(reply) {
+  const r = await reply;
+  if (!r?.db) return;
+  rev = r.rev;
+  // r.base is what this page sent; edits made since then stay.
+  const { db, conflicts } = mergeDB(r.base, DB, r.db);
+  const all = [...new Set([...r.conflicts, ...conflicts])];
+  if (!same(DB, db)) around(() => { updateInPlace(DB, db); normalizeDB(DB); if (S.tabs.some((t) => !findReq(t.id))) dropMissingSelection(); return all; });
+  else if (all.length) around(() => all);
+}
 const afterSave = [];
 export const onAfterSave = (fn) => afterSave.push(fn); // e.g. repo auto-sync (repo.js)
 export const hasPendingSave = () => saveTimer !== null;
@@ -139,14 +163,15 @@ export function normalizeDB(db) {
   for (const t of db.todos) { t.text ??= ''; t.done ??= false; t.tickets ||= []; t.createdAt ??= Date.now(); t.doneAt ??= t.done ? t.createdAt : null; }
   db.tokenSources ||= [];
   for (const t of db.tokenSources) {
-    t.method ||= 'POST'; t.url ??= ''; t.headers ||= []; t.body ||= { type: 'raw', text: '' }; t.body.form ||= []; t.tokenPath ||= 'access_token';
+    t.method ||= 'POST'; t.url ??= ''; t.headers ||= []; t.body ||= { type: 'raw', text: '' }; t.body.form ||= []; t.tokenPath ||= 'access_token'; t.kind ||= 'request';
+    if (t.kind === 'browser') t.oauth = oauthFields(t.oauth);
   }
   for (const n of db.notes) { n.title ??= ''; n.body ??= ''; n.tags ||= []; n.projectId ??= null; n.updatedAt ??= n.createdAt ?? Date.now(); }
   if (db === DB) pruneFeatures();
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
@@ -225,17 +250,6 @@ function dropMissingSelection() {
 
 export function deleteProject(id) { DB.projects = DB.projects.filter((p) => p.id !== id); dropMissingSelection(); }
 export function deleteFolder(p, id) { p.folders = p.folders.filter((f) => f.id !== id); dropMissingSelection(); }
-
-// The project dialog edits auth as one "token" field: a bearer token, or "user:pass" for basic.
-export function projectAuthFromForm(type, token, sourceId = '') {
-  if (type === 'bearer') return { type: 'bearer', token };
-  if (type === 'token') return { type: 'token', sourceId };
-  if (type === 'basic') { const [user, ...pass] = token.split(':'); return { type: 'basic', user, pass: pass.join(':') }; }
-  return { type: 'none' };
-}
-export function projectAuthToForm(auth) {
-  return auth?.token || (auth?.user ? auth.user + ':' + auth.pass : '');
-}
 
 // ---- requests
 export function newReq(fields) {

@@ -1,5 +1,6 @@
 // Checking a request (as it would be sent) and its response against an operation.
 // Issues: [{ level: 'error' | 'warning', where: 'query.limit' | 'body.items[0].id' | 'status' | …, message }]
+import { comingAuthorization } from '../auth.js';
 import { deref } from './spec.js';
 import { validateSchema, typeOf } from './schema.js';
 
@@ -127,11 +128,11 @@ function validateRequestBody(root, op, wire) {
 function checkSecurity(analysis, op, wire, query, cookies) {
   const reqs = op.security ?? analysis.security;
   if (!reqs?.length || reqs.some((r) => !Object.keys(r).length)) return []; // [] or an empty alternative = no auth needed
-  const auth = headerGet(wire.headers, 'authorization') || '';
+  const auth = headerGet(wire.headers, 'authorization') || comingAuthorization(wire);
   const satisfied = (name) => {
     const scheme = deref(analysis.doc, analysis.securitySchemes[name]);
     if (!scheme) return true;
-    if (scheme.type === 'apiKey') return scheme.in === 'query' ? query.has(scheme.name) : scheme.in === 'cookie' ? cookies.has(scheme.name) : headerGet(wire.headers, scheme.name) !== undefined;
+    if (scheme.type === 'apiKey') return scheme.in === 'query' ? query.has(scheme.name) : scheme.in === 'cookie' ? cookies.has(scheme.name) : headerGet(wire.headers, scheme.name) !== undefined || (/^authorization$/i.test(scheme.name) && !!auth);
     if (scheme.type === 'basic' || (scheme.type === 'http' && /^basic$/i.test(scheme.scheme))) return /^Basic\s/i.test(auth);
     if (scheme.type === 'http') return new RegExp(`^${scheme.scheme}\\s`, 'i').test(auth);
     return /^Bearer\s/i.test(auth); // oauth2, openIdConnect

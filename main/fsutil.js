@@ -23,4 +23,12 @@ function replaceFile(file, data, { mode, rename = fs.renameSync } = {}) {
   try { fs.rmSync(tmp, { force: true }); } catch { /* left for the next save */ }
 }
 
-module.exports = { replaceFile };
+// Tells whether a file is still as this process last read or wrote it (another program sharing the data folder, the
+// VS Code extension, may have saved it). mark(): it is now.
+function fileStamp(file) {
+  const now = () => { try { const s = fs.statSync(file, { bigint: true }); return `${s.ino}:${s.size}:${s.mtimeNs}`; } catch { return null; } };
+  let last = null;
+  return { mark() { last = now(); }, changed() { const s = now(); return s !== null && s !== last; } };
+}
+
+module.exports = { replaceFile, fileStamp };

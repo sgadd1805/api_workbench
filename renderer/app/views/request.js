@@ -1,6 +1,7 @@
 import { $, esc } from '../../shared/html.js';
 import { isJson } from '../../shared/json.js';
-import { DB, S, activeTab, kindOf } from '../store.js';
+import { DB, S, activeTab, kindOf, currentProject } from '../store.js';
+import { activeVars, resolve } from '../vars.js';
 import { showing } from '../groups.js';
 import { queryRows } from '../query.js';
 import { kvRows } from './kv.js';
@@ -11,9 +12,9 @@ import { langFor } from '../../shared/highlight.js';
 import { KIND_CHOICES, KIND_TABS, isLive, isStreaming } from '../protocols.js';
 import { KIND_TAB_BODIES } from './kinds.js';
 import { icon } from '../../shared/icons.js';
+import { AUTH_FIELDS, AUTH_LABELS, authFieldsHtml } from '../auth.js';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-const AUTH_TYPES = [['inherit', 'inherit'], ['none', 'none'], ['bearer', 'bearer'], ['basic', 'basic'], ['token', 'token source']];
 const BODY_TYPES = [['none', 'none'], ['raw', 'raw'], ['json', 'JSON'], ['form', 'form (urlencoded)'], ['multipart', 'multipart (form-data)'], ['binary', 'file']];
 
 // Multipart rows: like key/value rows (same data-list, so actions/rows.js edits them), plus a text / file switch
@@ -53,7 +54,8 @@ function scriptsHtml(r) {
       <code>request</code> {method, url, headers, body} (editable before sending) · <code>response</code> {status, headers, body, json(), header(name)} ·
       <code>vars.get(n)</code> / <code>vars.set(n, v)</code> (saved to the active environment) · <code>log(…)</code> ·
       <code>test(name, () => …)</code> with <code>expect(x).toBe(y)</code> · <code>ctx.crypto.hmac('SHA-256', key, msg)</code>, <code>ctx.uuid()</code>, <code>ctx.now()</code> ·
-      <code>ctx.setNextRequest(name)</code> in the collection runner. Scripts may <code>await</code>; each has 5 s. Project-wide scripts (Project settings) run first.</div></details>
+      <code>ctx.setNextRequest(name)</code> in the collection runner. Scripts may <code>await</code>; each has 5 s. Project-wide scripts (Project settings) run first.
+      Postman's <code>pm.test</code>, <code>pm.expect</code>, <code>pm.environment</code>, <code>pm.request</code> and <code>pm.response</code> work too; <code>pm.sendRequest</code> and <code>require()</code> don't.</div></details>
     <label class="hint">Before sending</label>
     ${codeEditorHtml({ id: 'script-pre', value: r.scripts.pre, lang: 'js', rows: 5, placeholder: "request.headers['X-Signature'] = await ctx.crypto.hmac('SHA-256', vars.get('secret'), request.body);" })}
     <label class="mt-6 block hint">After the response</label>
@@ -90,10 +92,9 @@ const TAB_BODIES = {
     const note = NOTES[r.body.type] ? `<p class="mt-6 hint">${esc(NOTES[r.body.type])}</p>` : '';
     return `<div class="mb-6">${radios}</div>${editor}${note}`;
   },
-  auth: (r) => `<select id="auth-type">${AUTH_TYPES.map(([t, label]) => `<option value="${t}" ${r.auth.type === t ? 'selected' : ''}>${label}</option>`).join('')}</select>
+  auth: (r) => `<select id="auth-type">${Object.entries(AUTH_LABELS).map(([t, label]) => `<option value="${t}" ${r.auth.type === t ? 'selected' : ''}>${label}</option>`).join('')}</select>
       ${r.auth.type === 'token' ? tokenAuthHtml(r.auth) : ''}
-      ${r.auth.type === 'bearer' ? `<div class="mt-6"><input type="text" id="auth-token" class="w-full" placeholder="token or {{variable}}" value="${esc(r.auth.token || '')}"/></div>` : ''}
-      ${r.auth.type === 'basic' ? `<div class="mt-6 row gap-6"><input type="text" id="auth-user" placeholder="user" value="${esc(r.auth.user || '')}"/><input type="password" id="auth-pass" placeholder="pass" value="${esc(r.auth.pass || '')}"/></div>` : ''}
+      ${AUTH_FIELDS[r.auth.type] ? authFieldsHtml(r.auth, resolve(r.url, activeVars(currentProject()))) : ''}
       ${r.auth.type === 'inherit' ? '<p class="mt-6 hint">Uses the folder\'s auth, else the project\'s (project ⋯ menu).</p>' : ''}`,
   more: (r) => `<h4 class="section-title">Extract</h4>${TAB_BODIES.extract(r)}
     <h4 class="mt-14 section-title">Assertions</h4>${TAB_BODIES.assert(r)}

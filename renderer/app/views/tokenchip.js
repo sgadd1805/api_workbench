@@ -16,8 +16,8 @@ export function tokenChipHtml(r) {
   const token = bearerOf(wire.headers);
   if (auth.type === 'token' && !token) {
     const src = tokenSource(auth.sourceId);
-    return `<div class="token-chip"><span>🔑</span> ${src ? `Token from <b>${esc(src.name)}</b> — fetched when you send` : '<span class="assert-fail">token source missing</span>'}
-      ${src ? '<button class="link-btn" data-action="token-refresh">Fetch now</button>' : ''}</div>`;
+    return `<div class="token-chip"><span>🔑</span> ${src ? `Token from <b>${esc(src.name)}</b> — ${src.kind === 'browser' ? 'you sign in when you send' : 'fetched when you send'}` : '<span class="assert-fail">token source missing</span>'}
+      ${src ? `<button class="link-btn" data-action="token-refresh">${src.kind === 'browser' ? 'Sign in now' : 'Fetch now'}</button>` : ''}</div>`;
   }
   if (!token) return '';
   const info = inspectToken(token);

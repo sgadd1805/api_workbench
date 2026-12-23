@@ -1,12 +1,12 @@
 // Editor tabs and response views for the other request kinds (renderer/app/protocols.js):
-// GraphQL Query / Variables with a schema explorer, gRPC Message / Proto, WebSocket Message,
+// GraphQL Query / Variables with a schema explorer, gRPC Message / Method, WebSocket Message,
 // and the live stream log that replaces the response for WebSocket and SSE.
 import { esc } from '../../shared/html.js';
 import { prettyJson, isJson } from '../../shared/json.js';
 import { highlight } from '../../shared/highlight.js';
 import { S, activeTab } from '../store.js';
 import { codeEditorHtml } from '../editor.js';
-import { gqlSchemas, typeName, grpcDescriptions, grpcMethod } from '../protocols.js';
+import { gqlSchemas, typeName, grpcDescription, grpcMethod } from '../protocols.js';
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '.' + String(t % 1000).padStart(3, '0');
 
@@ -57,25 +57,31 @@ export const KIND_TAB_BODIES = {
         <div class="mt-6 spec-row"><button class="btn-primary small" data-action="ws-send" ${open ? '' : 'disabled'} title="${/^Mac/.test(navigator.platform) ? '⌘Enter' : 'Ctrl+Enter'} while typing">Send message</button>
         <span class="hint">${open ? 'Connected' : 'Connect first'} · {{variables}} are resolved when sending</span></div>`;
     }
-    const m = grpcMethod(r.grpc);
+    const m = grpcMethod(r);
     return `${codeEditorHtml({ id: 'body-text', value: r.body.text, lang: 'json', rows: 10, placeholder: '{ "id": "42" }' })}
       <div class="mt-6 spec-row">${m ? `<button class="btn-ghost small" data-action="grpc-template" title="Replace with an empty ${esc(m.requestType || 'message')}">Template</button>
-        <span class="hint">${esc(m.requestType || '')}${m.requestStream ? ' (client stream: send a JSON array of messages)' : ''} → ${esc(m.responseType || '')}${m.responseStream ? ' (stream)' : ''}</span>` : '<span class="hint">Load the .proto on the Proto tab to pick a method and get a template.</span>'}</div>`;
+        <span class="hint">${esc(m.requestType || '')}${m.requestStream ? ' (client stream: send a JSON array of messages)' : ''} → ${esc(m.responseType || '')}${m.responseStream ? ' (stream)' : ''}</span>` : '<span class="hint">Load the methods on the Method tab to pick one and get a template.</span>'}</div>`;
   },
   proto(r) {
-    const g = r.grpc || {}, d = grpcDescriptions.get(g.protoFile);
+    const g = r.grpc || {}, d = grpcDescription(r);
     const services = d?.services || [];
     const svc = services.find((s) => s.name === g.service);
-    return `<label class="hint" for="grpc-proto">.proto file</label>
-      <div class="spec-row"><input type="text" id="grpc-proto" value="${esc(g.protoFile || '')}" placeholder="/path/to/service.proto" spellcheck="false" class="grow"/>
-        <button class="btn-ghost small" data-action="grpc-browse">Browse…</button><button class="btn-primary small" data-action="grpc-describe">Load</button></div>
-      <label class="hint" for="grpc-includes">Import paths (for imports of other .proto files; comma or newline separated)</label>
-      <input type="text" id="grpc-includes" value="${esc(g.includeDirs || '')}" spellcheck="false" class="w-full"/>
+    const file = !!g.protoFile;
+    const loaded = !file && d?.services ? `${services.length} service${services.length === 1 ? '' : 's'} from <code>${esc(d.address)}</code>, loaded ${new Date(d.at).toLocaleTimeString()}`
+      : 'Load asks the server in the URL box which methods it has, with this request\'s metadata and auth. The server needs reflection turned on.';
+    return `<label class="hint" for="grpc-proto">.proto file (leave empty to ask the server)</label>
+      <div class="spec-row"><input type="text" id="grpc-proto" value="${esc(g.protoFile || '')}" placeholder="Empty: ask the server" spellcheck="false" class="grow"/>
+        <button class="btn-ghost small" id="grpc-clear" data-action="grpc-use-server" title="Ask the server instead of using a file" ${file ? '' : 'hidden'}>Clear</button>
+        <button class="btn-ghost small" data-action="grpc-browse">Browse…</button><button class="btn-primary small" id="grpc-load" data-action="grpc-describe">${file ? 'Load file' : 'Load from server'}</button></div>
+      <div id="grpc-from-file" ${file ? '' : 'hidden'}><label class="hint" for="grpc-includes">Import paths (for imports of other .proto files; comma or newline separated)</label>
+        <input type="text" id="grpc-includes" value="${esc(g.includeDirs || '')}" spellcheck="false" class="w-full"/></div>
+      <p class="hint" id="grpc-from-server" ${file ? 'hidden' : ''}>${loaded}</p>
       ${d?.error ? `<p class="error-text">${esc(d.error)}</p>` : ''}
+      ${d?.skipped?.length ? `<p class="warn-text">Left out: ${d.skipped.map(esc).join(' · ')}</p>` : ''}
       ${services.length ? `<div class="mt-8 spec-row">
         <label class="hint" for="grpc-service">Service</label><select id="grpc-service">${services.map((s) => `<option ${s.name === g.service ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
         <label class="hint" for="grpc-method">Method</label><select id="grpc-method">${(svc?.methods || []).map((m) => `<option value="${esc(m.name)}" ${m.name === g.method ? 'selected' : ''}>${esc(m.name)}${m.requestStream || m.responseStream ? ` (${m.requestStream ? 'client' : ''}${m.requestStream && m.responseStream ? '/' : ''}${m.responseStream ? 'server' : ''} stream)` : ''}</option>`).join('')}</select></div>`
-        : g.service ? `<p class="hint">Calls <code>${esc(g.service)}/${esc(g.method)}</code>. Load the file to change it.</p>` : ''}
+        : g.service ? `<p class="hint">Calls <code>${esc(g.service)}/${esc(g.method)}</code>. Load to change it.</p>` : ''}
       <p class="mt-8 hint">Address in the URL box: <code>grpc://host:port</code> (plaintext) or <code>grpcs://host:port</code> (TLS, using the environment's network settings).
         Metadata comes from the Metadata tab and auth; responses map gRPC status codes to HTTP ones (NOT_FOUND → 404, UNAVAILABLE → 503 …) so assertions and the runner work.</p>`;
   },

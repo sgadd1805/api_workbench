@@ -5,12 +5,14 @@
 // features, tasks, log sources, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
-import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
+import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
+import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
 import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS } from './fakes.js';
+import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
@@ -24,6 +26,7 @@ const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
 const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
 const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'];
+const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
 const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
 
@@ -103,7 +106,7 @@ function applyRequest(r, c, codeFolder, warnings) {
   }
   if (c.ws) r.ws = { message: typeof c.ws.message === 'string' ? c.ws.message : JSON.stringify(c.ws.message ?? '', null, 2) };
   if (c.grpc) {
-    r.grpc = { protoFile: c.grpc.proto ? join(codeFolder, c.grpc.proto) : r.grpc?.protoFile || '', includeDirs: (c.grpc.includeDirs || []).map((d) => join(codeFolder, d)).join(', '), service: c.grpc.service || '', method: c.grpc.method || '' };
+    r.grpc = { protoFile: c.grpc.proto ? join(codeFolder, c.grpc.proto) : c.grpc.proto === '' ? '' : r.grpc?.protoFile || '', includeDirs: (c.grpc.includeDirs || []).map((d) => join(codeFolder, d)).join(', '), service: c.grpc.service || '', method: c.grpc.method || '' };
     if (c.grpc.message !== undefined) r.body = { type: 'json', text: jsonText(c.grpc.message), form: [] };
   }
   if (c.snapshot) {
@@ -123,6 +126,7 @@ function applyTokenSource(c, count) {
   if (c.headers) t.headers = rows(c.headers);
   const body = bodyFrom(c); if (body) t.body = body;
   if (c.tokenPath) t.tokenPath = c.tokenPath;
+  if (c.signIn) { t.kind = 'browser'; t.oauth = oauthFields({ ...t.oauth, ...pick(c.signIn, SIGN_IN_KEYS), ...(c.signIn.params && { params: rows(c.signIn.params) }) }); }
 }
 
 function applySettings(c) {
@@ -260,7 +264,6 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   const auth = authFrom(pc.auth); if (auth) p.auth = auth;
   if (pc.correlation !== undefined) p.correlation = !!pc.correlation;
   if (pc.traceUrl !== undefined) p.traceUrl = pc.traceUrl;
-  if (pc.cookies !== undefined) p.cookies = pc.cookies;
   if (pc.scripts) p.scripts = { pre: pc.scripts.pre || '', post: pc.scripts.post || '' };
   const repoDirOk = pc.repoDir === undefined || pc.repoDir === '' || safeRepoSubdir(pc.repoDir);
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
@@ -394,6 +397,9 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   }
 
   if (cfg.settings) { applySettings(cfg.settings); count('app settings'); }
+  // Last, as cookies without a site need the project's requests to tell which it is.
+  if (typeof pc.cookies === 'string') { p.cookies = pc.cookies; adoptCookies(p); if (p.cookies) warnings.push('project.cookies doesn\'t say which site it is for, so it isn\'t sent yet: write { "api.example.com": "a=1" }, or choose the site in Project → Cookies…'); }
+  else for (const [site, text] of Object.entries(pc.cookies || {})) if (!assignCookies(p, site, text)) warnings.push(`project.cookies: "${site}" isn't a site, such as api.example.com`);
   const accounts = (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
 
   const specs = (cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location)).filter((loc) => !p.specs.some((x) => x.source.location === loc));
@@ -509,15 +515,14 @@ const objOf = (list, { keepDisabled = true } = {}) => {
 const parsed = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
 const isVarRef = (s) => !s || /^\s*\{\{[^}]+\}\}\s*$/.test(s);
 
-// Auth without literal secrets: a bearer token or password that isn't a {{variable}} becomes "".
+// Auth without literal secrets: a token, password or key that isn't a {{variable}} becomes "".
 function authOut(a, warnings, where) {
   if (!a || a.type === 'inherit') return undefined;
   if (a.type === 'none') return 'none';
   if (a.type === 'token') return { type: 'token', source: DB.tokenSources.find((t) => t.id === a.sourceId)?.name || '' };
-  const out = { type: a.type };
-  if (a.type === 'bearer') { out.token = isVarRef(a.token) ? a.token || '' : ''; if (!isVarRef(a.token)) warnings.push(`${where}: a literal bearer token was left out; use {{variable}}`); }
-  if (a.type === 'basic') { out.user = a.user || ''; out.pass = isVarRef(a.pass) ? a.pass || '' : ''; if (!isVarRef(a.pass)) warnings.push(`${where}: a literal password was left out; use {{variable}}`); }
-  return out;
+  const { auth, dropped } = withoutSecrets(a, isVarRef), always = { bearer: ['token'], basic: ['user', 'pass'] }[a.type] || [];
+  for (const what of dropped) warnings.push(`${where}: a literal ${a.type === 'bearer' ? 'bearer token' : what} was left out; use {{variable}}`);
+  return { type: a.type, ...Object.fromEntries((AUTH_FIELDS[a.type] || []).filter((f) => auth[f.key] || always.includes(f.key)).map((f) => [f.key, auth[f.key] || ''])) };
 }
 
 // A subscription's connection parameters: values that look like credentials are left out unless they use a {{variable}}.
@@ -610,6 +615,12 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   noteAuth(p.auth); p.folders.forEach((f) => { noteAuth(f.auth); f.requests.forEach((r) => noteAuth(r.auth)); }); p.requests.forEach((r) => noteAuth(r.auth));
   const sources = DB.tokenSources.filter((t) => sourceIds.has(t.id));
   if (sources.length) cfg.tokenSources = sources.map((t) => {
+    if (t.kind === 'browser') {
+      const signIn = Object.fromEntries(SIGN_IN_KEYS.filter((k) => t.oauth[k] !== OAUTH_DEFAULTS[k]).map((k) => [k, t.oauth[k]]));
+      if (!isVarRef(signIn.clientSecret)) { delete signIn.clientSecret; warnings.push(`Token source "${t.name}": a literal client secret was left out; use {{variable}}`); }
+      if (t.oauth.params.some((x) => x.k)) signIn.params = objOf(t.oauth.params);
+      return { name: t.name, url: t.url, tokenPath: t.tokenPath, signIn };
+    }
     const s = { name: t.name, method: t.method, url: t.url, tokenPath: t.tokenPath };
     if (t.headers?.some((h) => h.k)) s.headers = objOf(t.headers);
     if (t.body?.type === 'form') s.body = { type: 'form', fields: Object.fromEntries(t.body.form.filter((x) => x.k).map((x) => [x.k, x.v])) };

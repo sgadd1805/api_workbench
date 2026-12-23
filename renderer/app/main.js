@@ -1,9 +1,10 @@
 // Main window entry point (index.html).
 import { initLocalHistory } from './actions/localhistory.js';
 import { resetEdits, track } from './edits.js';
+import { adoptCookies } from './cookies.js';
 import { initMcp } from './mcp.js';
 import { $ } from '../shared/html.js';
-import { DB, loadDB, flushDB, hasPendingSave, restoreTabs, currentProject, onAfterSave } from './store.js';
+import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, currentProject, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
 import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
@@ -26,12 +27,14 @@ import { renderAll, onRenderAll, PAGE_NAMES } from './views/index.js';
 import { restoreGroups, showing } from './groups.js';
 import { panelShows, renderPanelHead, refreshPanelLog } from './views/panel.js';
 import { wireEvents } from './events.js';
+import { initOutside } from './outside.js';
 
 // Don't lose the last 250 ms of edits when the window closes.
 window.addEventListener('beforeunload', () => { if (hasPendingSave()) flushDB(); });
 
 wireEvents();
 const [{ secretsUnreadable }] = await Promise.all([loadDB(), loadHistory()]);
+if (DB.projects.filter(adoptCookies).length) flushDB(); // cookies from before each had a site (cookies.js)
 resetEdits(); onAfterSave(() => track()); // undo / redo of edits (edits.js)
 initMcp(); // the MCP server's tools (mcp.js), and the server itself if it's switched on
 await loadTimings(historyEntries());
@@ -86,4 +89,5 @@ initPerf();
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon
+initOutside(); syncDB(); // what was saved while this was starting
 if (await ensureProjectSpecs(currentProject())) renderAll();

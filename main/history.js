@@ -5,7 +5,7 @@
 const { app } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { replaceFile } = require('./fsutil');
+const { replaceFile, fileStamp } = require('./fsutil');
 const { redactHeaders, redactText, secretValues } = require('./secrets');
 
 // Secret values the app holds (saved auth, secret variables, cookies, test-account passwords), removed from
@@ -34,6 +34,9 @@ const cut = (s) => (typeof s === 'string' && s.length > MAX_BODY ? { text: s.sli
 // query fields, bearer tokens, JWTs, private keys, key formats). This session's in-memory entries keep them.
 function trimForDisk(entry, secrets = knownSecrets()) {
   const clean = (s) => (typeof s === 'string' && s ? redactText(s, secrets) : s);
+  // An API key can be under any name, so the entry says which.
+  const key = entry.request?.auth?.type === 'apikey' ? entry.request.auth : null;
+  const url = (u) => (key?.in === 'query' && u ? u.replace(/([?&])([^=&#]*)=[^&#]*/g, (m, sep, k) => (k === encodeURIComponent(key.name) ? `${sep}${k}=[REDACTED]` : m)) : u);
   const req = cut(clean(entry.request?.body));
   const res = entry.response && cut(clean(entry.response.body));
   // Multipart text parts are cleaned as "name=value" pairs, so a secret-named field is caught like a form field.
@@ -45,8 +48,8 @@ function trimForDisk(entry, secrets = knownSecrets()) {
   const parts = Array.isArray(entry.request?.parts) ? { parts: entry.request.parts.map(cleanPart) } : {};
   return {
     ...entry,
-    url: clean(entry.url),
-    request: { ...entry.request, ...parts, headers: redactHeaders(entry.request?.headers), body: req.text, ...(req.truncated && { truncated: true }) },
+    url: clean(url(entry.url)),
+    request: { ...entry.request, ...parts, headers: redactHeaders(entry.request?.headers, key?.in === 'header' ? [key.name] : []), body: req.text, ...(req.truncated && { truncated: true }) },
     response: entry.response && { ...entry.response, headers: redactHeaders(entry.response.headers), body: res.text, ...(res.truncated && { truncated: true }) },
     redacted: true,
   };
@@ -55,8 +58,12 @@ function trimForDisk(entry, secrets = knownSecrets()) {
 function createHistoryStore(file) {
   let entries = null;
   let timer = null;
+  const stamp = fileStamp(file);
+  let unsaved = []; // changes since the last write, to make again on top of what another program saved meanwhile
+  const change = (fn) => { entries = fn(load()).slice(0, MAX_ENTRIES); unsaved.push(fn); persist(); return true; };
   const load = () => {
     if (!entries) {
+      stamp.mark();
       try { entries = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { entries = []; }
       // Files from before bodies were redacted: cleaned once, the first time they're read.
       if (entries.some((e) => !e.redacted)) { entries = entries.map((e) => (e.redacted ? e : trimForDisk(e))); flush(); }
@@ -66,16 +73,21 @@ function createHistoryStore(file) {
   function flush() {
     clearTimeout(timer); timer = null;
     if (!entries) return;
+    if (stamp.changed()) {
+      try { entries = unsaved.reduce((list, fn) => fn(list), JSON.parse(fs.readFileSync(file, 'utf8'))).slice(0, MAX_ENTRIES); } catch { /* unreadable: replaced */ }
+    }
+    unsaved = [];
     fs.mkdirSync(path.dirname(file), { recursive: true });
     replaceFile(file, JSON.stringify(entries));
+    stamp.mark();
   }
   // Writes are batched, since a burst of sends would otherwise rewrite the file each time.
   const persist = () => { clearTimeout(timer); timer = setTimeout(flush, 500); };
   return {
     list: () => load(),
-    append(entry) { load().unshift(trimForDisk(entry)); if (entries.length > MAX_ENTRIES) entries.length = MAX_ENTRIES; persist(); return true; },
-    remove(id) { entries = load().filter((e) => e.id !== id); persist(); return true; },
-    clear() { entries = []; persist(); return true; },
+    append(entry) { const e = trimForDisk(entry); return change((list) => [e, ...list]); },
+    remove: (id) => change((list) => list.filter((e) => e.id !== id)),
+    clear: () => change(() => []),
     flush,
   };
 }

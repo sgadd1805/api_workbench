@@ -42,11 +42,14 @@ const { sealValue, openValue, isSealed } = require('./secrets');
 
 // What the renderer may see.
 const publicView = (a) => ({ id: a.id, env: a.env, label: a.label, user: a.user, hasPass: !!a.pass, hasTotp: !!a.totp });
-const list = async () => (await load()).map(publicView);
+const list = async () => shown((await load()).map(publicView));
+// The accounts the page was last given. One it never saw (added from VS Code since) isn't one it deleted.
+let given = new Set();
+const shown = (accounts) => { given = new Set(accounts.map((a) => a.id)); return accounts; };
 const find = async (id) => (await load()).find((a) => a.id === id);
 
 // edits: [{ id?, env, label, user, pass?, totp? }]. An omitted/empty pass or totp keeps the stored
-// one; `clearPass` / `clearTotp` remove it. Accounts missing from `edits` are deleted.
+// one; `clearPass` / `clearTotp` remove it. Accounts missing from `edits` are deleted, if the page knew them.
 async function save(edits) {
   const old = new Map((await load()).map((a) => [a.id, a]));
   const next = edits.map((e) => {
@@ -60,8 +63,9 @@ async function save(edits) {
       totp: e.clearTotp ? '' : e.totp ? e.totp.replace(/\s+/g, '') : prev.totp || '',
     };
   });
+  for (const a of old.values()) if (!given.has(a.id) && !next.some((n) => n.id === a.id)) next.push(a);
   await write(next);
-  return next.map(publicView);
+  return shown(next.map(publicView));
 }
 
 // For a full backup (renderer/app/backup.js): every account, with passwords and TOTP secrets only when asked.

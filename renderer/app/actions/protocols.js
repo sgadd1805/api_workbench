@@ -5,7 +5,7 @@ import { showing } from '../groups.js';
 import { renderRequestPanel, refreshSendButton, renderResponsePanel, refreshTabBody, renderTabBar, renderSidebar } from '../views/index.js';
 import { isSubscription } from '../subscriptions.js';
 import { streamStatusHtml, streamLogHtml } from '../views/kinds.js';
-import { KIND_TABS, setKind, startStream, stopStream, isLive, isStreaming, sendWsMessage, fetchGraphqlSchema, gqlSchemas, fieldSkeleton, describeProto, grpcMethod, wireStreams } from '../protocols.js';
+import { KIND_TABS, setKind, startStream, stopStream, isLive, isStreaming, sendWsMessage, fetchGraphqlSchema, gqlSchemas, fieldSkeleton, describeGrpc, pickGrpcMethod, grpcMethod, wireStreams } from '../protocols.js';
 
 const loc = () => S.req && findReq(S.req.id);
 
@@ -58,18 +58,25 @@ export const protocolActions = {
     const file = await window.electronAPI.pickFile({ title: 'Choose a .proto file', filters: [{ name: 'Protocol Buffers', extensions: ['proto'] }] });
     const l = loc(); if (!file || !l) return;
     l.r.grpc.protoFile = file; saveDB();
-    await describeProto(l.r); fillTemplate(l.r); refreshTabBody();
+    await loadGrpc(l);
   },
-  async 'grpc-describe'() { const l = loc(); if (!l) return; await describeProto(l.r); fillTemplate(l.r); refreshTabBody(); },
+  async 'grpc-describe'(_d, el) {
+    const l = loc(); if (!l) return;
+    if (el) { el.disabled = true; el.textContent = 'Loading…'; }
+    await loadGrpc(l);
+  },
+  'grpc-use-server'() { const l = loc(); if (!l) return; l.r.grpc.protoFile = ''; l.r.grpc.includeDirs = ''; saveDB(); refreshTabBody(); },
   'grpc-template'() {
-    const l = loc(), m = grpcMethod(l?.r.grpc); if (!m) return;
+    const l = loc(), m = l && grpcMethod(l.r); if (!m) return;
     l.r.body = { type: 'json', text: m.requestStream ? `[\n${m.template}\n]` : m.template, form: [] }; saveDB(); refreshTabBody();
   },
 };
 
+async function loadGrpc(l) { await describeGrpc(l); fillTemplate(l.r); if (loc()?.r === l.r) refreshTabBody(); }
+
 // A freshly picked method gets its message template when the body is still empty.
 function fillTemplate(r) {
-  const m = grpcMethod(r.grpc);
+  const m = grpcMethod(r);
   if (m && (!r.body.text.trim() || r.body.text.trim() === '{}')) r.body = { type: 'json', text: m.requestStream ? `[\n${m.template}\n]` : m.template, form: [] };
   saveDB();
 }
@@ -90,9 +97,17 @@ export function onProtocolChange(el) {
     return true;
   }
   if (el.id === 'gql-sub-over') { subscription(r).over = el.value; saveDB(); refreshTabBody(); return true; }
-  if (el.id === 'grpc-service') { r.grpc.service = el.value; r.grpc.method = ''; describeProto(r).then(() => { fillTemplate(r); refreshTabBody(); }); return true; }
+  if (el.id === 'grpc-service') { r.grpc.service = el.value; pickGrpcMethod(r); fillTemplate(r); refreshTabBody(); return true; }
   if (el.id === 'grpc-method') { r.grpc.method = el.value; fillTemplate(r); refreshTabBody(); return true; }
   return false;
+}
+
+// Follows the .proto file box while typing. In place: re-rendering when it loses focus would swallow the click on Load.
+function showGrpcSource(r) {
+  const file = !!r.grpc.protoFile, by = (id) => document.getElementById(id);
+  by('grpc-load').textContent = file ? 'Load file' : 'Load from server';
+  by('grpc-clear').hidden = by('grpc-from-file').hidden = !file;
+  by('grpc-from-server').hidden = file;
 }
 
 // 'input' handlers. → true if handled.
@@ -109,7 +124,7 @@ export function onProtocolInput(el) {
   const r = l.r;
   const set = { 'gql-query': () => { r.graphql.query = el.value; }, 'gql-vars': () => { r.graphql.variables = el.value; }, 'ws-message': () => { r.ws.message = el.value; },
     'gql-sub-url': () => { subscription(r).url = el.value.trim(); }, 'gql-sub-params': () => { subscription(r).params = el.value; },
-    'grpc-proto': () => { r.grpc.protoFile = el.value.trim(); }, 'grpc-includes': () => { r.grpc.includeDirs = el.value; } }[el.id];
+    'grpc-proto': () => { r.grpc.protoFile = el.value.trim(); showGrpcSource(r); }, 'grpc-includes': () => { r.grpc.includeDirs = el.value; } }[el.id];
   if (!set) return false;
   const was = isSubscription(r);
   set(); saveDB();

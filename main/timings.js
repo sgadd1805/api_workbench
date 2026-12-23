@@ -6,23 +6,29 @@
 const { app } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { replaceFile } = require('./fsutil');
+const { replaceFile, fileStamp } = require('./fsutil');
 
 const MAX_PER_REQUEST = 300;
 
 function createTimingsStore(file) {
   let data = null;
   let timer = null;
+  const stamp = fileStamp(file);
+  let unsaved = []; // changes since the last write, to make again on top of what another program saved meanwhile
+  const change = (fn) => { fn(load()); unsaved.push(fn); persist(); return true; };
   const load = () => {
-    if (!data) { try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { data = {}; } }
+    if (!data) { stamp.mark(); try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { data = {}; } }
     if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
     return data;
   };
   function flush() {
     clearTimeout(timer); timer = null;
     if (!data) return;
+    if (stamp.changed()) { data = null; load(); for (const fn of unsaved) fn(data); }
+    unsaved = [];
     fs.mkdirSync(path.dirname(file), { recursive: true });
     replaceFile(file, JSON.stringify(data));
+    stamp.mark();
   }
   // Writes are batched, since a collection run sends many requests in a row.
   const persist = () => { clearTimeout(timer); timer = setTimeout(flush, 500); };
@@ -31,14 +37,14 @@ function createTimingsStore(file) {
     // sample: [at, ms, status, envId | null]
     append(reqId, sample) {
       if (!reqId || !Array.isArray(sample) || !Number.isFinite(sample[1])) return false;
-      const list = (load()[reqId] ||= []);
-      list.push(sample.slice(0, 4));
-      if (list.length > MAX_PER_REQUEST) list.splice(0, list.length - MAX_PER_REQUEST);
-      persist();
-      return true;
+      return change((all) => {
+        const list = (all[reqId] ||= []);
+        list.push(sample.slice(0, 4));
+        if (list.length > MAX_PER_REQUEST) list.splice(0, list.length - MAX_PER_REQUEST);
+      });
     },
     // An emptied request stays as [] so the renderer doesn't seed it from History again.
-    clear(reqId) { if (reqId) load()[reqId] = []; else data = {}; persist(); return true; },
+    clear: (reqId) => change((all) => { if (reqId) all[reqId] = []; else for (const id of Object.keys(all)) delete all[id]; }),
     flush,
   };
 }

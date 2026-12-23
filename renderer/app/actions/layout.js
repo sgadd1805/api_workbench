@@ -50,7 +50,8 @@ export async function sendToTool(tool, value) {
 // ---- menus
 const IMPORT_ITEMS = () => [
   { label: 'cURL command…', run: () => ACTIONS_REF['import-curl']() },
-  { label: 'Collection file (this app / Postman)…', run: () => ACTIONS_REF['import-collection']() },
+  { label: 'Collection or environment file (this app, Postman, Insomnia, Bruno)…', run: () => ACTIONS_REF['import-collection']() },
+  { label: 'Bruno collection folder…', run: () => ACTIONS_REF['import-bruno']() },
   { sep: true },
   { label: 'OpenAPI spec: find in code folder…', run: () => ACTIONS_REF['specs-find'](), disabled: !currentProject() },
   { label: 'OpenAPI spec: file…', run: () => ACTIONS_REF['specs-add-file'](), disabled: !currentProject() },
@@ -73,6 +74,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Run collection…', run: () => ACTIONS_REF['open-runner']() },
     { label: `Tasks & logs…${p?.tasks.length ? ` (${p.tasks.length})` : ''}`, run: () => ACTIONS_REF['open-tasks']() },
     { label: 'Project settings…', run: () => ACTIONS_REF['project-settings']({ id: p.id }), disabled: !p },
+    { label: `Cookies…${p?.cookieJar.length ? ` (${p.cookieJar.length})` : ''}`, hint: 'kept per site', run: () => ACTIONS_REF['open-cookies'](), disabled: !p },
     { label: 'Git…', hint: 'graph, changes, branches', run: () => ACTIONS_REF['open-git-page'](), disabled: !p },
     { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
     { label: 'Record timeline…', hint: 'one record\'s rows and log lines', run: () => ACTIONS_REF['open-timeline'](), disabled: !p },

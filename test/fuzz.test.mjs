@@ -1,6 +1,7 @@
 // Spec-driven fuzzing (renderer/app/openapi/fuzz.js) and send()'s mutate / sideEffects options it relies on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { cookieHeader, typedCookies } from '../renderer/shared/cookies.js';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 
@@ -123,7 +124,7 @@ test('against a buggy server: crashes, accepted bad input and missing auth are f
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } }); normalizeDB(DB);
-  const p = addProject('Shop'); p.cookies = 'sess=old';
+  const p = addProject('Shop'); p.cookieJar = typedCookies('127.0.0.1', 'sess=old');
   const r = addRequest(p, null, newReq({ method: 'POST', url: `${base}/api/shops/3/orders?dryRun=true`, auth: { type: 'bearer', token: 'good' },
     body: { type: 'json', text: '{"qty":2,"email":"a@b.co"}', form: [] }, chain: [{ k: 'token', v: 'savedToken', on: true }] }));
   const loc = findReq(r.id);
@@ -139,10 +140,10 @@ test('against a buggy server: crashes, accepted bad input and missing auth are f
   assert.equal(verdicts['body.email: invalid email'], 'accepted');
   assert.equal(verdicts['auth: no credentials'], 'auth-open');
   assert.equal(verdicts['body: malformed JSON'], 'ok');
-  assert.equal(p.cookies, 'sess=old', 'cookies from fuzz sends are not kept');
+  assert.equal(cookieHeader(p.cookieJar, base), 'sess=old', 'cookies from fuzz sends are not kept');
   assert.equal(p.envs.length, 0, 'extract rules did not run');
   // A normal send does store them.
   await send(loc);
-  assert.equal(p.cookies, 'sess=new');
+  assert.equal(cookieHeader(p.cookieJar, `${base}/api/shops/3/x`), 'sess=new');
   assert.equal(p.envs[0].vars.find((v) => v.k === 'savedToken').v, 'abc');
 });

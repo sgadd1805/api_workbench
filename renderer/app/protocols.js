@@ -1,10 +1,11 @@
 // Request kinds besides plain HTTP: WebSocket and Server-Sent Events (live connections whose messages
 // land in the tab's stream log), GraphQL (an HTTP POST built from query + variables, plus a schema
-// explorer from introspection; subscriptions are live connections, see subscriptions.js) and gRPC (unary / streaming calls from a .proto file, via main/protocols.js).
+// explorer from introspection; subscriptions are live connections, see subscriptions.js) and gRPC (unary / streaming calls, with the methods
+// from a .proto file or asked of the server, via main/protocols.js).
 // GraphQL and gRPC go through http.js send(), so scripts, assertions, the runner and History work as usual.
 import { notify } from '../shared/notify.js';
 import { S, saveDB, effectiveAuth, kindOf, uid } from './store.js';
-import { buildRequest } from './http.js';
+import { buildRequest, grpcAuthProblem } from './http.js';
 import { getToken } from './tokens.js';
 import { activeVars, resolve } from './vars.js';
 import { WS_PROTOCOLS, isSubscription, subscriptionEvent, endMessage } from './subscriptions.js';
@@ -28,7 +29,7 @@ export const KIND_TABS = {
   graphql: [['query', 'Query'], ['variables', 'Variables'], ['subscription', 'Subscription'], ['headers', 'Headers'], ['auth', 'Auth'], ['more', 'More']],
   ws: [['message', 'Message'], ['params', 'Params'], ['headers', 'Headers'], ['auth', 'Auth']],
   sse: [['params', 'Params'], ['headers', 'Headers'], ['auth', 'Auth']],
-  grpc: [['message', 'Message'], ['proto', 'Proto'], ['headers', 'Metadata'], ['auth', 'Auth'], ['more', 'More']],
+  grpc: [['message', 'Message'], ['proto', 'Method'], ['headers', 'Metadata'], ['auth', 'Auth'], ['more', 'More']],
 };
 
 // ── GraphQL ───────────────────────────────────────────────────────────────────────────────────────
@@ -61,7 +62,7 @@ export const gqlSchemas = new Map(); // request id → { schema, at } | { error 
 export async function fetchGraphqlSchema(loc) {
   const auth = effectiveAuth(loc);
   let token;
-  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p)).token; } catch (err) { return notify(err.message, 'error'); }
+  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
   const { missingVars, ...wire } = buildRequest(loc, { token });
   const res = await window.electronAPI.doFetch({ id: uid(), ...wire, method: 'POST', headers: { ...wire.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: INTROSPECTION }) });
   let schema = null, error = null;
@@ -96,22 +97,39 @@ export function fieldSkeleton(schema, rootKind, field) {
 }
 
 // ── gRPC ──────────────────────────────────────────────────────────────────────────────────────────
-export const grpcDescriptions = new Map(); // proto file → { services } | { error }
+// Without a .proto file (r.grpc.protoFile empty) the server at the request's URL is asked (reflection).
+const grpcDescriptions = new Map(); // .proto file or server URL → { services, address?, skipped?, at } | { error }
+const sourceKey = (r) => (r.grpc?.protoFile ? `file ${r.grpc.protoFile}` : `server ${r.url}`);
+export const grpcDescription = (r) => grpcDescriptions.get(sourceKey(r));
 
-export async function describeProto(r) {
-  const g = r.grpc;
-  if (!g?.protoFile) return notify('Choose a .proto file first', 'error');
-  const res = await window.electronAPI.grpcDescribe({ protoFile: g.protoFile, includeDirs: includeDirs(g) });
-  grpcDescriptions.set(g.protoFile, res.ok ? { services: res.services } : { error: res.error });
+export async function describeGrpc(loc) {
+  const { r } = loc, g = r.grpc, key = sourceKey(r);
+  let ask = { protoFile: g.protoFile, includeDirs: includeDirs(g) };
+  if (!g.protoFile) {
+    const auth = effectiveAuth(loc);
+    let token;
+    try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
+    const { missingVars, url, headers, network, auth: signIn } = buildRequest(loc, { token });
+    if (grpcAuthProblem(signIn)) return notify(grpcAuthProblem(signIn), 'error');
+    if (missingVars.length) notify(`{{${missingVars.join('}}, {{')}}} not defined — sent as written`, 'error');
+    ask = { url, headers, network };
+  }
+  const res = await window.electronAPI.grpcDescribe(ask);
+  grpcDescriptions.set(key, res.ok ? { services: res.services, address: res.address, skipped: res.skipped, at: Date.now() } : { error: res.error });
   if (!res.ok) return notify(res.error, 'error', 8000);
-  // Pick the first method when none is chosen yet.
-  const svc = res.services.find((s) => s.name === g.service) || res.services[0];
-  if (svc && !svc.methods.some((m) => m.name === g.method)) { g.service = svc.name; g.method = svc.methods[0]?.name || ''; }
+  if (sourceKey(r) === key) pickGrpcMethod(r);
+}
+
+// Settles on a method that exists: the chosen one, else the first of the chosen service, else the first of all.
+export function pickGrpcMethod(r) {
+  const g = r.grpc, services = grpcDescription(r)?.services || [];
+  const svc = services.find((s) => s.name === g.service) || services[0];
+  if (svc && !(svc.name === g.service && svc.methods.some((m) => m.name === g.method))) { g.service = svc.name; g.method = svc.methods[0]?.name || ''; }
   saveDB();
 }
 
 export const includeDirs = (g) => (g.includeDirs || '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
-export const grpcMethod = (g) => grpcDescriptions.get(g?.protoFile)?.services?.find((s) => s.name === g.service)?.methods.find((m) => m.name === g.method) || null;
+export const grpcMethod = (r) => grpcDescription(r)?.services?.find((s) => s.name === r.grpc.service)?.methods.find((m) => m.name === r.grpc.method) || null;
 
 // ── WebSocket / SSE streams ───────────────────────────────────────────────────────────────────────
 // tab.stream: { kind: 'ws' | 'sse', connId, state: 'connecting' | 'open' | 'closed', events: [{ dir: 'in' | 'out' | 'sys', at, data, event?, binary?, size? }], url, handshake,
@@ -160,7 +178,7 @@ export async function startStream(loc, tab) {
   const kind = sub?.over || kindOf(loc.r);
   const auth = effectiveAuth(loc);
   let token;
-  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p)).token; } catch (err) { return notify(err.message, 'error'); }
+  try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
   const { missingVars, ...wire } = buildRequest(loc, { token });
   if (sub) missingVars.push(...sub.missing.filter((v) => !missingVars.includes(v)));
   if (missingVars.length) notify(`{{${missingVars.join('}}, {{')}}} not defined — sent as written`, 'error');
@@ -176,12 +194,12 @@ export async function startStream(loc, tab) {
   const post = sub && kind === 'sse'; // the operation is the body
   const headers = Object.fromEntries(Object.entries(wire.headers).filter(([k]) => post || !/^content-type$/i.test(k)));
   if (sub && kind === 'ws') {
-    tab.stream.sub.connect = { id: connId, url, headers, network: wire.network };
+    tab.stream.sub.connect = { id: connId, url, headers, network: wire.network, auth: wire.auth };
     return connectWs(tab, { ...tab.stream.sub.connect, protocols: WS_PROTOCOLS });
   }
   const res = kind === 'ws'
-    ? await window.electronAPI.wsConnect({ id: connId, url, headers, network: wire.network })
-    : await window.electronAPI.sseStart({ id: connId, url, headers, network: wire.network, ...(post && { method: 'POST', body: wire.body }) });
+    ? await window.electronAPI.wsConnect({ id: connId, url, headers, network: wire.network, auth: wire.auth })
+    : await window.electronAPI.sseStart({ id: connId, url, headers, network: wire.network, auth: wire.auth, ...(post && { method: 'POST', body: wire.body }) });
   if (!res.ok) failed(tab, res.error);
 }
 

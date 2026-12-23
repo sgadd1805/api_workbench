@@ -1,20 +1,25 @@
-// Token sources: named requests that fetch an access token (e.g. an OAuth2 client-credentials call),
+// Token sources: named requests that fetch an access token (e.g. an OAuth2 client-credentials call), or a
+// sign-in in the browser (kind 'browser': OAuth 2.0 authorization code with PKCE; oauth.js, main/oauth.js),
 // used by the "token source" auth type. Tokens are kept in memory only, per source + project +
 // environment (the source's {{variables}} come from the requesting project's active environment),
 // and re-fetched when they expire.
 //
-// TokenSource (DB.tokenSources): { id, name, method, url, headers: [Row], body: { type, text, form }, tokenPath }
-import { DB, uid, normalizeRequest, activeEnv } from './store.js';
+// TokenSource (DB.tokenSources): { id, name, method, url, headers: [Row], body: { type, text, form }, tokenPath,
+//   kind: 'request' | 'browser', oauth?: OAUTH_DEFAULTS (store.js; url is then the token URL, and method, headers and body are unused) }
+import { DB, uid, normalizeRequest, activeEnv, oauthFields } from './store.js';
 import { activeVars, resolve } from './vars.js';
+import { oauthSettings, tokenRequest, tokenError } from './oauth.js';
 
 const EXPIRY_MARGIN_MS = 30_000; // refresh a little before the server would reject the token
-const cache = new Map();          // `${sourceId}|${projectId}|${envId}` → { token, expiresAt, fetchedAt }
+const cache = new Map();          // `${sourceId}|${projectId}|${envId}` → { token, expiresAt, fetchedAt, refreshToken? }
+const flights = new Map();        // same key → { id, sendIds, signIn, promise }: a browser sign-in or refresh under way
 
 export const tokenSource = (id) => DB.tokenSources.find((t) => t.id === id) || null;
 
 export function newTokenSource(fields = {}) {
   const r = normalizeRequest({ method: 'POST', url: '', headers: [], body: { type: 'raw', text: '' }, ...fields });
-  return { id: uid(), name: fields.name || 'New token source', method: r.method, url: r.url, headers: r.headers, body: r.body, tokenPath: fields.tokenPath || 'access_token' };
+  return { id: uid(), name: fields.name || 'New token source', method: r.method, url: r.url, headers: r.headers, body: r.body, tokenPath: fields.tokenPath || 'access_token',
+    kind: fields.kind || 'request', ...(fields.kind === 'browser' && { oauth: oauthFields(fields.oauth) }) };
 }
 
 const keyFor = (sourceId, p) => `${sourceId}|${p?.id ?? ''}|${p?.activeEnv ?? ''}`;
@@ -24,9 +29,14 @@ export function cachedToken(sourceId, p, now = Date.now()) {
   const hit = cache.get(keyFor(sourceId, p));
   return hit && (!hit.expiresAt || hit.expiresAt - EXPIRY_MARGIN_MS > now) ? hit : null;
 }
-// Every cached token, so "Ask Claude" can remove them from its prompt (main/claude.js).
-export const cachedTokenValues = () => [...cache.values()].map((e) => e.token).filter((t) => typeof t === 'string' && t);
-export const forgetTokens = (sourceId) => { for (const k of cache.keys()) if (!sourceId || k.startsWith(sourceId + '|')) cache.delete(k); };
+// Every cached token (and refresh token), so "Ask Claude" can remove them from its prompt (main/claude.js).
+export const cachedTokenValues = () => [...cache.values()].flatMap((e) => [e.token, e.refreshToken]).filter((t) => typeof t === 'string' && t);
+export const forgetTokens = (sourceId) => {
+  const mine = (k) => !sourceId || k.startsWith(sourceId + '|');
+  for (const k of cache.keys()) if (mine(k)) cache.delete(k);
+  for (const [k, f] of flights) if (mine(k)) { window.electronAPI.oauthCancel?.(f.id); flights.delete(k); } // it was for the old settings
+};
+
 
 const pathGet = (obj, path) => path.replace(/^body\./, '').split('.').filter(Boolean).reduce((o, k) => (o == null ? undefined : o[k]), obj);
 
@@ -86,10 +96,14 @@ export function extractToken(src, res, now = Date.now()) {
 }
 
 // Fetches (or reuses) the token for a source. → { token, expiresAt, fetchedAt }; throws with a readable message.
-export async function getToken(sourceId, p, { force = false } = {}) {
+// force: not the cached one. For browser sign-in sources: signIn allows opening the sign-in page (only for
+// something the user just did, never in the middle of a run); fresh goes there even if the token could be
+// refreshed (to sign in as someone else); sendId: the send that waits for it (cancelSignIn).
+export async function getToken(sourceId, p, { force = false, signIn = false, fresh = false, sendId } = {}) {
   const src = tokenSource(sourceId);
   if (!src) throw new Error('The token source used by this request no longer exists');
   if (!force) { const hit = cachedToken(sourceId, p); if (hit) return hit; }
+  if (src.kind === 'browser') return browserToken(src, p, { signIn, fresh, sendId });
   const wire = buildSourceRequest(src, p);
   const res = await window.electronAPI.doFetch({ ...wire, body: wire.body || undefined, timeoutMs: 30000 });
   if (!res.ok) throw new Error(`Token source "${src.name}": ${res.error}`);
@@ -97,6 +111,56 @@ export async function getToken(sourceId, p, { force = false } = {}) {
   const entry = { ...extractToken(src, res), fetchedAt: Date.now() };
   cache.set(keyFor(sourceId, p), entry);
   return entry;
+}
+
+// ---- browser sign-in
+
+export const isBrowserSource = (id) => tokenSource(id)?.kind === 'browser';
+
+// Stops the sign-in a send is waiting for.
+export function cancelSignIn(sendId) {
+  for (const [k, f] of flights) if (f.sendIds.has(sendId)) { flights.delete(k); window.electronAPI.oauthCancel?.(f.id); }
+}
+
+// One sign-in or refresh at a time per source, project and environment; others wait for its result.
+function browserToken(src, p, opts) {
+  const key = keyFor(src.id, p), running = flights.get(key);
+  if (running) {
+    running.sendIds.add(opts.sendId);
+    // One that may not open the sign-in page can fail where this one needn't.
+    return opts.signIn && !running.signIn ? running.promise.catch(() => browserToken(src, p, opts)) : running.promise;
+  }
+  const flight = { id: uid(), sendIds: new Set([opts.sendId]), signIn: opts.signIn };
+  flights.set(key, flight);
+  flight.promise = obtainToken(src, p, cache.get(key), flight.id, opts)
+    .then((entry) => { if (flights.get(key) === flight) cache.set(key, entry); return entry; })
+    .finally(() => { if (flights.get(key) === flight) flights.delete(key); });
+  return flight.promise;
+}
+
+async function obtainToken(src, p, old, id, { signIn, fresh }) {
+  const s = oauthSettings(src, p);
+  if (old?.refreshToken && !fresh) {
+    try { return await requestToken(src, s, { grant_type: 'refresh_token', refresh_token: old.refreshToken }, old.refreshToken); } catch (err) {
+      if (!err.refused) throw err; // e.g. offline: the refresh token may still be good
+      delete old.refreshToken;
+    }
+  }
+  if (!window.electronAPI.oauthSignIn) throw new Error(`Token source "${src.name}" signs in through a browser, which only the app can do. Use a client credentials source here`);
+  if (!signIn) throw new Error(`Sign in to "${src.name}" first (Token sources → Sign in)`);
+  const { authUrl, clientId, scope, redirectUri, params } = s;
+  const back = await window.electronAPI.oauthSignIn({ id, authUrl, clientId, scope, redirectUri, params });
+  if (!back.ok) throw Object.assign(new Error(`Token source "${src.name}": ${back.error}`), { cancelled: !!back.cancelled });
+  return requestToken(src, s, { grant_type: 'authorization_code', code: back.code, redirect_uri: back.redirectUri, code_verifier: back.verifier });
+}
+
+async function requestToken(src, s, grant, refreshToken = null) {
+  const res = await window.electronAPI.doFetch({ ...tokenRequest(s, grant), timeoutMs: 30000 });
+  if (!res.ok) throw new Error(`Token source "${src.name}": ${res.error}`);
+  const refused = tokenError(res);
+  if (refused) throw Object.assign(new Error(`Token source "${src.name}" failed: ${refused}`), { refused: res.status < 500 });
+  const next = extractToken(src, res);
+  return { ...next, fetchedAt: Date.now(), refreshToken: JSON.parse(res.body).refresh_token || refreshToken }; // servers may keep the old one
 }
 
 // ---- importing a source from a file

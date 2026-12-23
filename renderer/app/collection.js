@@ -1,6 +1,11 @@
-// Project ⇄ file: this app's own JSON format, and Postman Collection v2.1 (import also reads v2.0).
+// Project ⇄ file: this app's own JSON format, and Postman Collection v2.1 (import: postman.js), and the
+// Insomnia and Bruno files it can import (insomnia.js, bruno.js).
 import { renewFakeIds } from './fakes.js';
-import { uid, normalizeProject, newReq } from './store.js';
+import { withoutSecrets } from './auth.js';
+import { isBrunoCollection, projectFromBruno } from './bruno.js';
+import { insomniaProblem, isInsomniaCollection, projectsFromInsomnia } from './insomnia.js';
+import { isPostmanCollection, newReport, postmanProblem, projectFromPostman } from './postman.js';
+import { uid, normalizeProject } from './store.js';
 
 export const NATIVE_FORMAT = 'api-workbench-collection';
 const LEGACY_FORMAT = 'thick-client-collection'; // exports from before the app was renamed
@@ -10,7 +15,7 @@ const POSTMAN_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/col
 // and the code folder (a path on this machine). Unless includeSecrets, auth tokens and passwords,
 // secret variables and certificate passphrases are blanked too.
 export function stripSecrets(p) {
-  const blank = (a) => { if (a) { if (a.token) a.token = ''; if (a.pass) a.pass = ''; } };
+  const blank = (a) => { if (a) Object.assign(a, withoutSecrets(a).auth); };
   blank(p.auth);
   for (const f of p.folders) { blank(f.auth); f.requests.forEach((r) => blank(r.auth)); }
   p.requests.forEach((r) => blank(r.auth));
@@ -20,7 +25,7 @@ export function stripSecrets(p) {
   return p;
 }
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', specs: [], codeFolder: '' };
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' };
   return includeSecrets ? copy : stripSecrets(copy);
 };
 
@@ -31,10 +36,16 @@ export function exportNative(p, { includeSecrets = false } = {}) {
 // ---- Postman export
 const pmKv = (rows) => rows.filter((r) => r.k).map((r) => ({ key: r.k, value: r.v, ...(r.on ? {} : { disabled: true }) }));
 
+const PM_AUTH = {
+  apikey: ['apikey', { key: 'name', value: 'token', in: 'in' }], digest: ['digest', { username: 'user', password: 'pass' }], ntlm: ['ntlm', { username: 'user', password: 'pass', domain: 'domain' }],
+  aws: ['awsv4', { accessKey: 'user', secretKey: 'pass', sessionToken: 'token', region: 'region', service: 'service' }],
+};
 function pmAuth(auth) {
   if (!auth || auth.type === 'inherit') return undefined;
   if (auth.type === 'bearer') return { type: 'bearer', bearer: [{ key: 'token', value: auth.token || '', type: 'string' }] };
   if (auth.type === 'basic') return { type: 'basic', basic: [{ key: 'username', value: auth.user || '', type: 'string' }, { key: 'password', value: auth.pass || '', type: 'string' }] };
+  const as = PM_AUTH[auth.type]; // [their type, { their name: ours }]
+  if (as) return { type: as[0], [as[0]]: Object.entries(as[1]).filter(([, k]) => auth[k]).map(([key, k]) => ({ key, value: auth[k], type: 'string' })) };
   return { type: 'noauth' };
 }
 
@@ -62,12 +73,25 @@ export function exportPostman(source, { includeSecrets = false } = {}) {
 }
 
 // ---- Import (either format) → a new, normalized project with fresh ids
-export function importCollection(text) {
+// report (postman.js newReport) is filled with what a Postman collection had that the project doesn't.
+export function importCollection(text, report = newReport()) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('Not a JSON file'); }
+  return projectFrom(data, report);
+}
+
+// Any file a project can be made from, parsed. An Insomnia file can hold several collections. → [{ project, report }]
+export function importProjects(data) {
+  if (isInsomniaCollection(data)) return projectsFromInsomnia(data);
+  if (data?.files || isBrunoCollection(data)) return [projectFromBruno(data)];
+  const report = newReport();
+  return [{ project: projectFrom(data, report), report }];
+}
+
+function projectFrom(data, report) {
   if ((data?.format === NATIVE_FORMAT || data?.format === LEGACY_FORMAT) && data.project) return reId(normalizeProject(data.project));
-  if (Array.isArray(data?.item) && data.info) return fromPostman(data);
-  throw new Error('Unrecognised collection format (expected this app\'s export or a Postman v2 collection)');
+  if (isPostmanCollection(data)) return projectFromPostman(data, report);
+  throw new Error(postmanProblem(data) || insomniaProblem(data) || 'Unrecognised collection format (expected this app\'s export, or a Postman v2, Insomnia or Bruno collection)');
 }
 
 function reId(p) {
@@ -77,62 +101,5 @@ function reId(p) {
   for (const f of p.folders) f.id = uid();
   for (const r of [...p.requests, ...p.folders.flatMap((f) => f.requests)]) r.id = uid();
   renewFakeIds(p);
-  return p;
-}
-
-const rowsFromPm = (list) => (list || []).map((x) => ({ k: x.key ?? '', v: x.value ?? '', on: !x.disabled }));
-
-// Postman v2.1 auth params are [{key, value}]; v2.0 used an object.
-const pmParam = (params, key) => (Array.isArray(params) ? params.find((x) => x.key === key)?.value : params?.[key]) ?? '';
-
-function authFromPm(auth, fallback) {
-  if (!auth) return fallback;
-  if (auth.type === 'bearer') return { type: 'bearer', token: pmParam(auth.bearer, 'token') };
-  if (auth.type === 'basic') return { type: 'basic', user: pmParam(auth.basic, 'username'), pass: pmParam(auth.basic, 'password') };
-  if (auth.type === 'noauth') return { type: 'none' };
-  return fallback; // unsupported types (oauth2, apikey, …) fall back to inheriting
-}
-
-function bodyFromPm(body) {
-  if (!body || body.disabled) return { type: 'none', text: '', form: [] };
-  if (body.mode === 'urlencoded') return { type: 'form', text: '', form: rowsFromPm(body.urlencoded) };
-  if (body.mode === 'raw') return { type: body.options?.raw?.language === 'json' ? 'json' : 'raw', text: body.raw || '', form: [] };
-  if (body.mode === 'graphql') return { type: 'json', text: JSON.stringify(body.graphql || {}), form: [] };
-  return { type: 'none', text: '', form: [] };
-}
-
-function requestFromPm(item) {
-  const req = typeof item.request === 'string' ? { url: item.request } : item.request || {};
-  const url = typeof req.url === 'string' ? req.url : req.url?.raw || '';
-  return newReq({
-    name: item.name || url || 'Imported',
-    method: (req.method || 'GET').toUpperCase(),
-    url,
-    headers: rowsFromPm(Array.isArray(req.header) ? req.header : []),
-    body: bodyFromPm(req.body),
-    auth: authFromPm(req.auth, { type: 'inherit' }),
-  });
-}
-
-// Our model has one folder level, so nested Postman folders become "Parent / Child" folders.
-function fromPostman(data) {
-  const p = normalizeProject({ id: uid(), name: data.info.name || 'Imported collection', auth: authFromPm(data.auth, { type: 'none' }) });
-  const walk = (items, folderPath, folderAuth) => {
-    for (const item of items) {
-      if (Array.isArray(item.item)) {
-        const name = [...folderPath, item.name || 'Folder'];
-        const auth = authFromPm(item.auth, { type: 'inherit' });
-        if (item.item.some((x) => !Array.isArray(x.item))) p.folders.push({ id: uid(), name: name.join(' / '), auth: auth.type === 'inherit' ? folderAuth : auth, requests: [] });
-        walk(item.item, name, auth.type === 'inherit' ? folderAuth : auth);
-      } else {
-        const r = requestFromPm(item);
-        const f = folderPath.length ? p.folders.find((x) => x.name === folderPath.join(' / ')) : null;
-        (f || p).requests.push(r);
-      }
-    }
-  };
-  walk(data.item, [], { type: 'inherit' });
-  const vars = rowsFromPm(data.variable);
-  if (vars.length) { const env = { id: uid(), name: 'Collection variables', vars }; p.envs.push(env); p.activeEnv = env.id; }
   return p;
 }

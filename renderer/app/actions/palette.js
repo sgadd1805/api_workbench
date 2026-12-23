@@ -73,7 +73,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
     const w = watchOf(p);
     toggle('Log watch', `${p.name}: flag ERROR / FATAL log lines`, () => w.levels !== false, (v) => { w.levels = v; }, 'logs errors flagged');
     toggle('Log watch', `${p.name}: notify about flagged log lines`, () => w.notify !== false, (v) => { w.notify = v; }, 'logs errors alerts');
-    page(`${p.name}: project settings…`, act('project-settings', { id: p.id }), 'auth cookies code folder scripts repo sync', 'Project');
+    page(`${p.name}: project settings…`, act('project-settings', { id: p.id }), 'auth code folder scripts repo sync', 'Project');
+    page(`${p.name}: cookies…`, act('open-cookies', { id: p.id }), 'cookie jar session site', 'Project');
     const env = p.envs.find((e) => e.id === p.activeEnv);
     if (env) {
       toggle('Environment', `${env.name}: skip TLS certificate verification`, () => !!env.network.insecure, (v) => { env.network.insecure = v; }, 'ssl insecure self-signed network');
