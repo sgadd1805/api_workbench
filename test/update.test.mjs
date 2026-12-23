@@ -89,3 +89,11 @@ test('everything the pages load is in the package', () => {
       assert.ok(files.includes(`${top}/**`) || files.includes(url), `${page} loads ${url}`);
     }
 });
+
+test('pages shown by the VS Code extension, which has no updater, say who updates it', async () => {
+  globalThis.window = { electronAPI: { updateState: async () => null, updateCheck: async () => null } };
+  globalThis.document ??= { getElementById: () => null };
+  const { initUpdates, updateStatusItem, updateSettingsHtml } = await import('../renderer/app/update.js');
+  await initUpdates(() => assert.fail('nothing to redraw'));
+  assert.deepEqual([updateStatusItem(), updateSettingsHtml()], ['', '']);
+});

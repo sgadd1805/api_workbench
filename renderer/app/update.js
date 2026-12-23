@@ -23,8 +23,10 @@ function take(state, redraw) {
 // redraw(): the status bar and Settings
 export async function initUpdates(redraw) {
   if (!api().updateState) return;
-  api().onUpdateState((state) => take(state, redraw));
-  take(await api().updateState(), redraw);
+  const state = await api().updateState();
+  if (!state) return; // whatever shows these pages has its own updates
+  api().onUpdateState((now) => take(now, redraw));
+  take(state, redraw);
   api().updateAutomatic(looksByItself());
 }
 
@@ -38,8 +40,8 @@ export function restartToUpdate() {
 }
 
 export async function checkForUpdates() {
-  if (!api().updateCheck) return;
   const s = await api().updateCheck();
+  if (!s) { notify('VS Code updates this extension, from its Extensions view'); return; }
   if (s.how === 'source') notify('This copy runs from its source: update it with git pull, then npm install', 'info', 7000);
   else if (s.error) notify(`Couldn't look for updates: ${s.error}`, 'error', 8000);
   else if (s.phase === 'idle') notify(`API Workbench ${s.current} is the newest version`);
