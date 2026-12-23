@@ -22,6 +22,16 @@ export function resolve(str, vars, missing, dyn = new Map()) {
   });
 }
 
+// An address with its variables filled in, for showing: secrets stay hidden, and {{$dynamic}} or unknown ones stay as written.
+// vars: { name: { value, secret } }
+export const shownUrl = (url, vars) => String(url ?? '').replace(VAR, (m, name) => (Object.hasOwn(vars, name) ? (vars[name].secret ? '••••••' : String(vars[name].value ?? '')) : m));
+
+// The path of an address as typed: no scheme and host (or the {{variable}} in their place), no query. '' when it has none.
+export function urlPath(url) {
+  const m = /^(?:\{\{[^}]*\}\}|[^/?#{])*(\/[^?#]*)/.exec(String(url ?? '').trim().replace(/^[a-z][a-z\d+.-]*:\/\//i, ''));
+  return m && m[1] !== '/' ? m[1] : '';
+}
+
 // encodeURIComponent that leaves {{variables}} intact, for building query strings / form bodies.
 export function encodeKeepingVars(s) {
   let out = '', last = 0;
