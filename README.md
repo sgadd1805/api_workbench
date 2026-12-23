@@ -805,6 +805,12 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 log lines and received traces at once; history, response times, recorded runs, snapshots, local history and meeting recordings are deleted one
 kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
 
+**One window, shared data.** Starting the app while it's open brings its window to the front. When the VS Code extension
+uses the same folder, what it saves shows up in the app within a second, and changes made in both are merged: different
+requests, or different fields of one request, are all kept. If both change the same field at the same moment, the app keeps
+its own version and says which item it was. Open tabs and layout stay the app's own. History, response times and test
+accounts are merged when saved.
+
 Don't edit these by hand. To move to another computer, use **Back up everything** and **Restore from backup**. Use `api-client.json` instead ([docs/CONFIGURING.md](docs/CONFIGURING.md)).
 
 ## Layout
@@ -813,7 +819,7 @@ Don't edit these by hand. To move to another computer, use **Back up everything*
 main.js                 App lifecycle; registers each main/*.js module's IPC handlers
 main/
   windows.js            Main + Tools windows, navigation lock-down
-  storage.js, secrets.js db.json in userData (mode 600); which values are secrets (redaction, exports)
+  storage.js, secrets.js db.json in userData (mode 600), merged when another program saved it; which values are secrets (redaction, exports)
   http.js, network.js   Request transport, phase timing, binary, multipart and file bodies; TLS / client certs / proxy / HTTP/2
   protocols.js          WebSocket (ws), Server-Sent Events, gRPC (@grpc/grpc-js + proto-loader)
   grpcreflect.js        gRPC server reflection: services and descriptors from the server, without a .proto file
@@ -868,6 +874,7 @@ renderer/
   tools/                Tools (side panel / own window)
   app/
     store.js            DB + UI state (shapes documented at the top), lookups and mutations
+    outside.js          Showing what the VS Code extension saved (../shared/merge.js merges it)
     http.js             Stored request → wire request; send (scripts, token sources, extract rules, retries)
     protocols.js        Request kinds: GraphQL body + schema, gRPC methods, WebSocket / SSE streams
     editor.js           Code editor + URL field variable highlighting and autocomplete

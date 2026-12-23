@@ -18,6 +18,7 @@ import { wireEditors } from './editor.js';
 import { wireSidebar } from './actions/sidebar.js';
 import { wireAutoScroll } from './autoscroll.js';
 import { wireA11y } from './a11y.js';
+import { mcpIfAsked } from './mcp.js';
 import { runAssertions } from './assertions.js';
 
 // 'input' events on the request editor, keyed by element id. Each one saves the DB afterwards.
@@ -220,6 +221,7 @@ export function wireEvents() {
   window.electronAPI.onShortcut((name) => {
     if (name === 'close-tab') onCloseShortcut();
     if (name === 'dock-tools') ACTIONS['open-tools']();
+    if (name === 'mcp-launch') mcpIfAsked();
   });
   // Requests from the dev toolbar (renderer/toolbar/toolbar.js).
   on('use-login-session', useLoginSession);
