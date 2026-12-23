@@ -29,7 +29,26 @@ function run(cwd, args, { input = '', timeout = 60000, okCodes = [0], literal = 
   });
 }
 
-const topOf = async (folder) => (await run(folder, ['rev-parse', '--show-toplevel'])).trim();
+// What git says about where a repository is stays true as long as the folder's nearest .git is the same one, so it's
+// asked once: starting git takes long enough on Windows to be felt at every click. ask: () => git's answer
+const places = new Map();
+function placeOf(folder) {
+  try {
+    for (let dir = fs.realpathSync(folder); ; dir = path.dirname(dir)) {
+      const at = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false });
+      if (at) return `${dir}\0${at.ino}\0${at.isFile() ? at.mtimeMs : ''}`; // a file in a worktree: it can be pointed elsewhere
+      if (path.dirname(dir) === dir) return '';
+    }
+  } catch { return ''; }
+}
+async function askedOnce(what, folder, ask) {
+  const key = `${what}\0${folder}`, place = placeOf(folder), known = places.get(key);
+  if (place && known?.place === place) return known.answer;
+  const answer = await ask();
+  if (place) places.set(key, { place, answer });
+  return answer;
+}
+const topOf = (folder) => askedOnce('top', folder, async () => (await run(folder, ['rev-parse', '--show-toplevel'])).trim());
 const PATHS_FROM_STDIN = ['--pathspec-from-file=-', '--pathspec-file-nul'];
 const nul = (paths) => { if (!paths?.length) throw new Error('No files chosen'); return paths.join('\0') + '\0'; };
 
@@ -162,9 +181,16 @@ function parseChanges(names, stats) {
 
 const EMPTY_TREE = async (top) => (await run(top, ['hash-object', '-t', 'tree', '--stdin'])).trim(); // differs in SHA-256 repositories
 // What a commit is compared with: its first parent, or nothing for a root commit.
+// A commit's parent never changes, so the last ones are kept: every file of a commit is compared with the same one.
+const parentOf = new Map(), MAX_PARENTS = 500;
 async function baseOf(top, hash) {
+  const key = `${top}\0${hash}`;
+  if (parentOf.has(key)) return parentOf.get(key);
   const parent = (await run(top, ['rev-parse', '-q', '--verify', `${hash}^1`], { okCodes: [0, 1] })).trim();
-  return parent || EMPTY_TREE(top);
+  if (!parent) return EMPTY_TREE(top); // not kept: a shallow clone's oldest commit gets its parent when more is fetched
+  if (parentOf.size >= MAX_PARENTS) parentOf.delete(parentOf.keys().next().value);
+  parentOf.set(key, parent);
+  return parent;
 }
 
 // stash: git keeps a stash's new files in a third parent, so they are listed from there (each with that commit's id).
@@ -412,4 +438,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { ...OPS, run, topOf, refArg, parseRefs, parseLog, REF_FORMAT, LOG_FORMAT, DIFF, MAX_DIFF, parseStatus, parseDecoration, parseChanges, nameArg, register };
+module.exports = { ...OPS, run, topOf, askedOnce, refArg, parseRefs, parseLog, REF_FORMAT, LOG_FORMAT, DIFF, MAX_DIFF, parseStatus, parseDecoration, parseChanges, nameArg, register };

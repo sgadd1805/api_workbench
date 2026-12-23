@@ -13,7 +13,9 @@ import { copyOf, branchLabel } from '../copies.js';
 
 const ROW = 26, LANE = 14, MAX_LANES = 16, COLORS = 8, MAX_LINES = 4000;
 export const plural = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? '' : 's'}`;
-export const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+// One formatter for all: toLocaleString makes a new one per call, which adds up over hundreds of branches and commits.
+const WHEN = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' });
+export const when = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? 'Invalid Date' : WHEN.format(d); };
 export const btn = (action, label, title = '', { cls = 'btn-ghost', off = false, data = '' } = {}) => `<button class="${cls} small" data-action="${action}" ${data} ${off ? 'disabled' : ''} title="${esc(title)}">${label}</button>`;
 
 // ---- left: worktrees and other clones, branches, tags, stashes
@@ -150,9 +152,11 @@ function diffHtml(pg) {
 
 // ---- right: the working tree
 const STATUS = { M: 'Changed', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', '?': 'New' };
+// Whether a row of a file list is the open diff's.
+export const isOpenIn = (pg, file, area) => !!pg.diff && pg.diff.file === file && pg.diff.area === area;
 export function fileRow(pg, f, area, letter, buttons = '', action = 'gp-file') {
-  const slash = f.path.lastIndexOf('/') + 1, d = pg.diff;
-  const active = d && d.file === f.path && d.area === area;
+  const slash = f.path.lastIndexOf('/') + 1;
+  const active = isOpenIn(pg, f.path, area);
   const count = f.added == null ? '' : `<span class="gp-count"><span class="status-ok">+${f.added}</span> <span class="status-err">-${f.removed}</span></span>`;
   return `<div class="gp-file${active ? ' active' : ''}" data-file="${esc(f.path)}" data-area="${area}"${action === 'gp-file' ? ' data-gp-menu="file"' : ''}>
     <button class="gp-file-name" data-action="${action}" title="${esc(f.from ? `${f.from} → ${f.path}` : f.path)}"><b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${STATUS[letter] || ''}">${letter === '?' ? '+' : esc(letter)}</b><span class="gp-base">${esc(f.path.slice(slash))}</span><span class="hint gp-dir">${esc(f.path.slice(0, slash))}</span></button>${count}${buttons}</div>`;
@@ -223,6 +227,9 @@ function commitHtml(pg) {
       ${c.files.slice(0, 1000).map((f) => fileRow(pg, f, 'commit', f.status)).join('')}</div>`;
 }
 
+// The middle of the page, which is all that changes with the open file (actions/gitpage.js redrawDiff).
+export const gitMainHtml = (pg) => (pg.diff ? diffHtml(pg) : `${graphBarHtml(pg)}<div class="gp-scroll" data-scroll="graph">${graphHtml(pg)}</div>`);
+
 export function gitPageHtml() {
   const p = currentProject();
   const head = (extra = '') => `<div class="page-head gp-head-bar"><h3>Git${p ? `: ${esc(p.name)}` : ''}</h3>${extra}</div>`;
@@ -240,6 +247,6 @@ export function gitPageHtml() {
     ${btn('gp-select', `Changes (${o.files.length})`, 'Show uncommitted changes', { data: 'data-hash="wip"' })}${btn('gp-refresh', '↻', 'Refresh')}`;
   return head(bar) + `${pg.error ? `<div class="gp-error"><pre class="grow">${esc(pg.error)}</pre>${btn('gp-error-close', '✕', 'Dismiss')}</div>` : ''}
     <div class="gp-wrap"><div class="gp-layout${side ? ' gp-bare' : ''}${detail ? '' : ' gp-wide'}">${side ? '' : `<div class="gp-refs gp-scroll" data-scroll="refs">${refsHtml(pg)}</div>`}
-      <div class="gp-main">${pg.diff ? diffHtml(pg) : `${graphBarHtml(pg)}<div class="gp-scroll" data-scroll="graph">${graphHtml(pg)}</div>`}</div>
+      <div class="gp-main">${gitMainHtml(pg)}</div>
       ${detail ? `<div class="gp-side">${pg.sel === 'wip' ? changesHtml(pg) : commitHtml(pg)}</div>` : ''}</div></div>`;
 }
