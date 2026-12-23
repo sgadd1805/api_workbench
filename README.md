@@ -157,8 +157,11 @@ Choose the protocol in the method dropdown.
   - *Fetch schema* introspects the endpoint and shows an explorer.
   - *Use* on a root field writes a query skeleton with its variables.
   - GraphQL `errors` in a 200 response are flagged, and they fail the runner.
-- **gRPC:** load a `.proto` file (plus import paths) and pick the service and method. The message
-  tab is a JSON editor with a template.
+- **gRPC:** on the Method tab, load the methods and pick one. The message tab is a JSON editor with a
+  template.
+  - *Load from server* asks the server for its methods, with the request's metadata and auth. No `.proto`
+    file is needed, but the server must have gRPC reflection turned on.
+  - Or choose a `.proto` file, plus import paths.
   - Unary, server-, client- and bidi-streaming calls are supported.
   - Metadata comes from the Metadata tab and auth.
   - The address is `grpc://host:port`, or `grpcs://` for TLS with the environment's network settings.
@@ -813,6 +816,7 @@ main/
   storage.js, secrets.js db.json in userData (mode 600); which values are secrets (redaction, exports)
   http.js, network.js   Request transport, phase timing, binary, multipart and file bodies; TLS / client certs / proxy / HTTP/2
   protocols.js          WebSocket (ws), Server-Sent Events, gRPC (@grpc/grpc-js + proto-loader)
+  grpcreflect.js        gRPC server reflection: services and descriptors from the server, without a .proto file
   proxy.js, proxyca.js  Intercepting proxy; local CA + leaf certificates (node-forge)
   mock.js               Mock server from a spec's route table; stateful store and faults
   load.js               Load test runner and statistics
@@ -865,7 +869,7 @@ renderer/
   app/
     store.js            DB + UI state (shapes documented at the top), lookups and mutations
     http.js             Stored request → wire request; send (scripts, token sources, extract rules, retries)
-    protocols.js        Request kinds: GraphQL body + schema, gRPC proto, WebSocket / SSE streams
+    protocols.js        Request kinds: GraphQL body + schema, gRPC methods, WebSocket / SSE streams
     editor.js           Code editor + URL field variable highlighting and autocomplete
     jsonpath.js         Response filter
     scripts.js, script-worker.js   Pre / post scripts in a worker
