@@ -5,6 +5,15 @@ const { app, ipcMain, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
+// One copy per data folder: two would each keep their own copy of the data in memory. Starting it again brings the
+// open one to the front. (Another --user-data-dir is other data, and does open.)
+const mcp = process.argv.includes('--mcp') || process.env.API_WORKBENCH_MCP === '1';
+if (!app.requestSingleInstanceLock({ mcp })) {
+  console.log('API Workbench is already open: showing its window.');
+  app.quit();
+  return;
+}
+
 // The app used to be called api-client-thick: move its data into the new user-data folder once,
 // before any module reads from it. Entries already in the new folder are left alone.
 (function moveLegacyData() {
@@ -17,7 +26,7 @@ const path = require('path');
   } catch { /* keep whatever couldn't be moved where it was */ }
 })();
 
-const { windows, openMainWindow, ICON } = require('./main/windows');
+const { windows, openMainWindow, showMainWindow, ICON } = require('./main/windows');
 const { trustedIpc, harden } = require('./main/security');
 
 // IPC handlers answer the app's own pages only (main/security.js).
@@ -82,6 +91,10 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('second-instance', (_e, _argv, _cwd, asked) => app.whenReady().then(() => {
+  showMainWindow();
+  if (asked?.mcp) require('./main/mcp').askWhileRunning();
+}));
 app.on('will-quit', () => require('./main/terminal').stopAll());
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

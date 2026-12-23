@@ -41,6 +41,7 @@
 
 import { recordVar } from './varlog.js';
 import { AWS_DEFAULTS } from './aws.js';
+import { mergeDB, updateInPlace, same } from '../shared/merge.js';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const NEW_REQUEST_NAME = 'New request';
@@ -117,7 +118,25 @@ export async function loadDB() {
 
 let saveTimer = null;
 export function saveDB() { clearTimeout(saveTimer); saveTimer = setTimeout(flushDB, 250); }
-export function flushDB() { clearTimeout(saveTimer); saveTimer = null; window.electronAPI.storageSet({ db: DB }); for (const fn of afterSave) fn(); }
+export function flushDB() { clearTimeout(saveTimer); saveTimer = null; answered(window.electronAPI.storageSet({ db: DB, rev })); for (const fn of afterSave) fn(); }
+
+// Another program sharing the data (the VS Code extension) saved: main/storage.js merges what it changed with this
+// page's data and answers a save with the result. rev: the last such answer taken in here.
+let rev = 0;
+let around = (take) => take(); // see onOutsideChange
+export const syncDB = () => answered(window.electronAPI.storageSync({ db: DB, rev }));
+// fn(take) runs when DB is about to change that way: take() changes it. → [names of items both sides changed]
+export const onOutsideChange = (fn) => { around = fn; };
+async function answered(reply) {
+  const r = await reply;
+  if (!r?.db) return;
+  rev = r.rev;
+  // r.base is what this page sent; edits made since then stay.
+  const { db, conflicts } = mergeDB(r.base, DB, r.db);
+  const all = [...new Set([...r.conflicts, ...conflicts])];
+  if (!same(DB, db)) around(() => { updateInPlace(DB, db); normalizeDB(DB); if (S.tabs.some((t) => !findReq(t.id))) dropMissingSelection(); return all; });
+  else if (all.length) around(() => all);
+}
 const afterSave = [];
 export const onAfterSave = (fn) => afterSave.push(fn); // e.g. repo auto-sync (repo.js)
 export const hasPendingSave = () => saveTimer !== null;

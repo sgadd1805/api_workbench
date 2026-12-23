@@ -1457,7 +1457,7 @@
           "properties": {
             "proto": {
               "type": "string",
-              "description": ".proto file, relative to the code folder."
+              "description": ".proto file, relative to the code folder. \"\" asks the server for its methods instead (it needs gRPC reflection turned on); left out, a file already chosen in the app is kept."
             },
             "includeDirs": {
               "type": "array",

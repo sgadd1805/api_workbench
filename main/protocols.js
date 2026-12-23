@@ -1,11 +1,12 @@
 'use strict';
 // Other protocols, from the main process like normal sends (no browser Origin / fingerprint, and the
 // environment's network settings apply): WebSocket (ws), Server-Sent Events, and gRPC (unary and
-// streaming, from .proto files). GraphQL is plain HTTP and goes through main/http.js.
+// streaming, from .proto files or the server's reflection). GraphQL is plain HTTP and goes through main/http.js.
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const { withReflection, listServices, serviceFiles } = require('./grpcreflect');
 const { agentFor, tlsOptions } = require('./network');
 const { streamHeaders } = require('./signin');
 
@@ -112,67 +113,23 @@ function sseStop({ id }) {
 }
 
 // ── gRPC ─────────────────────────────────────────────────────────────────────────────────────────
+const PROTO_OPTIONS = { keepCase: true, longs: String, enums: String, defaults: true, oneofs: true };
 const protoCache = new Map(); // key → { mtimeMs, def }
 
 function loadProto(protoFile, includeDirs = []) {
   const protoLoader = require('@grpc/proto-loader');
-  if (!protoFile) throw new Error('Choose a .proto file (Proto tab)');
   const st = fs.statSync(protoFile);
   const key = protoFile + '|' + includeDirs.join('|');
   const hit = protoCache.get(key);
   if (hit && hit.mtimeMs === st.mtimeMs) return hit.def;
-  const def = protoLoader.loadSync(protoFile, { keepCase: true, longs: String, enums: String, defaults: true, oneofs: true, includeDirs: [path.dirname(protoFile), ...includeDirs] });
+  const def = protoLoader.loadSync(protoFile, { ...PROTO_OPTIONS, includeDirs: [path.dirname(protoFile), ...includeDirs] });
   protoCache.set(key, { mtimeMs: st.mtimeMs, def });
   return def;
 }
 
-const isService = (v) => v && typeof v === 'object' && !v.format && Object.values(v).every((m) => m && typeof m.path === 'string');
-
-// A JSON template for a message type (from proto-loader's DescriptorProto).
-const SCALAR = { TYPE_STRING: '', TYPE_BYTES: '', TYPE_BOOL: false, TYPE_DOUBLE: 0, TYPE_FLOAT: 0, TYPE_INT32: 0, TYPE_UINT32: 0, TYPE_SINT32: 0, TYPE_FIXED32: 0, TYPE_SFIXED32: 0, TYPE_INT64: '0', TYPE_UINT64: '0', TYPE_SINT64: '0', TYPE_FIXED64: '0', TYPE_SFIXED64: '0' };
-function template(def, type, depth = 0) {
-  if (!type || depth > 6) return {};
-  const out = {};
-  for (const f of type.field || []) {
-    let v;
-    if (f.type === 'TYPE_MESSAGE') {
-      const ref = def[f.typeName.replace(/^\./, '')];
-      const nested = ref?.type;
-      // map<k, v> fields are repeated *Entry messages.
-      if (nested?.options?.mapEntry) { out[f.name] = {}; continue; }
-      v = template(def, nested, depth + 1);
-    } else if (f.type === 'TYPE_ENUM') v = def[f.typeName.replace(/^\./, '')]?.type?.value?.[0]?.name ?? 0;
-    else v = SCALAR[f.type] ?? null;
-    out[f.name] = f.label === 'LABEL_REPEATED' ? [v] : v;
-  }
-  return out;
-}
-
-function grpcDescribe({ protoFile, includeDirs = [] }) {
-  const def = loadProto(protoFile, includeDirs);
-  const services = Object.entries(def).filter(([, v]) => isService(v)).map(([name, methods]) => ({
-    name,
-    methods: Object.entries(methods).map(([m, d]) => ({
-      name: m, path: d.path, requestStream: d.requestStream, responseStream: d.responseStream,
-      requestType: d.requestType?.type?.name, responseType: d.responseType?.type?.name,
-      template: JSON.stringify(template(def, d.requestType?.type), null, 2),
-    })),
-  }));
-  return { services };
-}
-
-// gRPC status → the nearest HTTP status (as grpc-gateway maps them), so assertions, the runner and
-// colours treat failures as failures.
-const GRPC_HTTP = [200, 499, 500, 400, 504, 404, 409, 403, 429, 400, 409, 400, 501, 500, 503, 500, 401];
-const calls = new Map(); // id → call
-
-function grpcCall({ id, url, headers = {}, body, grpc: g = {}, network = null, timeoutMs = 0 }) {
+// Where a request goes: → { address, secure, client, metadata }. The caller closes the client.
+function grpcConnect({ url, headers = {}, network = null }) {
   const grpc = require('@grpc/grpc-js');
-  const def = loadProto(g.protoFile, g.includeDirs || []);
-  const service = def[g.service];
-  if (!isService(service)) throw new Error(`Service ${g.service || '(none)'} isn't in ${path.basename(g.protoFile)}`);
-  const method = service[g.method];
-  if (!method) throw new Error(`Method ${g.method || '(none)'} isn't in ${g.service}`);
   const target = /^grpcs?:\/\//i.test(url) ? new URL(url) : new URL('grpc://' + url.replace(/^\w+:\/\//, ''));
   const secure = target.protocol === 'grpcs:';
   const address = `${target.hostname}:${target.port || (secure ? 443 : 80)}`;
@@ -182,35 +139,165 @@ function grpcCall({ id, url, headers = {}, body, grpc: g = {}, network = null, t
     const verify = network?.insecure ? { checkServerIdentity: () => undefined, rejectUnauthorized: false } : {};
     creds = grpc.credentials.createSsl(network?.caFile ? Buffer.from([].concat(t.ca).join('\n')) : null, t.key || null, t.cert || null, verify);
   }
-  const Client = grpc.makeGenericClientConstructor(service, g.service);
-  const client = new Client(address, creds);
   const md = new grpc.Metadata();
   for (const [k, v] of Object.entries(headers)) {
     const key = k.toLowerCase();
     if (/^(host|content-type|content-length|te|user-agent|connection)$/.test(key) || key.startsWith(':')) continue;
     if (key.endsWith('-bin')) md.add(key, Buffer.from(String(v), 'base64')); else md.add(key, String(v));
   }
+  return { address, secure, client: new grpc.Client(address, creds), metadata: md };
+}
+
+// Without a .proto file the server is asked (reflection). A send reuses an answer this recent, so a run of
+// many requests doesn't ask each time, while a restarted server's changes still show up.
+const REFLECT_REUSE_MS = 10000, REFLECT_TIMEOUT_MS = 15000;
+const reflected = new Map(); // key → { at, def }
+const reflectKey = ({ address, secure }, network, service) => JSON.stringify([address, secure, network, service]);
+
+function keepReflected(key, json) {
+  const def = require('@grpc/proto-loader').fromJSON(json, PROTO_OPTIONS);
+  for (const [k, v] of reflected) if (Date.now() - v.at >= REFLECT_REUSE_MS) reflected.delete(k);
+  reflected.set(key, { at: Date.now(), def });
+  return def;
+}
+
+async function reflectService(conn, service, network, { deadline, onCall }) {
+  const key = reflectKey(conn, network, service), hit = reflected.get(key);
+  if (hit && Date.now() - hit.at < REFLECT_REUSE_MS) return hit.def;
+  return keepReflected(key, await withReflection({ ...conn, options: { deadline }, onCall }, (ask) => serviceFiles(ask, service)));
+}
+
+const isService = (v) => v && typeof v === 'object' && !v.format && Object.values(v).every((m) => m && typeof m.path === 'string');
+
+// A JSON template for a message type (from proto-loader's DescriptorProto).
+const SCALAR = { TYPE_STRING: '', TYPE_BYTES: '', TYPE_BOOL: false, TYPE_DOUBLE: 0, TYPE_FLOAT: 0, TYPE_INT32: 0, TYPE_UINT32: 0, TYPE_SINT32: 0, TYPE_FIXED32: 0, TYPE_SFIXED32: 0, TYPE_INT64: '0', TYPE_UINT64: '0', TYPE_SINT64: '0', TYPE_FIXED64: '0', TYPE_SFIXED64: '0' };
+
+// Every message and enum by full name, nested ones included: { type, name }.
+function typeIndex(def) {
+  const index = new Map();
+  const add = (name, type) => {
+    index.set(name, { name, type });
+    for (const t of [...(type.nestedType || []), ...(type.enumType || [])]) add(`${name}.${t.name}`, t);
+  };
+  for (const [name, v] of Object.entries(def)) if (v?.type) add(name, v.type);
+  return index;
+}
+
+// A type name as written in a message (often relative) → its entry: looked up from the inside out, like protoc.
+function findType(index, ref, scope) {
+  if (ref.startsWith('.')) return index.get(ref.slice(1));
+  for (let at = scope; ; at = at.slice(0, Math.max(0, at.lastIndexOf('.')))) {
+    const hit = index.get(at ? `${at}.${ref}` : ref);
+    if (hit || !at) return hit;
+  }
+}
+
+function template(index, entry, inside = []) {
+  const out = {};
+  for (const f of entry?.type.field || []) {
+    const ref = f.typeName && findType(index, f.typeName, entry.name);
+    let v;
+    if (f.type === 'TYPE_MESSAGE' || f.type === 'TYPE_GROUP') {
+      if (ref?.type.options?.mapEntry) { out[f.name] = {}; continue; } // map<k, v> fields are repeated entry messages
+      if (ref === entry || inside.includes(ref)) { out[f.name] = f.label === 'LABEL_REPEATED' ? [] : null; continue; } // a type inside itself
+      v = template(index, ref, [...inside, entry]);
+    } else if (f.type === 'TYPE_ENUM') v = ref?.type.value?.[0]?.name ?? 0;
+    else v = SCALAR[f.type] ?? null;
+    out[f.name] = f.label === 'LABEL_REPEATED' ? [v] : v;
+  }
+  return out;
+}
+
+// proto-loader gives a method's message type without its package: found by name, then by content.
+function messageTemplate(index, type) {
+  const named = [...index.values()].filter((e) => e.type.name === type?.name && e.type.field);
+  const entry = named.length > 1 ? named.find((e) => JSON.stringify(e.type) === JSON.stringify(type)) : named[0];
+  return JSON.stringify(template(index, entry), null, 2);
+}
+
+const describeMethods = (def, methods, index = typeIndex(def)) => Object.entries(methods).map(([m, d]) => ({
+  name: m, path: d.path, requestStream: d.requestStream, responseStream: d.responseStream,
+  requestType: d.requestType?.type?.name, responseType: d.responseType?.type?.name,
+  template: messageTemplate(index, d.requestType?.type),
+}));
+
+// With protoFile: what's in the file. Without: what the server at url says it has.
+// → { services: [{ name, methods }], address?, skipped?: [message] (services the server lists but can't describe) }
+async function grpcDescribe({ protoFile, includeDirs = [], url, headers, network = null }) {
+  if (protoFile) {
+    const def = loadProto(protoFile, includeDirs);
+    return { services: Object.entries(def).filter(([, v]) => isService(v)).map(([name, methods]) => ({ name, methods: describeMethods(def, methods) })) };
+  }
+  const conn = grpcConnect({ url, headers, network });
+  try {
+    return await withReflection({ ...conn, options: { deadline: Date.now() + REFLECT_TIMEOUT_MS } }, async (ask) => {
+      const services = [], skipped = [], files = new Map();
+      for (const name of await listServices(ask)) {
+        try {
+          const def = keepReflected(reflectKey(conn, network, name), await serviceFiles(ask, name, files));
+          services.push({ name, methods: describeMethods(def, def[name]) });
+        } catch (err) { if (err.ended) throw err; skipped.push(err.message); }
+      }
+      if (!services.length) throw new Error(skipped[0] || 'The server lists no services besides reflection');
+      return { services, skipped, address: `${conn.secure ? 'grpcs' : 'grpc'}://${conn.address}` };
+    });
+  } finally { conn.client.close(); }
+}
+
+// gRPC status → the nearest HTTP status (as grpc-gateway maps them), so assertions, the runner and
+// colours treat failures as failures.
+const GRPC_HTTP = [200, 499, 500, 400, 504, 404, 409, 403, 429, 400, 409, 400, 501, 500, 503, 500, 401];
+const calls = new Map(); // id → call
+
+async function grpcCall({ id, url, headers = {}, body, grpc: g = {}, network = null, timeoutMs = 0 }) {
+  const grpc = require('@grpc/grpc-js');
+  if (!g.protoFile && !(g.service && g.method)) throw new Error('Choose a method first (Method tab)');
   let input;
   try { input = body?.trim() ? JSON.parse(body) : {}; } catch (err) { throw new Error('The message must be JSON: ' + err.message); }
+  const fromFile = g.protoFile && loadProto(g.protoFile, g.includeDirs || []);
+  const conn = grpcConnect({ url, headers, network });
+  const { address, secure, metadata: md } = conn;
   const options = timeoutMs ? { deadline: Date.now() + timeoutMs } : {};
-  const t0 = performance.now();
+  let t0 = performance.now();
+
+  // The result for a gRPC status, whether it came from the call or from asking for the method.
+  const result = (status, { path: at = `/${g.service}/${g.method}`, responseMeta = {}, body: answer = '' } = {}) => {
+    calls.delete(id); conn.client.close();
+    const code = status?.code ?? 0;
+    const name = Object.keys(grpc.status).find((k) => grpc.status[k] === code) || String(code);
+    const trailers = status?.metadata ? flat(status.metadata.getMap()) : {};
+    const ms = Math.round(performance.now() - t0);
+    return {
+      ok: true, status: GRPC_HTTP[code] ?? 500, statusText: `${name}${code ? ` (gRPC ${code}): ${status.details || ''}` : ''}`, grpcCode: code,
+      headers: { ...responseMeta, 'content-type': 'application/json', 'grpc-status': String(code), ...(status?.details && { 'grpc-message': status.details }), ...trailers },
+      body: answer,
+      timing: { dns: 0, tcp: 0, tls: 0, request: 0, wait: ms, download: 0, total: ms, overall: ms }, url: `${secure ? 'grpcs' : 'grpc'}://${address}/${at.replace(/^\//, '')}`,
+      sentHeaders: { ...flat(md.getMap()), ':path': at },
+    };
+  };
+
+  let service, method;
+  try {
+    const def = fromFile || await reflectService(conn, g.service, network, { deadline: options.deadline ?? Date.now() + REFLECT_TIMEOUT_MS, onCall: (c) => calls.set(id, c) });
+    const where = g.protoFile ? path.basename(g.protoFile) : `what ${address} describes`;
+    service = def[g.service];
+    if (!isService(service)) throw new Error(`Service ${g.service || '(none)'} isn't in ${where}`);
+    method = service[g.method];
+    if (!method) throw new Error(`Method ${g.method || '(none)'} isn't in ${g.service}`);
+  } catch (err) {
+    // Unreachable, unauthorized, timed out or cancelled: as the call itself would have ended.
+    if (err.ended && err.code !== grpc.status.UNIMPLEMENTED) return result({ code: err.code, details: err.message, metadata: err.metadata });
+    calls.delete(id); conn.client.close();
+    throw err;
+  }
+  const Client = grpc.makeGenericClientConstructor(service, g.service);
+  const client = new Client(address, null, { channelOverride: conn.client.getChannel() });
+  t0 = performance.now(); // the call alone, without asking for the method
   return new Promise((resolve) => {
     const messages = [];
     let responseMeta = {};
-    const finish = (status) => {
-      calls.delete(id); client.close();
-      const code = status?.code ?? 0;
-      const name = Object.keys(grpc.status).find((k) => grpc.status[k] === code) || String(code);
-      const trailers = status?.metadata ? flat(status.metadata.getMap()) : {};
-      const single = !method.responseStream;
-      resolve({
-        ok: true, status: GRPC_HTTP[code] ?? 500, statusText: `${name}${code ? ` (gRPC ${code}): ${status.details || ''}` : ''}`, grpcCode: code,
-        headers: { ...responseMeta, 'content-type': 'application/json', 'grpc-status': String(code), ...(status?.details && { 'grpc-message': status.details }), ...trailers },
-        body: messages.length || !code ? JSON.stringify(single ? messages[0] ?? {} : messages, null, 2) : '',
-        timing: (() => { const ms = Math.round(performance.now() - t0); return { dns: 0, tcp: 0, tls: 0, request: 0, wait: ms, download: 0, total: ms, overall: ms }; })(), url: `${secure ? 'grpcs' : 'grpc'}://${address}/${method.path.replace(/^\//, '')}`,
-        sentHeaders: { ...flat(md.getMap()), ':path': method.path },
-      });
-    };
+    const finish = (status) => resolve(result(status, { path: method.path, responseMeta,
+      body: messages.length || !status?.code ? JSON.stringify(method.responseStream ? messages : messages[0] ?? {}, null, 2) : '' }));
     let call;
     const onMeta = (m) => { responseMeta = flat(m.getMap()); };
     if (!method.requestStream && !method.responseStream) {
@@ -251,4 +338,4 @@ function register(ipcMain) {
 // For tests: route events somewhere else.
 const setEmitter = (fn) => { emit = fn; };
 
-module.exports = { wsConnect, wsSend, wsClose, sseStart, sseStop, sseParser, grpcDescribe, grpcCall, template, setEmitter, register };
+module.exports = { wsConnect, wsSend, wsClose, sseStart, sseStop, sseParser, grpcDescribe, grpcCall, grpcCancel, setEmitter, register };
