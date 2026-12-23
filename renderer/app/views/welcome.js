@@ -2,6 +2,7 @@
 import { esc } from '../../shared/html.js';
 import { DB, findReq, methodLabel } from '../store.js';
 import { historyEntries } from '../history.js';
+import { tabHistory } from '../tabhistory.js';
 
 const mac = () => navigator.platform.startsWith('Mac');
 
@@ -25,5 +26,6 @@ export function welcomeHtml() {
       `<div class="sidebar-item request-item" data-action="open-req" data-id="${esc(r.id)}"><span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span>
         <span class="item-name">${esc(r.name)}</span><span class="hint">${esc(p.name)}</span></div>`).join('')}</div>`
       : DB.projects.length ? '<p>Open a request from the sidebar, or create one.</p>' : '<p>Create a project to get started.</p>'}
+    ${tabHistory().length ? '<button class="btn-ghost small" data-action="tab-history">Tab history…</button>' : ''}
     <p class="hint">Press <span class="kbd">?</span> for keyboard shortcuts.</p>`;
 }

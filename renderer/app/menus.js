@@ -59,7 +59,7 @@ export function menus({ projects = [], recent = [], tasks = [], views = [] } = {
       c('wrap', 'Word Wrap', 'wrap-toggle', { key: 'Alt+Z', on: 'wrap', listed: false }),
     ] },
     { label: 'Go', items: [
-      c('back', 'Back', 'go-back', { key: ['Alt+Left', 'Ctrl+-'], when: 'back' }), c('forward', 'Forward', 'go-forward', { key: ['Alt+Right', 'Ctrl+Shift+-'], when: 'forward' }), c('last-edit', 'Last Edit Location', 'go-last-edit', { when: 'edited' }), SEP,
+      c('back', 'Back', 'go-back', { key: ['Alt+Left', 'Ctrl+-'], when: 'back' }), c('forward', 'Forward', 'go-forward', { key: ['Alt+Right', 'Ctrl+Shift+-'], when: 'forward' }), c('last-edit', 'Last Edit Location', 'go-last-edit', { when: 'edited' }), c('tab-history', 'Tab History…', 'tab-history', { key: 'Ctrl+Alt+H' }), SEP,
       c('next-tab', 'Next Tab', ['tab-step', { by: 1 }], { key: 'Ctrl+Tab', own: true, when: 'tab' }), c('prev-tab', 'Previous Tab', ['tab-step', { by: -1 }], { key: 'Ctrl+Shift+Tab', own: true, when: 'tab' }), SEP,
       c('go-file', 'Go to File…', 'file-find', { key: 'Mod+P', own: true, listed: false }), c('go-symbol', 'Go to Symbol in File…', 'go-symbol', { key: 'Mod+Shift+O', when: 'editor' }), c('go-line', 'Go to Line/Column…', 'go-line', { key: 'Ctrl+G', when: 'editor' }),
       ed('bracket', 'Go to Bracket', 'cursorMatchingBracket', { key: 'Mod+Shift+\\', when: 'editor' }), SEP,

@@ -561,7 +561,7 @@ than copying these files. If you do have to edit them:
   (`{ "$secret": … }`) can't be edited by hand: change secrets in the app.
 - Ids link entries together:
   - `features[].requestIds`;
-  - `settings.openTabs`;
+  - `settings.openTabs` and `settings.tabHistory` (`r:` and the request's id);
   - `request.spec.specId`;
   - `auth.sourceId`;
   - `project.activeEnv`.

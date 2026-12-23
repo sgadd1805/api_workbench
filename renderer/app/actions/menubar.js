@@ -2,10 +2,11 @@
 // and the commands that had no other home: Back and Forward, Reopen Closed Tab, Open File and Folder, Zen mode, running a file.
 import { notify } from '../../shared/notify.js';
 import { joinPath, relPath } from '../../shared/paths.js';
-import { DB, S, saveDB, addProject, currentProject, findReq, activeTab } from '../store.js';
-import { isReq, isFile, idOf, fileTabs, currentKey, moveKey, otherGroup } from '../groups.js';
-import { openFiles, fileDoc, frontDoc, isUntitled, baseName, dirName, onePath } from '../files.js';
-import { places, lastEdit, closedTabs } from '../places.js';
+import { DB, S, saveDB, addProject, currentProject, activeTab } from '../store.js';
+import { isFile, idOf, currentKey, moveKey, otherGroup } from '../groups.js';
+import { openFiles, fileDoc, frontDoc, baseName, dirName, onePath } from '../files.js';
+import { places, lastEdit } from '../places.js';
+import { canShow as alive, noteVisit, lastClosed } from '../tabhistory.js';
 import { menus, forSystem, commandFor, commandsOf, keyOf, keyLabel, canRun, runLine } from '../menus.js';
 import { taskInfo } from '../tasks.js';
 import { runIn, runCommand, shellKind } from '../terminal.js';
@@ -26,7 +27,6 @@ let actions = {};
 export const bindMenu = (table) => { actions = table; };
 
 // ---- what's in the menus, and what can be chosen
-const alive = (key) => (isReq(key) ? !!findReq(idOf(key)) : isFile(key) ? !isUntitled(idOf(key)) || fileTabs().includes(idOf(key)) : key !== 'p:history');
 const list = () => menus({ projects: DB.projects, recent: DB.settings.recentFiles || [], views: VIEWS, tasks: (currentProject()?.tasks || []).map((t) => ({ id: t.id, name: t.name || 'Task', running: running(t) })) });
 const running = (t) => ['ready', 'starting'].includes(taskInfo(t.id).state);
 export function menuState() {
@@ -35,7 +35,7 @@ export function menuState() {
     project: !!p, folder: !!p?.codeFolder, tab: !!key, request: S.page === 'request' && !!S.req && !activeTab()?.sending,
     editor: !!front, writable: !!front && !front.readOnly, dirty: !!front?.dirty, anyDirty: [...openFiles.values()].some((d) => d.dirty), runnable: S.page === 'file' && canRun(S.file),
     diff: ['git', 'branches', 'versions', 'gitlab'].includes(S.page), two: S.groups.length > 1, canSplit: S.groups.length > 1 || group?.tabs.length > 1,
-    closed: closedTabs.some(alive), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!s.recentFiles?.length,
+    closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!s.recentFiles?.length,
     autoSave: !!s.autoSave, wrap: !!s.editorWrap, zen: !!l.zen, sidebar: l.barOpen, sidePanel: l.sideOpen, panel: l.panelOpen, statusBar: l.statusBar !== false, session: l.session, [`theme-${s.theme}`]: true,
     ...Object.fromEntries((p?.tasks || []).map((t) => [`task:${t.id}`, running(t)])),
   };
@@ -46,7 +46,7 @@ const soon = () => { clearTimeout(timer); timer = setTimeout(tell, 120); };
 
 // After every full draw.
 export function followMenu() {
-  const key = currentKey(); if (key) places.visit(key);
+  const key = currentKey(); if (key) { places.visit(key); noteVisit(key); }
   document.body.classList.toggle('zen', !!L().zen);
   document.body.classList.toggle('no-status', L().statusBar === false);
   soon();
@@ -103,7 +103,7 @@ export function onZenKey(e) {
 // ---- moving around
 function go(place) { if (!place) return; if (isFile(place.key)) openFile(idOf(place.key), { at: place.line ? { line: place.line } : null, keep: true }); else showTab(place.key); }
 function reopenTab() {
-  let key; while ((key = closedTabs.pop()) && !alive(key));
+  const key = lastClosed();
   if (key) { if (isFile(key)) openFile(idOf(key)); else showTab(key); }
 }
 async function openFolder() {

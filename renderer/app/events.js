@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, onCommandKey, onZenKey, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput, onVersionsInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVersionsInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { appKey, inTerminal, onTerminalKey, selectShell } from './terminal.js';
@@ -71,7 +71,7 @@ function onInput(e) {
   if (el.id === 'history-search') { S.history.filter = el.value; renderHistoryList(); return; }
   if (S.page === 'history' && el.id?.startsWith('replay-') && onReplayInput(el)) return;
   if (el.id === 'git-branch-filter') return filterBranches(el.value);
-  if (onFinderInput(el) || onFileSearchInput(el)) return;
+  if (onTabHistoryInput(el) || onFinderInput(el) || onFileSearchInput(el)) return;
   if (el.id === 'api-search-input') return onSearchInput(el.value);
   if (el.classList?.contains('view-filter') || el.classList?.contains('view-search')) return onViewerInput(el);
   if (onSnapshotInput(el)) return;
@@ -137,6 +137,7 @@ function onKeydown(e) {
   if (e.key === 'Escape' && S.menu) { closeMenu(); return; }
   if (onZenKey(e)) return;
   if (e.target.id === 'api-search-input' && onSearchKey(e)) { e.preventDefault(); return; }
+  if (e.target.id === 'tab-history-input' && onTabHistoryKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'file-find-input' && onFinderKey(e)) { e.preventDefault(); return; }
   if (!S.modal && !S.menu && onFileTreeKey(e)) { e.preventDefault(); return; }
   if (inTerminal(e.target)) { if (!appKey(e)) return; if (onTerminalKey(e)) { e.preventDefault(); return; } }

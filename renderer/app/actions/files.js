@@ -18,6 +18,7 @@ import { gitMoved, showFileHistory } from './gitpage.js';
 import { openDoc } from './swagger.js';
 import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
 import { places, lastEdit } from '../places.js';
+import { noteMoved } from '../tabhistory.js';
 import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 import { openVersions, versionsMoved } from './localhistory.js';
@@ -368,7 +369,7 @@ function rename(rel, isDir) {
 // An open file goes on under its new name, with its edits.
 function movedTab(from, to) {
   const doc = openFiles.get(from);
-  replaceKey(fileKey(from), fileKey(to));
+  replaceKey(fileKey(from), fileKey(to)); noteMoved(fileKey(from), fileKey(to));
   if (preview.path === from) preview.path = to;
   if (!doc) return;
   if (doc.dirty) dropDraft(doc);
