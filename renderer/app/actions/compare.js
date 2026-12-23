@@ -11,7 +11,7 @@ async function abSend() {
   const ab = S.compare.ab, loc = ab.reqId && findReq(ab.reqId); if (!loc) return;
   const envFor = (id) => (id ? loc.p.envs.find((e) => e.id === id) : undefined);
   ab.results = [{ loading: true }, { loading: true }].map(() => null); renderCompare();
-  const [a, b] = await Promise.all([ab.envA, ab.envB].map(async (envId) => attachValidation(loc, await send(loc, undefined, { env: envFor(envId) }))));
+  const [a, b] = await Promise.all([ab.envA, ab.envB].map(async (envId) => attachValidation(loc, await send(loc, undefined, { env: envFor(envId), signIn: true }))));
   // No environment picked: send() used the active one.
   recordHistory(loc, a, { envId: ab.envA || loc.p.activeEnv }); recordHistory(loc, b, { envId: ab.envB || loc.p.activeEnv });
   ab.results = [a, b]; renderCompare(); renderSidebar();
@@ -23,7 +23,7 @@ export const compareActions = {
   'toggle-compare'() { if (showing('compare')) closeTabs([pageKey('compare')]); else setPage('compare'); },
   async 'slot-send'(d) {
     const si = +d.slot, id = S.compare.slots[si], loc = id && findReq(id); if (!loc) return;
-    const res = await attachValidation(loc, await send(loc));
+    const res = await attachValidation(loc, await send(loc, undefined, { signIn: true }));
     recordHistory(loc, res);
     if (S.compare.slots[si] === id) S.compare.results[si] = res; // ignore if a different request was picked meanwhile
     renderCompare(); renderSidebar(); // the History panel lists this send too

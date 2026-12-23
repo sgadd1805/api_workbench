@@ -5,7 +5,7 @@
 // features, tasks, log sources, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
-import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS } from './store.js';
+import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
@@ -25,6 +25,7 @@ const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
 const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
 const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'];
+const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
 const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
 
@@ -120,6 +121,7 @@ function applyTokenSource(c, count) {
   if (c.headers) t.headers = rows(c.headers);
   const body = bodyFrom(c); if (body) t.body = body;
   if (c.tokenPath) t.tokenPath = c.tokenPath;
+  if (c.signIn) { t.kind = 'browser'; t.oauth = oauthFields({ ...t.oauth, ...pick(c.signIn, SIGN_IN_KEYS), ...(c.signIn.params && { params: rows(c.signIn.params) }) }); }
 }
 
 function applySettings(c) {
@@ -594,6 +596,12 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   noteAuth(p.auth); p.folders.forEach((f) => { noteAuth(f.auth); f.requests.forEach((r) => noteAuth(r.auth)); }); p.requests.forEach((r) => noteAuth(r.auth));
   const sources = DB.tokenSources.filter((t) => sourceIds.has(t.id));
   if (sources.length) cfg.tokenSources = sources.map((t) => {
+    if (t.kind === 'browser') {
+      const signIn = Object.fromEntries(SIGN_IN_KEYS.filter((k) => t.oauth[k] !== OAUTH_DEFAULTS[k]).map((k) => [k, t.oauth[k]]));
+      if (!isVarRef(signIn.clientSecret)) { delete signIn.clientSecret; warnings.push(`Token source "${t.name}": a literal client secret was left out; use {{variable}}`); }
+      if (t.oauth.params.some((x) => x.k)) signIn.params = objOf(t.oauth.params);
+      return { name: t.name, url: t.url, tokenPath: t.tokenPath, signIn };
+    }
     const s = { name: t.name, method: t.method, url: t.url, tokenPath: t.tokenPath };
     if (t.headers?.some((h) => h.k)) s.headers = objOf(t.headers);
     if (t.body?.type === 'form') s.body = { type: 'form', fields: Object.fromEntries(t.body.form.filter((x) => x.k).map((x) => [x.k, x.v])) };

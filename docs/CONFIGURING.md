@@ -88,7 +88,7 @@ is a complete example that uses every section.
 | Login URLs (Session toolbar) | `environments[].loginUrls` | |
 | Per-environment TLS, client certificates, proxy, HTTP/2 | `environments[].network` | Certificate passphrase |
 | Auth: bearer, basic, API key, AWS Signature, Digest, NTLM, inherit, none | `auth` on project, folder or request | Literal tokens, passwords and keys |
-| Token sources (OAuth client credentials, password grant, login request) | `tokenSources[]`, used with `auth: { "type": "token", "source": … }` | Client secrets (use `{{variables}}`) |
+| Token sources (OAuth client credentials, password grant, login request, browser sign-in) | `tokenSources[]`, used with `auth: { "type": "token", "source": … }` | Client secrets (use `{{variables}}`) |
 | Session test accounts (Creds) | `accounts[]` | Passwords, TOTP secrets |
 | Cookie jar | `project.cookies` (no secrets: usually left to *Use session*) | |
 | Scripts: pre-request and post-response, project-wide | `scripts` on request and project | |
@@ -208,6 +208,16 @@ These are global to the app and matched by name.
 | `method`, `url`, `headers` | The token request. |
 | `body` / `json` | As for requests. E.g. `{ "type": "form", "fields": { "grant_type": "client_credentials", "client_id": "{{clientId}}", "client_secret": "{{clientSecret}}" } }`. |
 | `tokenPath` | Where the token is in the response (default `access_token`), e.g. `data.token`. |
+| `signIn` | Sign in through the browser instead (OAuth 2.0 authorization code with PKCE). `url` is then the token URL, and `method`, `headers` and `body` are not used. |
+
+`signIn` takes `authUrl` and `clientId` (both required), `clientSecret` (a `{{variable}}`, only for
+confidential clients), `scope`, `redirectUri` (default `http://localhost:8976/callback`), `clientAuth`
+(`body` or `basic`) and `params` (extra sign-in parameters, e.g. `{ "audience": "…" }`):
+
+```json
+{ "name": "Orders sign-in", "url": "{{authUrl}}/oauth/token",
+  "signIn": { "authUrl": "{{authUrl}}/authorize", "clientId": "{{clientId}}", "scope": "openid orders.read" } }
+```
 
 Their `{{variables}}` come from the active environment of the project that uses them.
 

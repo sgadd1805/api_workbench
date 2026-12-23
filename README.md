@@ -352,7 +352,11 @@ Choose the protocol in the method dropdown.
 ### Network and auth
 - **Per-environment network settings:** extra CA file, skip verification, client certificate (PEM
   or PFX), HTTP proxy, and HTTP/2.
-- **Token sources:** OAuth client-credentials, password grant, or any login request.
+- **Token sources:** OAuth client-credentials, password grant, any login request, or a browser sign-in.
+  - Browser sign-in is OAuth 2.0 authorization code with PKCE. It opens when you send a request that needs a token.
+    Register the redirect URL shown (`http://localhost:8976/callback` unless you change it) with the sign-in service.
+  - Collection runs and fuzzing ask you to sign in before they start. The command-line runner and MCP never open a browser.
+  - Refresh tokens are used when there is one. They stay in memory, so you sign in again after a restart.
   - The token is fetched before sending, cached until it expires, and refetched after a 401.
   - The token chip decodes JWTs and warns before sending an expired token.
 - **Login URLs per environment** and a Session toolbar for logging in to the real site:

@@ -5,13 +5,15 @@
 //
 // Secrets: auth.token / auth.pass, and auth.user for AWS, the access key ID (requests, folders, projects), project.cookies, env.network.passphrase,
 // environment variables marked { secret: true }, database passwords (project.databases), the proxy for AWS
-// (project.aws.proxy), and the MCP server's token (settings.mcp.token).
+// (project.aws.proxy), the client secret of a browser sign-in (tokenSources[].oauth), and the MCP server's token
+// (settings.mcp.token).
 
 const isSealed = (v) => v && typeof v === 'object' && typeof v.$secret === 'string';
 
 function walk(db, fn) {
   const auth = (a) => { if (a) { fn(a, 'token'); fn(a, 'pass'); if (a.type === 'aws') fn(a, 'user'); } };
   if (db.settings?.mcp) fn(db.settings.mcp, 'token'); // the MCP server's bearer token
+  for (const t of db.tokenSources || []) if (t.oauth) fn(t.oauth, 'clientSecret');
   for (const p of db.projects || []) {
     auth(p.auth); fn(p, 'cookies');
     for (const f of p.folders || []) { auth(f.auth); for (const r of f.requests || []) auth(r.auth); }
