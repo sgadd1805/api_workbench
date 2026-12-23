@@ -81,10 +81,10 @@ async function signedExchange(exchange, url, opts, auth) {
 }
 
 // The headers to open a WebSocket or event stream with. Digest and NTLM take several requests, which those can't do.
-async function streamHeaders({ url, headers, auth }) {
-  if (['digest', 'ntlm'].includes(auth?.type)) throw new Error(`${auth.type === 'ntlm' ? 'NTLM' : 'Digest'} auth only works for HTTP and GraphQL requests`);
+async function streamHeaders({ url, method, headers, body, auth }) {
+  if (['digest', 'ntlm'].includes(auth?.type)) throw new Error(`${auth.type === 'ntlm' ? 'NTLM' : 'Digest'} auth only works for HTTP requests and GraphQL queries`);
   if (auth?.type !== 'aws') return { url, headers };
-  const signed = await signAws({ url: url.replace(/^ws/i, 'http'), headers }, auth);
+  const signed = await signAws({ url: url.replace(/^ws/i, 'http'), method, headers, body }, auth);
   return { url: /^ws/i.test(url) ? signed.url.href.replace(/^http/, 'ws') : signed.url.href, headers: signed.headers };
 }
 

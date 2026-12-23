@@ -99,7 +99,11 @@ function applyRequest(r, c, codeFolder, warnings) {
   if (c.extract) r.chain = rows(c.extract);
   if (c.scripts) r.scripts = { pre: c.scripts.pre || '', post: c.scripts.post || '' };
   if (c.timeoutSec !== undefined || c.followRedirects !== undefined) r.options = { ...r.options, ...(c.timeoutSec !== undefined && { timeoutSec: c.timeoutSec }), ...(c.followRedirects !== undefined && { followRedirects: c.followRedirects }) };
-  if (c.graphql) r.graphql = { query: c.graphql.query || '', variables: typeof c.graphql.variables === 'string' ? c.graphql.variables : c.graphql.variables ? JSON.stringify(c.graphql.variables, null, 2) : '' };
+  if (c.graphql) r.graphql = { query: c.graphql.query || '', variables: typeof c.graphql.variables === 'string' ? c.graphql.variables : c.graphql.variables ? JSON.stringify(c.graphql.variables, null, 2) : '', ...(r.graphql?.subscription && { subscription: r.graphql.subscription }) };
+  if (c.graphql?.subscription) {
+    const s = c.graphql.subscription, params = s.connectionParams;
+    r.graphql.subscription = { over: s.over || 'ws', url: s.url || '', params: params === undefined ? '' : typeof params === 'string' ? params : JSON.stringify(params, null, 2) };
+  }
   if (c.ws) r.ws = { message: typeof c.ws.message === 'string' ? c.ws.message : JSON.stringify(c.ws.message ?? '', null, 2) };
   if (c.grpc) {
     r.grpc = { protoFile: c.grpc.proto ? join(codeFolder, c.grpc.proto) : c.grpc.proto === '' ? '' : r.grpc?.protoFile || '', includeDirs: (c.grpc.includeDirs || []).map((d) => join(codeFolder, d)).join(', '), service: c.grpc.service || '', method: c.grpc.method || '' };
@@ -521,6 +525,16 @@ function authOut(a, warnings, where) {
   return { type: a.type, ...Object.fromEntries((AUTH_FIELDS[a.type] || []).filter((f) => auth[f.key] || always.includes(f.key)).map((f) => [f.key, auth[f.key] || ''])) };
 }
 
+// A subscription's connection parameters: values that look like credentials are left out unless they use a {{variable}}.
+function paramsOut(text, warnings, where) {
+  if (parsed(text) === undefined) return text;
+  return JSON.parse(text, (k, v) => {
+    if (typeof v !== 'string' || !v || v.includes('{{') || !/auth|token|secret|passw|key|cookie/i.test(k)) return v;
+    warnings.push(`${where}: a literal ${k} in the connection parameters was left out; use {{variable}}`);
+    return '';
+  });
+}
+
 // A body file for the export: relative to the code folder; one outside it is written as is, with a warning
 // (teammates won't have it, and applying the file elsewhere leaves it out).
 function fileOut(file, base, warnings, name) {
@@ -561,6 +575,8 @@ function requestOut(r, base, warnings) {
   if (r.options?.timeoutSec !== undefined && r.options.timeoutSec !== DEFAULT_OPTIONS.timeoutSec) c.timeoutSec = r.options.timeoutSec;
   if (r.options?.followRedirects !== undefined && r.options.followRedirects !== DEFAULT_OPTIONS.followRedirects) c.followRedirects = r.options.followRedirects;
   if (r.kind === 'graphql' && r.graphql) c.graphql = { query: r.graphql.query || '', ...(r.graphql.variables && { variables: parsed(r.graphql.variables) ?? r.graphql.variables }) };
+  const sub = c.graphql && r.graphql.subscription;
+  if (sub && (sub.over === 'sse' || sub.url || sub.params)) c.graphql.subscription = { over: sub.over, ...(sub.url && { url: sub.url }), ...(sub.params && { connectionParams: paramsOut(sub.params, warnings, `Request "${r.name}"`) }) };
   if (r.kind === 'ws' && r.ws?.message) c.ws = { message: parsed(r.ws.message) ?? r.ws.message };
   if (r.spec?.opKey) c.operation = r.spec.opKey;
   if (r.snapshot) {

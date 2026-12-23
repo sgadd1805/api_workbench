@@ -188,6 +188,10 @@ Choose the protocol in the method dropdown.
   - *Fetch schema* introspects the endpoint and shows an explorer.
   - *Use* on a root field writes a query skeleton with its variables.
   - GraphQL `errors` in a 200 response are flagged, and they fail the runner.
+  - **Subscriptions:** when the query is a `subscription`, *Send* becomes *Subscribe*, and results
+    arrive in a live, filterable log until you stop it. The Subscription tab picks WebSocket (the
+    `graphql-transport-ws` and older `graphql-ws` protocols) or Server-Sent Events, a separate URL,
+    and the connection parameters.
 - **gRPC:** on the Method tab, load the methods and pick one. The message tab is a JSON editor with a
   template.
   - *Load from server* asks the server for its methods, with the request's metadata and auth. No `.proto`
@@ -783,7 +787,7 @@ shows its URL and every failed check. A summary and the list of failures come la
 Actions (`GITHUB_ACTIONS=true`), failures also become `::error` annotations. Colour is used on a
 terminal; `NO_COLOR=1` or `--no-color` turns it off, and `FORCE_COLOR=1` turns it on for CI logs.
 
-**What doesn't run:** WebSocket and SSE requests fail in a run, as they do in the app's runner, so
+**What doesn't run:** WebSocket, SSE and GraphQL subscription requests fail in a run, as they do in the app's runner, so
 keep them out of the folders you run. Tasks (local services) aren't started: start the service
 under test in an earlier CI step.
 
@@ -919,6 +923,7 @@ renderer/
     outside.js          Showing what the VS Code extension saved (../shared/merge.js merges it)
     http.js             Stored request → wire request; send (scripts, token sources, extract rules, retries)
     protocols.js        Request kinds: GraphQL body + schema, gRPC methods, WebSocket / SSE streams
+    subscriptions.js    GraphQL subscriptions over those streams
     editor.js           Code editor + URL field variable highlighting and autocomplete
     jsonpath.js         Response filter
     scripts.js, script-worker.js   Pre / post scripts in a worker; postman-api.js: Postman's pm.* for them

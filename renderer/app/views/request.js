@@ -9,7 +9,7 @@ import { specTabBadge, opSummaryHtml } from './specs.js';
 import { tokenChipHtml } from './tokenchip.js';
 import { codeEditorHtml, urlFieldHtml } from '../editor.js';
 import { langFor } from '../../shared/highlight.js';
-import { KIND_CHOICES, KIND_TABS } from '../protocols.js';
+import { KIND_CHOICES, KIND_TABS, isLive, isStreaming } from '../protocols.js';
 import { KIND_TAB_BODIES } from './kinds.js';
 import { icon } from '../../shared/icons.js';
 import { AUTH_FIELDS, AUTH_LABELS, authFieldsHtml } from '../auth.js';
@@ -133,15 +133,20 @@ function methodSelectHtml(r) {
     <optgroup label="Other protocols">${KIND_CHOICES.map(([k, label]) => `<option value="kind:${k}" ${kind === k ? 'selected' : ''}>${label}</option>`).join('')}</optgroup></select>`;
 }
 
-// Send button per kind: WebSocket connects, SSE listens; both disconnect while open.
+// Send button per kind: WebSocket connects, SSE listens, a GraphQL subscription subscribes; all disconnect while open.
 function sendButtonHtml(r, t) {
   const kind = kindOf(r);
-  if (kind === 'ws' || kind === 'sse') {
-    const live = t.stream && t.stream.state !== 'closed';
-    return live ? `<button class="btn-primary danger" data-action="stream-stop">${kind === 'ws' ? 'Disconnect' : 'Stop'}</button>`
-      : `<button class="btn-primary" data-action="send">${kind === 'ws' ? 'Connect' : 'Listen'}</button>`;
+  if (isLive(r, t)) {
+    return isStreaming(t) ? `<button class="btn-primary danger" data-action="stream-stop">${kind === 'ws' ? 'Disconnect' : 'Stop'}</button>`
+      : `<button class="btn-primary" data-action="send">${{ ws: 'Connect', sse: 'Listen' }[kind] || 'Subscribe'}</button>`;
   }
   return t.sending ? '<button class="btn-primary danger" data-action="cancel-send">Cancel</button>' : '<button class="btn-primary" data-action="send">Send</button>';
+}
+
+// Swap just the send button (a query became a subscription, or back) so the editor keeps focus.
+export function refreshSendButton() {
+  const el = document.querySelector('#request-panel .url-bar > .btn-primary');
+  if (el && S.req) el.outerHTML = sendButtonHtml(S.req, activeTab());
 }
 
 // Re-render just the tab body (e.g. Params after the URL changes) so the URL input keeps focus.

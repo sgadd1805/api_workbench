@@ -324,7 +324,7 @@ function register(ipcMain) {
   const { windows, alive } = require('./windows');
   emit = (ch, payload) => alive(windows.main)?.webContents.send(ch, payload);
   const guard = (fn) => async (_e, arg) => { try { return { ok: true, ...(await fn(arg)) }; } catch (err) { return { ok: false, error: err.message }; } };
-  const signedIn = (fn) => async ({ auth, ...arg }) => fn({ ...arg, ...(await streamHeaders({ url: arg.url, headers: arg.headers || {}, auth })) });
+  const signedIn = (fn) => async ({ auth, ...arg }) => fn({ ...arg, ...(await streamHeaders({ ...arg, headers: arg.headers || {}, auth })) });
   ipcMain.handle('ws-connect', guard(signedIn(wsConnect)));
   ipcMain.handle('ws-send', guard(wsSend));
   ipcMain.handle('ws-close', guard(wsClose));

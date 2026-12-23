@@ -4,6 +4,7 @@ import { recordVar } from './varlog.js';
 import { markAutomatic } from './edits.js';
 import { effectiveAuth, saveDB, setVar, uid, activeEnv, kindOf } from './store.js';
 import { graphqlBody, graphqlErrors, includeDirs } from './protocols.js';
+import { isSubscription } from './subscriptions.js';
 import { activeVars, resolve } from './vars.js';
 import { getToken, cachedToken, tokenSource, isBrowserSource, cancelSignIn, bearerOf, inspectToken } from './tokens.js';
 import { signsWhileSending } from './auth.js';
@@ -159,6 +160,7 @@ function transport(loc, id, wire) {
 //         sideEffects: false → nothing is stored: no cookies, extract rules or post-response script, and variables a
 //         pre-request script sets apply to this send only }
 export async function send(loc, id = newSendId(), opts = {}) {
+  if (isSubscription(loc.r)) return { error: 'This is a GraphQL subscription: it stays open, so it only runs from its own tab (Subscribe)', requestData: null };
   let requestData = null;
   const scriptLogs = [], scriptTests = [], scriptErrors = [];
   try {

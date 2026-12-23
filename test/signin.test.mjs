@@ -275,6 +275,22 @@ test('WebSocket and event streams: the app hands the sign-in to the main process
   assert.deepEqual(calls.map(([k, o]) => [k, o.auth]), [['ws', AUTHS.aws], ['ws', AUTHS.digest], ['sse', AUTHS.aws], ['sse', AUTHS.digest]]);
   await assert.rejects(streamHeaders(calls[1][1]), /Digest auth only works for HTTP/);
   assert.match((await streamHeaders(calls[0][1])).headers.authorization, /^AWS4-HMAC-SHA256/);
+  // GraphQL subscriptions: both transports, and the older subprotocol tried after a hang-up.
+  calls.length = 0;
+  let emit; api.onStreamEvent = (cb) => { emit = cb; };
+  const { wireStreams } = await import('../renderer/app/protocols.js'), { S } = await import('../renderer/app/store.js');
+  wireStreams(() => {});
+  const sub = (over) => locOf({ kind: 'graphql', method: 'POST', url: 'https://x.test/graphql', auth: AUTHS.aws, graphql: { query: 'subscription { x }', variables: '', subscription: { over } } });
+  const tab = { id: 't' }; S.tabs = [tab];
+  await startStream(sub('ws'), tab);
+  emit('ws', { id: tab.stream.connId, type: 'close', code: 1002, reason: '' });
+  await startStream(sub('sse'), {});
+  assert.deepEqual(calls.map(([k, o]) => [k, o.auth, o.protocols]), [['ws', AUTHS.aws, ['graphql-transport-ws', 'graphql-ws']], ['ws', AUTHS.aws, ['graphql-ws']], ['sse', AUTHS.aws, undefined]]);
+  // The signature covers the POST and its body.
+  const { auth, ...post } = calls[2][1], got = (await streamHeaders({ ...post, auth })).headers;
+  const at = got['x-amz-date'], now = new Date(at.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/, '$1-$2-$3T$4:$5:$6Z'));
+  assert.equal(got.authorization, (await signAws(post, auth, now)).headers.authorization);
+  assert.notEqual(got.authorization, (await signAws({ ...post, method: 'GET', body: '' }, auth, now)).headers.authorization);
 });
 
 test('gRPC says which auth it can\'t use', async () => {
