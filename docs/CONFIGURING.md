@@ -87,7 +87,7 @@ is a complete example that uses every section.
 | Environments and variables | `environments[].variables` (secret, disabled) | Secret values |
 | Login URLs (Session toolbar) | `environments[].loginUrls` | |
 | Per-environment TLS, client certificates, proxy, HTTP/2 | `environments[].network` | Certificate passphrase |
-| Auth: bearer, basic, inherit, none | `auth` on project, folder or request | Literal tokens and passwords |
+| Auth: bearer, basic, API key, AWS Signature, Digest, NTLM, inherit, none | `auth` on project, folder or request | Literal tokens, passwords and keys |
 | Token sources (OAuth client credentials, password grant, login request, browser sign-in) | `tokenSources[]`, used with `auth: { "type": "token", "source": … }` | Client secrets (use `{{variables}}`) |
 | Session test accounts (Creds) | `accounts[]` | Passwords, TOTP secrets |
 | Cookie jar | `project.cookies` (no secrets: usually left to *Use session*) | |
@@ -190,6 +190,11 @@ Auth goes on the project, a folder or a request:
 - `"none"`.
 - `{ "type": "bearer", "token": "{{token}}" }`.
 - `{ "type": "basic", "user": "…", "pass": "{{password}}" }`.
+- `{ "type": "apikey", "name": "X-API-Key", "token": "{{apiKey}}", "in": "header" }`: `in` is `header` or `query`.
+- `{ "type": "aws", "user": "{{accessKeyId}}", "pass": "{{secretAccessKey}}", "token": "{{sessionToken}}", "region": "eu-west-1", "service": "execute-api" }`:
+  AWS Signature Version 4. Leave out `token` for permanent keys, and `region` and `service` when the address names them.
+- `{ "type": "digest", "user": "…", "pass": "{{password}}" }`.
+- `{ "type": "ntlm", "user": "…", "pass": "{{password}}", "domain": "CORP" }`: `domain` is optional.
 - `{ "type": "token", "source": "<token source name>" }`: fetched before sending, cached until it
   expires, and fetched again after a 401.
 
@@ -452,8 +457,8 @@ warning, since it won't exist on other machines.
 **Project → Export as api-client.json…** writes the selected project's current setup in this
 format. Commit it so others can apply it, or use it as a starting point. The export:
 
-- **contains no secret values.** Secret variables become `{ "secret": true }`. Literal bearer tokens
-  and basic-auth passwords are blanked, with a note asking you to use a `{{variable}}`. The cookie
+- **contains no secret values.** Secret variables become `{ "secret": true }`. Literal tokens,
+  passwords and keys in auth are blanked, with a note asking you to use a `{{variable}}`. The cookie
   jar and certificate passphrases are left out;
 - writes paths inside the code folder as relative paths;
 - includes the token sources the project uses, its feature groups, notes, tasks and log sources;
@@ -518,7 +523,7 @@ folder. The default folder is `api-requests/`; change it in **Project settings**
   `api-requests/<folder>/<request>.request.yaml`, one file per request.
 - Each file has an `id`. Keep it when editing by hand, because it is how the app matches the file
   to the request.
-- Literal bearer tokens and passwords are left out of the files. `{{variables}}` are kept.
+- Literal tokens, passwords and keys in auth are left out of the files. `{{variables}}` are kept.
 - Body files (multipart file parts and file bodies) are written relative to the code folder. When
   loading, a path outside it is dropped unless the request already uses that file, and the app says
   how many were dropped.

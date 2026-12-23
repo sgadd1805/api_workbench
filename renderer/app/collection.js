@@ -1,6 +1,7 @@
 // Project ⇄ file: this app's own JSON format, and Postman Collection v2.1 (import: postman.js), and the
 // Insomnia and Bruno files it can import (insomnia.js, bruno.js).
 import { renewFakeIds } from './fakes.js';
+import { withoutSecrets } from './auth.js';
 import { isBrunoCollection, projectFromBruno } from './bruno.js';
 import { insomniaProblem, isInsomniaCollection, projectsFromInsomnia } from './insomnia.js';
 import { isPostmanCollection, newReport, postmanProblem, projectFromPostman } from './postman.js';
@@ -14,7 +15,7 @@ const POSTMAN_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/col
 // and the code folder (a path on this machine). Unless includeSecrets, auth tokens and passwords,
 // secret variables and certificate passphrases are blanked too.
 export function stripSecrets(p) {
-  const blank = (a) => { if (a) { if (a.token) a.token = ''; if (a.pass) a.pass = ''; } };
+  const blank = (a) => { if (a) Object.assign(a, withoutSecrets(a).auth); };
   blank(p.auth);
   for (const f of p.folders) { blank(f.auth); f.requests.forEach((r) => blank(r.auth)); }
   p.requests.forEach((r) => blank(r.auth));
@@ -35,10 +36,16 @@ export function exportNative(p, { includeSecrets = false } = {}) {
 // ---- Postman export
 const pmKv = (rows) => rows.filter((r) => r.k).map((r) => ({ key: r.k, value: r.v, ...(r.on ? {} : { disabled: true }) }));
 
+const PM_AUTH = {
+  apikey: ['apikey', { key: 'name', value: 'token', in: 'in' }], digest: ['digest', { username: 'user', password: 'pass' }], ntlm: ['ntlm', { username: 'user', password: 'pass', domain: 'domain' }],
+  aws: ['awsv4', { accessKey: 'user', secretKey: 'pass', sessionToken: 'token', region: 'region', service: 'service' }],
+};
 function pmAuth(auth) {
   if (!auth || auth.type === 'inherit') return undefined;
   if (auth.type === 'bearer') return { type: 'bearer', bearer: [{ key: 'token', value: auth.token || '', type: 'string' }] };
   if (auth.type === 'basic') return { type: 'basic', basic: [{ key: 'username', value: auth.user || '', type: 'string' }, { key: 'password', value: auth.pass || '', type: 'string' }] };
+  const as = PM_AUTH[auth.type]; // [their type, { their name: ours }]
+  if (as) return { type: as[0], [as[0]]: Object.entries(as[1]).filter(([, k]) => auth[k]).map(([key, k]) => ({ key, value: auth[k], type: 'string' })) };
   return { type: 'noauth' };
 }
 

@@ -34,6 +34,9 @@ const cut = (s) => (typeof s === 'string' && s.length > MAX_BODY ? { text: s.sli
 // query fields, bearer tokens, JWTs, private keys, key formats). This session's in-memory entries keep them.
 function trimForDisk(entry, secrets = knownSecrets()) {
   const clean = (s) => (typeof s === 'string' && s ? redactText(s, secrets) : s);
+  // An API key can be under any name, so the entry says which.
+  const key = entry.request?.auth?.type === 'apikey' ? entry.request.auth : null;
+  const url = (u) => (key?.in === 'query' && u ? u.replace(/([?&])([^=&#]*)=[^&#]*/g, (m, sep, k) => (k === encodeURIComponent(key.name) ? `${sep}${k}=[REDACTED]` : m)) : u);
   const req = cut(clean(entry.request?.body));
   const res = entry.response && cut(clean(entry.response.body));
   // Multipart text parts are cleaned as "name=value" pairs, so a secret-named field is caught like a form field.
@@ -45,8 +48,8 @@ function trimForDisk(entry, secrets = knownSecrets()) {
   const parts = Array.isArray(entry.request?.parts) ? { parts: entry.request.parts.map(cleanPart) } : {};
   return {
     ...entry,
-    url: clean(entry.url),
-    request: { ...entry.request, ...parts, headers: redactHeaders(entry.request?.headers), body: req.text, ...(req.truncated && { truncated: true }) },
+    url: clean(url(entry.url)),
+    request: { ...entry.request, ...parts, headers: redactHeaders(entry.request?.headers, key?.in === 'header' ? [key.name] : []), body: req.text, ...(req.truncated && { truncated: true }) },
     response: entry.response && { ...entry.response, headers: redactHeaders(entry.response.headers), body: res.text, ...(res.truncated && { truncated: true }) },
     redacted: true,
   };

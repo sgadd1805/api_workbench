@@ -1,6 +1,6 @@
 // Timing waterfall for a response (main/http.js measures each phase of every send).
 // timing: { dns, tcp, tls, request, wait, download, total, reused, remoteAddress, httpVersion, overall,
-//           redirects: [{ url, status, timing }] }
+//           redirects: [{ url, status, timing, signIn? }] }
 import { esc } from '../../shared/html.js';
 
 const PHASES = [
@@ -13,9 +13,16 @@ const PHASES = [
 ];
 const fmt = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`);
 
+// Requests before the final one: redirects, and those a Digest or NTLM sign-in takes.
+const count = (n, word) => (n ? [`${n} ${word}${n === 1 ? '' : 's'}`] : []);
+function stepsText(hops) {
+  const signIn = hops.filter((h) => h.signIn).length;
+  return [...count(hops.length - signIn, 'redirect'), ...count(signIn, 'sign-in request')].join(' and ');
+}
+
 export function timingTitle(t) {
   if (!t) return '';
-  return PHASES.map(([k, label]) => `${label}: ${fmt(t[k])}`).join('\n') + (t.redirects?.length ? `\n+ ${t.redirects.length} redirect(s)` : '');
+  return PHASES.map(([k, label]) => `${label}: ${fmt(t[k])}`).join('\n') + (t.redirects?.length ? `\n+ ${stepsText(t.redirects)}` : '');
 }
 
 // One hop's phases as offset bars on a shared scale (scale = the longest hop's total, so hops compare).
@@ -40,6 +47,6 @@ export function timingHtml(t) {
   const hops = [...(t.redirects || []), { url: '', status: null, timing: t }];
   const scale = Math.max(...hops.map((h) => h.timing.total), 0.1);
   const many = hops.length > 1;
-  return `${many ? `<p class="mb-6 hint">${hops.length - 1} redirect${hops.length > 2 ? 's' : ''}, ${fmt(t.overall)} overall</p>` : ''}
+  return `${many ? `<p class="mb-6 hint">${stepsText(t.redirects)}, ${fmt(t.overall)} overall</p>` : ''}
     ${hops.map((h, i) => hopHtml(h.timing, scale, many ? `<div class="timing-hop-head">${i < hops.length - 1 ? `${h.status} → ` : 'Final: '}<code>${esc(h.url || '')}</code></div>` : '')).join('')}`;
 }

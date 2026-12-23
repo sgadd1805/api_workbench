@@ -47,30 +47,35 @@ test('bodies: form-data with files, a file, GraphQL, content types', () => {
 });
 
 const apiKey = (value, where = 'header') => ({ type: 'apikey', apikey: kv({ key: 'X-Key', value, in: where }) });
-test('API key auth: a header or URL parameter on each request that inherits it, the key in a secret variable', () => {
-  const { p, report, wire } = load([
+test('API key auth: kept at the level it was set, and inherited as in Postman', () => {
+  const { p, wire } = load([
     { name: 'Folder', item: [{ name: 'Inherits', request: 'https://x.test/1' }, { name: 'Own', request: { url: 'https://x.test/2', auth: { type: 'bearer', bearer: kv({ token: 't' }) } } }] },
     { name: 'Q', auth: apiKey('{{mine}}', 'query'), item: [{ name: 'Query', request: 'https://x.test/3?a=1#h' }] },
     { name: 'None', request: { url: 'https://x.test/4', auth: { type: 'noauth' } } },
   ], { auth: apiKey('s3cret') });
   const [f, q] = p.folders;
   assert.equal(wire(f.requests[0], f).headers['X-Key'], 's3cret');
-  assert.deepEqual(f.requests[0].headers, [{ k: 'X-Key', v: '{{apiKey}}', on: true }]);
+  assert.deepEqual([p.auth, f.requests[0].auth], [{ type: 'apikey', name: 'X-Key', token: 's3cret', in: 'header' }, { type: 'inherit' }]);
   assert.deepEqual(wire(f.requests[1], f).headers, { Authorization: 'Bearer t' });
-  assert.equal(q.requests[0].url, 'https://x.test/3?a=1&X-Key={{mine}}#h');
-  assert.deepEqual(q.requests[0].headers, []);
-  assert.deepEqual(p.requests[0].headers, []);
-  assert.deepEqual(p.envs[0].vars, [{ k: 'apiKey', v: 's3cret', on: true, secret: true }]);
+  assert.deepEqual(q.auth, { type: 'apikey', name: 'X-Key', token: '{{mine}}', in: 'query' });
+  assert.equal(wire(q.requests[0], q).headers['X-Key'], undefined);
+  assert.deepEqual(wire(p.requests[0]).headers, {});
   assert.ok(!exportNative(p).includes('s3cret'));
-  assert.match(texts(report.check), /API key auth became a header/);
 });
 
 test('an auth type the app lacks is reported, and never replaced by credentials of a level above', () => {
-  const { p, report } = load([{ name: 'F', auth: { type: 'awsv4', awsv4: [] }, item: [{ name: 'R', request: 'https://x.test' }] }, { name: 'D', request: { url: 'https://x.test', auth: { type: 'digest' } } }],
+  const { p, report } = load([{ name: 'F', auth: { type: 'hawk', hawk: [] }, item: [{ name: 'R', request: 'https://x.test' }] }, { name: 'D', request: { url: 'https://x.test', auth: { type: 'edgegrid' } } }],
     { auth: { type: 'bearer', bearer: kv({ token: 'top' }) } });
   assert.equal(effectiveAuth({ p, f: p.folders[0], r: p.folders[0].requests[0] }).type, 'none');
   assert.equal(effectiveAuth({ p, f: null, r: p.requests[0] }).type, 'none');
-  assert.match(texts(report.left), /AWS Signature auth[\s\S]*Digest auth/);
+  assert.match(texts(report.left), /Hawk auth[\s\S]*Akamai EdgeGrid auth/);
+});
+
+test('AWS, Digest and NTLM auth come in with all their fields', () => {
+  const one = (type, o) => ({ name: type, request: { url: 'https://x.test', auth: { type, [type]: kv(o) } } });
+  const { p, report } = load([one('awsv4', { accessKey: 'AK', secretKey: '{{s}}', sessionToken: 'T', region: 'eu-west-1', service: 's3' }), one('digest', { username: 'u', password: 'pw' }), one('ntlm', { username: 'u', password: 'pw', domain: 'D' })]);
+  assert.deepEqual(p.requests.map((r) => r.auth), [{ type: 'aws', user: 'AK', pass: '{{s}}', token: 'T', region: 'eu-west-1', service: 's3' }, { type: 'digest', user: 'u', pass: 'pw' }, { type: 'ntlm', user: 'u', pass: 'pw', domain: 'D' }]);
+  assert.deepEqual(report.left, []);
 });
 
 test('OAuth 2.0: client credentials become one token source, a saved token a bearer token, the rest is reported', () => {

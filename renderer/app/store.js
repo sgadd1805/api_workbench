@@ -29,7 +29,8 @@
 //                    file?: path of the file sent as the body (binary) },
 //                    (multipart rows: { k, v, on, file?: true → v is a file path, type?: its Content-Type };
 //                     file paths are absolute, or relative to the project's code folder; main/http.js reads them when sending)
-//            auth: { type: 'inherit' | 'none' | 'bearer' | 'basic' | 'token', token?, user?, pass?, sourceId? (tokens.js) },
+//            auth: { type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey' | 'aws' | 'digest' | 'ntlm' | 'token', sourceId? (tokens.js),
+//                    and the fields of its type (auth.js AUTH_FIELDS): token?, user?, pass?, name?, in?, region?, service?, domain? },
 //            assertions: [string],
 //            chain: [Row]  (k = response path, v = target: 'bearer' or a variable name),
 //            options: { timeoutSec, followRedirects },
@@ -249,17 +250,6 @@ function dropMissingSelection() {
 
 export function deleteProject(id) { DB.projects = DB.projects.filter((p) => p.id !== id); dropMissingSelection(); }
 export function deleteFolder(p, id) { p.folders = p.folders.filter((f) => f.id !== id); dropMissingSelection(); }
-
-// The project dialog edits auth as one "token" field: a bearer token, or "user:pass" for basic.
-export function projectAuthFromForm(type, token, sourceId = '') {
-  if (type === 'bearer') return { type: 'bearer', token };
-  if (type === 'token') return { type: 'token', sourceId };
-  if (type === 'basic') { const [user, ...pass] = token.split(':'); return { type: 'basic', user, pass: pass.join(':') }; }
-  return { type: 'none' };
-}
-export function projectAuthToForm(auth) {
-  return auth?.token || (auth?.user ? auth.user + ':' + auth.pass : '');
-}
 
 // ---- requests
 export function newReq(fields) {

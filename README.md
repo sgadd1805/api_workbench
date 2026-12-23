@@ -97,13 +97,12 @@ guide's feature map lists which key covers which feature.
   - A `git pull` that changes the files offers **Reload**.
 - **Import from Postman:** **Import → Collection or environment file…** reads a v2.0 / v2.1 collection as a new
   project, or an environment (or globals) file into a project you pick.
-  - It brings folders, headers, all body types (form-data with files, a file, GraphQL …), bearer and basic
-    auth, variables, scripts, redirect settings and descriptions (as a note).
-  - API key auth becomes a header or URL parameter with the key in a secret variable. OAuth 2.0 client
-    credentials and password sign-in become a token source.
+  - It brings folders, headers, all body types (form-data with files, a file, GraphQL …), bearer, basic,
+    API key, AWS Signature, Digest and NTLM auth, variables, scripts, redirect settings and descriptions (as a note).
+  - OAuth 2.0 client credentials and password sign-in become a token source.
   - One environment is active at a time here, so an imported environment also gets the collection's own
     variables that it doesn't set.
-  - Afterwards it lists **what was not imported** (such as saved example responses, or AWS and Digest auth) and
+  - Afterwards it lists **what was not imported** (such as saved example responses, or Hawk auth) and
     what to check, with the requests it is about. *Keep as a note* saves the list.
 - **Import from Insomnia:** the same menu item reads Insomnia's v5 YAML and its older v4 export, with every
   collection in the file as a project of its own, or an environment file into a project you pick.
@@ -158,12 +157,18 @@ guide's feature map lists which key covers which feature.
   - cURL import and export (`-F`, `--form-string`, `--data-binary @file`) and Code ▾ handle both.
 - **Code ▾** (next to cURL) copies the request as JavaScript fetch or axios, Python requests, Java
   (Spring RestClient or java.net.http) or C# HttpClient, with variables resolved.
-- **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (inherit / none / bearer / basic /
-  token source), and More:
+- **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (see below), and More:
   - Extract rules;
   - Assertions;
   - Options (timeout, redirects);
   - Pre-request and post-response **scripts**.
+- **Auth** on a request, or in Project settings for every request that inherits it: bearer, basic, token source, and
+  - **API key**, in a header or a URL parameter;
+  - **AWS Signature** (version 4), with temporary credentials too. Region and service are read from
+    `amazonaws.com` addresses when left empty;
+  - **Digest** (MD5, SHA-256 and SHA-512-256) and **NTLM** (NTLMv2, also with Extended Protection over HTTPS). Their
+    extra requests are listed in the response's timing.
+  - AWS Signature also works for WebSocket and event streams; Digest and NTLM only for HTTP and GraphQL.
 - **Scripts** are JavaScript run in a sandboxed worker with a 5 s limit. They can use:
   - `request` (editable before sending) and `response`;
   - `vars.get/set` (saved to the environment);

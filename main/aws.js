@@ -5,7 +5,6 @@
 // to the page) and are gone when the app closes; a profile from ~/.aws; or the AWS_… environment variables the app was started with.
 // A profile that needs more than keys (single sign-on, a role, credential_process) is resolved by the AWS command line, which knows how.
 // Must not require Electron at load time (tests run it in plain Node).
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -14,6 +13,7 @@ const { get, cleanUrl } = require('./connections');
 const { isSecretName } = require('./secrets');
 const { clean } = require('./runs');
 const { cleanLog } = require('./gitlab');
+const { sign } = require('./awssign');
 
 const JSON11 = { 'content-type': 'application/x-amz-json-1.1' };
 const CALLS = {
@@ -77,18 +77,6 @@ async function fromCommandLine(profile, env, exec) {
 }
 
 // ---- asking AWS
-
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const mac = (key, s, as) => crypto.createHmac('sha256', key).update(s).digest(as);
-// Signature Version 4. → the headers to send
-function sign({ method = 'POST', url, headers, body = '', service, region, creds, now = new Date() }) {
-  const u = new URL(url), at = now.toISOString().replace(/[-:]|\.\d+/g, ''), day = at.slice(0, 8), scope = `${day}/${region}/${service}/aws4_request`;
-  const all = { ...headers, host: u.host, 'x-amz-date': at, ...(creds.token && { 'x-amz-security-token': creds.token }) }, names = Object.keys(all).sort();
-  const query = [...u.searchParams].map((kv) => kv.map(encodeURIComponent).join('=')).sort().join('&');
-  const canonical = [method, u.pathname, query, ...names.map((n) => `${n}:${String(all[n]).trim().replace(/ +/g, ' ')}`), '', names.join(';'), sha(body)].join('\n');
-  const key = [day, region, service, 'aws4_request'].reduce((k, s) => mac(k, s), `AWS4${creds.secret}`);
-  return { ...all, authorization: `AWS4-HMAC-SHA256 Credential=${creds.key}/${scope}, SignedHeaders=${names.join(';')}, Signature=${mac(key, ['AWS4-HMAC-SHA256', at, scope, sha(canonical)].join('\n'), 'hex')}` };
-}
 
 // The region becomes part of the address the credentials are sent to, so nothing else may be in it.
 function regionOf(text) {

@@ -5,7 +5,7 @@
 // GraphQL and gRPC go through http.js send(), so scripts, assertions, the runner and History work as usual.
 import { notify } from '../shared/notify.js';
 import { S, saveDB, effectiveAuth, kindOf, uid } from './store.js';
-import { buildRequest } from './http.js';
+import { buildRequest, grpcAuthProblem } from './http.js';
 import { getToken } from './tokens.js';
 import { activeVars, resolve } from './vars.js';
 
@@ -108,7 +108,8 @@ export async function describeGrpc(loc) {
     const auth = effectiveAuth(loc);
     let token;
     try { if (auth.type === 'token') token = (await getToken(auth.sourceId, loc.p, { signIn: true })).token; } catch (err) { return notify(err.message, 'error'); }
-    const { missingVars, url, headers, network } = buildRequest(loc, { token });
+    const { missingVars, url, headers, network, auth: signIn } = buildRequest(loc, { token });
+    if (grpcAuthProblem(signIn)) return notify(grpcAuthProblem(signIn), 'error');
     if (missingVars.length) notify(`{{${missingVars.join('}}, {{')}}} not defined — sent as written`, 'error');
     ask = { url, headers, network };
   }
@@ -160,8 +161,8 @@ export async function startStream(loc, tab) {
   onChange(tab, true);
   const headers = Object.fromEntries(Object.entries(wire.headers).filter(([k]) => !/^content-type$/i.test(k)));
   const res = kind === 'ws'
-    ? await window.electronAPI.wsConnect({ id: connId, url, headers, network: wire.network })
-    : await window.electronAPI.sseStart({ id: connId, url, headers, network: wire.network });
+    ? await window.electronAPI.wsConnect({ id: connId, url, headers, network: wire.network, auth: wire.auth })
+    : await window.electronAPI.sseStart({ id: connId, url, headers, network: wire.network, auth: wire.auth });
   if (!res.ok) { tab.stream.state = 'closed'; tab.stream.events.unshift({ dir: 'sys', error: true, at: Date.now(), data: res.error }); onChange(tab, true); }
 }
 

@@ -180,10 +180,10 @@ test('Insomnia v4: every collection in the file, with its folders in order', () 
   assert.equal(wire(one, 'First').headers['X-Key'], 'abc');
   assert.equal(wire(one, 'Second').url, 'http://x.test/2');
   assert.ok(!wire(one, 'Second').headers.Authorization);
-  assert.equal(effectiveAuth(find(two, 'Third')).type, 'none');
+  assert.deepEqual([effectiveAuth(find(two, 'Third')).type, effectiveAuth(find(two, 'Third')).user], ['aws', 'a']);
   assert.equal(find(two, 'Live').r.ws.message, '{"hi":1}');
   const report = mergeReports(done.map((x) => ({ name: x.project.name, report: x.report })));
-  assert.match(texts(report.left), /AWS Signature auth.*: Two: Third/);
+  assert.doesNotMatch(texts(report.left), /AWS/);
   assert.match(texts(report.left), /Global environments.*: One: Globals/);
 });
 

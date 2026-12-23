@@ -11,6 +11,7 @@ import { attachValidation } from '../verify.js';
 import { wireFromEntry, redactedHeaders, fillRedacted, applyChange, describeChange, compareResponses, REDACTED_HEADER, savableHeaders, renewCorrelation } from '../replay.js';
 import { newCorrelation } from '../tasks.js';
 import { toCurl } from '../curl.js';
+import { AUTH_LABELS, signsWhileSending, withoutSignIn } from '../auth.js';
 import { renderAll, renderHistoryViews, renderPage } from '../views/index.js';
 import { openModal } from '../modal.js';
 import { openReq, setPage } from './core.js';
@@ -73,11 +74,11 @@ export const historyActions = {
 };
 
 // The saved request's headers as they'd be sent now (its auth, a token source's token), to fill in the
-// credentials History blanked out.
-async function freshHeaders(loc) {
+// credentials History blanked out, and the auth to sign it with again while sending.
+async function freshRequest(loc) {
   const auth = effectiveAuth(loc);
   const token = auth.type === 'token' ? (await getToken(auth.sourceId, loc.p, { signIn: true })).token : undefined;
-  return buildRequest(loc, { token }).headers;
+  return buildRequest(loc, { token });
 }
 
 // "Send again with one change": the recorded request with one header / query parameter / body field changed,
@@ -99,9 +100,15 @@ async function replaySend() {
       entry = recordHistory(loc, res, { envId: env.id, extra: { replayOf: e.id, change: label } });
     } else {
       const wire = renewCorrelation(wireFromEntry(e), newCorrelation());
+      // Its URL decides the cookies.
+      const fresh = loc && (redactedHeaders(wire).length || signsWhileSending(e.request?.auth)) ? await freshRequest({ ...loc, r: { ...loc.r, url: wire.url } }) : null;
+      // An AWS signature or a Digest or NTLM answer was for that one send: this one gets its own, unless that's what changes.
+      const changesAuth = change.kind === 'header' && /^authorization$/i.test(change.name);
+      const auth = signsWhileSending(fresh?.auth) && signsWhileSending(e.request?.auth) && !changesAuth ? fresh.auth : null;
+      if (auth) { wire.headers = withoutSignIn(wire.headers); notes.push(`Signed in again with the saved request's ${AUTH_LABELS[auth.type]} auth as it is now`); }
       const blanked = redactedHeaders(wire);
       if (blanked.length) {
-        const missing = fillRedacted(wire, loc ? await freshHeaders({ ...loc, r: { ...loc.r, url: wire.url } }) : {}); // its URL decides the cookies
+        const missing = fillRedacted(wire, fresh?.headers);
         const filled = blanked.filter((k) => !missing.includes(k));
         if (filled.length) notes.push(`History had blanked ${filled.join(', ')}; filled in from the saved request's auth as it is now`);
         if (missing.length) notes.push(`History had blanked ${missing.join(', ')}, which ${loc ? 'the saved request doesn\'t set now' : 'can\'t be filled in (the request was deleted)'}; sent without ${missing.length === 1 ? 'it' : 'them'}`);
@@ -112,9 +119,9 @@ async function replaySend() {
       label = describeChange(change);
       const env = activeEnv(p);
       const t0 = performance.now();
-      const raw = await window.electronAPI.doFetch({ id: newSendId(), ...changed.wire, network: env?.network || null,
+      const raw = await window.electronAPI.doFetch({ id: newSendId(), ...changed.wire, auth, network: env?.network || null,
         timeoutMs: Math.max(0, Number(loc?.r.options.timeoutSec ?? 60) || 0) * 1000, redirect: loc && !loc.r.options.followRedirects ? 'manual' : 'follow' });
-      const requestData = { ...changed.wire, headers: raw.sentHeaders || changed.wire.headers };
+      const requestData = { ...changed.wire, ...(auth ? { auth: { type: auth.type } } : e.request?.auth?.type === 'apikey' && { auth: e.request.auth }), headers: raw.sentHeaders || changed.wire.headers };
       res = raw.ok ? { ...raw, time: Math.round(performance.now() - t0), requestData } : { error: raw.error, requestData };
       if (loc) res = await attachValidation(loc, res);
       entry = recordReplay(e, res, { change: label });

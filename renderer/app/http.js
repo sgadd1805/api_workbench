@@ -6,6 +6,7 @@ import { effectiveAuth, saveDB, setVar, uid, activeEnv, kindOf } from './store.j
 import { graphqlBody, graphqlErrors, includeDirs } from './protocols.js';
 import { activeVars, resolve } from './vars.js';
 import { getToken, cachedToken, tokenSource, isBrowserSource, cancelSignIn, bearerOf, inspectToken } from './tokens.js';
+import { signsWhileSending } from './auth.js';
 import { runPhase, applyRequestEdits } from './scripts.js';
 import { newCorrelation } from './tasks.js';
 import { cookieHeader } from '../shared/cookies.js';
@@ -32,8 +33,19 @@ function multipartParts(p, rows, sub) {
   });
 }
 
+// The URL with name=value in its query, in place of one it already has.
+function withParam(url, name, value) {
+  const [, base, query, hash] = /^([^?#]*)\??([^#]*)(#.*)?$/s.exec(url), key = encodeURIComponent(name);
+  const rest = query.split('&').filter((x) => x && x.split('=')[0] !== key);
+  return `${base}?${[...rest, `${key}=${encodeURIComponent(value)}`].join('&')}${hash || ''}`;
+}
+
+// A wire request without the credentials in its auth, for scripts, History and the response panel.
+const shown = ({ auth, ...wire }) => ({ ...wire, ...(auth && { auth: signsWhileSending(auth) ? { type: auth.type } : auth }) });
+
 // → { method, url, headers: {name: value}, body: string ('' = none), timeoutMs, redirect, missingVars: [name],
-//     bodyParts?: multipart parts (see multipartParts), bodyFile?: path of a file sent as the whole body }
+//     bodyParts?: multipart parts (see multipartParts), bodyFile?: path of a file sent as the whole body,
+//     auth?: what main/signin.js needs: sign-in done while sending (AWS, Digest, NTLM), or which header holds the API key }
 // {{variables}} are resolved from the project's active environment.
 // Header names are case-insensitive; a plain object keyed by name would send both "cookie" and
 // "Cookie", which fetch merges into one comma-joined (invalid) value.
@@ -58,7 +70,17 @@ export function buildRequest(loc, opts = {}) {
     const token = opts.token ?? cachedToken(auth.sourceId, p)?.token;
     setHeader('Authorization', 'Bearer ' + (token || `<token from ${tokenSource(auth.sourceId)?.name || 'missing token source'}>`));
   }
-  const url = sub(r.url), cookies = findHeader('Cookie') ? '' : cookieHeader(p.cookieJar, url); // only this site's
+  let url = sub(r.url), signIn = null;
+  if (auth.type === 'apikey' && auth.name) {
+    const name = sub(auth.name).trim(), key = sub(auth.token || '');
+    signIn = { type: 'apikey', in: auth.in === 'query' ? 'query' : 'header', name };
+    if (signIn.in === 'header') setHeader(name, key); else url = withParam(url, name, key);
+  }
+  if (signsWhileSending(auth)) {
+    signIn = Object.fromEntries(Object.entries(auth).map(([k, v]) => [k, k === 'type' ? v : sub(v)]));
+    const own = findHeader('Authorization'); if (own) delete headers[own];
+  }
+  const cookies = findHeader('Cookie') ? '' : cookieHeader(p.cookieJar, url); // only this site's
   if (cookies) headers['Cookie'] = cookies;
   if (opts.correlation) {
     if (!findHeader('X-Request-Id')) headers['X-Request-Id'] = opts.correlation.requestId;
@@ -78,7 +100,7 @@ export function buildRequest(loc, opts = {}) {
     if ((body || bodyParts?.length || bodyFile) && type && !findHeader('Content-Type')) headers['Content-Type'] = type;
   }
   return {
-    method: kindOf(r) === 'graphql' ? 'POST' : r.method, url, headers, body,
+    method: kindOf(r) === 'graphql' ? 'POST' : r.method, url, headers, body, ...(signIn && { auth: signIn }),
     ...(bodyParts?.length && { bodyParts }), ...(bodyFile && { bodyFile }),
     timeoutMs: Math.max(0, Number(r.options.timeoutSec) || 0) * 1000,
     redirect: r.options.followRedirects ? 'follow' : 'manual',
@@ -116,10 +138,14 @@ function applyExtracted(p, extracted, reqName) {
 export const newSendId = () => uid();
 export const cancelSend = (id) => { window.electronAPI.cancelFetch(id); window.electronAPI.grpcCancel?.(id); cancelSignIn(id); };
 
+// Why a gRPC call can't sign in this way, or ''.
+export const grpcAuthProblem = (auth) => (signsWhileSending(auth) || auth?.in === 'query' ? 'gRPC calls can\'t use this auth: choose bearer, basic, a token source or an API key in a header' : '');
+
 // The transport for one send: gRPC calls go to main/protocols.js, everything else to main/http.js.
 function transport(loc, id, wire) {
   // The jar goes along for redirects, which may lead to other sites; not when the request sets its own Cookie header.
   if (kindOf(loc.r) !== 'grpc') return window.electronAPI.doFetch({ id, ...wire, body: wire.body || undefined, cookieJar: fromJar(loc.p, wire.headers, wire.url) ? loc.p.cookieJar || [] : null });
+  const refused = grpcAuthProblem(wire.auth); if (refused) throw new Error(refused);
   const g = loc.r.grpc || {};
   return window.electronAPI.grpcCall({ id, url: wire.url, headers: wire.headers, body: wire.body, network: wire.network, timeoutMs: wire.timeoutMs,
     grpc: { protoFile: g.protoFile, includeDirs: includeDirs(g), service: g.service, method: g.method } });
@@ -148,8 +174,8 @@ export async function send(loc, id = newSendId(), opts = {}) {
     // Pre-request scripts: may set variables (then the request is rebuilt with them) and edit the request.
     if (opts.scripts !== false) {
       const env = opts.env || activeEnv(loc.p);
-      const seen = structuredClone(wire); // the request as the script saw it
-      const pre = await runPhase(loc, 'pre', { request: wire, vars: { ...activeVars(env ? { envs: [env], activeEnv: env.id } : null), ...extraVars } });
+      const seen = structuredClone(shown(wire)); // the request as the script saw it
+      const pre = await runPhase(loc, 'pre', { request: structuredClone(seen), vars: { ...activeVars(env ? { envs: [env], activeEnv: env.id } : null), ...extraVars } });
       scriptLogs.push(...pre.logs); scriptTests.push(...pre.tests); scriptErrors.push(...pre.errors);
       if (Object.keys(pre.setVars).length) {
         if (opts.sideEffects === false) Object.assign(extraVars, pre.setVars);
@@ -159,10 +185,10 @@ export async function send(loc, id = newSendId(), opts = {}) {
       const builtFor = wire.url;
       wire = applyRequestEdits(seen, pre.request, wire);
       wire.headers = retarget(loc.p, wire.headers, builtFor, wire.url); // a script may send it to another site
-      if (pre.errors.length) return { error: `Pre-request script failed: ${pre.errors[0]}`, requestData: wire, scriptLogs, scriptTests };
+      if (pre.errors.length) return { error: `Pre-request script failed: ${pre.errors[0]}`, requestData: shown(wire), scriptLogs, scriptTests };
     }
     if (opts.mutate) wire = opts.mutate(structuredClone(wire));
-    requestData = wire;
+    requestData = shown(wire);
     const t0 = performance.now();
     let res = await transport(loc, id, wire);
     let tokenRefreshed = false, signInAgain = '', renewed = null;
@@ -176,7 +202,7 @@ export async function send(loc, id = newSendId(), opts = {}) {
     if (renewed) {
       token = renewed.token;
       ({ missingVars, ...wire } = buildRequest(loc, { token, correlation }));
-      requestData = wire;
+      requestData = shown(wire);
       res = await transport(loc, id, wire);
       tokenRefreshed = true;
     }

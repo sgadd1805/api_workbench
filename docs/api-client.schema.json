@@ -1192,23 +1192,51 @@
                 "none",
                 "bearer",
                 "basic",
+                "apikey",
+                "aws",
+                "digest",
+                "ntlm",
                 "token"
               ]
             },
             "token": {
               "type": "string",
-              "description": "bearer: use a {{variable}}, not a literal token."
+              "description": "bearer: the token. apikey: the key. aws: the session token of temporary credentials. Use a {{variable}}, not a literal value."
             },
             "user": {
-              "type": "string"
+              "type": "string",
+              "description": "basic, digest, ntlm: the user name. aws: the access key ID (use a {{variable}})."
             },
             "pass": {
               "type": "string",
-              "description": "basic: use a {{variable}}."
+              "description": "basic, digest, ntlm: the password. aws: the secret access key. Use a {{variable}}."
             },
             "source": {
               "type": "string",
               "description": "token: the name of a token source (Project → Token sources)."
+            },
+            "name": {
+              "type": "string",
+              "description": "apikey: the header or URL parameter the key is sent in, e.g. X-API-Key."
+            },
+            "in": {
+              "enum": [
+                "header",
+                "query"
+              ],
+              "description": "apikey: where the key is sent (default header)."
+            },
+            "region": {
+              "type": "string",
+              "description": "aws: e.g. eu-west-1. Default: read from an amazonaws.com address."
+            },
+            "service": {
+              "type": "string",
+              "description": "aws: e.g. execute-api or s3. Default: read from an amazonaws.com address."
+            },
+            "domain": {
+              "type": "string",
+              "description": "ntlm: the Windows domain, if any."
             }
           }
         }

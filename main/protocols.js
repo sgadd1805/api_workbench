@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { withReflection, listServices, serviceFiles } = require('./grpcreflect');
 const { agentFor, tlsOptions } = require('./network');
+const { streamHeaders } = require('./signin');
 
 let emit = () => {}; // (channel, payload) → renderer; set by register()
 
@@ -323,10 +324,11 @@ function register(ipcMain) {
   const { windows, alive } = require('./windows');
   emit = (ch, payload) => alive(windows.main)?.webContents.send(ch, payload);
   const guard = (fn) => async (_e, arg) => { try { return { ok: true, ...(await fn(arg)) }; } catch (err) { return { ok: false, error: err.message }; } };
-  ipcMain.handle('ws-connect', guard(wsConnect));
+  const signedIn = (fn) => async ({ auth, ...arg }) => fn({ ...arg, ...(await streamHeaders({ url: arg.url, headers: arg.headers || {}, auth })) });
+  ipcMain.handle('ws-connect', guard(signedIn(wsConnect)));
   ipcMain.handle('ws-send', guard(wsSend));
   ipcMain.handle('ws-close', guard(wsClose));
-  ipcMain.handle('sse-start', guard(sseStart));
+  ipcMain.handle('sse-start', guard(signedIn(sseStart)));
   ipcMain.handle('sse-stop', guard(sseStop));
   ipcMain.handle('grpc-describe', guard(grpcDescribe));
   ipcMain.handle('grpc-call', async (_e, arg) => { try { return await grpcCall(arg); } catch (err) { return { ok: false, error: err.message }; } });

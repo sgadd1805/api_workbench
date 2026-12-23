@@ -37,7 +37,7 @@ const variableRows = (list) => (Array.isArray(list) ? list : []).filter(Boolean)
 // v2.1 auth parameters are [{ key, value }]; v2.0 used an object.
 const param = (params, key) => (Array.isArray(params) ? params.find((x) => x?.key === key)?.value : params?.[key]) ?? '';
 
-const AUTH_NAMES = { awsv4: 'AWS Signature', digest: 'Digest', ntlm: 'NTLM', hawk: 'Hawk', oauth1: 'OAuth 1.0', oauth2: 'OAuth 2.0', edgegrid: 'Akamai EdgeGrid', jwt: 'JWT Bearer', asap: 'ASAP', netrc: '.netrc', wsse: 'WSSE' };
+const AUTH_NAMES = { hawk: 'Hawk', oauth1: 'OAuth 1.0', oauth2: 'OAuth 2.0', edgegrid: 'Akamai EdgeGrid', jwt: 'JWT Bearer', asap: 'ASAP', netrc: '.netrc', wsse: 'WSSE' };
 
 // Script features the sandbox doesn't have (postman-api.js); a script that uses one stops with an error there.
 // Insomnia's scripts have the same API under the name insomnia.
@@ -102,23 +102,25 @@ export function projectFromPostman(data, report = newReport()) {
     return { type: 'none' };
   };
 
-  // → { auth, apiKey } for one level; null = nothing set here, so it inherits. An auth type the app doesn't have
+  // → the auth of one level; null = nothing set here, so it inherits. An auth type the app doesn't have
   // becomes "none", not "inherit", so another level's credentials are never sent in its place.
   const authOf = (auth, where) => {
     if (!auth?.type) return null;
     const o = auth[auth.type];
-    if (auth.type === 'bearer') return { auth: { type: 'bearer', token: text(param(o, 'token')) } };
-    if (auth.type === 'basic') return { auth: { type: 'basic', user: text(param(o, 'username')), pass: text(param(o, 'password')) } };
-    if (auth.type === 'noauth') return { auth: { type: 'none' } };
-    if (auth.type === 'oauth2') return { auth: oauth2(o, where) };
-    if (auth.type === 'apikey') {
-      const inQuery = param(o, 'in') === 'query', name = text(param(o, 'key'));
-      if (!name) { note(left, 'API key auth without a key name', where); return { auth: { type: 'none' } }; }
-      note(check, `API key auth became a ${inQuery ? 'URL parameter' : 'header'} on each request that uses it, with the key in a secret variable`, where);
-      return { auth: { type: 'none' }, apiKey: { inQuery, name, value: secretVar('apiKey', param(o, 'value')) } };
+    const get = (key) => text(param(o, key)), login = { user: get('username'), pass: get('password') };
+    switch (auth.type) {
+      case 'noauth': return { type: 'none' };
+      case 'bearer': return { type: 'bearer', token: get('token') };
+      case 'basic': case 'digest': return { type: auth.type, ...login };
+      case 'ntlm': return { type: 'ntlm', ...login, domain: get('domain') };
+      case 'awsv4': return { type: 'aws', user: get('accessKey'), pass: get('secretKey'), token: get('sessionToken'), region: get('region'), service: get('service') };
+      case 'oauth2': return oauth2(o, where);
+      case 'apikey':
+        if (get('key')) return { type: 'apikey', name: get('key'), token: get('value'), in: get('in') === 'query' ? 'query' : 'header' };
+        note(left, 'API key auth without a key name', where); return { type: 'none' };
     }
     note(left, `${AUTH_NAMES[auth.type] || auth.type} auth, so these are sent without it`, where);
-    return { auth: { type: 'none' } };
+    return { type: 'none' };
   };
 
   // → { pre, post }: this item's scripts
@@ -218,17 +220,12 @@ export function projectFromPostman(data, report = newReport()) {
   const requestOf = (item, ctx) => {
     const req = typeof item.request === 'string' ? { url: item.request } : item.request || {};
     const where = [...ctx.path, text(item.name) || 'Imported'].join(' / ');
-    let method = text(req.method || 'GET').toUpperCase(), url = urlOf(req.url, where), auth = { type: 'inherit' }, apiKey = ctx.apiKey;
+    let method = text(req.method || 'GET').toUpperCase(), url = urlOf(req.url, where);
     const headers = typeof req.header === 'string'
       ? req.header.split(/\r?\n/).filter((l) => l.includes(':')).map((l) => ({ k: l.slice(0, l.indexOf(':')).trim(), v: l.slice(l.indexOf(':') + 1).trim(), on: true }))
       : rows(req.header);
     const body = bodyOf(req.body, method, headers, where);
-    const own = authOf(req.auth, where);
-    if (own) ({ auth, apiKey } = own);
-    if (apiKey?.inQuery) {
-      const { base, query, hash } = splitUrl(url);
-      url = `${base}?${query ? `${query}&` : ''}${encodeKeepingVars(apiKey.name)}=${encodeKeepingVars(apiKey.value)}${hash}`;
-    } else if (apiKey) headers.push({ k: apiKey.name, v: apiKey.value, on: true });
+    const auth = authOf(req.auth, where) || { type: 'inherit' };
     const scripts = scriptsOf(item, where);
     const fields = {
       name: text(item.name) || url || 'Imported', method, url, headers, body, auth, options: { ...ctx.options, ...optionsOf(item.protocolProfileBehavior, where) },
@@ -250,27 +247,27 @@ export function projectFromPostman(data, report = newReport()) {
   };
 
   // Our model has one folder level, so nested Postman folders become "Parent / Child" folders.
-  // ctx: what the levels above set: { path, folder, auth, apiKey, scripts: [{ name, scripts }], options }
+  // ctx: what the levels above set: { path, folder, auth, scripts: [{ name, scripts }], options }
   const walk = (items, ctx) => {
     for (const item of items) {
       if (!item) continue;
       if (!Array.isArray(item.item)) { (ctx.folder || p).requests.push(requestOf(item, ctx)); continue; }
       const path = [...ctx.path, text(item.name) || 'Folder'], where = path.join(' / ');
-      const own = authOf(item.auth, where), { auth, apiKey } = own || ctx;
+      const auth = authOf(item.auth, where) || ctx.auth;
       const about = describe(item.description);
       if (about) docs.push(`## ${where}\n\n${about}`);
       if (variableRows(item.variable).length) note(left, 'Variables of folders', `${where} (${variableRows(item.variable).map((v) => v.k).join(', ')})`);
       const folder = { id: uid(), name: where, auth, requests: [] };
       if (!item.item.length || item.item.some((x) => !Array.isArray(x?.item))) p.folders.push(folder);
-      walk(item.item, { path, folder, auth, apiKey, scripts: [...ctx.scripts, { name: where, scripts: scriptsOf(item, where) }], options: { ...ctx.options, ...optionsOf(item.protocolProfileBehavior, where) } });
+      walk(item.item, { path, folder, auth, scripts: [...ctx.scripts, { name: where, scripts: scriptsOf(item, where) }], options: { ...ctx.options, ...optionsOf(item.protocolProfileBehavior, where) } });
     }
   };
 
   const top = authOf(data.auth, 'The whole collection');
-  p.auth = top?.auth || { type: 'none' };
+  p.auth = top || { type: 'none' };
   p.scripts = scriptsOf(data, 'The whole collection');
   if (describe(data.info.description)) docs.push(describe(data.info.description));
-  walk(data.item, { path: [], folder: null, auth: { type: 'inherit' }, apiKey: top?.apiKey, scripts: [], options: optionsOf(data.protocolProfileBehavior, 'The whole collection') });
+  walk(data.item, { path: [], folder: null, auth: { type: 'inherit' }, scripts: [], options: optionsOf(data.protocolProfileBehavior, 'The whole collection') });
 
   for (const v of varRows) delete v.imported;
   noteFilledIn(fillIn(varRows), check);

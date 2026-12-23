@@ -60,14 +60,18 @@ const DEFAULT_AGENTS = { 'http:': new http.Agent({ keepAlive: true }), 'https:':
 
 const isDefault = (net) => !net || !(net.caFile || net.insecure || net.certFile || net.pfxFile || net.proxy);
 
+// options: http.Agent's own, e.g. maxSockets. The caller destroys it.
+function newAgent(protocol, net, options = {}) {
+  const opts = { keepAlive: true, ...options };
+  if (protocol !== 'https:') return new http.Agent(opts);
+  return net?.proxy ? new TunnelAgent(net.proxy, { ...tlsOptions(net), ...opts }) : new https.Agent({ ...opts, ...tlsOptions(net) });
+}
+
 // The agent for a URL's protocol under these settings (one per distinct settings, reused).
 function agentFor(protocol, net) {
   if (isDefault(net)) return DEFAULT_AGENTS[protocol];
   const key = protocol + JSON.stringify(net);
-  if (!agents.has(key)) {
-    if (protocol === 'https:') agents.set(key, net.proxy ? new TunnelAgent(net.proxy, tlsOptions(net)) : new https.Agent({ keepAlive: true, ...tlsOptions(net) }));
-    else agents.set(key, new http.Agent({ keepAlive: true }));
-  }
+  if (!agents.has(key)) agents.set(key, newAgent(protocol, net));
   return agents.get(key);
 }
 
@@ -92,4 +96,4 @@ function h2Session(url, net) {
   return { session, reused: false };
 }
 
-module.exports = { agentFor, httpProxyTarget, h2Session, tlsOptions, isDefault };
+module.exports = { agentFor, newAgent, httpProxyTarget, h2Session, tlsOptions, isDefault };
