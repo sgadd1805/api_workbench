@@ -22,6 +22,7 @@ import { branchActions } from './branches.js';
 import { fileActions } from './files.js';
 import { markdownActions } from './markdown.js';
 import { fileSearchActions } from './filesearch.js';
+import { tabHistoryActions } from './tabhistory.js';
 import { terminalActions } from '../terminal.js';
 import { currentActions } from './current.js';
 import { layoutActions, bindActions } from './layout.js';
@@ -67,7 +68,7 @@ import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...timelineActions, ...fakesActions, ...awsActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
@@ -98,6 +99,7 @@ export { onSwaggerInput, onSwaggerChange } from './swagger.js';
 export { onTodoInput, submitTodo } from './todos.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
 export { initFiles, followFolder, saveFile, onFileTreeKey } from './files.js';
+export { onTabHistoryInput, onTabHistoryKey } from './tabhistory.js';
 export { openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput } from './filesearch.js';
 export { initRuns } from './runs.js';
 export { onTaskInput, onTaskChange, waitForTasks } from './tasks.js';

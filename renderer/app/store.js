@@ -1,7 +1,7 @@
 // Persistent data (DB) and UI state (S), plus every function that changes the DB's shape.
 //
 // DB shape:
-//   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null,
+//   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null, tabHistory: [{ key, at, closed? }] (tabhistory.js),
 //                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
 //                 ai: AI assistance on, aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),

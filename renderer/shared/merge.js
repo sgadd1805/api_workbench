@@ -63,8 +63,8 @@ function mergeList(base, mine, theirs, key, conflict, name) {
   return order.map((k) => kept.get(k));
 }
 
-// Which tabs are open and how the window is laid out belong to each window: never taken from the other side.
-const OWN_SETTINGS = ['openTabs', 'activeTab', 'layout', 'sidebarWidth', 'notesWindow'];
+// Which tabs are and were open and how the window is laid out belong to each window: never taken from the other side.
+const OWN_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'layout', 'sidebarWidth', 'notesWindow'];
 export function withOwnSettings(db, own) {
   const settings = { ...db?.settings };
   for (const k of OWN_SETTINGS) if (has(own?.settings || {}, k)) settings[k] = own.settings[k]; else delete settings[k];

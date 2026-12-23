@@ -1,5 +1,5 @@
-// Where you were (Go → Back and Forward), the place of the last edit, and the tabs closed last. A place is { key, line }:
-// a tab's key (groups.js) and, for a file, the line the caret was on. Kept for the session only.
+// Where you were (Go → Back and Forward) and the place of the last edit. A place is { key, line }: a tab's key (groups.js)
+// and, for a file, the line the caret was on. Kept for the session only; tabhistory.js has the tabs of earlier ones.
 const MOST = 60, NEAR = 10; // a jump of fewer lines isn't another place
 
 export function makePlaces() {
@@ -20,6 +20,3 @@ export function makePlaces() {
 }
 export const places = makePlaces();
 export const lastEdit = { path: '', line: 0, col: 0 };
-
-export const closedTabs = [];
-export function noteClosed(keys) { for (const k of keys) { const i = closedTabs.indexOf(k); if (i >= 0) closedTabs.splice(i, 1); closedTabs.push(k); } closedTabs.splice(0, closedTabs.length - 30); }

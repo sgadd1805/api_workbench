@@ -11,8 +11,7 @@ import { send, newSendId, cancelSend } from '../http.js';
 import { renderAll } from '../views/index.js';
 import { sendStreamRequest } from './protocols.js';
 import { openFile, askUnsaved, filesClosed } from './files.js';
-import { isUntitled } from '../files.js';
-import { noteClosed } from '../places.js';
+import { noteClosed } from '../tabhistory.js';
 import { LATE } from '../logwatch.js';
 
 // Opens the request in its tab (creating the tab if needed) and shows the editor.
@@ -35,7 +34,7 @@ export function setPage(page) { S.page = page; if (page !== 'request') loaded.ad
 // Files with unsaved changes are asked about first.
 export function closeTabs(keys) { if (!askUnsaved(keys, () => closeNow(keys))) closeNow(keys); }
 function closeNow(keys) {
-  noteClosed(keys.filter((k) => !isFile(k) || !isUntitled(idOf(k))));
+  noteClosed(keys);
   for (const key of keys) { const tab = closeKey(key); if (tab?.sending) cancelSend(tab.sending); }
   filesClosed(keys);
   renderAll();

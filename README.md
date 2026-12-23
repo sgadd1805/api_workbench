@@ -512,6 +512,9 @@ Choose the protocol in the method dropdown.
       (its classes, functions and headings; `@` in the Ctrl+P / ⌘P box does the same).
     - *Run and Terminal:* the open file with its own program (Node, Python, Go, Java and others), the selected text, and this project's tasks.
   - **Tabs** hold requests and pages alike. Drag to reorder them, middle-click to close, right-click for more.
+  - **Tab history:** the clock at the end of the tabs, Go → Tab History… or Ctrl+Alt+H (⌃⌥H) lists the tabs you had in front,
+    newest first, open or closed. Type to narrow it, and Enter goes to one. It keeps the last 100, also after a restart, and
+    Reopen Closed Tab uses it too. **Clear** empties it.
   - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
     divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
     of it that comes alive when you click it.

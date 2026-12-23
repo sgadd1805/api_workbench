@@ -9,6 +9,7 @@ import { filePane, fileLeaves, fileEnters } from './files.js';
 import { welcomeHtml } from './welcome.js';
 import { scrollsOf, applyScrolls } from './keep.js';
 import { copyOf, branchLabel } from '../copies.js';
+import { keyLabel } from '../menus.js';
 
 // Every page a tab can show: its tab's title and icon.
 export const PAGE_INFO = { compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'], swagger: ['Swagger viewer', 'book'],
@@ -54,6 +55,8 @@ export function renderTabBar() {
     const two = S.groups.length > 1, move = el.querySelector('[data-action="tab-other-side"]');
     move.title = two ? 'Move this tab to the other side' : 'Split: move this tab to its own side';
     move.innerHTML = icon('split', { size: 15 }); move.setAttribute('aria-label', move.title);
+    const past = el.querySelector('[data-action="tab-history"]');
+    past.title = `Tab history (${keyLabel('Ctrl+Alt+H', mac)})`; past.setAttribute('aria-label', 'Tab history'); past.innerHTML ||= icon('history', { size: 15 });
     move.disabled = !two && g.tabs.length < 2;
     strip.querySelector('.req-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
