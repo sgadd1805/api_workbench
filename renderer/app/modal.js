@@ -1,9 +1,10 @@
 // A single form dialog.
 // spec: { title, ok?, hint?, html? (trusted markup from our own code), wide?, fields: [Field], onOk(values),
-//         cancel? (show Cancel even without fields),
+//         cancel? (show Cancel even without fields; a string is its label),
 //         danger?: { label, run() } (a red button on the left, e.g. Delete; closes the dialog first) };
 // values are keyed by field key.
-// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'secret' (several lines, hidden) | 'select' | 'checklist', options?, suggest?: [value] for a text field }
+// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'secret' (several lines, hidden) | 'select' | 'checklist', options?, suggest?: [value] for a text field,
+//          placeholder?, when?: [key, value]: only shown while that select has that value }
 //   select options: strings or { value, label }
 //   checklist options: [{ value, label, checked? }]; its value is the array of checked values
 import { $, esc } from '../shared/html.js';
@@ -23,8 +24,8 @@ function fieldHtml(f) {
       `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
     case 'checklist': return `<div id="${id}" class="checklist">${f.options.length ? f.options.map((o) =>
       `<label><input type="checkbox" value="${esc(o.value)}" ${o.checked ? 'checked' : ''}/> <span>${esc(o.label)}</span></label>`).join('') : '<span class="hint">Nothing to choose from.</span>'}</div>`;
-    case 'password': return `<input type="password" id="${id}" autocomplete="new-password" value="${esc(f.value || '')}"/>`;
-    default: return `<input type="text" id="${id}" value="${esc(f.value || '')}"${f.suggest?.length ? ` list="${id}-list"/><datalist id="${id}-list">${f.suggest.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : '/>'}`;
+    case 'password': return `<input type="password" id="${id}" autocomplete="new-password" placeholder="${esc(f.placeholder || '')}" value="${esc(f.value || '')}"/>`;
+    default: return `<input type="text" id="${id}" placeholder="${esc(f.placeholder || '')}" value="${esc(f.value || '')}"${f.suggest?.length ? ` list="${id}-list"/><datalist id="${id}-list">${f.suggest.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : '/>'}`;
   }
 }
 
@@ -40,9 +41,12 @@ export function renderModal() {
   if (!m) { root.innerHTML = ''; return; }
   root.innerHTML = `<div class="overlay"><div class="modal${m.wide ? ' wide' : ''}"><h3>${esc(m.title)}</h3>
     ${m.hint ? `<p class="mb-8 hint">${esc(m.hint)}</p>` : ''}${m.html || ''}
-    ${m.fields.map((f) => `<div class="field"><label class="hint">${esc(f.label)}</label>${fieldHtml(f)}</div>`).join('')}
-    <div class="modal-actions">${m.danger ? `<button class="btn-ghost danger-text" data-action="modal-danger" style="margin-right:auto">${esc(m.danger.label)}</button>` : ''}${m.fields.length || m.cancel ? '<button class="btn-ghost" data-action="modal-cancel">Cancel</button>' : ''}
+    ${m.fields.map((f) => `<div class="field" data-field="${esc(f.key)}"><label class="hint">${esc(f.label)}</label>${fieldHtml(f)}</div>`).join('')}
+    <div class="modal-actions">${m.danger ? `<button class="btn-ghost danger-text" data-action="modal-danger" style="margin-right:auto">${esc(m.danger.label)}</button>` : ''}${m.fields.length || m.cancel ? '<button class="btn-ghost" data-action="modal-cancel">' + esc(typeof m.cancel === 'string' ? m.cancel : 'Cancel') + '</button>' : ''}
     <button class="btn-primary" data-action="modal-ok">${esc(m.ok || 'OK')}</button></div></div></div>`;
+  const shows = m.fields.filter((f) => f.when);
+  const update = () => shows.forEach((f) => { root.querySelector(`[data-field="${f.key}"]`).hidden = $('mf-' + f.when[0]).value !== f.when[1]; });
+  if (shows.length) { update(); root.querySelector('.modal').addEventListener('change', update); }
   (root.querySelector('input,textarea,select') || root.querySelector('[data-action=modal-ok]'))?.focus();
 }
 

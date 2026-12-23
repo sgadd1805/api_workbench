@@ -13,11 +13,12 @@ import { fieldRows } from './openapi/docs.js';
 import { deref } from './openapi/spec.js';
 import { logIdsFor } from './tasks.js';
 import { applyConfig } from './config.js';
+import { secretKeys } from './auth.js';
 import { redactCredentials } from '../shared/redact.js';
 import { fileName } from '../shared/mime.js';
 
 const MAX_BODY = 20000;
-const CREDENTIAL_HEADERS = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|x-auth-token|x-csrf-token|x-xsrf-token)$/i;
+const CREDENTIAL_HEADERS = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|x-auth-token|x-csrf-token|x-xsrf-token|x-amz-security-token)$/i;
 const settings = () => DB.settings.mcp || {};
 const hiding = () => settings().redact !== false;
 
@@ -26,10 +27,11 @@ const hiding = () => settings().redact !== false;
 // Every secret value the app holds, to remove wherever it shows up.
 function secretValues() {
   const out = [];
-  const auth = (a) => { if (a?.token) out.push(a.token); if (a?.pass) out.push(a.pass); };
+  const auth = (a) => { for (const k of secretKeys(a)) if (a?.[k]) out.push(a[k]); };
   for (const p of DB.projects) {
     auth(p.auth); p.folders.forEach((f) => auth(f.auth)); allRequests(p).forEach((r) => auth(r.auth));
     for (const c of String(p.cookies || '').split(';')) { const v = c.split('=').slice(1).join('=').trim(); if (v) out.push(v); }
+    for (const c of p.cookieJar) out.push(c.value);
     for (const e of p.envs) { for (const v of e.vars) if (v.secret && v.v) out.push(v.v); if (e.network?.passphrase) out.push(e.network.passphrase); }
     for (const d of p.databases || []) if (d.password) out.push(d.password);
   }

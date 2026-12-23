@@ -4,10 +4,14 @@ import { recordVar } from './varlog.js';
 import { markAutomatic } from './edits.js';
 import { effectiveAuth, saveDB, setVar, uid, activeEnv, kindOf } from './store.js';
 import { graphqlBody, graphqlErrors, includeDirs } from './protocols.js';
+import { isSubscription } from './subscriptions.js';
 import { activeVars, resolve } from './vars.js';
-import { getToken, cachedToken, tokenSource, bearerOf, inspectToken } from './tokens.js';
+import { getToken, cachedToken, tokenSource, isBrowserSource, cancelSignIn, bearerOf, inspectToken } from './tokens.js';
+import { signsWhileSending } from './auth.js';
 import { runPhase, applyRequestEdits } from './scripts.js';
 import { newCorrelation } from './tasks.js';
+import { cookieHeader } from '../shared/cookies.js';
+import { adoptCookies, keepCookies, fromJar, retarget, HELD_WARNING } from './cookies.js';
 import { isAbsPath, joinPath } from '../shared/paths.js';
 import { mimeFor, fileName } from '../shared/mime.js';
 
@@ -30,8 +34,19 @@ function multipartParts(p, rows, sub) {
   });
 }
 
+// The URL with name=value in its query, in place of one it already has.
+function withParam(url, name, value) {
+  const [, base, query, hash] = /^([^?#]*)\??([^#]*)(#.*)?$/s.exec(url), key = encodeURIComponent(name);
+  const rest = query.split('&').filter((x) => x && x.split('=')[0] !== key);
+  return `${base}?${[...rest, `${key}=${encodeURIComponent(value)}`].join('&')}${hash || ''}`;
+}
+
+// A wire request without the credentials in its auth, for scripts, History and the response panel.
+const shown = ({ auth, ...wire }) => ({ ...wire, ...(auth && { auth: signsWhileSending(auth) ? { type: auth.type } : auth }) });
+
 // → { method, url, headers: {name: value}, body: string ('' = none), timeoutMs, redirect, missingVars: [name],
-//     bodyParts?: multipart parts (see multipartParts), bodyFile?: path of a file sent as the whole body }
+//     bodyParts?: multipart parts (see multipartParts), bodyFile?: path of a file sent as the whole body,
+//     auth?: what main/signin.js needs: sign-in done while sending (AWS, Digest, NTLM), or which header holds the API key }
 // {{variables}} are resolved from the project's active environment.
 // Header names are case-insensitive; a plain object keyed by name would send both "cookie" and
 // "Cookie", which fetch merges into one comma-joined (invalid) value.
@@ -56,7 +71,18 @@ export function buildRequest(loc, opts = {}) {
     const token = opts.token ?? cachedToken(auth.sourceId, p)?.token;
     setHeader('Authorization', 'Bearer ' + (token || `<token from ${tokenSource(auth.sourceId)?.name || 'missing token source'}>`));
   }
-  if (p.cookies && !findHeader('Cookie')) headers['Cookie'] = p.cookies;
+  let url = sub(r.url), signIn = null;
+  if (auth.type === 'apikey' && auth.name) {
+    const name = sub(auth.name).trim(), key = sub(auth.token || '');
+    signIn = { type: 'apikey', in: auth.in === 'query' ? 'query' : 'header', name };
+    if (signIn.in === 'header') setHeader(name, key); else url = withParam(url, name, key);
+  }
+  if (signsWhileSending(auth)) {
+    signIn = Object.fromEntries(Object.entries(auth).map(([k, v]) => [k, k === 'type' ? v : sub(v)]));
+    const own = findHeader('Authorization'); if (own) delete headers[own];
+  }
+  const cookies = findHeader('Cookie') ? '' : cookieHeader(p.cookieJar, url); // only this site's
+  if (cookies) headers['Cookie'] = cookies;
   if (opts.correlation) {
     if (!findHeader('X-Request-Id')) headers['X-Request-Id'] = opts.correlation.requestId;
     if (!findHeader('traceparent')) headers['traceparent'] = opts.correlation.traceparent;
@@ -75,31 +101,13 @@ export function buildRequest(loc, opts = {}) {
     if ((body || bodyParts?.length || bodyFile) && type && !findHeader('Content-Type')) headers['Content-Type'] = type;
   }
   return {
-    method: kindOf(r) === 'graphql' ? 'POST' : r.method, url: sub(r.url), headers, body,
+    method: kindOf(r) === 'graphql' ? 'POST' : r.method, url, headers, body, ...(signIn && { auth: signIn }),
     ...(bodyParts?.length && { bodyParts }), ...(bodyFile && { bodyFile }),
     timeoutMs: Math.max(0, Number(r.options.timeoutSec) || 0) * 1000,
     redirect: r.options.followRedirects ? 'follow' : 'manual',
     network: env?.network || null,
     missingVars: [...missing],
   };
-}
-
-// Merge Set-Cookie values (or plain "name=value" strings) into a "a=1; b=2" cookie string,
-// dropping cookies the server expires.
-export function mergeCookies(cookieString, setCookies, now = Date.now()) {
-  const jar = new Map((cookieString || '').split(/;\s*/).filter(Boolean).map((c) => {
-    const ix = c.indexOf('='); return ix < 0 ? [c, ''] : [c.slice(0, ix), c.slice(ix + 1)];
-  }));
-  for (const sc of setCookies) {
-    const [kv, ...attrs] = sc.split(';');
-    const ix = kv.indexOf('='); if (ix < 0) continue;
-    const name = kv.slice(0, ix).trim(), value = kv.slice(ix + 1).trim();
-    const attr = (n) => attrs.map((a) => a.trim()).find((a) => a.toLowerCase().startsWith(n + '='))?.slice(n.length + 1);
-    const maxAge = attr('max-age'), expires = attr('expires');
-    const expired = maxAge != null ? Number(maxAge) <= 0 : !!expires && Date.parse(expires) <= now;
-    if (expired) jar.delete(name); else jar.set(name, value);
-  }
-  return [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
 }
 
 // Extract rules (the request's "Extract" tab): k = where to read, v = where to put it.
@@ -129,11 +137,16 @@ function applyExtracted(p, extracted, reqName) {
 }
 
 export const newSendId = () => uid();
-export const cancelSend = (id) => { window.electronAPI.cancelFetch(id); window.electronAPI.grpcCancel?.(id); };
+export const cancelSend = (id) => { window.electronAPI.cancelFetch(id); window.electronAPI.grpcCancel?.(id); cancelSignIn(id); };
+
+// Why a gRPC call can't sign in this way, or ''.
+export const grpcAuthProblem = (auth) => (signsWhileSending(auth) || auth?.in === 'query' ? 'gRPC calls can\'t use this auth: choose bearer, basic, a token source or an API key in a header' : '');
 
 // The transport for one send: gRPC calls go to main/protocols.js, everything else to main/http.js.
 function transport(loc, id, wire) {
-  if (kindOf(loc.r) !== 'grpc') return window.electronAPI.doFetch({ id, ...wire, body: wire.body || undefined });
+  // The jar goes along for redirects, which may lead to other sites; not when the request sets its own Cookie header.
+  if (kindOf(loc.r) !== 'grpc') return window.electronAPI.doFetch({ id, ...wire, body: wire.body || undefined, cookieJar: fromJar(loc.p, wire.headers, wire.url) ? loc.p.cookieJar || [] : null });
+  const refused = grpcAuthProblem(wire.auth); if (refused) throw new Error(refused);
   const g = loc.r.grpc || {};
   return window.electronAPI.grpcCall({ id, url: wire.url, headers: wire.headers, body: wire.body, network: wire.network, timeoutMs: wire.timeoutMs,
     grpc: { protoFile: g.protoFile, includeDirs: includeDirs(g), service: g.service, method: g.method } });
@@ -143,16 +156,19 @@ function transport(loc, id, wire) {
 // Successful results also carry `warnings` (unknown variables) and `extracted` (applied extract rules).
 // opts: { vars (extra variables, e.g. a runner data row), env (environment override), scripts: false to skip scripts,
 //         mutate(wire) → wire: a last change to what's sent, after pre-request scripts (fuzzing; no 401 retry then),
+//         signIn: true to open the browser if a token source needs a sign-in (only when the user pressed Send),
 //         sideEffects: false → nothing is stored: no cookies, extract rules or post-response script, and variables a
 //         pre-request script sets apply to this send only }
 export async function send(loc, id = newSendId(), opts = {}) {
+  if (isSubscription(loc.r)) return { error: 'This is a GraphQL subscription: it stays open, so it only runs from its own tab (Subscribe)', requestData: null };
   let requestData = null;
   const scriptLogs = [], scriptTests = [], scriptErrors = [];
   try {
+    adoptCookies(loc.p);
     // "token source" auth: fetch (or reuse) the token first; on a 401, fetch a fresh one and retry once.
     const auth = effectiveAuth(loc);
     const usesSource = auth.type === 'token';
-    let token = usesSource ? (await getToken(auth.sourceId, loc.p)).token : undefined;
+    let token = usesSource ? (await getToken(auth.sourceId, loc.p, { signIn: opts.signIn, sendId: id })).token : undefined;
     const correlation = loc.p.correlation !== false ? newCorrelation() : null;
     const extraVars = { ...opts.vars };
     const build = () => buildRequest(loc, { token, correlation, vars: extraVars, env: opts.env });
@@ -160,42 +176,54 @@ export async function send(loc, id = newSendId(), opts = {}) {
     // Pre-request scripts: may set variables (then the request is rebuilt with them) and edit the request.
     if (opts.scripts !== false) {
       const env = opts.env || activeEnv(loc.p);
-      const seen = structuredClone(wire); // the request as the script saw it
-      const pre = await runPhase(loc, 'pre', { request: wire, vars: { ...activeVars(env ? { envs: [env], activeEnv: env.id } : null), ...extraVars } });
+      const seen = structuredClone(shown(wire)); // the request as the script saw it
+      const pre = await runPhase(loc, 'pre', { request: structuredClone(seen), vars: { ...activeVars(env ? { envs: [env], activeEnv: env.id } : null), ...extraVars } });
       scriptLogs.push(...pre.logs); scriptTests.push(...pre.tests); scriptErrors.push(...pre.errors);
       if (Object.keys(pre.setVars).length) {
         if (opts.sideEffects === false) Object.assign(extraVars, pre.setVars);
         else applyScriptVars(loc.p, pre.setVars, extraVars, opts.env, `${loc.r.name}: pre-request script`);
         ({ missingVars, ...wire } = build());
       }
+      const builtFor = wire.url;
       wire = applyRequestEdits(seen, pre.request, wire);
-      if (pre.errors.length) return { error: `Pre-request script failed: ${pre.errors[0]}`, requestData: wire, scriptLogs, scriptTests };
+      wire.headers = retarget(loc.p, wire.headers, builtFor, wire.url); // a script may send it to another site
+      if (pre.errors.length) return { error: `Pre-request script failed: ${pre.errors[0]}`, requestData: shown(wire), scriptLogs, scriptTests };
     }
     if (opts.mutate) wire = opts.mutate(structuredClone(wire));
-    requestData = wire;
+    requestData = shown(wire);
     const t0 = performance.now();
     let res = await transport(loc, id, wire);
-    let tokenRefreshed = false;
+    let tokenRefreshed = false, signInAgain = '', renewed = null;
     if (usesSource && res.ok && res.status === 401 && !opts.mutate) {
-      token = (await getToken(auth.sourceId, loc.p, { force: true })).token;
+      // A browser sign-in is only refreshed here: the 401 may be about permissions, which signing in again wouldn't change.
+      try { renewed = await getToken(auth.sourceId, loc.p, { force: true }); } catch (err) {
+        if (!isBrowserSource(auth.sourceId)) throw err;
+        signInAgain = err.message;
+      }
+    }
+    if (renewed) {
+      token = renewed.token;
       ({ missingVars, ...wire } = buildRequest(loc, { token, correlation }));
-      requestData = wire;
+      requestData = shown(wire);
       res = await transport(loc, id, wire);
       tokenRefreshed = true;
     }
     if (!res.ok) return { error: res.error, cancelled: !!res.cancelled, requestData, correlation };
     // Record the headers that actually went out (defaults, Host, Content-Length) for history and Trace.
     if (res.sentHeaders) requestData = { ...requestData, headers: res.sentHeaders };
-    let dirty = false;
+    let dirty = false, cookieWarnings = [];
     const keep = opts.sideEffects !== false;
-    if (keep && res.setCookies?.length) { loc.p.cookies = mergeCookies(loc.p.cookies, res.setCookies); dirty = true; }
+    if (keep && res.cookieSets?.length) { cookieWarnings = keepCookies(loc.p, res.cookieSets); dirty = true; }
     const extracted = keep ? extractValues(loc.r.chain, res) : [];
     if (extracted.length) { applyExtracted(loc.p, extracted, loc.r.name); dirty = true; }
     if (dirty) { markAutomatic(); saveDB(); } // what a send stores isn't an edit to undo
     const warnings = missingVars.map((v) => `{{${v}}} is not defined in the active environment and was sent as written`);
+    warnings.push(...cookieWarnings);
+    if (loc.p.cookies) warnings.push(HELD_WARNING);
     const gqlErrors = kindOf(loc.r) === 'graphql' ? graphqlErrors(res) : [];
     if (gqlErrors.length) warnings.push(`GraphQL errors: ${gqlErrors.slice(0, 3).join(' · ')}${gqlErrors.length > 3 ? ` (+${gqlErrors.length - 3} more)` : ''}`);
     if (tokenRefreshed) warnings.push('Got 401 with the cached token, so a fresh token was fetched and the request retried');
+    if (signInAgain) warnings.push(`Got 401 and the token couldn't be refreshed. ${signInAgain}`);
     const sentToken = !usesSource && bearerOf(wire.headers);
     if (sentToken && inspectToken(sentToken).expired) warnings.push(`The bearer token had expired (at ${new Date(inspectToken(sentToken).expiresAt).toLocaleString()}); log in again or refresh it`);
     const time = Math.round(performance.now() - t0);
@@ -211,7 +239,7 @@ export async function send(loc, id = newSendId(), opts = {}) {
     }
     return { ...res, time, requestData, warnings, extracted, correlation, scriptLogs, scriptTests, next, ...(gqlErrors.length && { graphqlErrors: gqlErrors }) };
   } catch (err) {
-    return { error: String(err?.message || err), requestData, scriptLogs, scriptTests };
+    return { error: String(err?.message || err), cancelled: !!err?.cancelled, requestData, scriptLogs, scriptTests };
   }
 }
 

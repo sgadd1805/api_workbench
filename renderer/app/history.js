@@ -3,7 +3,8 @@
 // keep their full bodies in memory until restart).
 //
 // Entry: { id, at, reqId, reqName, projectId, method, url (as sent, variables resolved),
-//          request: { headers, body, parts? (multipart: [{ name, value } | { name, file, filename, contentType }]), file? (a file sent as the body) },
+//          request: { headers, body, parts? (multipart: [{ name, value } | { name, file, filename, contentType }]), file? (a file sent as the body),
+//                     auth?: { type } of a sign-in done while sending, or { type: 'apikey', in, name }: where the key is, to blank it on disk },
 //          replayOf?: the entry this one re-sent with a change (actions/history.js), change?: what was changed, response: { status, statusText, headers, body, time, timing, truncated? } | null,
 //          error: string | null }
 import { uid } from './store.js';
@@ -22,7 +23,7 @@ export function entryFromSend(loc, res, now = Date.now()) {
   return {
     id: uid(), at: now, reqId: loc.r.id, reqName: loc.r.name, projectId: loc.p.id,
     method: sent.method || loc.r.method, url: sent.url || loc.r.url,
-    request: { headers: sent.headers || {}, body: sent.body || '', ...(sent.bodyParts && { parts: sent.bodyParts }), ...(sent.bodyFile && { file: sent.bodyFile }) },
+    request: { headers: sent.headers || {}, body: sent.body || '', ...(sent.bodyParts && { parts: sent.bodyParts }), ...(sent.bodyFile && { file: sent.bodyFile }), ...(sent.auth && { auth: sent.auth }) },
     response: res.error ? null : { status: res.status, statusText: res.statusText, headers: res.headers, body: res.body, time: res.time, timing: res.timing },
     error: res.error || null,
   };

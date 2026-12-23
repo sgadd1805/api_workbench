@@ -118,6 +118,27 @@ guide's feature map lists which key covers which feature.
   - Writes one YAML file per request under `api-requests/` in the code folder, for review in git.
   - Secrets are left out.
   - A `git pull` that changes the files offers **Reload**.
+- **Import from Postman:** **Import → Collection or environment file…** reads a v2.0 / v2.1 collection as a new
+  project, or an environment (or globals) file into a project you pick.
+  - It brings folders, headers, all body types (form-data with files, a file, GraphQL …), bearer, basic,
+    API key, AWS Signature, Digest and NTLM auth, variables, scripts, redirect settings and descriptions (as a note).
+  - OAuth 2.0 client credentials and password sign-in become a token source.
+  - One environment is active at a time here, so an imported environment also gets the collection's own
+    variables that it doesn't set.
+  - Afterwards it lists **what was not imported** (such as saved example responses, or Hawk auth) and
+    what to check, with the requests it is about. *Keep as a note* saves the list.
+- **Import from Insomnia:** the same menu item reads Insomnia's v5 YAML and its older v4 export, with every
+  collection in the file as a project of its own, or an environment file into a project you pick.
+  - Sub-environments become environments, each with the base environment's variables too.
+  - `{{ _.name }}` becomes `{{name}}`. The `uuid`, `now` and `faker` tags become `{{$…}}` values, and a `response`
+    tag becomes an Extract rule on the request it reads from. Other tags are listed as not imported.
+- **Import from Bruno:** **Import → Bruno collection folder…** reads a collection's folder, with `.bru` files or the
+  YAML files of newer versions. A collection exported to one file, or an environment file, goes through
+  **Collection or environment file…**.
+  - It brings folders, environments, scripts, tests, asserts (as Assertions) and post-response variables (as Extract rules).
+  - Secret values are not in Bruno's files, and `.env` files are not read. Both become empty secret variables to fill in.
+- **In both:** variables and headers set on a folder are written into its requests, because folders here have none.
+  The list of what was left out and what to check is the same as for Postman.
 - **Setup as a file:** **Project → Export as api-client.json…** writes the project's setup (no
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
@@ -159,12 +180,18 @@ guide's feature map lists which key covers which feature.
   - cURL import and export (`-F`, `--form-string`, `--data-binary @file`) and Code ▾ handle both.
 - **Code ▾** (next to cURL) copies the request as JavaScript fetch or axios, Python requests, Java
   (Spring RestClient or java.net.http) or C# HttpClient, with variables resolved.
-- **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (inherit / none / bearer / basic /
-  token source), and More:
+- **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (see below), and More:
   - Extract rules;
   - Assertions;
   - Options (timeout, redirects);
   - Pre-request and post-response **scripts**.
+- **Auth** on a request, or in Project settings for every request that inherits it: bearer, basic, token source, and
+  - **API key**, in a header or a URL parameter;
+  - **AWS Signature** (version 4), with temporary credentials too. Region and service are read from
+    `amazonaws.com` addresses when left empty;
+  - **Digest** (MD5, SHA-256 and SHA-512-256) and **NTLM** (NTLMv2, also with Extended Protection over HTTPS). Their
+    extra requests are listed in the response's timing.
+  - AWS Signature also works for WebSocket and event streams; Digest and NTLM only for HTTP and GraphQL.
 - **Scripts** are JavaScript run in a sandboxed worker with a 5 s limit. They can use:
   - `request` (editable before sending) and `response`;
   - `vars.get/set` (saved to the environment);
@@ -172,7 +199,11 @@ guide's feature map lists which key covers which feature.
   - `ctx.crypto.hmac/sha`, `ctx.uuid`;
   - `ctx.setNextRequest()` (in the runner).
 
-  Project-wide scripts run first.
+  Project-wide scripts run first. Scripts from Postman run as they are: `pm.test`, `pm.expect` (the common
+  Chai checks), `pm.environment` / `variables` / `collectionVariables` / `globals` (all of them the active
+  environment), `pm.request`, `pm.response`, `postman.setNextRequest` and `tests[…]`. Insomnia's `insomnia.*` and
+  Bruno's `bru`, `req` and `res` work the same way. There is no network or
+  library loading, so `pm.sendRequest`, `require()` and CryptoJS don't work.
 
 ### Protocols
 Choose the protocol in the method dropdown.
@@ -180,6 +211,10 @@ Choose the protocol in the method dropdown.
   - *Fetch schema* introspects the endpoint and shows an explorer.
   - *Use* on a root field writes a query skeleton with its variables.
   - GraphQL `errors` in a 200 response are flagged, and they fail the runner.
+  - **Subscriptions:** when the query is a `subscription`, *Send* becomes *Subscribe*, and results
+    arrive in a live, filterable log until you stop it. The Subscription tab picks WebSocket (the
+    `graphql-transport-ws` and older `graphql-ws` protocols) or Server-Sent Events, a separate URL,
+    and the connection parameters.
 - **gRPC:** on the Method tab, load the methods and pick one. The message tab is a JSON editor with a
   template.
   - *Load from server* asks the server for its methods, with the request's metadata and auth. No `.proto`
@@ -344,9 +379,20 @@ Choose the protocol in the method dropdown.
 ### Network and auth
 - **Per-environment network settings:** extra CA file, skip verification, client certificate (PEM
   or PFX), HTTP proxy, and HTTP/2.
-- **Token sources:** OAuth client-credentials, password grant, or any login request.
+- **Token sources:** OAuth client-credentials, password grant, any login request, or a browser sign-in.
+  - Browser sign-in is OAuth 2.0 authorization code with PKCE. It opens when you send a request that needs a token.
+    Register the redirect URL shown (`http://localhost:8976/callback` unless you change it) with the sign-in service.
+  - Collection runs and fuzzing ask you to sign in before they start. The command-line runner and MCP never open a browser.
+  - Refresh tokens are used when there is one. They stay in memory, so you sign in again after a restart.
   - The token is fetched before sending, cached until it expires, and refetched after a 401.
   - The token chip decodes JWTs and warns before sending an expired token.
+- **Cookies kept per site:** a cookie goes only to the site that set it, as in a browser: its host (or
+  the subdomains its `Domain` names), its path, and `Secure` over https only.
+  - Redirects are included: cookies set on the way are kept, and each hop gets its own site's.
+  - **Project → Cookies…** lists them by site, to remove some or add your own. Session cookies stay
+    until you remove them. A request's own `Cookie` header is sent instead of them.
+  - Cookies saved before this had no site. When all the project's requests go to one host they move
+    there; otherwise they're kept but not sent until you choose their site in that dialog.
 - **Login URLs per environment** and a Session toolbar for logging in to the real site:
   - use its cookies and bearer token;
   - turn its captured calls into requests: **Capture → Network** lists every call the login window
@@ -764,7 +810,7 @@ shows its URL and every failed check. A summary and the list of failures come la
 Actions (`GITHUB_ACTIONS=true`), failures also become `::error` annotations. Colour is used on a
 terminal; `NO_COLOR=1` or `--no-color` turns it off, and `FORCE_COLOR=1` turns it on for CI logs.
 
-**What doesn't run:** WebSocket and SSE requests fail in a run, as they do in the app's runner, so
+**What doesn't run:** WebSocket, SSE and GraphQL subscription requests fail in a run, as they do in the app's runner, so
 keep them out of the folders you run. Tasks (local services) aren't started: start the service
 under test in an earlier CI step.
 
@@ -901,9 +947,13 @@ renderer/
     outside.js          Showing what the VS Code extension saved (../shared/merge.js merges it)
     http.js             Stored request → wire request; send (scripts, token sources, extract rules, retries)
     protocols.js        Request kinds: GraphQL body + schema, gRPC methods, WebSocket / SSE streams
+    subscriptions.js    GraphQL subscriptions over those streams
     editor.js           Code editor + URL field variable highlighting and autocomplete
     jsonpath.js         Response filter
-    scripts.js, script-worker.js   Pre / post scripts in a worker
+    scripts.js, script-worker.js   Pre / post scripts in a worker; postman-api.js: Postman's pm.* for them
+    collection.js, postman.js   Project export and import; reading Postman collections and environments
+    insomnia.js, bruno.js, bru.js, importing.js   Reading Insomnia and Bruno files, by way of postman.js
+    bruno-api.js        Bruno's bru, req and res for imported scripts
     runner.js           Collection runner (with a beforeSend hook for breakpoints), judging, JUnit
     replay.js           History "send again with one change" and response comparison
     verify.js           Assertions, snapshot and spec checks on a finished send (app and command line)

@@ -34,8 +34,14 @@
           "description": "Trace viewer link with {traceId}, e.g. http://localhost:16686/trace/{traceId}"
         },
         "cookies": {
-          "type": "string",
-          "description": "Cookie jar sent with every request, \"a=1; b=2\"."
+          "type": [
+            "object",
+            "string"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Cookies by site, e.g. { \"api.example.com\": \"a=1; b=2\" }; \".example.com\" includes its subdomains. A plain \"a=1; b=2\" works when all the project's requests go to one host."
         },
         "scripts": {
           "$ref": "#/$defs/scripts",
@@ -241,6 +247,45 @@
           "tokenPath": {
             "type": "string",
             "description": "Where the token is in the response (default access_token), e.g. data.token"
+          },
+          "signIn": {
+            "type": "object",
+            "description": "Sign in through the browser (OAuth 2.0 authorization code with PKCE) instead of sending a fixed token request. url is then the token URL; method, headers, json and body are not used.",
+            "required": [
+              "authUrl",
+              "clientId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "authUrl": {
+                "type": "string",
+                "description": "The sign-in page (authorization endpoint)."
+              },
+              "clientId": {
+                "type": "string"
+              },
+              "clientSecret": {
+                "type": "string",
+                "description": "Only for confidential clients. Use a {{variable}}."
+              },
+              "scope": {
+                "type": "string"
+              },
+              "redirectUri": {
+                "type": "string",
+                "description": "Default http://localhost:8976/callback. http://localhost or http://127.0.0.1 signs in with the default browser (without a port, any free one is used); any other address opens a window in the app."
+              },
+              "clientAuth": {
+                "enum": [
+                  "body",
+                  "basic"
+                ],
+                "description": "How the token request sends the client ID and secret (default body)."
+              },
+              "params": {
+                "$ref": "#/$defs/pairs"
+              }
+            }
           }
         }
       }
@@ -1147,23 +1192,51 @@
                 "none",
                 "bearer",
                 "basic",
+                "apikey",
+                "aws",
+                "digest",
+                "ntlm",
                 "token"
               ]
             },
             "token": {
               "type": "string",
-              "description": "bearer: use a {{variable}}, not a literal token."
+              "description": "bearer: the token. apikey: the key. aws: the session token of temporary credentials. Use a {{variable}}, not a literal value."
             },
             "user": {
-              "type": "string"
+              "type": "string",
+              "description": "basic, digest, ntlm: the user name. aws: the access key ID (use a {{variable}})."
             },
             "pass": {
               "type": "string",
-              "description": "basic: use a {{variable}}."
+              "description": "basic, digest, ntlm: the password. aws: the secret access key. Use a {{variable}}."
             },
             "source": {
               "type": "string",
               "description": "token: the name of a token source (Project → Token sources)."
+            },
+            "name": {
+              "type": "string",
+              "description": "apikey: the header or URL parameter the key is sent in, e.g. X-API-Key."
+            },
+            "in": {
+              "enum": [
+                "header",
+                "query"
+              ],
+              "description": "apikey: where the key is sent (default header)."
+            },
+            "region": {
+              "type": "string",
+              "description": "aws: e.g. eu-west-1. Default: read from an amazonaws.com address."
+            },
+            "service": {
+              "type": "string",
+              "description": "aws: e.g. execute-api or s3. Default: read from an amazonaws.com address."
+            },
+            "domain": {
+              "type": "string",
+              "description": "ntlm: the Windows domain, if any."
             }
           }
         }
@@ -1413,7 +1486,28 @@
             "query": {
               "type": "string"
             },
-            "variables": {}
+            "variables": {},
+            "subscription": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "How a subscription connects, when the query is one.",
+              "properties": {
+                "over": {
+                  "enum": [
+                    "ws",
+                    "sse"
+                  ],
+                  "description": "WebSocket (default) or Server-Sent Events."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Only if it differs from the request's url."
+                },
+                "connectionParams": {
+                  "description": "Sent when the WebSocket opens (connection_init). Default: the request's Authorization header."
+                }
+              }
+            }
           }
         },
         "ws": {

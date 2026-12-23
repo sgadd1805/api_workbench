@@ -20,6 +20,7 @@ import { wireAutoScroll } from './autoscroll.js';
 import { wireA11y } from './a11y.js';
 import { mcpIfAsked } from './mcp.js';
 import { runAssertions } from './assertions.js';
+import { AUTH_INPUT_KEYS, newAuth } from './auth.js';
 
 // 'input' events on the request editor, keyed by element id. Each one saves the DB afterwards.
 const ON_INPUT = {
@@ -27,9 +28,7 @@ const ON_INPUT = {
   'body-text': (r, el) => { r.body.text = el.value; const st = $('json-status'); if (st) st.innerHTML = jsonStatus(el.value); },
   'body-file': (r, el) => { r.body.file = el.value; },
   'assert-text': (r, el) => { r.assertions = el.value.split('\n'); recheckAssertionsSoon(); },
-  'auth-token': (r, el) => { r.auth.token = el.value; },
-  'auth-user': (r, el) => { r.auth.user = el.value; },
-  'auth-pass': (r, el) => { r.auth.pass = el.value; },
+  ...Object.fromEntries(AUTH_INPUT_KEYS.map(([id, key]) => [id, (r, el) => { r.auth[key] = el.value; }])),
   'opt-timeout': (r, el) => { r.options.timeoutSec = Math.max(0, Number(el.value) || 0); },
   'script-pre': (r, el) => { r.scripts.pre = el.value; },
   'script-post': (r, el) => { r.scripts.post = el.value; },
@@ -50,7 +49,8 @@ function recheckAssertionsSoon() {
 // 'change' events on the request editor, keyed by element id (or radio name). Each one saves the DB afterwards.
 const ON_CHANGE = {
   'method-select': (r, el) => { r.method = el.value; renderSidebar(); renderTabBar(); },
-  'auth-type': (r, el) => { r.auth = { type: el.value, ...(el.value === 'token' && { sourceId: DB.tokenSources[0]?.id || '' }) }; renderRequestPanel(); },
+  'auth-type': (r, el) => { r.auth = { ...newAuth(el.value), ...(el.value === 'token' && { sourceId: DB.tokenSources[0]?.id || '' }) }; renderRequestPanel(); },
+  'auth-in': (r, el) => { r.auth.in = el.value; },
   'auth-source': (r, el) => { r.auth.sourceId = el.value; renderRequestPanel(); },
   body_type: (r, el) => { r.body.type = el.value; renderRequestPanel(); },
   'opt-redirects': (r, el) => { r.options.followRedirects = el.checked; },

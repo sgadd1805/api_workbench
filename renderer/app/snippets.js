@@ -2,6 +2,8 @@
 // RestClient, java.net.http) and C# HttpClient. wire: what http.js buildRequest() sends —
 // { method, url, headers: { name: value }, body, redirect?, timeoutMs? }.
 import { toCurl } from './curl.js';
+import { AUTH_LABELS, signsWhileSending } from './auth.js';
+import { awsTarget } from '../shared/awshost.js';
 
 export const SNIPPETS = [
   ['curl', 'cURL'], ['fetch', 'JavaScript (fetch)'], ['axios', 'JavaScript (axios)'], ['python', 'Python (requests)'],
@@ -31,6 +33,19 @@ function py(v, depth = 0) {
 const javaStr = (s) => (s.includes('\n') ? `"""\n${s.replace(/\\/g, '\\\\').replace(/"""/g, '\\"""')}"""` : JSON.stringify(s));
 // C#: a verbatim @"…" string (quotes doubled).
 const csStr = (s) => `@"${String(s).replace(/"/g, '""')}"`;
+
+// Python has a library for each sign-in that is done while sending. → [import, auth = …] | null
+function pySignIn({ auth, url }) {
+  const user = js(auth?.user || ''), pass = js(auth?.pass || '');
+  if (auth?.type === 'digest') return ['from requests.auth import HTTPDigestAuth', `auth = HTTPDigestAuth(${user}, ${pass})`];
+  if (auth?.type === 'ntlm') return ['from requests_ntlm import HttpNtlmAuth  # pip install requests-ntlm', `auth = HttpNtlmAuth(${js(`${auth.domain ? `${auth.domain}\\` : ''}${auth.user || ''}`)}, ${pass})`];
+  if (auth?.type !== 'aws') return null;
+  const { region, service } = awsTarget(url, auth);
+  return ['from requests_aws4auth import AWS4Auth  # pip install requests-aws4auth', `auth = AWS4Auth(${user}, ${pass}, ${js(region)}, ${js(service)}${auth.token ? `, session_token=${js(auth.token)}` : ''})`];
+}
+// C# signs in with Digest and NTLM itself.
+const csSignIn = ({ auth, url }) => (['digest', 'ntlm'].includes(auth?.type)
+  ? `Credentials = new System.Net.CredentialCache { { new Uri(new Uri(${js(url)}).GetLeftPart(UriPartial.Authority)), ${js(auth.type === 'ntlm' ? 'NTLM' : 'Digest')}, new System.Net.NetworkCredential(${[auth.user || '', auth.pass || '', ...(auth.domain ? [auth.domain] : [])].map(csStr).join(', ')}) } }` : '');
 
 const GEN = {
   curl: (w) => toCurl(w),
@@ -83,12 +98,15 @@ const GEN = {
       }
     } else if (w.bodyFile) { fileLines.push(`payload = open(${js(w.bodyFile)}, "rb")`); args.push('data=payload'); }
     else if (w.body) args.push(isJsonBody ? 'json=payload' : 'data=payload');
+    const signIn = pySignIn(w);
+    if (signIn) args.push('auth=auth');
     if (w.redirect === 'manual') args.push('allow_redirects=False');
     args.push(`timeout=${w.timeoutMs ? w.timeoutMs / 1000 : 30}`);
-    return ['import requests', '', `url = ${js(w.url)}`,
+    return ['import requests', ...(signIn ? [signIn[0]] : []), '', `url = ${js(w.url)}`,
       ...(Object.keys(headers).length ? [`headers = ${py(headers)}`] : []),
       ...fileLines,
       ...(w.body && !fileLines.length ? [`payload = ${isJsonBody ? py(json) : js(w.body)}`] : []),
+      ...(signIn ? [signIn[1]] : []),
       '', `response = requests.request(${args.join(', ')})`, 'print(response.status_code, response.text)'].join('\n');
   },
 
@@ -119,7 +137,8 @@ const GEN = {
 
   csharp(w) {
     const type = contentTypeOf(w.headers);
-    const lines = [`using var client = new HttpClient(${w.redirect === 'manual' ? 'new HttpClientHandler { AllowAutoRedirect = false }' : ''});`];
+    const handler = [w.redirect === 'manual' && 'AllowAutoRedirect = false', csSignIn(w)].filter(Boolean).join(', ');
+    const lines = [`using var client = new HttpClient(${handler ? `new HttpClientHandler { ${handler} }` : ''});`];
     if (w.timeoutMs) lines.push(`client.Timeout = TimeSpan.FromMilliseconds(${w.timeoutMs});`);
     const method = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'].includes(w.method) ? `HttpMethod.${w.method[0] + w.method.slice(1).toLowerCase()}` : `new HttpMethod(${js(w.method)})`;
     lines.push(`var request = new HttpRequestMessage(${method}, ${js(w.url)});`);
@@ -138,4 +157,8 @@ const GEN = {
 };
 
 // → the request as `id`'s code
-export const snippet = (id, wire) => (GEN[id] || GEN.curl)({ ...wire, headers: wire.headers || {} });
+export function snippet(id, wire) {
+  const code = (GEN[id] || GEN.curl)({ ...wire, headers: wire.headers || {} }), type = wire.auth?.type;
+  const done = !signsWhileSending(wire.auth) || !GEN[id] || id === 'curl' || id === 'python' || (id === 'csharp' && type !== 'aws');
+  return done ? code : `// Not included: ${AUTH_LABELS[type]} sign-in, which needs a library here.\n${code}`;
+}

@@ -40,6 +40,16 @@ export const KIND_TAB_BODIES = {
   query: (r) => `${codeEditorHtml({ id: 'gql-query', value: r.graphql?.query || '', lang: 'graphql', rows: 12, placeholder: 'query {\n  users { id name }\n}' })}${explorerHtml(r)}`,
   variables: (r) => `<p class="mb-6 hint">JSON, sent as <code>variables</code>. {{variables}} from the environment are resolved first.</p>
     ${codeEditorHtml({ id: 'gql-vars', value: r.graphql?.variables || '', lang: 'json', rows: 8, placeholder: '{ "id": "{{userId}}" }' })}`,
+  subscription(r) {
+    const s = r.graphql?.subscription || {}, sse = s.over === 'sse';
+    return `<p class="mb-6 hint">Used when the query is a <code>subscription</code>: Send becomes Subscribe, and results arrive live.</p>
+      <label class="hint" for="gql-sub-over">Connect over</label>
+      <div><select id="gql-sub-over"><option value="ws">WebSocket</option><option value="sse" ${sse ? 'selected' : ''}>Server-Sent Events</option></select></div>
+      <label class="mt-8 block hint" for="gql-sub-url">URL, if it isn't the request's</label>
+      <input type="text" id="gql-sub-url" class="w-full" value="${esc(s.url || '')}" placeholder="${sse ? 'https://…/graphql/stream' : 'wss://…/subscriptions'} or {{variable}}" spellcheck="false"/>
+      ${sse ? '' : `<label class="mt-8 block hint" for="gql-sub-params">Connection parameters (JSON). Left empty, the request's Authorization header is sent here too.</label>
+      ${codeEditorHtml({ id: 'gql-sub-params', value: s.params || '', lang: 'json', rows: 5, placeholder: '{ "authToken": "{{token}}" }' })}`}`;
+  },
   message(r) {
     if (r.kind === 'ws') {
       const t = activeTab(), open = t?.stream?.state === 'open';
@@ -106,5 +116,5 @@ export function streamPanelHtml(r, t) {
   return `<div class="status-line" id="stream-status">${streamStatusHtml(st)}</div>
     <div class="spec-row"><input type="text" id="stream-filter" value="${esc(S.streamFilter || '')}" placeholder="Filter messages" spellcheck="false" class="grow"/>
       <button class="btn-ghost small" data-action="stream-clear" ${st?.events.length ? '' : 'disabled'}>Clear</button></div>
-    <div class="stream-log" id="stream-log">${st ? streamLogHtml(st) : `<p class="hint">${r.kind === 'ws' ? 'Connect to open the WebSocket; messages both ways appear here, newest first.' : 'Listen to open the event stream; events appear here as they arrive, newest first.'}</p>`}</div>`;
+    <div class="stream-log" id="stream-log">${st ? streamLogHtml(st) : `<p class="hint">${r.kind === 'graphql' ? 'Subscribe to start; results appear here as they arrive, newest first.' : r.kind === 'ws' ? 'Connect to open the WebSocket; messages both ways appear here, newest first.' : 'Listen to open the event stream; events appear here as they arrive, newest first.'}</p>`}</div>`;
 }

@@ -2,10 +2,11 @@
 // p.repo: { dir (relative to the code folder, default "api-requests"), auto (write on every change and
 // offer to reload when the files change), syncedIds (requests last written / read, so a request
 // deleted in the repo is deleted here on load, while new local ones stay) }.
-// Secrets stay out of the files: literal bearer tokens / passwords and secret variable values are
+// Secrets stay out of the files: literal bearer tokens, passwords and keys, and secret variable values are
 // left empty; use {{variables}} for them.
 import { notify } from '../shared/notify.js';
 import { joinPath, relPath, isAbsPath, isInsideRel } from '../shared/paths.js';
+import { withoutSecrets, secretKeys } from './auth.js';
 import { DB, normalizeRequest, findReq, addEnv } from './store.js';
 
 export const DEFAULT_DIR = 'api-requests';
@@ -26,13 +27,6 @@ export const safeRepoSubdir = (dir) => {
 };
 export const repoDir = (p) => (p.codeFolder ? joinPath(p.codeFolder, safeRepoSubdir(p.repo?.dir) ? p.repo.dir.trim() : DEFAULT_DIR) : null);
 
-function cleanAuth(auth) {
-  const a = { ...auth };
-  if (a.type === 'bearer' && !SECRET_FREE(a.token)) a.token = '';
-  if (a.type === 'basic' && !SECRET_FREE(a.pass)) a.pass = '';
-  return a;
-}
-
 // A path inside the code folder is stored relative to it, with "/" (so it works on teammates' machines,
 // Windows or not).
 const relTo = relPath;
@@ -48,7 +42,7 @@ function requestData(p, f, r, order) {
   const data = {
     id: r.id, name: r.name, ...(r.kind && { kind: r.kind }), method: r.method, url: r.url,
     folder: f?.id || null, order,
-    headers: r.headers, body: mapBodyFiles(r.body, (x) => relTo(p.codeFolder, x)), auth: cleanAuth(r.auth),
+    headers: r.headers, body: mapBodyFiles(r.body, (x) => relTo(p.codeFolder, x)), auth: withoutSecrets(r.auth, SECRET_FREE).auth,
     assertions: r.assertions.filter((a) => a.trim()), extract: r.chain, scripts: r.scripts, options: r.options,
   };
   if (r.spec) data.spec = r.spec;
@@ -117,8 +111,7 @@ export function fromRepo(p, { project, requests }) {
     if (data.grpc) r.grpc = { ...data.grpc, protoFile: absFrom(p.codeFolder, data.grpc.protoFile) }; else delete r.grpc;
     // Keep the local secret when the file has it blanked out.
     if (local && r.auth.type === local.auth.type) {
-      if (r.auth.type === 'bearer' && !r.auth.token) r.auth.token = local.auth.token;
-      if (r.auth.type === 'basic' && !r.auth.pass) r.auth.pass = local.auth.pass;
+      for (const k of secretKeys(r.auth)) if (!r.auth[k] && local.auth[k]) r.auth[k] = local.auth[k];
     }
     if (local) { Object.keys(local).forEach((k) => { if (!(k in r)) delete local[k]; }); Object.assign(local, r); stats.updated++; } else stats.added++;
     placed.push({ r: local || r, folder: data.folder, order: data.order ?? 0, wasLocal: !!local });

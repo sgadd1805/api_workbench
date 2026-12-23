@@ -4,7 +4,8 @@
 // Nothing is stored by these sends (no History, cookies, extract rules or variables).
 import { notify } from '../../shared/notify.js';
 import { copyText, flashDone } from '../../shared/html.js';
-import { S, currentProject, findReq, addRequest, newReq, saveDB } from '../store.js';
+import { signsWhileSending, withoutSignIn } from '../auth.js';
+import { S, currentProject, findReq, effectiveAuth, addRequest, newReq, saveDB } from '../store.js';
 import { showing } from '../groups.js';
 import { send } from '../http.js';
 import { requestsInScope, scopeOf } from '../runner.js';
@@ -16,6 +17,7 @@ import { isJson } from '../../shared/json.js';
 import { renderPage } from '../views/index.js';
 import { openModal } from '../modal.js';
 import { openReq, setPage } from './core.js';
+import { signInForRun } from './tokens.js';
 
 const F = () => S.fuzz;
 const MAX_KEPT_BODY = 4000;
@@ -57,6 +59,7 @@ async function startFuzz() {
   const locs = scopeLocs(f.scopeKey || document.getElementById('fuzz-scope')?.value).filter((l) => !l.r.kind || l.r.kind === 'http');
   if (!locs.length) return notify('No HTTP requests there', 'error');
   await Promise.all([...new Set(locs.map((l) => l.p))].map(ensureProjectSpecs));
+  if (!(await signInForRun(locs)) || f.running) return;
   const env = f.envId ? locs[0].p.envs.find((e) => e.id === f.envId) : null;
   Object.assign(f, { running: true, stop: false, results: [], selected: null, open: {}, skipped: [], progress: { done: 0, total: 0 } });
   renderPage('fuzz');
@@ -102,14 +105,16 @@ function saveCase(id) {
   const loc = findReq(c.group.reqId);
   const p = loc?.p || currentProject(); if (!p) return;
   const w = c.wire;
-  openModal({ title: 'Save case as a request', ok: 'Save', hint: 'Saved exactly as it was sent (variables resolved, auth as a header).',
+  // A signature is only good for the send it was made for, so the saved case signs in like the original.
+  const signed = !!loc && c.where !== 'auth' && signsWhileSending(effectiveAuth(loc));
+  openModal({ title: 'Save case as a request', ok: 'Save', hint: 'Saved exactly as it was sent (variables resolved, auth as a header; AWS, Digest and NTLM sign in again).',
     fields: [{ key: 'name', label: 'Name', value: `${c.group.name} — ${c.label} (${c.where})`.slice(0, 120) }],
     onOk: (v) => {
       const body = w.bodyParts ? { type: 'multipart', text: '', form: w.bodyParts.map((x) => (x.file != null ? { k: x.name, v: x.file, on: true, file: true } : { k: x.name, v: x.value ?? '', on: true })) }
         : w.bodyFile ? { type: 'binary', text: '', form: [], file: w.bodyFile }
         : w.body ? { type: isJson(w.body) ? 'json' : 'raw', text: w.body, form: [] } : { type: 'none', text: '', form: [] };
-      const headers = savableHeaders(w.headers);
-      const r = addRequest(p, loc?.f || null, newReq({ name: v.name.trim() || c.label, method: w.method, url: w.url, headers, body, auth: { type: 'none' }, ...(loc?.r.spec && { spec: { ...loc.r.spec } }) }));
+      const headers = savableHeaders(signed ? withoutSignIn(w.headers) : w.headers);
+      const r = addRequest(p, loc?.f || null, newReq({ name: v.name.trim() || c.label, method: w.method, url: w.url, headers, body, auth: signed ? structuredClone(loc.r.auth) : { type: 'none' }, ...(loc?.r.spec && { spec: { ...loc.r.spec } }) }));
       saveDB(); openReq(r.id); notify('Saved; it\'s in the same folder as the original');
     } });
 }

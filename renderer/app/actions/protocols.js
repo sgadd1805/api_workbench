@@ -2,9 +2,10 @@
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, findReq, activeTab, kindOf } from '../store.js';
 import { showing } from '../groups.js';
-import { renderRequestPanel, renderResponsePanel, refreshTabBody, renderTabBar, renderSidebar } from '../views/index.js';
+import { renderRequestPanel, refreshSendButton, renderResponsePanel, refreshTabBody, renderTabBar, renderSidebar } from '../views/index.js';
+import { isSubscription } from '../subscriptions.js';
 import { streamStatusHtml, streamLogHtml } from '../views/kinds.js';
-import { KIND_TABS, setKind, startStream, stopStream, sendWsMessage, fetchGraphqlSchema, gqlSchemas, fieldSkeleton, describeGrpc, pickGrpcMethod, grpcMethod, wireStreams } from '../protocols.js';
+import { KIND_TABS, setKind, startStream, stopStream, isLive, isStreaming, sendWsMessage, fetchGraphqlSchema, gqlSchemas, fieldSkeleton, describeGrpc, pickGrpcMethod, grpcMethod, wireStreams } from '../protocols.js';
 
 const loc = () => S.req && findReq(S.req.id);
 
@@ -24,11 +25,11 @@ function refreshStreamView(tab) {
   log.innerHTML = streamLogHtml(tab.stream);
 }
 
-// ⌘Enter / Send for WebSocket and SSE requests. → true if handled.
+// ⌘Enter / Send for WebSocket, SSE and GraphQL subscription requests. → true if handled.
 export function sendStreamRequest() {
   const l = loc(), tab = activeTab();
-  if (!l || !tab || !['ws', 'sse'].includes(kindOf(l.r))) return false;
-  const live = tab.stream && tab.stream.state !== 'closed';
+  if (!l || !tab || !isLive(l.r, tab)) return false;
+  const live = isStreaming(tab);
   if (live && kindOf(l.r) === 'ws') sendWsMessage(l, tab);
   else if (!live) startStream(l, tab);
   return true;
@@ -51,7 +52,7 @@ export const protocolActions = {
     l.r.graphql.query = fieldSkeleton(s, d.kind, field);
     const vars = field.args.filter((a) => a.type.kind === 'NON_NULL');
     if (vars.length && !l.r.graphql.variables.trim()) l.r.graphql.variables = JSON.stringify(Object.fromEntries(vars.map((a) => [a.name, null])), null, 2);
-    saveDB(); refreshTabBody();
+    saveDB(); renderRequestPanel(); renderResponsePanel();
   },
   async 'grpc-browse'() {
     const file = await window.electronAPI.pickFile({ title: 'Choose a .proto file', filters: [{ name: 'Protocol Buffers', extensions: ['proto'] }] });
@@ -80,6 +81,8 @@ function fillTemplate(r) {
   saveDB();
 }
 
+const subscription = (r) => (r.graphql.subscription ||= { over: 'ws', url: '', params: '' });
+
 // 'change' handlers for these kinds. → true if handled.
 export function onProtocolChange(el) {
   const l = loc(); if (!l) return false;
@@ -93,6 +96,7 @@ export function onProtocolChange(el) {
     saveDB(); renderRequestPanel(); renderResponsePanel(); renderSidebar(); renderTabBar();
     return true;
   }
+  if (el.id === 'gql-sub-over') { subscription(r).over = el.value; saveDB(); refreshTabBody(); return true; }
   if (el.id === 'grpc-service') { r.grpc.service = el.value; pickGrpcMethod(r); fillTemplate(r); refreshTabBody(); return true; }
   if (el.id === 'grpc-method') { r.grpc.method = el.value; fillTemplate(r); refreshTabBody(); return true; }
   return false;
@@ -119,8 +123,11 @@ export function onProtocolInput(el) {
   if (!l) return false;
   const r = l.r;
   const set = { 'gql-query': () => { r.graphql.query = el.value; }, 'gql-vars': () => { r.graphql.variables = el.value; }, 'ws-message': () => { r.ws.message = el.value; },
+    'gql-sub-url': () => { subscription(r).url = el.value.trim(); }, 'gql-sub-params': () => { subscription(r).params = el.value; },
     'grpc-proto': () => { r.grpc.protoFile = el.value.trim(); showGrpcSource(r); }, 'grpc-includes': () => { r.grpc.includeDirs = el.value; } }[el.id];
   if (!set) return false;
+  const was = isSubscription(r);
   set(); saveDB();
+  if (isSubscription(r) !== was) { refreshSendButton(); renderResponsePanel(); }
   return true;
 }
