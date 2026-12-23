@@ -22,9 +22,8 @@ function createLoginWindow() {
 }
 
 async function openLoginWindow(url) {
-  const target = url || 'https://example.com';
   try {
-    if (!/^https?:$/.test(new URL(target).protocol)) throw new Error('bad protocol');
+    if (!/^https?:$/.test(new URL(url).protocol)) throw new Error('bad protocol');
   } catch {
     return { ok: false, error: 'Enter a valid http(s) URL' };
   }
@@ -32,7 +31,7 @@ async function openLoginWindow(url) {
   // loadURL rejects on DNS/TLS errors and on aborted navigations (e.g. SSO redirects);
   // show the window either way so the error page or the redirected page is visible.
   let error = null;
-  try { await win.loadURL(target); } catch (err) { error = err.message; }
+  try { await win.loadURL(url); } catch (err) { error = err.message; }
   win.show();
   win.focus();
   if (!win.webContents.isDevToolsOpened()) win.webContents.openDevTools();

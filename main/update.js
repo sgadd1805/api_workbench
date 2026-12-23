@@ -1,6 +1,7 @@
 'use strict';
 // Updates of the installed app, from the project's GitHub releases (electron-updater). A new version is downloaded in the
-// background and installed when the app quits, or at once with "Restart to update".
+// background and installed when the app quits, or at once with "Restart to update". GitHub is asked only on "Check now", or
+// by itself once that is turned on in Settings (off by default: renderer/app/update.js).
 //
 // It's installed after the app has quit ('quit' comes last, once every save is on disk), and only then is the new version
 // started. Started any sooner it would find this copy still open and show that one's window instead.

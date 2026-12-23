@@ -14,14 +14,15 @@ Download the newest version from [Releases](https://github.com/sgadd1805/api_wor
 
 | | File | Updates |
 | --- | --- | --- |
-| Windows 10, 11 | `…-windows-x64.exe`, installs for your user without administrator rights | by itself |
-| macOS | `…-mac-arm64.dmg` (Apple silicon) or `…-mac-x64.dmg` (Intel) | by itself once releases are signed; until then it says when one is out |
-| Linux | `API-Workbench-linux-x86_64.AppImage`, make it executable and run it | by itself |
+| Windows 10, 11 | `…-windows-x64.exe`, installs for your user without administrator rights | in the app |
+| macOS | `…-mac-arm64.dmg` (Apple silicon) or `…-mac-x64.dmg` (Intel) | in the app once releases are signed; until then it says when one is out |
+| Linux | `API-Workbench-linux-x86_64.AppImage`, make it executable and run it | in the app |
 | Debian, Ubuntu | `…-linux-amd64.deb` | says when one is out |
 
-- **Updates** are downloaded in the background and installed when you quit, or at once with **Restart to update** in the
-  status bar. Unsaved edits are saved first, and running tasks are named before they are stopped. Switch it off, or check by
-  hand, under Settings → Updates (also Help → Check for Updates…).
+- **Updates** are looked for only when you ask, with **Check now** under Settings → Updates (also Help → Check for Updates…),
+  or by itself every six hours if you turn that on there. A new version is downloaded in the background and installed when you
+  quit, or at once with **Restart to update** in the status bar. Unsaved edits are saved first, and running tasks are named
+  before they are stopped.
 - **Unsigned releases** get a warning the first time: on Windows choose *More info → Run anyway*; on macOS open it once, then
   *System Settings → Privacy & Security → Open Anyway*.
 - The data stays where it was when the app was run from its source, and uninstalling leaves it.

@@ -8,7 +8,8 @@ import { openModal } from './modal.js';
 const api = () => window.electronAPI;
 // The last state from the main process; null where there's no updater (the VS Code extension shows these pages too)
 export const U = { state: null };
-export const looksByItself = () => DB.settings.autoUpdate !== false;
+// Off until it's turned on: the app contacts nothing that it wasn't asked to.
+export const looksByItself = () => DB.settings.autoUpdate === true;
 
 let told = '';
 function take(state, redraw) {
