@@ -10,10 +10,10 @@ import { startAws, KEY, SECRET, TOKEN, PASTED } from './fixtures/aws.mjs';
 globalThis.window = { electronAPI: {} };
 const { DB, addProject } = await import('../renderer/app/store.js');
 const { applyConfig, exportConfig } = await import('../renderer/app/config.js');
-const { stripSecrets } = await import('../renderer/app/collection.js');
-const { mergeJobs, logText } = await import('../renderer/app/aws.js');
+const { stripSecrets, exportNative, importCollection } = await import('../renderer/app/collection.js');
+const { mergeJobs, logText, addLines, eventText } = await import('../renderer/app/aws.js');
 const require = createRequire(import.meta.url);
-const { createAws, parseCredentials, readProfiles, sign, detailOf, CALLS } = require('../main/aws.js');
+const { createAws, parseCredentials, readProfiles, filterPattern, sign, detailOf, CALLS } = require('../main/aws.js');
 const { secretValues } = require('../main/secrets.js');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aws-')), at = { project: 'p1', source: 'pasted', region: 'eu-west-1' };
@@ -116,16 +116,56 @@ test('profiles and environment variables', async () => {
   const ran = []; let answer = async () => JSON.stringify({ Version: 1, AccessKeyId: KEY, SecretAccessKey: SECRET, SessionToken: TOKEN, Expiration: new Date(Date.now() + 3600e3).toISOString() });
   const cli = createAws({ env, exec: async (exe, args) => { ran.push([exe, ...args].join(' ')); return answer(); } }), sso = { ...work, profile: 'sso' };
   await cli('queues', sso); await cli('queues', sso); assert.deepEqual(ran, ['aws configure export-credentials --profile sso --format process']);
-  await cli('signOut', sso); answer = async () => { throw Object.assign(new Error('x'), { said: 'Error when retrieving token from sso: Token has expired and refresh failed' }); }; await assert.rejects(cli('queues', sso), /Run: aws sso login --profile sso/);
+  await cli('signOut', sso); answer = async () => { throw Object.assign(new Error('x'), { said: 'Error when retrieving token from sso: Token has expired and refresh failed' }); }; await assert.rejects(cli('queues', sso), (e) => e.sso && /has expired\. Sign in with single sign-on again/.test(e.message));
   answer = async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }; await assert.rejects(cli('queues', sso), /needs the AWS command line/);
   const vars = { project: 'p1', source: 'env', region: 'eu-west-1' }; await assert.rejects(ask('queues', vars), /started without/);
   assert.equal((await createAws({ env: { ...env, AWS_ACCESS_KEY_ID: KEY, AWS_SECRET_ACCESS_KEY: SECRET, AWS_SESSION_TOKEN: TOKEN, AWS_REGION: 'eu-west-1' } })('queues', { ...vars, region: '' })).queues.length, 2);
 });
 
+test('AWS files in another folder, and single sign-on', async () => {
+  const dir = path.join(root, 'elsewhere'); fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'config'), `[profile corp]\nsso_session = corp\nregion = eu-west-1\n[profile local]\nregion = eu-west-1\naws_access_key_id = ${KEY}\naws_secret_access_key = ${SECRET}\naws_session_token = ${TOKEN}\nendpoint_url = ${cloud.url}\n`);
+  const here = { project: 'p9', source: 'profile', profile: 'corp', filesDir: dir }, s = await ask('state', here);
+  assert.deepEqual([s.profiles, s.files, s.ready], [[{ name: 'corp', region: 'eu-west-1', sso: true }, { name: 'local', region: 'eu-west-1', sso: false }], path.join(dir, 'config'), true]);
+  assert.equal((await ask('state', { ...here, filesDir: '' })).ready, false);
+  // endpoint_url of a profile, such as LocalStack's, is used; one without encryption only on this computer
+  assert.equal((await createAws({ env: files })('queues', { ...here, profile: 'local' })).queues.length, 2);
+  fs.appendFileSync(path.join(dir, 'config'), '[profile bad]\nregion = eu-west-1\naws_access_key_id = a\naws_secret_access_key = b\nendpoint_url = http://evil.example\n');
+  await assert.rejects(createAws({ env: files })('queues', { ...here, profile: 'bad' }), /https/);
+  const ran = [], cli = createAws({ env, exec: async (exe, args, e, timeout) => { ran.push([args.join(' '), e.AWS_CONFIG_FILE, timeout > 60e3]); return JSON.stringify({ AccessKeyId: KEY, SecretAccessKey: SECRET, SessionToken: TOKEN }); } });
+  await cli('ssoSignIn', here); await cli('queues', here);
+  assert.deepEqual(ran, [['sso login --profile corp', path.join(dir, 'config'), true], ['configure export-credentials --profile corp --format process', path.join(dir, 'config'), false]]);
+  await assert.rejects(cli('ssoSignIn', { ...here, profile: 'local' }), /doesn't use single sign-on/); await assert.rejects(cli('ssoSignIn', { ...here, profile: '--x' }), /single sign-on/); assert.equal(ran.length, 2);
+});
+
+test('CloudWatch: finding log groups, and searching one', async () => {
+  await ask('signIn', { ...at, text: PASTED });
+  const one = await ask('logGroups', at), two = await ask('logGroups', { ...at, next: one.next }); assert.deepEqual([[...one.groups, ...two.groups].map((g) => g.name), two.next], [['/aws/batch/job', '/ecs/orders', '/ecs/payments', '/jobs/nightly'], '']);
+  assert.deepEqual((await ask('logGroups', { ...at, find: 'orders' })).groups, [{ name: '/ecs/orders', days: 30, bytes: 4_200_000 }]);
+  const g = { ...at, group: '/ecs/orders', from: 0 }, all = await ask('events', g); assert.deepEqual([all.lines.length, all.lines[4].slice(1), all.next], [45, ['ERROR payment-service timed out 4', 'web/a', 'e4'], '']);
+  assert.deepEqual((await ask('events', { ...g, filter: 'ERROR payment-service', stream: 'web/b' })).lines.map((l) => l[3]), ['e13', 'e31']);
+  assert.equal(JSON.parse(cloud.calls.at(-1).body).filterPattern, 'ERROR "payment-service"');
+  cloud.state.found = 6000; const much = await ask('events', g); assert.ok(much.next && much.lines.length < 6000); assert.equal((await ask('events', { ...g, next: much.next })).lines[0][3], `e${much.lines.length}`); cloud.state.found = 45;
+  await assert.rejects(ask('events', { ...g, group: '/none' }), /no log group \/none in eu-west-1/); await assert.rejects(ask('events', at), /Choose a log group/);
+  cloud.state.denied.add('log'); await assert.rejects(ask('logGroups', at), /needs logs:DescribeLogGroups/); cloud.state.denied.clear();
+});
+test('what is typed to filter by, and lines that arrive late', () => {
+  assert.deepEqual(['', 'ERROR order_id', 'a/b c', '"as is"', '{ $.level = "x" }', '?a ?b', 'ERROR -skip', '%re.*%'].map(filterPattern), ['', 'ERROR order_id', '"a/b" c', '"as is"', '{ $.level = "x" }', '?a ?b', 'ERROR -skip', '%re.*%']);
+  const have = [[1000, 'a', 's', '1'], [3000, 'c', 's', '3']]; assert.equal(addLines(have, [[3000, 'c', 's', '3']]), have);
+  assert.deepEqual(addLines(have, [[2000, 'b', 't', '2'], [3000, 'c', 's', '3'], [4000, 'd', 's', '4']]).map((l) => l[1]), ['a', 'b', 'c', 'd']);
+  assert.match(eventText([[Date.now(), 'x', 'web/a', '1']], true), /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  web\/a  x$/);
+});
+test('a project keeps its log groups; the folder of the AWS files stays on this computer', () => {
+  DB.projects = []; const p = addProject('Orders'); applyConfig({ project: { aws: { logGroups: ['/ecs/orders', '/ecs/orders', ''] } } }, { project: p }); p.aws.filesDir = '/home/ana/aws';
+  assert.deepEqual(exportConfig(p).config.project.aws, { logGroups: ['/ecs/orders'] }); assert.notEqual(addProject('Other').aws.logGroups, p.aws.logGroups);
+  const out = exportNative(p); assert.ok(!out.includes('/home/ana')); assert.deepEqual(importCollection(out).aws.logGroups, ['/ecs/orders']);
+  assert.equal(importCollection(out.replace('"filesDir": ""', '"filesDir": "/tmp/x"')).aws.filesDir, '');
+});
+
 test('nothing but reading was asked of AWS', () => {
-  assert.deepEqual(Object.keys(CALLS).filter((c) => !/^(Get|List|Describe)/.test(c)), []);
+  assert.deepEqual(Object.keys(CALLS).filter((c) => !/^(Get|List|Describe|Filter)/.test(c)), []);
   const reads = new Set(['/', '/v1/describejobqueues', '/v1/listjobs', '/v1/describejobs']);
-  assert.ok(cloud.calls.length > 30 && cloud.calls.every((c) => reads.has(c.path) && ['', 'Logs_20140328.GetLogEvents'].includes(c.target)));
+  assert.ok(cloud.calls.length > 30 && cloud.calls.every((c) => reads.has(c.path) && ['', 'Logs_20140328.GetLogEvents', 'Logs_20140328.DescribeLogGroups', 'Logs_20140328.FilterLogEvents'].includes(c.target)));
 });
 
 test('the project keeps settings only; exports leave the rest out', () => {

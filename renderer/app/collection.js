@@ -25,7 +25,7 @@ export function stripSecrets(p) {
   return p;
 }
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' };
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; if (copy.aws) copy.aws.filesDir = '';
   return includeSecrets ? copy : stripSecrets(copy);
 };
 
@@ -89,7 +89,7 @@ export function importProjects(data) {
 }
 
 function projectFrom(data, report) {
-  if ((data?.format === NATIVE_FORMAT || data?.format === LEGACY_FORMAT) && data.project) return reId(normalizeProject(data.project));
+  if ((data?.format === NATIVE_FORMAT || data?.format === LEGACY_FORMAT) && data.project) { const p = normalizeProject(data.project); p.aws.filesDir = ''; return reId(p); } // a folder on someone else's computer
   if (isPostmanCollection(data)) return projectFromPostman(data, report);
   throw new Error(postmanProblem(data) || insomniaProblem(data) || 'Unrecognised collection format (expected this app\'s export, or a Postman v2, Insomnia or Bruno collection)');
 }
