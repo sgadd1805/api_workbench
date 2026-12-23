@@ -276,3 +276,8 @@ test('WebSocket and event streams: the app hands the sign-in to the main process
   await assert.rejects(streamHeaders(calls[1][1]), /Digest auth only works for HTTP/);
   assert.match((await streamHeaders(calls[0][1])).headers.authorization, /^AWS4-HMAC-SHA256/);
 });
+
+test('gRPC says which auth it can\'t use', async () => {
+  const of = (auth) => send(locOf({ kind: 'grpc', url: 'grpc://x.test', auth, grpc: {} }));
+  for (const auth of [AUTHS.aws, AUTHS.digest, AUTHS.ntlm, AUTHS.apikey]) assert.match((await of(auth)).error, /gRPC calls can't use this auth/);
+});

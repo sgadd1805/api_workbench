@@ -138,11 +138,14 @@ function applyExtracted(p, extracted, reqName) {
 export const newSendId = () => uid();
 export const cancelSend = (id) => { window.electronAPI.cancelFetch(id); window.electronAPI.grpcCancel?.(id); cancelSignIn(id); };
 
+// Why a gRPC call can't sign in this way, or ''.
+export const grpcAuthProblem = (auth) => (signsWhileSending(auth) || auth?.in === 'query' ? 'gRPC calls can\'t use this auth: choose bearer, basic, a token source or an API key in a header' : '');
+
 // The transport for one send: gRPC calls go to main/protocols.js, everything else to main/http.js.
 function transport(loc, id, wire) {
   // The jar goes along for redirects, which may lead to other sites; not when the request sets its own Cookie header.
   if (kindOf(loc.r) !== 'grpc') return window.electronAPI.doFetch({ id, ...wire, body: wire.body || undefined, cookieJar: fromJar(loc.p, wire.headers, wire.url) ? loc.p.cookieJar || [] : null });
-  if (signsWhileSending(wire.auth) || wire.auth?.in === 'query') throw new Error('gRPC calls can\'t use this auth: choose bearer, basic, a token source or an API key in a header');
+  const refused = grpcAuthProblem(wire.auth); if (refused) throw new Error(refused);
   const g = loc.r.grpc || {};
   return window.electronAPI.grpcCall({ id, url: wire.url, headers: wire.headers, body: wire.body, network: wire.network, timeoutMs: wire.timeoutMs,
     grpc: { protoFile: g.protoFile, includeDirs: includeDirs(g), service: g.service, method: g.method } });
