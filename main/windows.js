@@ -52,6 +52,14 @@ function openMainWindow() {
   });
 }
 
+// The app was started again while it runs: its window comes to the front instead of a second copy opening.
+function showMainWindow() {
+  const win = alive(windows.main);
+  if (!win) return openMainWindow();
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+
 function openToolsWindow() {
   if (alive(windows.tools)) return windows.tools.focus();
   windows.tools = appWindow('tools.html', { width: 860, height: 700, title: 'Tools' });
@@ -133,4 +141,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { typingInTerminal, windows, alive, broadcast, openMainWindow, register, ICON };
+module.exports = { typingInTerminal, windows, alive, broadcast, openMainWindow, showMainWindow, register, ICON };

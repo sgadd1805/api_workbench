@@ -183,6 +183,9 @@ const status = () => (running ? { running: true, port: running.port, url: `http:
 // MCP server, so it's switched on (and stays on) without going through Settings. Asked for once.
 let launchAsked = process.argv.includes('--mcp') || process.env.API_WORKBENCH_MCP === '1';
 
+// The same, asked by starting the app again while it runs (main.js): the open window switches it on.
+function askWhileRunning() { launchAsked = true; const { windows, alive } = require('./windows'); alive(windows.main)?.webContents.send('shortcut', 'mcp-launch'); }
+
 function register(ipcMain) {
   ipcMain.handle('mcp-launch-request', () => { const asked = launchAsked; launchAsked = false; return asked; });
   ipcMain.handle('mcp-start', async (_e, opts) => { try { return { ok: true, ...(await start(opts)) }; } catch (err) { return { ok: false, error: err.code === 'EADDRINUSE' ? `Port ${opts?.port} is already in use` : err.message }; } });
@@ -198,4 +201,4 @@ function register(ipcMain) {
   require('electron').app.on('before-quit', () => { try { fs.rmSync(infoFile(), { force: true }); } catch { /* gone */ } });
 }
 
-module.exports = { TOOLS, PROTOCOL_VERSIONS, createRpcHandler, createMcpServer, listTools, register };
+module.exports = { TOOLS, PROTOCOL_VERSIONS, createRpcHandler, createMcpServer, listTools, askWhileRunning, register };

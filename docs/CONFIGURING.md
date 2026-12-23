@@ -236,7 +236,7 @@ Their `{{variables}}` come from the active environment of the project that uses 
 | `snapshot` | The expected response for snapshot tests: `{ "status": 200, "json": {…}, "ignore": ["updatedAt", "$.items[*].id"] }`. Use `body` instead of `json` for text. `ignore` on its own updates a snapshot saved in the app. |
 | `graphql` | `{ "query": "query { … }", "variables": { … } }` (with `kind: "graphql"`). |
 | `ws` | `{ "message": … }`, the message to send after connecting (with `kind: "ws"`). |
-| `grpc` | `{ "proto": "proto/orders.proto", "includeDirs": ["proto"], "service": "orders.v1.OrderService", "method": "GetOrder", "message": { … } }` (with `kind: "grpc"`). Use an array message for client streaming. |
+| `grpc` | `{ "proto": "proto/orders.proto", "includeDirs": ["proto"], "service": "orders.v1.OrderService", "method": "GetOrder", "message": { … } }` (with `kind: "grpc"`). Use an array message for client streaming. With `"proto": ""` the app asks the server for the method instead, which needs gRPC reflection turned on there. |
 
 `folders[]` entries take `name`, `auth` and `requests`.
 
