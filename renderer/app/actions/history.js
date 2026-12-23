@@ -101,7 +101,7 @@ async function replaySend() {
       const wire = renewCorrelation(wireFromEntry(e), newCorrelation());
       const blanked = redactedHeaders(wire);
       if (blanked.length) {
-        const missing = fillRedacted(wire, loc ? await freshHeaders(loc) : {});
+        const missing = fillRedacted(wire, loc ? await freshHeaders({ ...loc, r: { ...loc.r, url: wire.url } }) : {}); // its URL decides the cookies
         const filled = blanked.filter((k) => !missing.includes(k));
         if (filled.length) notes.push(`History had blanked ${filled.join(', ')}; filled in from the saved request's auth as it is now`);
         if (missing.length) notes.push(`History had blanked ${missing.join(', ')}, which ${loc ? 'the saved request doesn\'t set now' : 'can\'t be filled in (the request was deleted)'}; sent without ${missing.length === 1 ? 'it' : 'them'}`);

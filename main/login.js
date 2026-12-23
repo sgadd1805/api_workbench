@@ -89,7 +89,8 @@ async function loginSession(url) {
   return {
     ok: true,
     target,
-    cookies: cookies.map((c) => `${c.name}=${c.value}`),
+    // as in renderer/shared/cookies.js
+    cookies: cookies.map((c) => ({ name: c.name, value: c.value, domain: c.domain.replace(/^\./, ''), hostOnly: !!c.hostOnly, path: c.path || '/', secure: !!c.secure, expires: c.expirationDate ? c.expirationDate * 1000 : null })),
     token: found?.token ?? null,
     tokenSource: found?.source ?? null,
   };
