@@ -27,7 +27,7 @@ const L = () => DB.settings.layout;
 
 // The bar: the views above, and pages and panels worth an icon of their own. It can be rearranged (bar.js, actions/bar.js).
 const view = ([id, title, name], action = 'show-view') => ({ id, title, name, action, on: () => viewOpen(id) });
-const PAIRED = { branches: 'branches-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', swagger: 'swagger-icon' }; // views that open their page as well
+const PAIRED = { branches: 'branches-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', run: 'tasks-toggle', swagger: 'swagger-icon' }; // views that open their page as well
 export const ICONS = [...VIEWS.slice(0, -1).map((v) => view(v, PAIRED[v[0]])),
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
   { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
@@ -46,7 +46,7 @@ export function renderActivityBar() {
 
 const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
-  ['Watch traffic', [['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes'], ['open-aws', 'AWS Batch', 'cloud']]],
+  ['Watch traffic', [['open-tasks', 'Tasks & logs', 'run'], ['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes'], ['open-aws', 'AWS Batch', 'cloud']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
   ['More', [['side-toggle-notes', 'Notes', 'edit'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse']]],
 ];

@@ -16,10 +16,11 @@ const fakeEl = () => new Proxy({ style: {}, dataset: {}, classList: { add() {}, 
 globalThis.document = { getElementById: fakeEl, body: fakeEl(), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: fakeEl(), activeElement: null };
 const { menus, commandsOf, keyOf, keyLabel, forSystem, commandFor, pressed, canRun, runLine } = await import('../renderer/app/menus.js');
 const { makePlaces } = await import('../renderer/app/places.js');
-const { VIEWS } = await import('../renderer/app/views/activity.js');
+const { VIEWS, ICONS } = await import('../renderer/app/views/activity.js');
 const { ACTIONS } = await import('../renderer/app/actions/index.js');
 const { menuState } = await import('../renderer/app/actions/menubar.js');
-const { DB, normalizeDB } = await import('../renderer/app/store.js');
+const { DB, S, addProject, normalizeDB, viewOpen } = await import('../renderer/app/store.js');
+const { showing } = await import('../renderer/app/groups.js');
 
 const full = () => menus({ views: VIEWS, projects: [{ id: 'p', name: 'A & B', codeFolder: '/a' }], recent: ['/a/x.js'], tasks: [{ id: 't', name: 'API', running: true }] });
 const all = () => commandsOf(full());
@@ -38,6 +39,16 @@ test('what an entry depends on is something the app reports', () => {
   Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { theme: 'dark', zoom: 1 } }); normalizeDB(DB);
   const state = menuState();
   for (const x of all()) for (const k of [x.when, x.on]) if (k && !/^(theme-|task:)/.test(k)) assert.ok(k in state, `${x.label}: ${k}`);
+});
+
+test('the Tasks and logs icon opens its page with its list, and closes only the list', () => {
+  Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { theme: 'dark', zoom: 1 } }); normalizeDB(DB);
+  S.projectId = addProject('Shop').id; S.groups = []; S.page = 'request';
+  const icon = ICONS.find((x) => x.id === 'run'), now = () => [viewOpen('run'), showing('tasks')];
+  Object.assign(document, { activeElement: document.body, createElement: fakeEl }); window.dispatchEvent = () => true; // enough of a page to draw in
+  assert.deepEqual(now(), [false, false]);
+  ACTIONS[icon.action]({ view: icon.id }); assert.deepEqual(now(), [true, true]);
+  ACTIONS[icon.action]({ view: icon.id }); assert.deepEqual(now(), [false, true]);
 });
 
 test('the system gets plain entries: keys, what is off, ticks', () => {

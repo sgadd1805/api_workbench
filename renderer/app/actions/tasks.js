@@ -1,7 +1,7 @@
 // Tasks page: run local services and follow log sources.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentProject, uid } from '../store.js';
+import { S, saveDB, currentProject, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { newTask, newLogSource, taskDef, startDef, taskState, logIdsFor, sourceDef, sourceParts, SEARCHABLE } from '../tasks.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
@@ -10,6 +10,7 @@ import { markSeen } from '../logwatch.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
+import { showView } from './panel.js';
 import { startItem, stopItem } from './logwindows.js';
 import { openPreflightFor } from './database.js';
 import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
@@ -37,6 +38,7 @@ async function startTask(t) {
 export const taskActions = {
   ...runActions, ...logScanActions,
   'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
+  'tasks-toggle'() { const open = viewOpen('run'); showView('run', { toggle: true }); if (!open && !showing('tasks')) taskActions['open-tasks'](); },
   'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
   // The buttons on the list's rows; Stop doesn't change what's selected.
   'list-start'(d) { return startItem(d.id); },
