@@ -77,7 +77,7 @@ export function menus({ projects = [], recent = [], tasks = [], views = [] } = {
     ] },
     { label: 'Help', items: [
       c('all-commands', 'Show All Commands', 'palette', { listed: false }), c('keys', 'Keyboard Shortcuts Reference', 'shortcuts', { listed: false }), c('docs', 'Documentation', 'help-docs'), SEP,
-      c('report', 'Report an Issue', 'help-report'), SEP,
+      c('report', 'Report an Issue', 'help-report'), c('updates', 'Check for Updates…', 'update-check'), SEP,
       c('devtools', 'Toggle Developer Tools', ['window-do', { what: 'devtools' }], { key: ['Ctrl+Shift+I', 'Alt+Mod+I'] }), c('process', 'Performance', 'open-performance', { listed: false }), { ...SEP, not: 'mac' }, c('about', 'About', ['window-do', { what: 'about' }], { not: 'mac' }),
     ] },
   ];

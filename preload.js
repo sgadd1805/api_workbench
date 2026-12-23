@@ -65,6 +65,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onMenu: (cb) => { ipcRenderer.on('menu-run', (_e, id) => cb(id)); },
   windowDo: (what) => inv('window-do', what),
   appRoot: () => inv('app-root'),
+  // main/update.js
+  updateState: () => inv('update-state'),
+  updateCheck: () => inv('update-check'),
+  updateAutomatic: (on) => inv('update-automatic', on),
+  updateRestart: () => inv('update-restart'),
+  updateReleases: () => inv('update-releases'),
+  onUpdateState: (cb) => { ipcRenderer.on('update-state', (_e, state) => cb(state)); },
   onShortcut: (cb) => { ipcRenderer.on('shortcut', (_e, name) => cb(name)); },
   toolsSend: (payload) => inv('tools-send', payload),
   onToolsSend: (cb) => { ipcRenderer.on('tools-send', (_e, payload) => cb(payload)); },

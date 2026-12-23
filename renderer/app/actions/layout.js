@@ -8,6 +8,7 @@ import { emit } from '../../shared/bus.js';
 import { DB, S, saveDB, flushDB, hasPendingSave, findReq, currentProject } from '../store.js';
 import { undo as undoEdit, redo as redoEdit } from '../edits.js';
 import { onMcpSettingChange } from './mcp.js';
+import { setAutoUpdate } from '../update.js';
 import { renderAll, renderSplit, renderSidePanel, renderTopbar, renderPage, toolsFrameReady } from '../views/index.js';
 import { renderActivityBar, VIEWS } from '../views/activity.js';
 import { menus, commandsOf, keyOf, keyLabel } from '../menus.js';
@@ -193,6 +194,7 @@ export function onSettingsChange(el) {
   if (onHistorySetting(el) || onPerfSetting(el)) return true;
   if (el.id === 'set-encrypt') { setEncryption(el.checked); return true; }
   if (onMcpSettingChange(el)) return true;
+  if (el.id === 'set-auto-update') { setAutoUpdate(el.checked); saveDB(); return true; }
   if (el.dataset.aiSection) { DB.settings.aiPrompt[el.dataset.aiSection] = el.checked; applyAiSetting(); saveDB(); return true; }
   if (el.name === 'set-theme') { DB.settings.theme = el.value; applyAppearance(); }
   else if (el.name === 'set-split') L().split = el.value;
