@@ -1,6 +1,6 @@
 // A single form dialog.
 // spec: { title, ok?, hint?, html? (trusted markup from our own code), wide?, fields: [Field], onOk(values),
-//         cancel? (show Cancel even without fields),
+//         cancel? (show Cancel even without fields; a string is its label),
 //         danger?: { label, run() } (a red button on the left, e.g. Delete; closes the dialog first) };
 // values are keyed by field key.
 // Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'secret' (several lines, hidden) | 'select' | 'checklist', options?, suggest?: [value] for a text field,
@@ -42,7 +42,7 @@ export function renderModal() {
   root.innerHTML = `<div class="overlay"><div class="modal${m.wide ? ' wide' : ''}"><h3>${esc(m.title)}</h3>
     ${m.hint ? `<p class="mb-8 hint">${esc(m.hint)}</p>` : ''}${m.html || ''}
     ${m.fields.map((f) => `<div class="field" data-field="${esc(f.key)}"><label class="hint">${esc(f.label)}</label>${fieldHtml(f)}</div>`).join('')}
-    <div class="modal-actions">${m.danger ? `<button class="btn-ghost danger-text" data-action="modal-danger" style="margin-right:auto">${esc(m.danger.label)}</button>` : ''}${m.fields.length || m.cancel ? '<button class="btn-ghost" data-action="modal-cancel">Cancel</button>' : ''}
+    <div class="modal-actions">${m.danger ? `<button class="btn-ghost danger-text" data-action="modal-danger" style="margin-right:auto">${esc(m.danger.label)}</button>` : ''}${m.fields.length || m.cancel ? '<button class="btn-ghost" data-action="modal-cancel">' + esc(typeof m.cancel === 'string' ? m.cancel : 'Cancel') + '</button>' : ''}
     <button class="btn-primary" data-action="modal-ok">${esc(m.ok || 'OK')}</button></div></div></div>`;
   const shows = m.fields.filter((f) => f.when);
   const update = () => shows.forEach((f) => { root.querySelector(`[data-field="${f.key}"]`).hidden = $('mf-' + f.when[0]).value !== f.when[1]; });

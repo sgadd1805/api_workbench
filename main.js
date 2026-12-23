@@ -43,6 +43,7 @@ for (const mod of [
   require('./main/accounts'),
   require('./main/claude'),
   require('./main/files'),
+  require('./main/importfiles'),
   require('./main/fileindex'),
   require('./main/projectfiles'),
   require('./main/localhistory'),

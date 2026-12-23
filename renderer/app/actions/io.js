@@ -1,12 +1,16 @@
 // Getting requests in and out: cURL import, collection files, captured traffic, and the login session.
 import { recordVar, secretLooking } from '../varlog.js';
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB, currentProject, findReq, addFolder, addRequest, addProject, addEnv, activeEnv, newReq, tabFor } from '../store.js';
+import { DB, S, saveDB, currentProject, findReq, addFolder, addRequest, addProject, addEnv, addNote, updateNote, activeEnv, newReq, tabFor, allRequests } from '../store.js';
 import { activeVars } from '../vars.js';
 import { templatize, buildFlow, checksFor } from '../flow.js';
 import { parseCurl } from '../curl.js';
 import { buildRequest, mergeCookies } from '../http.js';
-import { exportNative, exportPostman, importCollection } from '../collection.js';
+import { exportNative, exportPostman, importProjects } from '../collection.js';
+import { environmentFromBru, environmentsFromBruno, isBrunoEnvironment } from '../bruno.js';
+import { environmentsFromInsomnia, isInsomniaEnvironment } from '../insomnia.js';
+import { addPostmanEnvironment, isPostmanEnvironment, mergeReports, newReport, reportMarkdown } from '../postman.js';
+import { esc } from '../../shared/html.js';
 import { captureLabel, capturedOf } from '../capture.js';
 import { renderAll } from '../views/index.js';
 import { openModal } from '../modal.js';
@@ -15,6 +19,69 @@ import { runnerActions } from './runner.js';
 
 const targetProject = () => currentProject() || DB.projects[0];
 const fileName = (s) => s.replace(/[^\w.-]+/g, '_').slice(0, 60) || 'collection';
+
+// What an import left out or changed, shown once it's done (postman.js newReport). Nothing to say: just the notification.
+const SHOWN = 6; // names listed per line of the report; "Keep as a note" has them all
+function showReport(title, summary, report, projectId) {
+  notify(summary);
+  if (!report.left.length && !report.check.length) return;
+  const list = (heading, items) => (items.length ? `<h4 class="section-title mt-14">${heading}</h4><ul class="import-report">${items.map((x) =>
+    `<li>${esc(x.text)}${x.where.length ? `<div class="hint">${esc(x.where.slice(0, SHOWN).join(' · '))}${x.where.length > SHOWN ? ` and ${x.where.length - SHOWN} more` : ''}</div>` : ''}</li>`).join('')}</ul>` : '');
+  openModal({ title, hint: summary, wide: true, fields: [], cancel: 'Close', ok: 'Keep as a note',
+    html: `<div class="import-report-body">${list('Not imported', report.left)}${list('Imported, but check', report.check)}</div>`,
+    onOk: () => { updateNote(addNote(projectId).id, { title, body: reportMarkdown(title, report) }); saveDB(); notify(`Saved the list to Notes: "${title}"`); } });
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// An environment file of any of the three apps → { from, name, read(report) → [{ name, values }], the one to use first }; null = not one
+function environmentFile(data) {
+  if (isPostmanEnvironment(data)) return { from: 'Postman', name: data.name || 'Globals', read: () => [data] };
+  if (isInsomniaEnvironment(data)) return { from: 'Insomnia', name: data.name || data.environments?.name || 'Environment', read: (report) => environmentsFromInsomnia(data, report) };
+  if (isBrunoEnvironment(data)) { const envs = environmentsFromBruno(data); return envs.length ? { from: 'Bruno', name: envs.map((e) => e.name).join(', '), read: () => envs } : null; }
+  return null;
+}
+
+function importEnvironment(file) {
+  if (!DB.projects.length) return notify('Import the collection first: an environment belongs to a project', 'error', 8000);
+  openModal({ title: `Import ${file.from} environment "${file.name}"`, ok: 'Import', hint: 'It is added to the project and becomes the active environment.',
+    fields: [{ key: 'project', label: 'Into project', type: 'select', value: targetProject().id, options: DB.projects.map((p) => ({ value: p.id, label: p.name })) }],
+    onOk: (v) => {
+      const p = DB.projects.find((x) => x.id === v.project), report = newReport(file.from);
+      const [{ env, copied }, ...others] = file.read(report).map((e) => addPostmanEnvironment(p, e, report));
+      p.activeEnv = env.id;
+      S.projectId = p.id; saveDB(); renderAll();
+      showReport(`Imported environment "${env.name}"`, `Added "${env.name}" to "${p.name}" with ${plural(env.vars.length, 'variable')}${copied ? `, ${copied} of them copied from the collection's own` : ''}. It is now the active environment.${others.length ? ` Also added: ${others.map((x) => `"${x.env.name}"`).join(', ')}.` : ''}`, report, p.id);
+    } });
+}
+
+// A collection or environment file's contents: JSON, YAML (Insomnia, Bruno) or a Bruno environment.
+async function parseImport({ filePath, content }) {
+  try { return JSON.parse(content); } catch { /* not JSON */ }
+  if (/\.bru$/i.test(filePath)) {
+    if (!/^vars(:secret)?\s*[{[]/m.test(content) || /^meta\s*\{/m.test(content)) throw new Error('This is one file of a Bruno collection. Use Import → Bruno collection folder…');
+    return environmentFromBru(content, filePath.split(/[\\/]/).pop().replace(/\.bru$/i, ''));
+  }
+  const res = await window.electronAPI.importYaml(content);
+  if (!res.ok || !res.data || typeof res.data !== 'object') throw new Error('Not a JSON or YAML file' + (res.error ? `: ${res.error}` : ''));
+  if (res.data.info?.type && !res.data.opencollection) throw new Error('This is one file of a Bruno collection. Use Import → Bruno collection folder…');
+  return res.data;
+}
+
+// imported: [{ project, report }] (collection.js importProjects)
+function addImported(imported) {
+  for (const { project: p, report } of imported) {
+    DB.projects.push(p);
+    DB.tokenSources.push(...report.tokenSources);
+    if (report.docs) updateNote(addNote(p.id).id, { title: `${p.name}: descriptions from ${report.from}`, body: report.docs, tags: [report.from.toLowerCase()] });
+    S.projectOpen[p.id] = true;
+  }
+  const [{ project: p, report }] = imported, docs = imported.some((x) => x.report.docs) ? '. Its descriptions are in Notes' : '';
+  S.projectId = p.id;
+  saveDB(); renderAll();
+  if (imported.length === 1) return showReport(`Imported "${p.name}"`, `Imported "${p.name}": ${plural(allRequests(p).length, 'request')}${docs}`, report, p.id);
+  const together = mergeReports(imported.map((x) => ({ name: x.project.name, report: x.report })));
+  showReport(`Imported ${imported.length} collections`, `Imported ${imported.map((x) => `"${x.project.name}" (${plural(allRequests(x.project).length, 'request')})`).join(', ')}${docs.replace('Its', 'Their')}`, together, p.id);
+}
 
 export const ioActions = {
   'import-curl'() {
@@ -27,15 +94,21 @@ export const ioActions = {
   },
 
   async 'import-collection'() {
-    const file = await window.electronAPI.openTextFile();
+    const file = await window.electronAPI.openTextFile(['json', 'yaml', 'yml', 'bru']);
     if (!file.ok) { if (!file.canceled) notify(file.error, 'error'); return; }
     try {
-      const p = importCollection(file.content);
-      DB.projects.push(p);
-      S.projectOpen[p.id] = true; S.projectId = p.id;
-      saveDB(); renderAll();
-      const count = p.requests.length + p.folders.reduce((n, f) => n + f.requests.length, 0);
-      notify(`Imported "${p.name}": ${count} request${count === 1 ? '' : 's'}`);
+      const data = await parseImport(file), env = environmentFile(data);
+      if (env) importEnvironment(env); else addImported(importProjects(data));
+    } catch (err) { notify('Import failed: ' + err.message, 'error', 8000); }
+  },
+
+  // A Bruno collection is a folder of files.
+  async 'import-bruno'() {
+    const folder = await window.electronAPI.pickFolder(); if (!folder) return;
+    try {
+      const res = await window.electronAPI.importBrunoFolder(folder);
+      if (!res.ok) throw new Error(res.error);
+      addImported(importProjects(res));
     } catch (err) { notify('Import failed: ' + err.message, 'error', 8000); }
   },
 
