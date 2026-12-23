@@ -1,10 +1,11 @@
 // Sidebar: projects, folders and requests. Each row has a menu (right-click, or its ⋯ button),
 // renames in place on double-click, and requests drag between folders, projects and feature groups.
 // Deletes happen at once with Undo on the toast (undo.js).
-import { $ } from '../../shared/html.js';
+import { $, copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, project, folder, findReq, feature, addProject, addFolder, addRequest, deleteProject, deleteFolder, deleteRequest,
   duplicateRequest, placeRequest, openFeatures, featuresWith, addFeature, addToFeature, deleteFeature } from '../store.js';
+import { urlPath, copiedUrl, activeVarInfo } from '../vars.js';
 import { renderAll, renderSidebar } from '../views/index.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
@@ -81,11 +82,15 @@ export function rowMenu(kind, id, pid) {
   const loc = findReq(id); if (!loc) return [];
   const here = loc.f?.id || '';
   const inFeatures = new Set(featuresWith(id).map((f) => f.id));
+  const path = urlPath(loc.r.url);
+  const copy = (label, text) => ({ label, disabled: !text, run: async () => { await copyText(text); notify(`Copied ${text}`); } });
   const targets = DB.projects.flatMap((p) => [{ p, f: null }, ...p.folders.map((f) => ({ p, f }))]);
   return [
     { label: 'Open', run: () => openReq(id) },
     { label: 'Rename', hint: 'double-click', run: () => startRename('request', id) },
     { label: 'Duplicate', run: () => { const copy = duplicateRequest(id); saveDB(); if (copy) openReq(copy.id); } },
+    copy('Copy path', path),
+    copy('Copy full address', copiedUrl(loc.r.url, activeVarInfo(loc.p))),
     { label: 'Load test…', run: () => { openReq(id); loadActions['open-load'](); } },
     { label: 'Fuzz from spec…', run: () => { openReq(id); fuzzActions['open-fuzz']({ scope: `request|${id}` }); } },
     { head: 'Move to (or drag it)' },

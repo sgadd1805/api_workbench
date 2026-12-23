@@ -7,7 +7,7 @@ import { queryRows } from '../query.js';
 import { kvRows } from './kv.js';
 import { specTabBadge, opSummaryHtml } from './specs.js';
 import { tokenChipHtml } from './tokenchip.js';
-import { codeEditorHtml, urlFieldHtml } from '../editor.js';
+import { codeEditorHtml, urlFieldHtml, fullUrlHtml, refreshUrlField } from '../editor.js';
 import { langFor } from '../../shared/highlight.js';
 import { KIND_CHOICES, KIND_TABS, isLive, isStreaming } from '../protocols.js';
 import { KIND_TAB_BODIES } from './kinds.js';
@@ -168,11 +168,12 @@ export function renderRequestPanel() {
       <button class="btn-ghost" data-action="duplicate-req" title="Duplicate request">Duplicate</button>
       <button class="btn-ghost" data-action="side-open" data-tab="spec" title="Spec: docs and checks for this request">Spec${specTabBadge(r) ? ' ' + specTabBadge(r) : ''}</button>
       <button class="btn-ghost" data-action="request-menu" title="Rename, move, add to feature, delete">${icon('more')}</button></div>
-    ${opSummaryHtml(r)}${tokenChipHtml(r)}
+    ${fullUrlHtml()}${opSummaryHtml(r)}${tokenChipHtml(r)}
     <div class="tabs">${tabsFor(r).map(([id, label]) => {
       const count = id === 'headers' ? r.headers.length : id === 'more' ? r.chain.length + r.assertions.filter((a) => a.trim()).length + (r.scripts.pre.trim() ? 1 : 0) + (r.scripts.post.trim() ? 1 : 0) : 0;
       const badge = count ? `<span class="hint">${count}</span>` : '';
       return `<button class="tab${t.editorTab === id ? ' active' : ''}" data-action="tab" data-tab="${id}">${label}${badge ? ' ' + badge : ''}</button>`;
     }).join('')}</div>
     <div class="tab-body">${renderTabBody(r)}</div>`;
+  refreshUrlField();
 }

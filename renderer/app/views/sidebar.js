@@ -3,6 +3,7 @@ import { DB, S, methodLabel, viewOpen } from '../store.js';
 import { renderHistoryList } from './history.js';
 import { renderCurrentList } from './current.js';
 import { renderSideView } from './activity.js';
+import { urlPath } from '../vars.js';
 import { icon } from '../../shared/icons.js';
 
 // The Requests view: the project tree, the Current feature groups and History, each a section that opens and closes
@@ -25,11 +26,17 @@ export function renderSidebar() {
   if (sections.includes('projects')) renderProjects();
 }
 
+// A request's whole path, on lines of its own under its name, broken at a slash where it can be.
+function pathHtml(r) {
+  const path = urlPath(r.url);
+  return path ? `<span class="item-path">${esc(path).replaceAll('/', '<wbr>/')}</span>` : '';
+}
+
 function renderProjects() {
   const rows = [];
   // data-kind: what a right-click, double-click (rename) or drop on the row acts on (actions/sidebar.js).
-  const reqRow = (r, nested) => `<div class="sidebar-item request-item${nested ? ' nested' : ''}${S.req?.id === r.id ? ' active' : ''}" data-action="open-req" data-id="${esc(r.id)}" data-kind="request" draggable="true">
-      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="item-name">${esc(r.name)}</span></div>`;
+  const reqRow = (r, nested) => `<div class="sidebar-item request-item${nested ? ' nested' : ''}${S.req?.id === r.id ? ' active' : ''}" data-action="open-req" data-id="${esc(r.id)}" data-kind="request" draggable="true" title="${esc(`${methodLabel(r)} ${r.url}`)}">
+      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="item-name">${esc(r.name)}</span>${pathHtml(r)}</div>`;
   for (const p of DB.projects) {
     const open = S.projectOpen[p.id];
     rows.push(`<div class="sidebar-item project-item${S.projectId === p.id ? ' active' : ''}" data-action="toggle-project" data-id="${esc(p.id)}" data-kind="project">
