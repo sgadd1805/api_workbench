@@ -34,8 +34,14 @@
           "description": "Trace viewer link with {traceId}, e.g. http://localhost:16686/trace/{traceId}"
         },
         "cookies": {
-          "type": "string",
-          "description": "Cookie jar sent with every request, \"a=1; b=2\"."
+          "type": [
+            "object",
+            "string"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Cookies by site, e.g. { \"api.example.com\": \"a=1; b=2\" }; \".example.com\" includes its subdomains. A plain \"a=1; b=2\" works when all the project's requests go to one host."
         },
         "scripts": {
           "$ref": "#/$defs/scripts",
