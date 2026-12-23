@@ -611,17 +611,20 @@ Choose the protocol in the method dropdown.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
 - **Project commands** (the terminal icon): the shell commands, SQL queries and HTTP endpoints a project keeps in `.vscode/commands.json`,
-  `sql-commands.json` and `endpoints.json`, anywhere below its folder, by project and category, with a filter.
-  - Click an entry to see all of it. **Nothing runs by itself:** Run is a button there and in the right-click menu.
+  `sql-commands.json` and `endpoints.json`, anywhere below its folder, as cards grouped by category, with a search. Projects get a
+  heading when there is more than one.
+  - Click a card to see all of it. **Nothing runs by itself:** Run is a button there and in the right-click menu.
   - **Commands** run in the folder of their own project, in a terminal tab kept for it, with their own `shell` if they name one. Running
     one also copies it.
   - **SQL** runs on the Database page, so it can only read. `psql … -c "…"` works as well as a plain query. Commands of psql itself,
     other than `\dt`, can only be copied.
   - **Endpoints** open as a request, or are copied as curl. The token is never in the file or the copy: it stays `$AUTH_TOKEN`, which is
     `{{AUTH_TOKEN}}` in a request.
-  - **Services** lists the Spring services found by their `application.properties` or `.yml`. Load asks the running service for its API
-    documents and shows them in the Swagger viewer.
-  - **+**, Edit and Delete change one entry and leave the rest of the file as it was, comments included. If the file changed in the meantime,
+  - **Swagger** shows the operations of your running services, by tag. **Refresh from running service** asks the Spring services found by
+    their `application.properties` or `.yml` for their API documents; when there is none it asks for an address (also under **⋯**).
+    An operation opens as a request, copies as curl, or shows in the Swagger viewer. What was read last stays when a service is down.
+  - **+ Add command**, **+ Add query**, **⋯ → Add an endpoint**, Edit and Delete (right-click a card) change one entry and leave the rest
+    of the file as it was, comments included. If the file changed in the meantime,
     nothing is written.
 
   ```json
