@@ -24,7 +24,15 @@ export function resolve(str, vars, missing, dyn = new Map()) {
 
 // An address with its variables filled in, for showing: secrets stay hidden, and {{$dynamic}} or unknown ones stay as written.
 // vars: { name: { value, secret } }
-export const shownUrl = (url, vars) => String(url ?? '').replace(VAR, (m, name) => (Object.hasOwn(vars, name) ? (vars[name].secret ? '••••••' : String(vars[name].value ?? '')) : m));
+export const shownUrl = (url, vars, hide = () => '••••••') => String(url ?? '').replace(VAR, (m, name) => (Object.hasOwn(vars, name) ? (vars[name].secret ? hide(m) : String(vars[name].value ?? '')) : m));
+// The same for copying: a secret stays its {{name}}, so it isn't pasted somewhere by accident.
+export const copiedUrl = (url, vars) => shownUrl(url, vars, (m) => m);
+
+// Enabled variables of the active environment → { name: { value, secret } }.
+export function activeVarInfo(p) {
+  const env = p?.envs?.find((e) => e.id === p.activeEnv);
+  return Object.fromEntries((env?.vars || []).filter((v) => v.on && v.k).map((v) => [v.k, { value: v.v, secret: !!v.secret }]));
+}
 
 // The path of an address as typed: no scheme and host (or the {{variable}} in their place), no query. '' when it has none.
 export function urlPath(url) {

@@ -4,18 +4,14 @@
 // {{variable}} autocomplete (also in the URL field). The textarea keeps its id, so events.js handles
 // its edits like any other field.
 import { lastChange } from './varlog.js';
-import { esc } from '../shared/html.js';
+import { esc, copyText, flashDone } from '../shared/html.js';
 import { highlight, matchBracket } from '../shared/highlight.js';
 import { DB, S, saveDB, findReq } from './store.js';
-import { shownUrl } from './vars.js';
+import { shownUrl, copiedUrl, activeVarInfo } from './vars.js';
 import { DYNAMIC_VARS, VAR_SOURCE, parseDynamic } from '../shared/dynvars.js';
 
 // Enabled variables of the open request's active environment: { name: { value, secret } }.
-function envVars() {
-  const p = S.req && findReq(S.req.id)?.p;
-  const env = p?.envs?.find((e) => e.id === p.activeEnv);
-  return Object.fromEntries((env?.vars || []).filter((v) => v.on && v.k).map((v) => [v.k, { value: v.v, secret: !!v.secret }]));
-}
+const envVars = () => activeVarInfo(S.req && findReq(S.req.id)?.p);
 const activeEnvId = () => { const p = S.req && findReq(S.req.id)?.p; return p?.activeEnv ?? null; };
 const varNames = () => Object.fromEntries(Object.keys(envVars()).map((k) => [k, true]));
 
@@ -36,11 +32,13 @@ export function urlFieldHtml(url) {
 
 // Under the URL field: the whole address with its variables filled in, on as many lines as it needs. Hidden while the field
 // shows the same in full.
-export const fullUrlHtml = () => '<div class="full-url" id="full-url" title="The full address, with this environment\'s variables" hidden></div>';
+export const fullUrlHtml = () => `<div class="full-url" id="full-url" hidden><span class="full-url-text" title="The full address, with this environment's variables"></span>
+      <button class="btn-ghost small" data-action="copy-full-url" title="Copy the full address (secret variables stay as {{name}})">Copy</button></div>`;
 function refreshFullUrl(input) {
   const el = document.getElementById('full-url'); if (!el || input.id !== 'url-input') return;
   const full = shownUrl(input.value, envVars());
-  if (el.textContent !== full) el.innerHTML = highlight(full, 'text', { vars: varNames() });
+  const text = el.querySelector('.full-url-text');
+  if (text.textContent !== full) text.innerHTML = highlight(full, 'text', { vars: varNames() });
   el.hidden = full === input.value && input.scrollWidth <= input.clientWidth;
 }
 
@@ -216,6 +214,7 @@ export function wireEditors() {
 }
 
 export const editorActions = {
+  async 'copy-full-url'(_d, el) { await copyText(copiedUrl(S.req.url, envVars())); flashDone(el); },
   'editor-wrap'() {
     DB.settings.editorWrap = !DB.settings.editorWrap; saveDB();
     for (const ed of document.querySelectorAll('.code-ed')) {
