@@ -99,7 +99,7 @@ function applyRequest(r, c, codeFolder, warnings) {
   if (c.graphql) r.graphql = { query: c.graphql.query || '', variables: typeof c.graphql.variables === 'string' ? c.graphql.variables : c.graphql.variables ? JSON.stringify(c.graphql.variables, null, 2) : '' };
   if (c.ws) r.ws = { message: typeof c.ws.message === 'string' ? c.ws.message : JSON.stringify(c.ws.message ?? '', null, 2) };
   if (c.grpc) {
-    r.grpc = { protoFile: c.grpc.proto ? join(codeFolder, c.grpc.proto) : r.grpc?.protoFile || '', includeDirs: (c.grpc.includeDirs || []).map((d) => join(codeFolder, d)).join(', '), service: c.grpc.service || '', method: c.grpc.method || '' };
+    r.grpc = { protoFile: c.grpc.proto ? join(codeFolder, c.grpc.proto) : c.grpc.proto === '' ? '' : r.grpc?.protoFile || '', includeDirs: (c.grpc.includeDirs || []).map((d) => join(codeFolder, d)).join(', '), service: c.grpc.service || '', method: c.grpc.method || '' };
     if (c.grpc.message !== undefined) r.body = { type: 'json', text: jsonText(c.grpc.message), form: [] };
   }
   if (c.snapshot) {

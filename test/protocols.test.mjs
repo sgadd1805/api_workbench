@@ -97,7 +97,7 @@ service PetService {
   rpc GetPet (GetPetRequest) returns (Pet);
   rpc ListPets (ListPetsRequest) returns (stream Pet);
 }`);
-  const d = proto.grpcDescribe({ protoFile: file });
+  const d = await proto.grpcDescribe({ protoFile: file });
   const svc = d.services.find((s) => s.name === 'pets.v1.PetService');
   assert.deepEqual(svc.methods.map((m) => [m.name, m.responseStream]), [['GetPet', false], ['ListPets', true]]);
   assert.deepEqual(JSON.parse(svc.methods[0].template), { id: '', fields: [''] });
