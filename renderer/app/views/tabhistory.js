@@ -28,7 +28,7 @@ export function narrowed(items, typed) {
 export const tabHistoryHtml = () => `<div class="overlay search-overlay" data-action="th-backdrop"><div class="search-box tab-history" role="dialog" aria-label="Tab history">
       <input type="text" id="tab-history-input" placeholder="Tab history: type to narrow it  (↑↓ · Enter · Esc)" aria-label="Narrow the tab history" spellcheck="false" autocomplete="off"/>
       <div id="tab-history-list" class="search-results"></div>
-      <div class="tab-history-foot"><span class="hint">Newest first</span><button class="btn-ghost small" data-action="th-clear">Clear</button></div></div></div>`;
+      <div class="tab-history-foot"><span class="hint">Newest first. A time means the tab is closed.</span><button class="btn-ghost small" data-action="th-clear">Clear</button></div></div></div>`;
 
 export const tabHistoryListHtml = (items, at, empty) => items.map((x, i) => `<div class="search-result${i === at ? ' selected' : ''}" data-action="th-pick" data-idx="${i}" title="${esc([x.where, x.detail].filter(Boolean).join('\n') || x.title)}"><div class="search-line">
     ${x.method ? `<span class="method-tag m-${esc(x.method)}">${esc(x.method)}</span>` : icon(x.icon)}<span class="search-title">${esc(x.title)}</span><span class="hint search-path">${esc(x.where || x.detail)}</span>
