@@ -7,6 +7,7 @@ import { showing, pageKey } from '../groups.js';
 import { gitPage, conflicted, unstagedFiles, stagedFiles, currentBranch, pathsOf, pickedIn, openElsewhere } from '../gitpage.js';
 import { parsePatch, buildPatch } from '../gitpatch.js';
 import { renderPage, renderStatusBar, forgetBranch, pageEl } from '../views/index.js';
+import { gitMainHtml, isOpenIn } from '../views/gitpage.js';
 import { renderActivityBar } from '../views/activity.js';
 import { keepingPlace } from '../views/keep.js';
 import { scrollable, scrollActions, toggleScroll } from '../autoscroll.js';
@@ -34,6 +35,16 @@ export function rerenderGit() {
   renderActivityBar();
   const el = pageEl('git');
   if (el) keepingPlace(el, () => renderPage('git')); else renderPage('git');
+}
+// Only the open file changed: the middle of the page, and which rows are marked. Drawing the lists of branches and
+// files again at every click is slow in a big repository.
+function redrawDiff() {
+  const pg = page(), el = pageEl('git'), main = el?.querySelector('.gp-main');
+  if (!main || !showing('git') || !pg.overview) { rerenderGit(); return; }
+  keepingPlace(main, () => { main.innerHTML = gitMainHtml(pg); });
+  for (const root of [el, viewOpen('git') && document.getElementById('other-view')]) {
+    for (const row of root ? root.querySelectorAll('.gp-file') : []) row.classList.toggle('active', isOpenIn(pg, row.dataset.file, row.dataset.area));
+  }
 }
 const onScreen = () => showing('git') || viewOpen('git');
 // Something chosen in the sidebar shows on the page.
@@ -93,7 +104,7 @@ async function loadDiff(pg) {
   pg.picked.clear();
   if (r.ok) Object.assign(d, { text: r.text, patch: parsePatch(r.text), truncated: r.truncated, error: '' });
   else Object.assign(d, { text: null, patch: null, error: r.error });
-  rerenderGit();
+  redrawDiff();
   arriveAt(diffEl(), d);
 }
 const diffEl = () => pageEl('git')?.querySelector('.gp-diff');
@@ -102,7 +113,7 @@ const filesBeside = (pg) => ({ commit: pg.commit?.files, staged: stagedFiles(pg.
 function openDiff(pg, f, area, start = 'first') {
   pg.picked.clear();
   pg.diff = { file: f.path, area, from: (area === 'commit' || area === 'staged') && f.from ? f.from : '', hash: area === 'commit' ? f.hash || pg.commit.hash : '', conflict: !!f.conflict, patch: null, text: null, truncated: false, error: '', start };
-  toFront(); rerenderGit(); return loadDiff(pg);
+  toFront(); redrawDiff(); return loadDiff(pg);
 }
 // → whether there is another file in that direction
 function stepFile(by, start) {
@@ -360,8 +371,8 @@ export const gitPageActions = {
     const pg = page(), { file, area } = rowData(el), f = fileIn(file, area); if (!f) return null;
     return openDiff(pg, f, area);
   },
-  'gp-diff-close'() { page().diff = null; rerenderGit(); },
-  'gp-split'() { const pg = page(); pg.split = !pg.split; pg.picked.clear(); rerenderGit(); },
+  'gp-diff-close'() { page().diff = null; redrawDiff(); },
+  'gp-split'() { const pg = page(); pg.split = !pg.split; pg.picked.clear(); redrawDiff(); },
   'gp-file-history'() { return showFileHistory(page().diff.file); },
   'gp-file-history-close'() { const pg = page(); Object.assign(pg, { file: '', log: null }); rerenderGit(); return loadLog(pg); },
   'gp-file-menu'(_d, el) { fileMenu(rowData(el), el); },
@@ -380,7 +391,7 @@ export const gitPageActions = {
     } else if (!pg.picked.delete(key)) pg.picked.add(key);
     pg.lastPick = [h, l];
     window.getSelection?.()?.removeAllRanges();
-    rerenderGit();
+    redrawDiff();
   },
   'gp-hunk-stage'(d) { return applyHunk(+d.hunk, 'stage', 'Stage'); },
   'gp-hunk-unstage'(d) { return applyHunk(+d.hunk, 'unstage', 'Unstage'); },

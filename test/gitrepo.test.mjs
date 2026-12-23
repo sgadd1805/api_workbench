@@ -302,3 +302,23 @@ test('the page: graph, staged and unstaged files, a diff with chosen lines, conf
   html = gitPageHtml();
   assert.match(html, /gp-ours">mine/); assert.match(html, /gp-theirs">&lt;theirs&gt;/); assert.match(html, /disabled[^>]*>Continue/);
 });
+
+test('where a repository is, is asked once, and again when the folder gets another .git', { skip }, async (t) => {
+  const { folder, g, write, save } = makeRepo(t);
+  const hash = save('sub/x.txt', 'x\n'), sub = path.join(folder, 'sub');
+  assert.equal(path.resolve(await G.topOf(sub)), folder);
+  // Later answers come without git: with none on the PATH the place is still known.
+  const PATH = process.env.PATH;
+  process.env.PATH = '';
+  try { assert.equal(path.resolve(await G.topOf(sub)), folder); } finally { process.env.PATH = PATH; }
+  for (let i = 0; i < 2; i++) assert.match((await G.fileDiff({ folder: sub, file: 'sub/x.txt', area: 'commit', hash })).text, /^\+x$/m);
+  // The first commit has no parent: everything in it is new.
+  const first = g('rev-parse', 'HEAD~1').trim();
+  assert.match((await G.fileDiff({ folder, file: 'a.txt', area: 'commit', hash: first })).text, /new file mode/);
+  await G.init({ folder: sub });
+  assert.equal(path.resolve(await G.topOf(sub)), sub, 'a repository of its own now');
+  fs.rmSync(path.join(sub, '.git'), { recursive: true });
+  assert.equal(path.resolve(await G.topOf(sub)), folder, 'and the outer one again');
+  write('sub/y.txt', 'y\n');
+  assert.equal((await G.overview({ folder: sub })).files[0].path, 'sub/y.txt');
+});

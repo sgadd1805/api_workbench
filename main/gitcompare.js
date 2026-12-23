@@ -2,11 +2,11 @@
 // Comparing two branches (renderer/app/actions/branches.js), also ones of another clone: git is given both clones'
 // objects to read, so nothing is fetched or changed in either.
 const path = require('path');
-const { run, topOf, refArg, parseChanges, parseRefs, parseLog, REF_FORMAT, LOG_FORMAT, DIFF, MAX_DIFF } = require('./gitrepo');
+const { run, topOf, askedOnce, refArg, parseChanges, parseRefs, parseLog, REF_FORMAT, LOG_FORMAT, DIFF, MAX_DIFF } = require('./gitrepo');
 
 const MAX_COMMITS = 200;
 
-const objectsOf = async (folder) => { const dir = (await run(folder, ['rev-parse', '--git-common-dir'])).trim(); return path.join(path.resolve(folder, dir), 'objects'); };
+const objectsOf = (folder) => askedOnce('objects', folder, async () => { const dir = (await run(folder, ['rev-parse', '--git-common-dir'])).trim(); return path.join(path.resolve(folder, dir), 'objects'); });
 // The environment for reading what both sides have.
 async function reading(top, sides) {
   const others = [...new Set(await Promise.all([...new Set(sides.map((s) => s.folder))].map(objectsOf)))].filter(Boolean);
