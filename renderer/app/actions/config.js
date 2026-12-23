@@ -1,8 +1,9 @@
 // Applying api-client.json from a project's code folder (config.js), noticing when it changes, writing a
 // project's setup out as api-client.json, and importing just the requests of one.
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentProject } from '../store.js';
+import { DB, S, saveDB, currentProject } from '../store.js';
 import { applyConfig, riskyChanges, linkOperations, exportConfig, configRequestPaths, requestsOnly, summaryText, CONFIG_FILE } from '../config.js';
+import { samePath } from '../../shared/paths.js';
 import { ensureProjectSpecs, specAnalysis } from '../openapi/registry.js';
 import { renderAll } from '../views/index.js';
 import { attachSpec } from './specs.js';
@@ -20,7 +21,8 @@ async function schemaIssues(cfg) {
 }
 
 const api = window.electronAPI;
-const pathOf = (p) => (p.codeFolder ? `${p.codeFolder.replace(/[\\/]+$/, '')}/${CONFIG_FILE}` : null);
+const fileIn = (folder) => `${folder.replace(/[\\/]+$/, '')}/${CONFIG_FILE}`;
+const pathOf = (p) => (p.codeFolder ? fileIn(p.codeFolder) : null);
 const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h >>> 0); };
 
 // riskyChanges() as a list: what changes, and the old and new value.
@@ -74,12 +76,25 @@ async function mergeAccounts(list) {
   return added.length;
 }
 
-// Offers to apply the project's api-client.json when it exists and changed since it was last applied.
+// Offers to apply the project's api-client.json when it exists and changed since it was last applied. → was it offered
 export async function checkConfig(p = currentProject()) {
-  const file = p && pathOf(p); if (!file) return;
+  const file = p && pathOf(p); if (!file) return false;
   const res = await api.readTextFile(file);
-  if (!res.ok || !res.exists || hash(res.content) === p.configHash) return;
+  if (!res.ok || !res.exists || hash(res.content) === p.configHash) return false;
   notify(`${p.name}: ${CONFIG_FILE} ${p.configHash ? 'changed' : 'found'} in the code folder`, 'info', 12000, { label: 'Apply', run: () => configActions['config-apply']() });
+  return true;
+}
+
+// Offers to import the api-client.json of a folder open in VS Code (the extension) that no project has as its code
+// folder yet, into the project it names, or a new one.
+export async function checkOpenFolders() {
+  for (const folder of await api.openFolders()) {
+    if (DB.projects.some((p) => p.codeFolder && samePath(p.codeFolder, folder))) continue;
+    const res = await api.readTextFile(fileIn(folder));
+    if (!res.ok || !res.exists || DB.projects.some((p) => p.configHash === hash(res.content))) continue; // the last: another copy of the repo
+    notify(`${CONFIG_FILE} found in ${folder}`, 'info', 20000, { label: 'Import', run: () => apply(null, res.content, folder) });
+    return;
+  }
 }
 
 export const configActions = {

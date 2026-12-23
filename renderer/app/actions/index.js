@@ -125,7 +125,7 @@ export { onSpecToolInput, onSpecToolChange } from './spectools.js';
 export { onProxyInput, onProxyChange, proxyStatusItem } from './proxy.js';
 export { onProtocolInput, onProtocolChange, initStreams } from './protocols.js';
 export { initRepoSync } from './repo.js';
-export { checkConfig } from './config.js';
+export { checkConfig, checkOpenFolders } from './config.js';
 export { initLogWindows } from './logwindows.js';
 export { onActuatorInput, onActuatorChange } from './actuator.js';
 export { initLogWatch, onLogWatchInput } from './logwatch.js';

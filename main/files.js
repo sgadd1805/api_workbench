@@ -32,6 +32,8 @@ function register(ipcMain) {
       return { ok: true, exists: true, content: fs.readFileSync(filePath, 'utf8'), mtimeMs: st.mtimeMs };
     } catch (err) { return err.code === 'ENOENT' ? { ok: true, exists: false } : { ok: false, error: err.message }; }
   });
+  // The folders open in the editor the app runs in: none here, the VS Code extension answers with its own.
+  ipcMain.handle('open-folders', () => []);
   ipcMain.handle('open-in-default-app', async (_e, { name, content, base64 }) => {
     // Only document / image types: a response must never be opened as something executable (.app, .exe, .command, .sh …).
     const ext = path.extname(String(name || '')).slice(1).toLowerCase();
