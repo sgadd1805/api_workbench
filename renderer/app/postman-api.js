@@ -213,6 +213,9 @@ export function postmanApi(host) {
     visualizer: { set: () => host.log("pm.visualizer: not shown, API Workbench doesn't have Postman's visualizer"), clear: () => {} },
   });
 
+  // Insomnia's API is Postman's under another name, plus its base environment.
+  const insomnia = new Proxy({}, { get: (_o, k) => (k === 'baseEnvironment' ? scope('insomnia.baseEnvironment') : pm[k]) });
+
   // ---- the older API
   const legacyTests = {};
   const postman = strict('postman', {
@@ -228,7 +231,7 @@ export function postmanApi(host) {
       for (const [name, ok] of Object.entries(legacyTests)) tests.push({ name, ok: !!ok });
     },
     globals: {
-      pm, postman, tests: legacyTests, console: { log: write, info: write, warn: write, error: write, debug: write },
+      pm, insomnia, postman, tests: legacyTests, console: { log: write, info: write, warn: write, error: write, debug: write },
       require: (name) => unsupported(`require('${name}')`),
       ...(response && { responseBody: response.body ?? '', responseTime: response.time, responseHeaders: { ...response.headers }, responseCode: { code: response.status, name: response.statusText || '' } }),
     },

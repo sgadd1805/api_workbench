@@ -105,6 +105,18 @@ guide's feature map lists which key covers which feature.
     variables that it doesn't set.
   - Afterwards it lists **what was not imported** (such as saved example responses, or AWS and Digest auth) and
     what to check, with the requests it is about. *Keep as a note* saves the list.
+- **Import from Insomnia:** the same menu item reads Insomnia's v5 YAML and its older v4 export, with every
+  collection in the file as a project of its own, or an environment file into a project you pick.
+  - Sub-environments become environments, each with the base environment's variables too.
+  - `{{ _.name }}` becomes `{{name}}`. The `uuid`, `now` and `faker` tags become `{{$…}}` values, and a `response`
+    tag becomes an Extract rule on the request it reads from. Other tags are listed as not imported.
+- **Import from Bruno:** **Import → Bruno collection folder…** reads a collection's folder, with `.bru` files or the
+  YAML files of newer versions. A collection exported to one file, or an environment file, goes through
+  **Collection or environment file…**.
+  - It brings folders, environments, scripts, tests, asserts (as Assertions) and post-response variables (as Extract rules).
+  - Secret values are not in Bruno's files, and `.env` files are not read. Both become empty secret variables to fill in.
+- **In both:** variables and headers set on a folder are written into its requests, because folders here have none.
+  The list of what was left out and what to check is the same as for Postman.
 - **Setup as a file:** **Project → Export as api-client.json…** writes the project's setup (no
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
@@ -161,7 +173,8 @@ guide's feature map lists which key covers which feature.
 
   Project-wide scripts run first. Scripts from Postman run as they are: `pm.test`, `pm.expect` (the common
   Chai checks), `pm.environment` / `variables` / `collectionVariables` / `globals` (all of them the active
-  environment), `pm.request`, `pm.response`, `postman.setNextRequest` and `tests[…]`. There is no network or
+  environment), `pm.request`, `pm.response`, `postman.setNextRequest` and `tests[…]`. Insomnia's `insomnia.*` and
+  Bruno's `bru`, `req` and `res` work the same way. There is no network or
   library loading, so `pm.sendRequest`, `require()` and CryptoJS don't work.
 
 ### Protocols
@@ -883,6 +896,8 @@ renderer/
     jsonpath.js         Response filter
     scripts.js, script-worker.js   Pre / post scripts in a worker; postman-api.js: Postman's pm.* for them
     collection.js, postman.js   Project export and import; reading Postman collections and environments
+    insomnia.js, bruno.js, bru.js, importing.js   Reading Insomnia and Bruno files, by way of postman.js
+    bruno-api.js        Bruno's bru, req and res for imported scripts
     runner.js           Collection runner (with a beforeSend hook for breakpoints), judging, JUnit
     replay.js           History "send again with one change" and response comparison
     verify.js           Assertions, snapshot and spec checks on a finished send (app and command line)

@@ -1,4 +1,5 @@
 // Reading Postman files: a collection (v2.0 / v2.1) → a new project, an environment → an environment of a project.
+// Insomnia and Bruno collections come through here too, turned into Postman's shape first (insomnia.js, bruno.js).
 // Nothing is dropped silently: what has no place in this app, and what needs a look after the import, goes into
 // the report that the import shows (actions/io.js).
 import { b64utf8 } from './http.js';
@@ -9,9 +10,11 @@ import { encodeKeepingVars, resolve } from './vars.js';
 import { isDynamic, VAR_SOURCE } from '../shared/dynvars.js';
 
 // { left: [Item] (not imported), check: [Item] (imported, but look at it), tokenSources: [TokenSource] to add to DB,
-//   docs: Markdown of the collection's descriptions ('' = none) };  Item: { text, where: [name] }
-export const newReport = () => ({ left: [], check: [], tokenSources: [], docs: '' });
-function note(list, text, where) {
+//   docs: Markdown of the collection's descriptions ('' = none), from: the app the file is from };  Item: { text, where: [name] }
+export const newReport = (from = 'Postman') => ({ left: [], check: [], tokenSources: [], docs: '', from });
+// On an item (request): fields of this app's own that Postman has no place for, such as extract rules. A symbol, so no file can set it.
+export const OWN_FIELDS = Symbol('own fields');
+export function note(list, text, where) {
   let item = list.find((x) => x.text === text);
   if (!item) list.push(item = { text, where: [] });
   if (where && !item.where.includes(where)) item.where.push(where);
@@ -26,7 +29,7 @@ export function postmanProblem(data) {
   return '';
 }
 
-const text = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+export const text = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 const describe = (d) => text(d && typeof d === 'object' ? d.content : d).trim();
 const rows = (list) => (Array.isArray(list) ? list : []).filter(Boolean).map((x) => ({ k: text(x.key), v: text(x.value), on: !x.disabled }));
 const variableRows = (list) => (Array.isArray(list) ? list : []).filter(Boolean)
@@ -34,18 +37,19 @@ const variableRows = (list) => (Array.isArray(list) ? list : []).filter(Boolean)
 // v2.1 auth parameters are [{ key, value }]; v2.0 used an object.
 const param = (params, key) => (Array.isArray(params) ? params.find((x) => x?.key === key)?.value : params?.[key]) ?? '';
 
-const AUTH_NAMES = { awsv4: 'AWS Signature', digest: 'Digest', ntlm: 'NTLM', hawk: 'Hawk', oauth1: 'OAuth 1.0', oauth2: 'OAuth 2.0', edgegrid: 'Akamai EdgeGrid', jwt: 'JWT Bearer', asap: 'ASAP' };
+const AUTH_NAMES = { awsv4: 'AWS Signature', digest: 'Digest', ntlm: 'NTLM', hawk: 'Hawk', oauth1: 'OAuth 1.0', oauth2: 'OAuth 2.0', edgegrid: 'Akamai EdgeGrid', jwt: 'JWT Bearer', asap: 'ASAP', netrc: '.netrc', wsse: 'WSSE' };
 
 // Script features the sandbox doesn't have (postman-api.js); a script that uses one stops with an error there.
+// Insomnia's scripts have the same API under the name insomnia.
 const UNSUPPORTED_IN_SCRIPTS = [
-  [/\bpm\s*\.\s*sendRequest\b/, 'pm.sendRequest'], [/\bpm\s*\.\s*require\b|\brequire\s*\(/, 'require()'], [/\bpm\s*\.\s*cookies\b/, 'pm.cookies'], [/\bpm\s*\.\s*vault\b/, 'pm.vault'],
-  [/\bpm\s*\.\s*execution\s*\.\s*(skipRequest|runRequest|location)\b/, 'pm.execution.skipRequest, runRequest or location'], [/\.\s*jsonSchema\s*\(|\btv4\b|\bnew\s+Ajv\b/, 'JSON schema checks'],
+  [/\b(?:pm|insomnia)\s*\.\s*sendRequest\b/, 'pm.sendRequest'], [/\b(?:pm|insomnia)\s*\.\s*require\b|\brequire\s*\(/, 'require()'], [/\b(?:pm|insomnia)\s*\.\s*cookies\b/, 'pm.cookies'], [/\b(?:pm|insomnia)\s*\.\s*vault\b/, 'pm.vault'],
+  [/\b(?:pm|insomnia)\s*\.\s*execution\s*\.\s*(skipRequest|runRequest|location)\b/, 'pm.execution.skipRequest, runRequest or location'], [/\.\s*jsonSchema\s*\(|\btv4\b|\bnew\s+Ajv\b/, 'JSON schema checks'],
   [/\bCryptoJS\b/, 'CryptoJS'], [/\bcheerio\b/, 'cheerio'], [/\bmoment\s*\(/, 'moment'], [/\bxml2Json\b/, 'xml2Json'], [/(^|[^\w$.])_\s*\.\s*\w+\s*\(/, 'lodash'],
-  [/\bpm\s*\.\s*visualizer\b/, 'pm.visualizer'], [/\bpm\s*\.\s*(environment|globals|collectionVariables|variables)\s*\.\s*(clear|name)\b/, "a scope's clear() or name"], [/\bsetTimeout\s*\(|\bsetInterval\s*\(/, 'setTimeout / setInterval (not waited for)'],
+  [/\b(?:pm|insomnia)\s*\.\s*visualizer\b/, 'pm.visualizer'], [/\b(?:pm|insomnia)\s*\.\s*(environment|globals|collectionVariables|variables)\s*\.\s*(clear|name)\b/, "a scope's clear() or name"], [/\bsetTimeout\s*\(|\bsetInterval\s*\(/, 'setTimeout / setInterval (not waited for)'],
 ];
 
 export function projectFromPostman(data, report = newReport()) {
-  const { left, check } = report;
+  const { left, check, from } = report;
   const p = normalizeProject({ id: uid(), name: text(data.info.name) || 'Imported collection' });
   const docs = []; // Markdown sections
   const varRows = variableRows(data.variable);
@@ -77,12 +81,12 @@ export function projectFromPostman(data, report = newReport()) {
       else {
         form.push({ k: 'client_id', v: id, on: true });
         if (secret) form.push({ k: 'client_secret', v: secretVar('oauthClientSecret', secret), on: true });
-        if (!inBody && secret) note(check, 'OAuth 2.0 token requests now send the client id and secret in the body, where Postman sent a Basic header. Change the token source if the server refuses that', where);
+        if (!inBody && secret) note(check, 'OAuth 2.0 token requests now send the client id and secret in the body, not in a Basic header. Change the token source if the server refuses that', where);
       }
       const extra = param(o, 'tokenRequestParams');
       if (Array.isArray(extra) && extra.length) note(left, 'Extra OAuth 2.0 token request parameters', where);
       const prefix = text(param(o, 'headerPrefix')).trim();
-      if (param(o, 'addTokenTo') === 'queryParams' || (prefix && prefix !== 'Bearer')) note(check, 'The OAuth 2.0 token is sent as "Authorization: Bearer", where Postman put it in the URL or used another prefix', where);
+      if (param(o, 'addTokenTo') === 'queryParams' || (prefix && prefix !== 'Bearer')) note(check, `The OAuth 2.0 token is sent as "Authorization: Bearer", where ${from} put it in the URL or used another prefix`, where);
       const fields = { method: 'POST', url: withScheme(url), headers, body: { type: 'form', text: '', form } };
       const same = report.tokenSources.find((t) => t.url === fields.url && JSON.stringify([t.headers, t.body.form]) === JSON.stringify([headers, form]));
       const source = same || newTokenSource({ ...fields, name: `${text(param(o, 'tokenName')) || p.name} (OAuth 2.0)` });
@@ -127,13 +131,13 @@ export function projectFromPostman(data, report = newReport()) {
       if (!exec.trim()) continue;
       if (!phase || e.disabled) { note(left, phase ? 'Scripts that were turned off' : `"${e?.listen}" scripts`, where); continue; }
       out[phase] += (out[phase] && '\n\n') + exec;
-      for (const [re, name] of UNSUPPORTED_IN_SCRIPTS) if (re.test(exec)) note(check, `Scripts use ${name}, which this app doesn't have. Change them before you rely on these requests`, where);
+      for (const [re, name] of report.unsupportedInScripts || UNSUPPORTED_IN_SCRIPTS) if (re.test(exec)) note(check, `Scripts use ${from === 'Insomnia' ? name.replace(/^pm\b/, 'insomnia') : name}, which this app doesn't have. Change them before you rely on these requests`, where);
     }
     return out;
   };
   // Folders have no scripts here, so theirs go in front of each request's own, in a scope of their own.
   const withFolderScripts = (chain, own, phase) => [
-    ...chain.filter((c) => c.scripts[phase]).map((c) => `// From the Postman folder "${c.name.replace(/\s+/g, ' ')}"\nawait (async () => {\n${c.scripts[phase]}\n})();`), own[phase],
+    ...chain.filter((c) => c.scripts[phase]).map((c) => `// From the ${from} folder "${c.name.replace(/\s+/g, ' ')}"\nawait (async () => {\n${c.scripts[phase]}\n})();`), own[phase],
   ].filter(Boolean).join('\n\n');
 
   const bodyOf = (body, method, headers, where) => {
@@ -205,7 +209,7 @@ export function projectFromPostman(data, report = newReport()) {
     const out = {};
     for (const [k, v] of Object.entries(behavior || {})) {
       if (k === 'followRedirects') out.followRedirects = v !== false;
-      else if (k === 'strictSSL') { if (v === false) note(check, 'Certificate checks were turned off in Postman. Here that is set per environment, under Network', where); }
+      else if (k === 'strictSSL') { if (v === false) note(check, `Certificate checks were turned off in ${from}. Here that is set per environment, under Network`, where); }
       else if (!['disableBodyPruning', 'disabledSystemHeaders'].includes(k) || (v && (typeof v !== 'object' || Object.values(v).some(Boolean)))) note(left, `The "${k}" setting`, where);
     }
     return out;
@@ -241,7 +245,8 @@ export function projectFromPostman(data, report = newReport()) {
       .flatMap(([kind, list]) => (Array.isArray(list) ? list : []).filter((x) => x?.key && describe(x.description)).map((x) => `- ${kind} \`${x.key}\`: ${describe(x.description).replace(/\s*\n\s*/g, ' ')}`));
     const about = [describe(req.description) || describe(item.description), described.join('\n')].filter(Boolean).join('\n\n');
     if (about) docs.push(`## ${where}\n\n\`${fields.method} ${splitUrl(url).base}\`\n\n${about}`);
-    return newReq(fields);
+    const mine = item[OWN_FIELDS];
+    return newReq({ ...fields, ...mine, options: { ...fields.options, ...mine?.options } });
   };
 
   // Our model has one folder level, so nested Postman folders become "Parent / Child" folders.
@@ -272,7 +277,7 @@ export function projectFromPostman(data, report = newReport()) {
   const used = new Set([...JSON.stringify([p.folders, p.requests, p.envs]).matchAll(/\{\{\s*([^{}"\\]+?)\s*\}\}/g)].map((m) => m[1]));
   const nameOk = new RegExp(`^${VAR_SOURCE}$`);
   for (const name of used) {
-    if (name.startsWith('$')) { if (!isDynamic(name)) note(left, "Postman's random values that this app doesn't make. They are sent as written", `{{${name}}}`); }
+    if (name.startsWith('$')) { if (!isDynamic(name)) note(left, `${from}'s random values that this app doesn't make. They are sent as written`, `{{${name}}}`); }
     else if (!nameOk.test(`{{${name}}}`)) note(check, 'Variable names with spaces or symbols are not filled in here. Rename them using letters, digits, "_", "-" and "."', `{{${name}}}`);
   }
   if (docs.length) report.docs = `# ${p.name}\n\n${docs.join('\n\n')}\n`;
@@ -319,7 +324,8 @@ export function addPostmanEnvironment(p, data, report = newReport()) {
   const base = p.envs.find((e) => e.collectionVars);
   const env = addEnv(p, name);
   env.vars = variableRows(data.values);
-  for (const v of env.vars) if (v.on && !v.v) note(report.check, "Variables without a value. Postman leaves out values that were only kept on that computer", `{{${v.k}}}`);
+  for (const v of env.vars) if (v.on && !v.v) note(report.check, report.from === 'Postman' ? 'Variables without a value. Postman leaves out values that were only kept on that computer'
+    : report.from === 'Bruno' ? 'Variables without a value. Bruno keeps secret values out of its files, so fill these in' : 'Variables without a value', `{{${v.k}}}`);
   const missing = (base?.vars || []).filter((v) => v.on && !env.vars.some((x) => x.k === v.k && x.on));
   env.vars = env.vars.filter((v) => v.on || !missing.some((x) => x.k === v.k));
   // A copied value made from other variables is made again, from this environment's; unless it was edited since.
@@ -328,6 +334,13 @@ export function addPostmanEnvironment(p, data, report = newReport()) {
   noteFilledIn(fillIn(env.vars), report.check);
   p.activeEnv = env.id;
   return { env, copied: missing.length };
+}
+
+// The reports of several collections as one, with each name after its collection's. reports: [{ name, report }]
+export function mergeReports(reports) {
+  const out = newReport(reports[0]?.report.from);
+  for (const { name, report } of reports) for (const k of ['left', 'check']) for (const x of report[k]) for (const w of x.where.length ? x.where : ['']) note(out[k], x.text, w ? `${name}: ${w}` : name);
+  return out;
 }
 
 // The report as Markdown, for keeping it as a note.

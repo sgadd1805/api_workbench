@@ -1,5 +1,8 @@
-// Project ⇄ file: this app's own JSON format, and Postman Collection v2.1 (import: postman.js).
+// Project ⇄ file: this app's own JSON format, and Postman Collection v2.1 (import: postman.js), and the
+// Insomnia and Bruno files it can import (insomnia.js, bruno.js).
 import { renewFakeIds } from './fakes.js';
+import { isBrunoCollection, projectFromBruno } from './bruno.js';
+import { insomniaProblem, isInsomniaCollection, projectsFromInsomnia } from './insomnia.js';
 import { isPostmanCollection, newReport, postmanProblem, projectFromPostman } from './postman.js';
 import { uid, normalizeProject } from './store.js';
 
@@ -67,9 +70,21 @@ export function exportPostman(source, { includeSecrets = false } = {}) {
 export function importCollection(text, report = newReport()) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('Not a JSON file'); }
+  return projectFrom(data, report);
+}
+
+// Any file a project can be made from, parsed. An Insomnia file can hold several collections. → [{ project, report }]
+export function importProjects(data) {
+  if (isInsomniaCollection(data)) return projectsFromInsomnia(data);
+  if (data?.files || isBrunoCollection(data)) return [projectFromBruno(data)];
+  const report = newReport();
+  return [{ project: projectFrom(data, report), report }];
+}
+
+function projectFrom(data, report) {
   if ((data?.format === NATIVE_FORMAT || data?.format === LEGACY_FORMAT) && data.project) return reId(normalizeProject(data.project));
   if (isPostmanCollection(data)) return projectFromPostman(data, report);
-  throw new Error(postmanProblem(data) || 'Unrecognised collection format (expected this app\'s export or a Postman v2 collection)');
+  throw new Error(postmanProblem(data) || insomniaProblem(data) || 'Unrecognised collection format (expected this app\'s export, or a Postman v2, Insomnia or Bruno collection)');
 }
 
 function reId(p) {

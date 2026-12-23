@@ -50,7 +50,8 @@ export async function sendToTool(tool, value) {
 // ---- menus
 const IMPORT_ITEMS = () => [
   { label: 'cURL command…', run: () => ACTIONS_REF['import-curl']() },
-  { label: 'Collection or environment file (this app / Postman)…', run: () => ACTIONS_REF['import-collection']() },
+  { label: 'Collection or environment file (this app, Postman, Insomnia, Bruno)…', run: () => ACTIONS_REF['import-collection']() },
+  { label: 'Bruno collection folder…', run: () => ACTIONS_REF['import-bruno']() },
   { sep: true },
   { label: 'OpenAPI spec: find in code folder…', run: () => ACTIONS_REF['specs-find'](), disabled: !currentProject() },
   { label: 'OpenAPI spec: file…', run: () => ACTIONS_REF['specs-add-file'](), disabled: !currentProject() },
