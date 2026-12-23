@@ -51,7 +51,7 @@ export function buildBackup({ specs = {}, accounts = [], history = null, files =
   for (const k of SESSION_SETTINGS) delete data.settings[k];
   if (!includeSecrets) {
     if (data.settings?.mcp) data.settings.mcp.token = '';
-    for (const p of data.projects) { stripSecrets(p); p.cookies = ''; }
+    for (const p of data.projects) { stripSecrets(p); p.cookies = ''; p.cookieJar = []; }
     data.tokenSources.forEach(stripSourceSecrets);
   }
   return {

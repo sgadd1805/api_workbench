@@ -197,22 +197,27 @@ function describeError(err) {
 
 // bodyParts / bodyFile (renderer/app/http.js buildRequest): file bodies, read here when sending.
 // auth: sign-in that's done while sending (main/signin.js).
-async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyParts, bodyFile, timeoutMs = 0, redirect = 'follow', network = null, auth = null }) {
+// cookieJar (renderer/shared/cookies.js): picks the cookies for each redirect, with those set on the way. Without it,
+// the request's Cookie header follows redirects on the same origin only.
+// → cookieSets: [{ url, setCookies }] of every response on the way (setCookies: the last one's).
+async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyParts, bodyFile, timeoutMs = 0, redirect = 'follow', network = null, cookieJar = null, auth = null }) {
   const ctrl = new AbortController();
   if (id) inflight.set(id, ctrl);
   const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(new Error(`Timed out after ${timeoutMs / 1000} s`)), timeoutMs) : null;
   const started = performance.now();
-  const hops = [];
+  const hops = [], cookieSets = [];
   try {
+    const cookies = cookieJar && await import('../renderer/shared/cookies.js');
     let target = new URL(url);
     if (!/^https?:$/.test(target.protocol)) throw new Error(`Unsupported protocol ${target.protocol}`);
     const built = await buildPayload({ body, bodyParts, bodyFile, headers });
     let opts = { method, headers: withDefaults(built.headers), body: built.payload, signal: ctrl.signal, network };
     for (let n = 0; ; n++) {
-      const steps = await signedExchange(exchange, target, opts, auth);
+      const steps = await signedExchange(exchange, target, opts, auth), cookiesOf = (r) => [].concat(r.headers['set-cookie'] || []);
+      for (const s of steps) if (cookiesOf(s.res).length) cookieSets.push({ url: target.href, setCookies: cookiesOf(s.res) });
       const { res, body: raw, timing, sentHeaders } = steps.pop();
       for (const s of steps) hops.push({ url: target.href, status: s.res.statusCode, timing: s.timing, signIn: true });
-      const location = res.headers.location;
+      const location = res.headers.location, setCookies = cookiesOf(res);
       if (redirect === 'follow' && REDIRECT.has(res.statusCode) && location && n < MAX_REDIRECTS) {
         hops.push({ url: target.href, status: res.statusCode, timing });
         const next = new URL(location, target);
@@ -226,6 +231,12 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
           nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => !/^(authorization|cookie)$/i.test(k) && k.toLowerCase() !== key));
           auth = null;
         }
+        if (cookies) {
+          cookieJar = cookies.storeSetCookies(cookieJar, target.href, setCookies).jar;
+          nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => !/^cookie$/i.test(k)));
+          const value = cookies.cookieHeader(cookieJar, next.href);
+          if (value) nextHeaders.Cookie = value;
+        }
         opts = { ...opts, method: toGet ? 'GET' : opts.method, body: toGet ? undefined : opts.body, headers: nextHeaders };
         target = next;
         continue;
@@ -237,9 +248,8 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
       const text = binary ? `(binary ${res.headers['content-type'] || ''}, ${decoded.length} bytes)` : decoded.toString('utf8');
       const resHeaders = {};
       for (const [k, v] of Object.entries(res.headers)) resHeaders[k] = Array.isArray(v) ? v.join(', ') : v;
-      const setCookies = [].concat(res.headers['set-cookie'] || []);
       return {
-        ok: true, status: res.statusCode, statusText: res.statusMessage || '', headers: resHeaders, setCookies, body: text,
+        ok: true, status: res.statusCode, statusText: res.statusMessage || '', headers: resHeaders, setCookies, cookieSets, body: text,
         ...(binary && { binary: true, bodyBase64: decoded.toString('base64'), size: decoded.length }),
         url: target.href, sentHeaders, // exactly what went out on the final hop
         timing: { ...timing, redirects: hops, overall: round(performance.now() - started), httpVersion: res.httpVersion },

@@ -100,7 +100,8 @@ async function replaySend() {
       entry = recordHistory(loc, res, { envId: env.id, extra: { replayOf: e.id, change: label } });
     } else {
       const wire = renewCorrelation(wireFromEntry(e), newCorrelation());
-      const fresh = loc && (redactedHeaders(wire).length || signsWhileSending(e.request?.auth)) ? await freshRequest(loc) : null;
+      // Its URL decides the cookies.
+      const fresh = loc && (redactedHeaders(wire).length || signsWhileSending(e.request?.auth)) ? await freshRequest({ ...loc, r: { ...loc.r, url: wire.url } }) : null;
       // An AWS signature or a Digest or NTLM answer was for that one send: this one gets its own, unless that's what changes.
       const changesAuth = change.kind === 'header' && /^authorization$/i.test(change.name);
       const auth = signsWhileSending(fresh?.auth) && signsWhileSending(e.request?.auth) && !changesAuth ? fresh.auth : null;

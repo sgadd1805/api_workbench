@@ -23,6 +23,7 @@ function walk(db, fn) {
       for (const v of e.vars || []) if (v.secret) fn(v, 'v');
     }
     for (const d of p.databases || []) fn(d, 'password');
+    for (const c of p.cookieJar || []) fn(c, 'value'); // project.cookies: those from before cookies had a site
     if (p.aws) fn(p.aws, 'proxy'); // its address can hold a password
   }
 }

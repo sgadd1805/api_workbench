@@ -15,7 +15,7 @@
 // Note: { id, title, body (Markdown), tags: [string] (lower case, no '#'), projectId | null (null = not tied to a project), createdAt, updatedAt }
 // Feature: { id, name, notes, branch, done, collapsed, createdAt, requestIds: [requestId] }
 //          (the sidebar's Current view: requests being worked on, grouped by feature, across projects)
-// Project: { id, name, auth, cookies: 'a=1; b=2', activeEnv: envId | null,
+// Project: { id, name, auth, cookieJar: [Cookie] (shared/cookies.js), cookies: 'a=1; b=2' (from before cookies had a site; cookies.js), activeEnv: envId | null,
 //            envs: [{ id, name, vars: [Row], loginUrls: [Row] (k = label, v = URL; the Session toolbar's Login picker),
 //                     network: NETWORK_DEFAULTS (TLS / client certificate / proxy / HTTP/2; see main/network.js) }], folders: [{ id, name, auth, requests }], requests: [Request],
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
@@ -171,7 +171,7 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];

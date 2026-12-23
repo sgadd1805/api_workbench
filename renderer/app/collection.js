@@ -25,7 +25,7 @@ export function stripSecrets(p) {
   return p;
 }
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', specs: [], codeFolder: '' };
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' };
   return includeSecrets ? copy : stripSecrets(copy);
 };
 

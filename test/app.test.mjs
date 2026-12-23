@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenize, parseCurl, toCurl } from '../renderer/app/curl.js';
-import { buildRequest, mergeCookies, extractValues, b64utf8 } from '../renderer/app/http.js';
+import { storeSetCookies, cookieHeader, typedCookies, putCookies } from '../renderer/shared/cookies.js';
+import { adoptCookies } from '../renderer/app/cookies.js';
+import { buildRequest, extractValues, b64utf8 } from '../renderer/app/http.js';
 import { normalizeDB, setRequestUrl, effectiveAuth, newReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../renderer/app/store.js';
 import { assertionFailures } from '../renderer/app/assertions.js';
 
@@ -43,14 +45,14 @@ test('parseCurl: -G, -XPUT, -u, --data-urlencode', () => {
 const loc = (r, p = {}, f = null) => ({ p: { auth: { type: 'none' }, cookies: '', ...p }, f, r: { ...newReq(), ...r } });
 
 test('buildRequest: header names are case-insensitive; auth overrides', () => {
-  const req = buildRequest(loc({ headers: [{ k: 'authorization', v: 'x', on: true }, { k: 'X-Off', v: '1', on: false }] },
-    { auth: { type: 'basic', user: 'zoë', pass: 'π' }, cookies: 'a=1' }));
+  const req = buildRequest(loc({ url: 'https://x.test/', headers: [{ k: 'authorization', v: 'x', on: true }, { k: 'X-Off', v: '1', on: false }] },
+    { auth: { type: 'basic', user: 'zoë', pass: 'π' }, cookieJar: typedCookies('x.test', 'a=1') }));
   assert.deepEqual(Object.keys(req.headers), ['Authorization', 'Cookie']);
   assert.equal(req.headers.Authorization, 'Basic ' + b64utf8('zoë:π'));
 });
 
 test('buildRequest: explicit Cookie header wins over the jar; GET drops the body', () => {
-  const req = buildRequest(loc({ headers: [{ k: 'cookie', v: 'mine=1', on: true }], body: { type: 'raw', text: 'x' } }, { cookies: 'jar=1' }));
+  const req = buildRequest(loc({ url: 'https://x.test/', headers: [{ k: 'cookie', v: 'mine=1', on: true }], body: { type: 'raw', text: 'x' } }, { cookieJar: typedCookies('x.test', 'jar=1') }));
   assert.deepEqual(req.headers, { cookie: 'mine=1' });
   assert.equal(req.body, '');
 });
@@ -62,12 +64,55 @@ test('effectiveAuth: request → folder → project', () => {
   assert.equal(effectiveAuth({ p, f, r: { auth: { type: 'none' } } }).type, 'none');
 });
 
-test('mergeCookies: adds, replaces and expires', () => {
-  const now = Date.parse('2026-01-01T00:00:00Z');
-  let jar = mergeCookies('', ['sid=abc; Path=/; HttpOnly', 'theme=dark; Expires=Thu, 01 Jan 2099 00:00:00 GMT', 'old=1'], now);
-  assert.equal(jar, 'sid=abc; theme=dark; old=1');
-  jar = mergeCookies(jar, ['sid=; Max-Age=0', 'old=; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'theme=light'], now);
-  assert.equal(jar, 'theme=light');
+test('cookies: replaced, expired and dropped as the server says', () => {
+  const now = Date.parse('2026-01-01T00:00:00Z'), url = 'https://a.test/';
+  let { jar } = storeSetCookies([], url, ['sid=abc; Path=/; HttpOnly', 'theme=dark; Expires=Thu, 01 Jan 2099 00:00:00 GMT', 'old=1', 'soon=1; Max-Age=60'], now);
+  assert.equal(cookieHeader(jar, url, now), 'sid=abc; theme=dark; old=1; soon=1');
+  assert.equal(cookieHeader(jar, url, now + 61_000), 'sid=abc; theme=dark; old=1');
+  jar = storeSetCookies(jar, url, ['sid=; Max-Age=0', 'old=; Expires=Thu, 01-Jan-1970 00:00:00 GMT', 'theme=light', 'noequals'], now).jar;
+  assert.equal(cookieHeader(jar, url, now), 'theme=light; soon=1');
+});
+
+test('cookies: only go to their own site, path and scheme', () => {
+  const jar = storeSetCookies([], 'https://api.example.com/v1/login', ['host=1', 'wide=1; Domain=.Example.com; Path=/', 'sec=1; Secure; Path=/', 'v1=1; Path=/v1']).jar;
+  assert.equal(cookieHeader(jar, 'https://api.example.com/v1/pets'), 'host=1; v1=1; wide=1; sec=1');
+  assert.equal(cookieHeader(jar, 'https://api.example.com:8443/v10'), 'wide=1; sec=1', 'ports share; /v1 is not a prefix of /v10');
+  assert.equal(cookieHeader(jar, 'http://API.example.com/'), 'wide=1');
+  assert.equal(cookieHeader(jar, 'https://www.example.com/v1'), 'wide=1');
+  for (const other of ['https://example.org/v1', 'https://badexample.com/v1', 'https://api.example.com.evil.test/v1', '{{baseUrl}}/v1', '']) assert.equal(cookieHeader(jar, other), '', other);
+});
+
+test('cookies: refused when for another site, a whole suffix, or Secure without TLS (this computer aside)', () => {
+  const refused = (url, line) => storeSetCookies([], url, [line]).rejected.length === 1;
+  assert.ok(refused('https://evil.test/', 'sid=1; Domain=bank.test'));
+  assert.ok(refused('https://a.example.com/', 'sid=1; Domain=b.example.com'));
+  assert.ok(refused('https://a.co.uk/', 'sid=1; Domain=co.uk'));
+  assert.ok(refused('https://a.com/', 'sid=1; Domain=com'));
+  assert.ok(refused('http://a.test/', 'sid=1; Secure'));
+  assert.equal(cookieHeader(storeSetCookies([], 'http://localhost:3000/', ['sid=1; Secure; Domain=localhost']).jar, 'ws://localhost:4000/'), 'sid=1');
+  assert.equal(cookieHeader(storeSetCookies([], 'http://127.0.0.1/', ['sid=1']).jar, 'http://1.127.0.0.1/'), '');
+});
+
+test('cookies typed for a site: a server setting the same one replaces it, wherever its Domain and Path are', () => {
+  const jar = putCookies(typedCookies('api.example.com', 'sid=old; b=2'), typedCookies('.example.org', 'c=3'));
+  assert.equal(cookieHeader(jar, 'https://x.example.org/'), 'c=3');
+  const next = storeSetCookies(jar, 'https://api.example.com/login', ['sid=new; Domain=example.com; Path=/']).jar;
+  assert.equal(cookieHeader(next, 'https://api.example.com/'), 'b=2; sid=new');
+  assert.equal(cookieHeader(storeSetCookies(jar, 'https://www.example.com/', ['sid=www']).jar, 'https://api.example.com/'), 'sid=old; b=2');
+  for (const bad of ['', '{{baseUrl}}', 'a b']) assert.equal(typedCookies(bad, 'a=1'), null, bad);
+});
+
+test('cookies from before they had a site: moved when the project calls one host, else kept and not sent', () => {
+  const project = (...urls) => ({ auth: { type: 'none' }, cookies: 'sid=1; t=2', cookieJar: [], folders: [], requests: urls.map((url) => ({ ...newReq(), url })),
+    envs: [{ id: 'e', vars: [{ k: 'base', v: 'https://api.test', on: true }] }], activeEnv: 'e' });
+  const one = project('{{base}}/a', 'https://api.test/b', '{{unknown}}/c');
+  assert.ok(adoptCookies(one));
+  assert.equal(one.cookies, '');
+  assert.equal(buildRequest({ p: one, f: null, r: one.requests[0] }).headers.Cookie, 'sid=1; t=2');
+  const two = project('{{base}}/a', 'https://other.test/b');
+  assert.equal(adoptCookies(two), false);
+  assert.equal(two.cookies, 'sid=1; t=2');
+  assert.deepEqual(buildRequest({ p: two, f: null, r: two.requests[1] }).headers, {});
 });
 
 test('extractValues: body paths, headers, targets', () => {
