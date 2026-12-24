@@ -716,6 +716,11 @@ Choose the protocol in the method dropdown.
     *Hide from the status bar* takes it away; Settings brings it back.
   - The **page** charts all four over 2 minutes, 15 minutes or an hour (point at a line for the reading), and lists each task and terminal
     with everything it started: processor, memory, processes and running time, with a button to stop it. Click a heading to sort.
+  - **Storage** shows each drive in or plugged into this computer: how full it is and what is free. Network drives are left out.
+  - **Longest and busiest processes** lists yours, or all, by processor now, processor time so far, running time or memory, each with the
+    command that ends it, to copy into a terminal: `kill` (or `kill -9` for one that doesn't react) on macOS and Linux, `taskkill` on Windows.
+    The app doesn't end them itself. What the system can't do without has no command. Another user's needs `sudo`, or on Windows a
+    terminal run as administrator. Passwords and tokens in the command lines shown are left out.
   - Readings are taken every 5 seconds for the status bar and every 2 while the page is open, and only while one of them is shown. They stay in
     memory and are gone when the app closes. On Windows, a PowerShell process in the background takes them.
 - **Audio** (its icon in the left bar, or ⌘K → *Audio*): record meetings, record from the microphone, and send text as sound.

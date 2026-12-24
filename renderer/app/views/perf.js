@@ -3,13 +3,14 @@ import { esc } from '../../shared/html.js';
 import { DB, currentProject } from '../store.js';
 import { shellInfo, placeLabel } from '../terminal.js';
 import { taskInfo } from '../tasks.js';
-import { perf, perfInBar, RANGES, VALUE, runsOf, topOf, percent, bytes, ram, speed, lasting, inRowOrder } from '../perf.js';
+import { perf, perfInBar, RANGES, VALUE, runsOf, topOf, percent, bytes, ram, speed, lasting, inRowOrder, processesBy, fullness } from '../perf.js';
 
 const NAMES = { cpu: 'Processor', mem: 'Memory', disk: 'Disk', net: 'Network' };
 const SHOW = { cpu: percent, mem: ram, disk: speed, net: speed };
 export const samplesNow = () => perf.frozen?.samples || perf.samples;
 const newest = () => samplesNow().at(-1);
 const rowsNow = () => perf.frozen?.rows || perf.rows;
+const processesNow = () => perf.frozen?.processes || perf.processes;
 
 const W = 270, H = 64;
 // kind's line over the last minutes. It fills its box, so nothing in it is text; what a point is shows on hover (actions/perf.js).
@@ -57,11 +58,36 @@ export function perfRowsHtml() {
       <td class="num">${w.id ? `<button class="btn-ghost small" data-action="perf-stop" data-key="${esc(r.key)}" title="${w.kind === 'Task' ? 'Stop this task' : 'Close this terminal and stop what it runs'}">${w.kind === 'Task' ? 'Stop' : 'Close'}</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
+export function perfDrivesHtml() {
+  if (!perf.drives) return `<p class="hint">${newest() ? 'This computer doesn\'t say.' : 'Reading…'}</p>`;
+  return `<table class="perf-table"><tbody>${perf.drives.map((d) => {
+    const full = fullness(d), name = d.name || d.at;
+    return `<tr><td class="perf-name" title="${esc(d.at)}">${esc(name)}${name === d.at ? '' : ` <span class="hint">${esc(d.at)}</span>`}</td>
+      <td class="perf-wide"><span class="perf-bar${full >= 90 ? ' nearly-full' : ''}" role="img" aria-label="${Math.round(full)}% full"><i style="width:${full.toFixed(1)}%"></i></span></td>
+      <td class="num">${Math.round(full)}% full</td><td class="num">${bytes(d.total - d.free)} of ${bytes(d.total)} used</td><td class="num"><b>${bytes(d.free)} free</b></td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+export function perfProcessesHtml() {
+  const s = newest(), all = processesNow(); if (!all.length || !s) return '<p class="hint">Reading…</p>';
+  const sort = perf.processSort, list = processesBy(all, sort, perf.everyone);
+  const head = (id, label) => `<th class="num" ${sort === id ? `aria-sort="${id === 'since' ? 'ascending' : 'descending'}"` : ''}><button class="link-btn" data-action="perf-process-sort" data-by="${id}">${label}${sort === id ? ' ▾' : ''}</button></th>`;
+  const copy = (cmd, label, title) => `<button class="btn-ghost small" data-action="perf-copy-kill" data-cmd="${esc(cmd)}" title="${title}">${label}</button>`;
+  return `<table class="perf-table perf-processes"><thead><tr><th>Process</th><th>To end it</th>${head('cpu', 'Processor')}${head('used', 'Processor time')}${head('since', 'Running for')}${head('mem', 'Memory')}</tr></thead><tbody>${list.map((p) => {
+    const part = p.owner ? whatIs({ key: p.owner }) : null, [ask, force] = p.kill;
+    return `<tr><td class="perf-process"><div>${esc(p.name || `Process ${p.pid}`)} <span class="hint">${p.pid}${part ? ` · ${part.id ? `${part.kind.toLowerCase()} ` : ''}${esc(part.name)}` : ''}</span></div>${p.command && p.command !== p.name ? `<div class="hint perf-command" title="${esc(p.command)}">${esc(p.command)}</div>` : ''}</td>
+      <td>${ask ? `<code>${esc(ask)}</code> ${copy(ask, 'Copy', 'Copy this command, to paste in a terminal')}${force ? ` ${copy(force, 'Copy -9', 'For one that doesn\'t react: it is ended without a chance to save anything')}` : ''}` : '<span class="hint" title="Ending it would stop or restart the computer, or sign you out">Part of the system</span>'}</td>
+      <td class="num">${p.cpu == null ? '…' : `${p.cpu.toFixed(1)}%`}</td><td class="num">${lasting(p.used * 1000)}</td><td class="num">${p.since ? lasting(s.at - p.since) : ''}</td><td class="num">${ram(p.mem)}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
 export const perfPageHtml = () => `<div class="page-head gp-head-bar"><h3>Performance</h3><span class="hint">${perf.paused ? 'Paused' : 'Every 2 seconds while this is open'}</span><span class="grow"></span>
     ${RANGES.map(([m, label]) => `<button class="btn-ghost small${perf.range === m ? ' compare-active' : ''}" data-action="perf-range" data-minutes="${m}" aria-pressed="${perf.range === m}">${label}</button>`).join('')}<button class="btn-ghost small" data-action="perf-pause">${perf.paused ? 'Go on' : 'Pause'}</button></div>
   <div id="perf-cards" class="perf-cards">${perfCardsHtml()}</div>
-  <h4 class="section-title">What uses it</h4><div id="perf-rows">${perfRowsHtml()}</div>
-  <p class="hint">Processor is the share of the whole computer. A service that puts itself in the background counts under "Everything else".</p>`;
+  <h4 class="section-title">Storage</h4><div id="perf-drives" class="perf-scroll">${perfDrivesHtml()}</div>
+  <h4 class="section-title mt-14">What uses it</h4><div id="perf-rows">${perfRowsHtml()}</div>
+  <p class="hint">Processor is the share of the whole computer. A service that puts itself in the background counts under "Everything else".</p>
+  <div class="row gap-6 mt-14"><h4 class="section-title">Longest and busiest processes</h4><span class="grow"></span>${[[false, 'Yours'], [true, 'All']].map(([v, label]) => `<button class="btn-ghost small${perf.everyone === v ? ' compare-active' : ''}" data-action="perf-everyone" data-on="${v ? 1 : ''}" aria-pressed="${perf.everyone === v}">${label}</button>`).join('')}</div>
+  <div id="perf-processes" class="perf-scroll">${perfProcessesHtml()}</div>
+  <p class="hint">Click a heading to sort. The list holds still while the pointer is on it. Copy a command and run it in a terminal to end that process; what it hasn't saved is lost.</p>`;
 
 // ---- status bar
 export function perfBarHtml() {

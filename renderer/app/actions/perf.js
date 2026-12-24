@@ -1,12 +1,12 @@
 // Performance: asking for readings only while they are shown, and what the page, the status bar and its popover do (views/perf.js).
-import { $ } from '../../shared/html.js';
+import { $, copyText, flashDone } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, saveDB } from '../store.js';
 import { showing } from '../groups.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { shellInfo } from '../terminal.js';
 import { perf, perfInBar, take, VALUE } from '../perf.js';
-import { perfCardsHtml, perfRowsHtml, perfBarHtml, perfPopHtml, projectFolder, samplesNow, SHOW } from '../views/perf.js';
+import { perfCardsHtml, perfRowsHtml, perfDrivesHtml, perfProcessesHtml, perfBarHtml, perfPopHtml, projectFolder, samplesNow, SHOW } from '../views/perf.js';
 import { setPage } from './core.js';
 
 let level = -1, folder = null;
@@ -26,7 +26,7 @@ export function initPerf() {
     take(s);
     fill('perf-status', perfBarHtml);
     if (perf.pop) { fill('perf-pop', perfPopHtml); drawTip(); }
-    if (!perf.paused && showing('performance')) { fill('perf-cards', perfCardsHtml); fill('perf-rows', perfRowsHtml); drawTip(); }
+    if (!perf.paused && showing('performance')) { fill('perf-cards', perfCardsHtml); fill('perf-rows', perfRowsHtml); fill('perf-drives', perfDrivesHtml); if (!$('perf-processes')?.matches(':hover, :has(:focus-visible)')) fill('perf-processes', perfProcessesHtml); drawTip(); }
   });
   document.addEventListener('visibilitychange', followPerf); followPerf();
   document.addEventListener('pointermove', (e) => { const el = e.target.closest?.('.perf-chart[data-kind]'); if (!el && !tip) return; tip = el && { kind: el.dataset.kind, pop: !!el.closest('#perf-pop'), x: (e.clientX - el.getBoundingClientRect().left) / el.offsetWidth }; drawTip(); });
@@ -69,7 +69,10 @@ export const perfActions = {
   'perf-pop'(d, el) { openPop(d.kind, el); },
   'perf-hide'() { closePop(); DB.settings.perf = { ...DB.settings.perf, bar: false }; saveDB(); renderStatusBar(); renderPage('settings'); followPerf(); notify('Hidden. Settings can show it again, and the left bar\'s Performance icon still opens the page.', 'info', 7000); },
   'perf-range'(d) { perf.range = +d.minutes; renderPage('performance'); },
-  'perf-pause'() { perf.paused = !perf.paused; perf.frozen = perf.paused ? { samples: [...perf.samples], rows: perf.rows } : null; renderPage('performance'); },
+  'perf-pause'() { perf.paused = !perf.paused; perf.frozen = perf.paused ? { samples: [...perf.samples], rows: perf.rows, processes: perf.processes } : null; renderPage('performance'); },
   'perf-sort'(d) { perf.sort = d.by; renderPage('performance'); },
+  'perf-process-sort'(d) { perf.processSort = d.by; renderPage('performance'); },
+  'perf-everyone'(d) { perf.everyone = !!d.on; renderPage('performance'); },
+  async 'perf-copy-kill'(d, el) { await copyText(d.cmd); flashDone(el); notify(`Copied: ${d.cmd}`, 'info', 4000); },
   async 'perf-stop'(d) { const [kind, id] = d.key.split(/:(.*)/s); if (kind === 'task') await window.electronAPI.taskStop(id); else shellInfo(id)?.close(); },
 };
