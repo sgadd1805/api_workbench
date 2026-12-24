@@ -62,7 +62,7 @@
         "aws": {
           "type": "object",
           "additionalProperties": false,
-          "description": "AWS Batch page: which jobs to show. Credentials are entered in the app, never here.",
+          "description": "AWS Batch and CloudWatch logs pages: which jobs and logs to show. Credentials are entered in the app, never here.",
           "properties": {
             "region": {
               "type": "string",
@@ -79,6 +79,13 @@
             "jobName": {
               "type": "string",
               "description": "Show only jobs whose name begins with this."
+            },
+            "logGroups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the CloudWatch log groups kept in the list, e.g. /ecs/orders."
             }
           }
         },

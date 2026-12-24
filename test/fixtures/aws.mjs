@@ -9,7 +9,7 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex'), mac = (k
 
 export async function startAws({ now = Date.now() } = {}) {
   const T = (minutesAgo) => now - minutesAgo * 60e3, calls = [];
-  const state = { expired: false, denied: new Set(), throttle: 0, running: true, lines: 60, fresh: [] };
+  const state = { expired: false, denied: new Set(), throttle: 0, running: true, lines: 60, fresh: [], found: 45, late: [] };
   const conf = { logDriver: 'awslogs', options: { 'awslogs-group': '/jobs/nightly' } };
   const sum = (n, status, x = {}) => ({ jobId: `job-${n}`, jobName: `orders-export-${n}`, status, createdAt: T(n * 10), startedAt: T(n * 10 - 1), ...x });
   const all = () => [sum(1, state.running ? 'RUNNING' : 'SUCCEEDED', state.running ? {} : { stoppedAt: T(0), container: { exitCode: 0 } }), sum(2, 'FAILED', { stoppedAt: T(15), statusReason: 'Essential container in task exited', container: { exitCode: 3 } }), sum(3, 'PENDING', { jobName: 'invoices', arrayProperties: { size: 3 }, startedAt: undefined }), sum(400, 'SUCCEEDED', { jobName: 'invoices-old', stoppedAt: T(3990) })];
@@ -42,6 +42,17 @@ export async function startAws({ now = Date.now() } = {}) {
     if (n < 0) return { events: [], nextForwardToken: 'f/0', nextBackwardToken: 'b/-1' };
     const from = Math.max(0, n - 20); return { events: span(from, n), nextForwardToken: `f/${n}`, nextBackwardToken: `b/${from}` };
   };
+  const GROUPS = ['/aws/batch/job', '/ecs/orders', '/ecs/payments', '/jobs/nightly'].map((logGroupName, i) => ({ logGroupName, storedBytes: 4_200_000 * i, ...(i && { retentionInDays: 30 }) }));
+  const logGroups = (a) => { const all = GROUPS.filter((g) => g.logGroupName.includes(a.logGroupNamePattern || '')), n = +a.nextToken || 0; return { logGroups: all.slice(n, n + 3), ...(all.length > n + 3 && { nextToken: String(n + 3) }) }; };
+  // Pages of 20, with an empty one first, as AWS may answer. A pattern is words that all have to be there, in quotes or not.
+  const filterEvents = (a) => {
+    if (!GROUPS.some((g) => g.logGroupName === a.logGroupName)) return null;
+    const all = [...Array.from({ length: state.found }, (_x, i) => ({ logStreamName: `web/${i % 2 ? 'b' : 'a'}`, timestamp: T(10) + i * 1000, message: `${i % 9 === 4 ? 'ERROR payment-service timed out' : 'INFO order saved'} ${i}\n`, eventId: `e${i}` })), ...state.late];
+    const words = (a.filterPattern || '').split(' ').filter(Boolean).map((w) => w.replace(/^"|"$/g, '')), hits = all.filter((e) => e.timestamp >= a.startTime && e.logStreamName.startsWith(a.logStreamNamePrefix || '') && words.every((w) => e.message.includes(w)));
+    if (!a.nextToken) return { events: [], nextToken: '0' };
+    const n = +a.nextToken; return { events: hits.slice(n, n + 20), ...(hits.length > n + 20 && { nextToken: String(n + 20) }) };
+  };
+  const LOGS = { GetLogEvents: logEvents, DescribeLogGroups: logGroups, FilterLogEvents: filterEvents };
   const server = http.createServer((req, res) => {
     const parts = []; req.on('data', (d) => parts.push(d)); req.on('end', () => {
       const body = Buffer.concat(parts).toString(), h = req.headers, target = h['x-amz-target'] || '';
@@ -59,7 +70,7 @@ export async function startAws({ now = Date.now() } = {}) {
       if (state.denied.has(op)) return no('AccessDeniedException', `User: x is not authorized to perform: ${op}`);
       if (state.throttle-- > 0) return no('TooManyRequestsException', 'Too many');
       if (sts) return body === 'Action=GetCallerIdentity&Version=2011-06-15' ? say(200, '<GetCallerIdentityResponse><GetCallerIdentityResult><Arn>arn:aws:sts::123456789012:assumed-role/Developer/ana</Arn><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>') : no('InvalidAction', body);
-      if (target) { const r = target === 'Logs_20140328.GetLogEvents' && logEvents(JSON.parse(body)); return r ? say(200, r) : say(400, { __type: 'ResourceNotFoundException', message: 'The specified log stream does not exist.' }); }
+      if (target) { const r = LOGS[target.replace('Logs_20140328.', '')]?.(JSON.parse(body)); return r ? say(200, r) : say(400, { __type: 'ResourceNotFoundException', message: 'The specified log stream does not exist.' }); }
       return answers[req.url] ? say(200, answers[req.url](JSON.parse(body))) : say(404, { message: 'Not found' }, 'UnknownOperationException');
     });
   });

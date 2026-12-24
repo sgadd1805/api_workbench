@@ -1,9 +1,10 @@
 'use strict';
-// AWS Batch jobs and their CloudWatch logs. It only reads: CALLS is every request that can be made, and none of them changes anything.
+// AWS Batch jobs and CloudWatch logs. It only reads: CALLS is every request that can be made, and none of them changes anything.
 //
 // Signing in, per project: temporary credentials pasted into the app, which stay in this process's memory only (never on disk, never told
-// to the page) and are gone when the app closes; a profile from ~/.aws; or the AWS_… environment variables the app was started with.
-// A profile that needs more than keys (single sign-on, a role, credential_process) is resolved by the AWS command line, which knows how.
+// to the page) and are gone when the app closes; a profile from ~/.aws, or from another folder with such files; or the AWS_… environment variables the app was started with.
+// A profile that needs more than keys (single sign-on, a role, credential_process) is resolved by the AWS command line, which knows how,
+// and which opens the browser when single sign-on asks for it (ssoSignIn).
 // Must not require Electron at load time (tests run it in plain Node).
 const fs = require('fs');
 const os = require('os');
@@ -22,10 +23,13 @@ const CALLS = {
   ListJobs: { service: 'batch', path: '/v1/listjobs', headers: { 'content-type': 'application/json' } },
   DescribeJobs: { service: 'batch', path: '/v1/describejobs', headers: { 'content-type': 'application/json' } },
   GetLogEvents: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.GetLogEvents' } },
+  DescribeLogGroups: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.DescribeLogGroups' } },
+  FilterLogEvents: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.FilterLogEvents' } },
 };
 const STATUSES = ['SUBMITTED', 'PENDING', 'RUNNABLE', 'STARTING', 'RUNNING', 'SUCCEEDED', 'FAILED'];
 const HOUR = 3600e3, SINCE = { day: 24 * HOUR, week: 7 * 24 * HOUR };
 const LOG_LINES = 5000, LOG_PAGES = 6; // a log is read back until it has so many lines, or after so many questions
+const SEARCH_PAGES = 12; // a search may answer several times with nothing before it finds something
 
 // ---- credentials
 
@@ -44,10 +48,16 @@ function parseCredentials(text) {
   return { key: found.key, secret: found.secret, token: found.token || '', expires: Date.parse(found.expires || '') || 0 };
 }
 
-const awsFiles = (env) => ({ config: env.AWS_CONFIG_FILE || path.join(os.homedir(), '.aws', 'config'), credentials: env.AWS_SHARED_CREDENTIALS_FILE || path.join(os.homedir(), '.aws', 'credentials') });
+// dir: a folder chosen in the app, before what the environment says and ~/.aws
+function awsFiles(env, dir = '') {
+  if (dir) { const at = path.resolve(dir.replace(/^~(?=$|[\\/])/, os.homedir())); return { config: path.join(at, 'config'), credentials: path.join(at, 'credentials') }; }
+  return { config: env.AWS_CONFIG_FILE || path.join(os.homedir(), '.aws', 'config'), credentials: env.AWS_SHARED_CREDENTIALS_FILE || path.join(os.homedir(), '.aws', 'credentials') };
+}
+const envFor = (env, dir) => { if (!dir) return env; const f = awsFiles(env, dir); return { ...env, AWS_CONFIG_FILE: f.config, AWS_SHARED_CREDENTIALS_FILE: f.credentials }; };
+const usesSso = (p) => !!(p?.sso_session || p?.sso_start_url);
 // The profiles of both files; for the same setting the credentials file wins. → Map name → settings
-function readProfiles(env = process.env) {
-  const out = new Map(), files = awsFiles(env);
+function readProfiles(env = process.env, dir = '') {
+  const out = new Map(), files = awsFiles(env, dir);
   for (const kind of ['config', 'credentials']) {
     let text; try { text = fs.readFileSync(files[kind], 'utf8'); } catch { continue; }
     let into = null;
@@ -64,13 +74,15 @@ function readProfiles(env = process.env) {
   return out;
 }
 
-const run = (exe, args, env) => new Promise((resolve, reject) => { execFile(exe, args, { env, timeout: 60_000, windowsHide: true, maxBuffer: 1e6 }, (err, out, said) => (err ? reject(Object.assign(err, { said: String(said || '') })) : resolve(out))); });
-async function fromCommandLine(profile, env, exec) {
+const run = (exe, args, env, timeout = 60_000) => new Promise((resolve, reject) => { execFile(exe, args, { env, timeout, windowsHide: true, maxBuffer: 1e6 }, (err, out, said) => (err ? reject(Object.assign(err, { said: String(said || '') })) : resolve(out))); });
+const noCommandLine = (profile) => fail(`The profile ${profile} needs the AWS command line (version 2), which isn't installed or isn't on PATH. You can paste temporary credentials instead.`);
+const lastSaid = (err) => clean(err.said).trim().split('\n').at(-1) || (err.killed ? 'it took too long' : err.message.split('\n')[0]);
+async function fromCommandLine(profile, env, exec, sso) {
   let out;
   try { out = await exec('aws', ['configure', 'export-credentials', '--profile', profile, '--format', 'process'], env); } catch (err) {
-    if (err.code === 'ENOENT') throw fail(`The profile ${profile} needs the AWS command line (version 2), which isn't installed or isn't on PATH. You can paste temporary credentials instead.`);
-    const said = clean(err.said).trim().split('\n').at(-1) || (err.killed ? 'it took too long' : err.message.split('\n')[0]);
-    throw fail(/sso|token has expired|expired/i.test(said) ? `The sign-in of the profile ${profile} has expired. Run: aws sso login --profile ${profile}` : `The AWS command line couldn't sign in with the profile ${profile}: ${said}`, { signIn: true });
+    if (err.code === 'ENOENT') throw noCommandLine(profile);
+    const said = lastSaid(err), over = /sso|token has expired|expired/i.test(said);
+    throw fail(over ? `The sign-in of the profile ${profile} has expired. ${sso ? 'Sign in with single sign-on again' : `Run: aws sso login --profile ${profile}`}` : `The AWS command line couldn't sign in with the profile ${profile}: ${said}`, { signIn: true, sso: over && sso });
   }
   let c; try { c = JSON.parse(out); } catch { throw fail('The AWS command line answered something unexpected'); }
   return { key: c.AccessKeyId, secret: c.SecretAccessKey, token: c.SessionToken || '', expires: Date.parse(c.Expiration || '') || 0 };
@@ -85,8 +97,8 @@ function regionOf(text) {
   if (!/^[a-z]{2}(-[a-z]+){1,3}-\d{1,2}$/.test(r)) throw fail(`${r.slice(0, 40)} is not a region: they look like eu-west-1`, { signIn: true });
   return r;
 }
-// AWS_ENDPOINT_URL is how the AWS tools are pointed at a stand-in.
-const endpoint = (service, region, env) => (env.AWS_ENDPOINT_URL ? cleanUrl(env.AWS_ENDPOINT_URL) : `https://${service}.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`);
+// AWS_ENDPOINT_URL, or endpoint_url in a profile, is how the AWS tools are pointed at a stand-in such as LocalStack.
+const endpoint = (service, region, other) => (other ? cleanUrl(other) : `https://${service}.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`);
 
 // What went wrong, from any of the forms AWS says it in → { code, said }
 function errorOf(r) {
@@ -140,21 +152,27 @@ function detailOf(j) {
     parameters: Object.entries(j.parameters || {}).map(([k, v]) => [k, hidden(k, v)]), environment: parts.flatMap((c) => (c.environment || c.env || []).map((e) => [e.name, hidden(e.name, e.value)])) };
 }
 
+// What is typed to filter by. Words with a dash, dot or slash in them have to be in quotes for CloudWatch; a pattern in its own language stays as it is.
+function filterPattern(typed) {
+  if (/["{}[\]?%]|(^|\s)-/.test(typed)) return typed;
+  return typed.split(/\s+/).filter(Boolean).map((w) => (/^\w+$/.test(w) ? w : `"${w}"`)).join(' ');
+}
+
 function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const pasted = new Map();  // project id → { creds, who, expired }. Expired ones are thrown away, which is remembered.
-  const resolved = new Map(); // profile → credentials the command line gave
+  const resolved = new Map(); // folder and profile → credentials the command line gave
   const fresh = (c) => !c.expires || c.expires - now() > 60e3;
 
   const fromEnv = () => (env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { key: env.AWS_ACCESS_KEY_ID, secret: env.AWS_SECRET_ACCESS_KEY, token: env.AWS_SESSION_TOKEN || '', expires: 0 } : null);
-  async function fromProfile(name) {
-    const p = readProfiles(env).get(name);
-    if (!p || name.startsWith('-')) throw fail(`There is no profile ${name || '(none chosen)'} in ${awsFiles(env).config}`, { signIn: true });
+  async function fromProfile(name, dir) {
+    const p = readProfiles(env, dir).get(name), key = `${dir}\n${name}`;
+    if (!p || name.startsWith('-')) throw fail(`There is no profile ${name || '(none chosen)'} in ${awsFiles(env, dir).config}`, { signIn: true });
     if (p.aws_access_key_id && p.aws_secret_access_key && !p.role_arn) return { key: p.aws_access_key_id, secret: p.aws_secret_access_key, token: p.aws_session_token || '', expires: 0 };
-    const had = resolved.get(name); if (had && fresh(had)) return had;
-    const c = await fromCommandLine(name, env, exec); resolved.set(name, c); return c;
+    const had = resolved.get(key); if (had && fresh(had)) return had;
+    const c = await fromCommandLine(name, envFor(env, dir), exec, usesSso(p)); resolved.set(key, c); return c;
   }
-  async function credentials({ project, source, profile }) {
-    if (source === 'profile') return fromProfile(profile);
+  async function credentials({ project, source, profile, filesDir }) {
+    if (source === 'profile') return fromProfile(profile, filesDir);
     if (source === 'env') { const c = fromEnv(); if (!c) throw fail('The app was started without AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY', { signIn: true }); return c; }
     const s = pasted.get(project);
     if (s?.creds && !fresh(s.creds)) expire(project);
@@ -162,18 +180,23 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     return c;
   }
   const expire = (project) => pasted.set(project, { creds: null, who: null, expired: true });
-  const homeRegion = ({ source, profile, region }) => text(region) || (source === 'profile' && readProfiles(env).get(profile)?.region) || env.AWS_REGION || env.AWS_DEFAULT_REGION || '';
+  const homeRegion = ({ source, profile, region, filesDir }) => text(region) || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.region) || env.AWS_REGION || env.AWS_DEFAULT_REGION || '';
 
-  // at: { project, source, profile, region, caFile, proxy }
+  const otherAddress = ({ source, profile, filesDir }) => env.AWS_ENDPOINT_URL || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.endpoint_url) || '';
+
+  // at: { project, source, profile, region, filesDir, caFile, proxy }
   async function call(at, op, args = {}, { creds = null, region = '' } = {}) {
-    const c = CALLS[op], where = regionOf(region || homeRegion(at)), url = endpoint(c.service, where, env) + c.path, body = c.body ? c.body() : JSON.stringify(args), used = creds || await credentials(at);
+    const c = CALLS[op], where = regionOf(region || homeRegion(at)), url = endpoint(c.service, where, otherAddress(at)) + c.path, body = c.body ? c.body() : JSON.stringify(args), used = creds || await credentials(at);
     for (let i = 0; ; i++) {
       const { host: _host, ...headers } = sign({ url, headers: c.headers, body, service: c.service, region: where, creds: used, now: new Date(now()) });
       const r = await get({ caFile: at.caFile, proxy: at.proxy }, url, { headers: { ...headers, 'content-length': Buffer.byteLength(body) }, body });
       if (r.status === 200) { if (op === 'GetCallerIdentity') return r.body.toString('utf8'); try { return JSON.parse(r.body.toString('utf8')); } catch { throw fail('This is not AWS\'s answer: is there a proxy or sign-in page in between?'); } }
       const err = explain(op, r.status, errorOf(r));
       if (err.busy && i < 3) { await wait(500 * 2 ** i); continue; }
-      if (err.expired && at.source === 'profile') { resolved.delete(at.profile); err.message = `The credentials of the profile ${at.profile} have expired: sign in again with your usual command`; }
+      if (err.expired && at.source === 'profile') {
+        resolved.delete(`${at.filesDir}\n${at.profile}`); err.sso = usesSso(readProfiles(env, at.filesDir).get(at.profile));
+        err.message = `The credentials of the profile ${at.profile} have expired: sign in again${err.sso ? '' : ' with your usual command'}`;
+      }
       if (err.expired && at.source === 'pasted' && !creds && pasted.get(at.project)?.creds === used) expire(at.project);
       throw err;
     }
@@ -193,8 +216,8 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     // How this project can sign in, and whether it is. No credentials are in it.
     async state(at) {
       const s = pasted.get(at.project); if (at.source === 'pasted' && s?.creds && !fresh(s.creds)) expire(at.project);
-      const mine = pasted.get(at.project), profiles = [...readProfiles(env)].map(([name, p]) => ({ name, region: p.region || '' }));
-      return { profiles, env: !!fromEnv(), region: homeRegion(at), ready: at.source === 'pasted' ? !!mine?.creds : at.source === 'profile' ? profiles.some((p) => p.name === at.profile) : at.source === 'env' && !!fromEnv(), expired: at.source === 'pasted' && !!mine?.expired, who: mine?.creds && at.source === 'pasted' ? mine.who : null, expires: mine?.creds?.expires || 0 };
+      const mine = pasted.get(at.project), profiles = [...readProfiles(env, at.filesDir)].map(([name, p]) => ({ name, region: p.region || '', sso: usesSso(p) }));
+      return { profiles, files: awsFiles(env, at.filesDir).config, env: !!fromEnv(), region: homeRegion(at), ready: at.source === 'pasted' ? !!mine?.creds : at.source === 'profile' ? profiles.some((p) => p.name === at.profile) : at.source === 'env' && !!fromEnv(), expired: at.source === 'pasted' && !!mine?.expired, who: mine?.creds && at.source === 'pasted' ? mine.who : null, expires: mine?.creds?.expires || 0 };
     },
     // Asks AWS whether they work before anything is kept. Without new text, pasted ones already here are checked again.
     async signIn({ text: pastedText = '', ...at }) {
@@ -203,6 +226,12 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       const who = await whoIs(at, creds);
       if (at.source === 'pasted') pasted.set(at.project, { creds, who, expired: false }); else pasted.delete(at.project);
       return { who, region: regionOf(homeRegion(at)) };
+    },
+    // Single sign-on: the AWS command line opens the browser, and waits until the person is done there.
+    async ssoSignIn(at) {
+      if (at.profile.startsWith('-') || !usesSso(readProfiles(env, at.filesDir).get(at.profile))) throw fail(`The profile ${at.profile || '(none chosen)'} doesn't use single sign-on`);
+      try { await exec('aws', ['sso', 'login', '--profile', at.profile], envFor(env, at.filesDir), 5 * 60_000); } catch (err) { throw err.code === 'ENOENT' ? noCommandLine(at.profile) : fail(`Single sign-on didn't finish: ${lastSaid(err)}`); }
+      resolved.delete(`${at.filesDir}\n${at.profile}`); return {};
     },
     async signOut({ project }) { pasted.delete(project); resolved.clear(); return {}; },
 
@@ -246,8 +275,28 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       }
       return { lines, ...(forward ? { newer: token, more: true } : { older: token, newer: past ? '' : first.nextForwardToken || '' }) };
     },
+
+    // CloudWatch's log groups, by a part of their name.
+    async logGroups({ find = '', next = '', ...at }) {
+      const logGroupNamePattern = text(find), nextToken = text(next, 5000), r = await call(at, 'DescribeLogGroups', { limit: 50, ...(logGroupNamePattern && { logGroupNamePattern }), ...(nextToken && { nextToken }) });
+      return { groups: (r.logGroups || []).map((g) => ({ name: g.logGroupName, days: g.retentionInDays || 0, bytes: g.storedBytes || 0 })), next: r.nextToken || '' };
+    },
+    // Lines of all streams of a group since a time, oldest first: [when, text, stream, id]. next: go on from there, with the same question.
+    async events({ group, from, filter = '', stream = '', next = '', ...at }) {
+      const logGroupName = text(group), startTime = Math.max(0, Math.floor(+from) || 0), pattern = filterPattern(text(filter, 1024)), logStreamNamePrefix = text(stream); if (!logGroupName) throw fail('Choose a log group');
+      const ask = { logGroupName, startTime, limit: 10000, ...(pattern && { filterPattern: pattern }), ...(logStreamNamePrefix && { logStreamNamePrefix }) }, lines = []; let token = text(next, 5000);
+      for (let i = 0; i < SEARCH_PAGES && (!i || token) && lines.length < LOG_LINES; i++) {
+        let r; try { r = await call(at, 'FilterLogEvents', { ...ask, ...(token && { nextToken: token }) }); } catch (err) {
+          if (err.code === 'ResourceNotFoundException') throw fail(`There is no log group ${logGroupName} in ${homeRegion(at)}`, { missing: true });
+          throw err;
+        }
+        for (const e of r.events || []) lines.push([...events({ events: [e] })[0], e.logStreamName || '', e.eventId || '']);
+        token = r.nextToken || '';
+      }
+      return { lines, next: token };
+    },
   };
-  const ask = async (op, args = {}) => { if (!Object.hasOwn(ops, op)) throw fail(`Unknown operation ${op}`); return ops[op]({ ...args, project: String(args.project || ''), profile: text(args.profile, 200), caFile: text(args.caFile, 4000), proxy: text(args.proxy, 1000) }); };
+  const ask = async (op, args = {}) => { if (!Object.hasOwn(ops, op)) throw fail(`Unknown operation ${op}`); return ops[op]({ ...args, project: String(args.project || ''), profile: text(args.profile, 200), filesDir: text(args.filesDir, 4000), caFile: text(args.caFile, 4000), proxy: text(args.proxy, 1000) }); };
   // The secrets held now, for redaction (main/claude.js knownSecrets).
   ask.held = () => [...[...pasted.values()].map((s) => s.creds), ...resolved.values(), fromEnv()].filter(Boolean).flatMap((c) => [c.secret, c.token]).filter(Boolean);
   return ask;
@@ -257,8 +306,8 @@ let shared = null;
 const aws = () => (shared ||= createAws());
 function register(ipcMain) {
   ipcMain.handle('aws', async (_e, { op, ...args } = {}) => {
-    try { return { ok: true, ...await aws()(op, args) }; } catch (err) { return { ok: false, error: err.message, signIn: !!err.signIn, expired: !!err.expired, denied: !!err.denied, missing: !!err.missing }; }
+    try { return { ok: true, ...await aws()(op, args) }; } catch (err) { return { ok: false, error: err.message, signIn: !!err.signIn, expired: !!err.expired, denied: !!err.denied, missing: !!err.missing, sso: !!err.sso }; }
   });
 }
 
-module.exports = { createAws, parseCredentials, readProfiles, sign, detailOf, CALLS, heldSecrets: () => aws().held(), register };
+module.exports = { createAws, parseCredentials, readProfiles, filterPattern, sign, detailOf, CALLS, heldSecrets: () => aws().held(), register };

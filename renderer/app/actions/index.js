@@ -39,6 +39,7 @@ import { databaseActions } from './database.js';
 import { timelineActions } from './timeline.js';
 import { fakesActions } from './fakes.js';
 import { awsActions } from './aws.js';
+import { cloudwatchActions } from './cloudwatch.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
 import { proxyActions } from './proxy.js';
@@ -70,7 +71,7 @@ export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...timelineActions, ...fakesActions, ...awsActions, ...cookieActions,
+  ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -109,6 +110,7 @@ export { onFuzzInput, onFuzzChange } from './fuzz.js';
 export { onAudioInput, onAudioChange } from './audio.js';
 export { onTimelineInput, onTimelineChange } from './timeline.js';
 export { onAwsInput, onAwsChange } from './aws.js';
+export { onCloudwatchInput, onCloudwatchChange } from './cloudwatch.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';
