@@ -5,10 +5,10 @@ import { baseName, onePath } from './files.js';
 import { relPath } from '../shared/paths.js';
 import { readEntries } from './commandfile.js';
 import { requestFieldsFor, variablesFor } from './openapi/generate.js';
-import { signIn } from './apidocs.js';
+import { signIn, docList } from './apidocs.js';
 import { tokenize, toCurl } from './curl.js';
 
-export const KINDS = [['commands', 'Commands'], ['sql', 'SQL'], ['endpoints', 'Endpoints'], ['services', 'Services']];
+export const KINDS = [['commands', 'Commands'], ['sql', 'SQL'], ['endpoints', 'Endpoints'], ['swagger', 'Swagger']];
 export const FILE_OF = { commands: 'commands.json', sql: 'sql-commands.json', endpoints: 'endpoints.json' };
 
 export function foldersNow() {
@@ -42,7 +42,15 @@ export function grouped(kind, query = '') {
     return { ...f, categories: [...by].map(([name, entries]) => ({ name, entries })).sort((a, b) => (a.name === 'Other') - (b.name === 'Other')) };
   }).filter((f) => f.categories.length);
 }
-export const servicesLike = (query = '') => S.commands.services.filter((s) => fits(query, s.project, s.docs || ''));
+
+// Where the Swagger tab's documents come from: the services found, and the address entered by hand. → [{ name, location, meta }], meta
+// being the copy read last (apidocs.js docList). Services at the same address (the default port, usually) are one.
+export function docSources() {
+  const by = new Map(), { project, opened } = docList(), mine = currentProject()?.docsUrl;
+  for (const s of S.commands.services) if (s.docs) by.set(s.docs, [...(by.get(s.docs) || []), s.project]);
+  if (mine && !by.has(mine)) by.set(mine, [mine.replace(/^https?:\/\//i, '')]);
+  return [...by].map(([location, names]) => ({ name: [...new Set(names)].join(', '), location, meta: [...project, ...opened].find((d) => d.source.location === location) || null }));
+}
 
 export const keyOf = (path, index) => `${path}#${index}`;
 export function entryAt(key) {

@@ -11,14 +11,22 @@ const badge = (s) => `<span class="gl-st gl-${STYLE[s] || 'waiting'}" title="${e
 const chip = (s) => `<span class="gl-chip gl-${STYLE[s] || 'waiting'}">${SIGN[s] || '○'} ${esc(jobWord(s))}</span>`;
 const lasted = (j) => (j.started ? took(((j.stopped || Date.now()) - j.started) / 1000) : '');
 
-function whoHtml(p, me) {
+function whoHtml(p, me, otherwise) {
   const a = p.aws, how = a.source === 'profile' ? `profile ${a.profile}` : a.source === 'env' ? 'environment variables' : 'pasted credentials';
-  return `<b>${me.who?.name ? `${esc(me.who.name)}${me.who.account ? ` <span class="hint">in ${esc(me.who.account)}</span>` : ''}` : 'Signed in'}</b> <span class="hint">${esc(how)}, ${esc(me.region || 'no region')}${me.expires ? `, until ${esc(when(me.expires))}` : ''}</span>`;
+  return `<b>${me.who?.name && otherwise === 'Signed in' ? `${esc(me.who.name)}${me.who.account ? ` <span class="hint">in ${esc(me.who.account)}</span>` : ''}` : otherwise}</b> <span class="hint">${esc(how)}, ${esc(me.region || 'no region')}${me.expires ? `, until ${esc(when(me.expires))}` : ''}</span>`;
 }
-const signInHtml = (me) => `<div class="gp-pad aws-sign-in">${me.expired ? '<p class="warn-text">⚠ Your AWS credentials have expired. Get new ones and paste them.</p>' : ''}
-  <p>Sign in to see your AWS Batch jobs and read their logs.</p>
-  <p class="hint">Paste temporary credentials (access key, secret key and session token), or use an AWS profile. The app only reads: it can't submit, change or cancel a job.</p>
-  ${btn('aws-sign-in', me.expired ? 'Paste new credentials…' : 'Sign in…', '', { cls: 'btn-primary' })}</div>`;
+const profileRow = (st, x) => `<button class="gl-row" data-action="aws-use-profile" data-id="${esc(x.name)}" ${st.busy ? 'disabled' : ''}><span class="grow"><span class="gl-title">${esc(x.name)}</span><span class="hint">${esc([x.region || 'asks for the region', x.sso && 'single sign-on'].filter(Boolean).join(', '))}</span></span><span class="link-btn">Use</span></button>`;
+// what: what signing in is for
+export function signInHtml(st, what) {
+  const me = st.me;
+  return `<div class="gp-pad aws-sign-in">${me.expired ? '<p class="warn-text">⚠ Your AWS credentials have expired. Get new ones and paste them.</p>' : ''}
+  <p>Sign in to ${what}</p>${st.busy ? `<p class="hint" role="status">${esc(st.busy)}</p>` : ''}${st.signInError ? `<p class="error-text">${esc(st.signInError)}</p>` : ''}
+  ${me.profiles.length ? `<h4 class="section-title">Profiles on this computer</h4><div class="aws-profiles">${me.profiles.map((x) => profileRow(st, x)).join('')}</div><p class="hint">From ${esc(me.files)} and the credentials file next to it.</p>` : `<p class="hint">No AWS profiles were found in ${esc(me.files)}.</p>`}
+  <p>${btn('aws-sign-in', me.expired ? 'Paste new credentials…' : 'Other ways to sign in…', 'Paste temporary credentials, or use environment variables', { cls: me.profiles.length ? 'btn-ghost' : 'btn-primary' })} ${btn('aws-files', 'My AWS files are in another folder…')}</p>
+  <p class="hint">The app only reads: it can't change anything in your AWS account. It contacts AWS only for these pages.</p></div>`;
+}
+// The bar above both pages. refresh: the action that reads the page again
+export const awsBarHtml = (p, st, refresh) => `<div class="gp-bar"><span class="grow gp-path">${whoHtml(p, st.me, st.sso ? 'Not signed in' : 'Signed in')}</span>${st.busy ? `<span class="hint" role="status">${esc(st.busy)}</span>` : st.sso ? btn('aws-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}${btn(refresh, '↻', 'Read again')}${btn('aws-sign-in', 'Change…', 'Other profile, credentials or region')}${p.aws.source === 'pasted' ? btn('aws-sign-out', 'Sign out', 'Forget the credentials now') : ''}</div>${st.signInError ? `<p class="error-text gp-pad">${esc(st.signInError)}</p>` : ''}`;
 
 const rowHtml = (j, o, part) => `<button class="gl-row${o?.id === j.id ? ' active' : ''}" data-action="aws-open" data-id="${esc(j.id)}" ${part ? `data-back="${esc(part)}"` : ''} title="${esc(j.why || j.name)}">${badge(j.status)}<span class="grow"><span class="gl-title">${part ? `#${j.index ?? '?'}` : esc(j.name)}${j.children && !part ? ` <span class="hint">${j.children} jobs</span>` : ''}</span><span class="hint">${esc(when(j.created))}${j.started ? `, ${lasted(j)}` : ''}${j.exitCode ? `, exit code ${j.exitCode}` : ''}</span></span></button>`;
 function listHtml(p, st) {
@@ -63,7 +71,7 @@ export function awsPageHtml() {
   const p = currentProject(); if (!p) return '<div class="content-pad"><p class="hint">Create or select a project first.</p></div>';
   const st = awsState(p.id), me = st.me;
   if (!me) return '<p class="hint gp-pad">Reading…</p>';
-  if (!me.ready) return `<div class="page-head"><h3>AWS Batch</h3></div>${signInHtml(me)}`;
-  return `<div class="gp-wrap aws-page"><div class="gp-bar"><span class="grow gp-path">${whoHtml(p, me)}</span>${btn('aws-refresh', '↻', 'Read again')}${btn('aws-sign-in', 'Change…', 'Other credentials, profile or region')}${p.aws.source === 'pasted' ? btn('aws-sign-out', 'Sign out', 'Forget the credentials now') : ''}</div>
+  if (!me.ready) return `<div class="page-head"><h3>AWS Batch</h3></div>${signInHtml(st, 'see your AWS Batch jobs and read their logs.')}`;
+  return `<div class="gp-wrap aws-page">${awsBarHtml(p, st, 'aws-refresh')}
     <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main">${openHtml(st)}</div></div></div>`;
 }

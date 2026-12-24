@@ -1,4 +1,4 @@
-// AWS Batch: signing in, reading the list and the open job, and following a job that is still going.
+// AWS Batch: signing in (for CloudWatch logs too, actions/cloudwatch.js), reading the list and the open job, and following a job that is still going.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, currentProject, saveDB } from '../store.js';
@@ -10,18 +10,24 @@ import { keepingPlace } from '../views/keep.js';
 import { scrollable } from '../autoscroll.js';
 import { setPage } from './core.js';
 
-const now = () => awsState(currentProject()?.id || '');
-const at = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, caFile: p.aws.caFile, proxy: p.aws.proxy });
-function rerender(st) {
+export const now = () => awsState(currentProject()?.id || '');
+const at = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, filesDir: p.aws.filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy });
+// Both pages show who is signed in. A field that is replaced while it has the focus says it changed: that isn't the reader's doing (isDrawing).
+let drawing = false; export const isDrawing = () => drawing;
+export function rerender(st) { drawing = true; try { redraw(st); } finally { drawing = false; } }
+function redraw(st) {
   if (st !== now()) return; // another project is in front by now
+  if (showing('cloudwatch')) { const el = pageEl('cloudwatch'), draw = () => renderPage('cloudwatch'); if (el) keepingPlace(el, draw); else draw(); }
+  if (!showing('aws')) return;
   const el = pageEl('aws'), open = el?.querySelector('.aws-more')?.open, draw = () => renderPage('aws');
   if (!el) return draw();
   keepingPlace(el, draw);
   const more = pageEl('aws')?.querySelector('.aws-more'); if (more && open) more.open = true;
 }
 // Asks for the project p. An answer that says the sign-in is over brings the sign-in back.
-async function ask(p, st, op, args = {}) {
+export async function ask(p, st, op, args = {}) {
   const r = await window.electronAPI.aws(op, { ...args, ...at(p) });
+  if (r.ok) Object.assign(st, { sso: false, signInError: '' }); else if (r.sso) st.sso = true;
   if (!r.ok && r.signIn && st.me?.ready) { st.me = await window.electronAPI.aws('state', at(p)); rerender(st); }
   return r;
 }
@@ -39,18 +45,25 @@ async function readQueues(p, st) {
   if (r.ok && !p.aws.queue && r.queues.length === 1) { p.aws.queue = r.queues[0].name; saveDB(); readList(p, st); }
   rerender(st);
 }
+// Who is signed in → whether anyone is
+export async function readMe(p, st, again) {
+  if (!st.me || again) { const me = await window.electronAPI.aws('state', at(p)); if (!me.ok) { notify(me.error, 'error'); return false; } st.me = { ...me, who: me.who || (st.me?.source === p.aws.source ? st.me.who : null), source: p.aws.source }; rerender(st); }
+  return st.me.ready;
+}
 export async function loadAws({ again = false } = {}) {
   const p = currentProject(); if (!p) return renderPage('aws');
   const st = now();
-  if (!st.me || again) { const me = await window.electronAPI.aws('state', at(p)); if (!me.ok) return notify(me.error, 'error'); st.me = { ...me, who: me.who || (st.me?.source === p.aws.source ? st.me.who : null), source: p.aws.source }; rerender(st); }
-  if (!st.me.ready) return null;
+  if (!await readMe(p, st, again)) return null;
+  st.read.aws = true;
   if (!st.queues || again) readQueues(p, st);
   if (!st.list.items || again) readList(p, st);
   if (st.open && again) readJob(p, st, st.open);
   return watch();
 }
-// Another project came to the front.
-export function followAws() { if (showing('aws') && currentProject() && !now().me && !now().finding) { const st = now(); st.finding = true; loadAws().finally(() => { st.finding = false; }); } }
+// Another project came to the front, or the sign-in changed while the page was behind another.
+export const needsReading = (st, page) => !st.finding?.[page] && (!st.me || (st.me.ready && !st.read[page]));
+export function loadFor(st, page, load) { (st.finding ||= {})[page] = true; load().finally(() => { st.finding[page] = false; }); }
+export function followAws() { if (showing('aws') && currentProject() && needsReading(now(), 'aws')) loadFor(now(), 'aws', loadAws); }
 
 // ---- the open job
 async function readJob(p, st, o) {
@@ -113,33 +126,61 @@ function watch() {
 // ---- signing in
 const HOW = [['pasted', 'Temporary credentials that I paste'], ['profile', 'A profile from my AWS files'], ['env', 'The environment variables this app was started with']];
 async function signInModal(p, typed = {}) {
-  const st = now(), me = await window.electronAPI.aws('state', at(p)); if (!me.ok) return notify(me.error, 'error');
-  const v = { source: p.aws.source || 'pasted', text: '', profile: p.aws.profile, region: p.aws.region || me.region, caFile: p.aws.caFile, proxy: p.aws.proxy, ...typed };
+  const filesDir = typed.filesDir ?? p.aws.filesDir, me = await window.electronAPI.aws('state', { ...at(p), filesDir }); if (!me.ok) return notify(me.error, 'error');
+  const names = me.profiles.map((x) => x.name), chosen = typed.profile || p.aws.profile;
+  const v = { source: p.aws.source || (names.length ? 'profile' : 'pasted'), text: '', region: p.aws.region, filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy, ...typed, profile: names.includes(chosen) ? chosen : names[0] || chosen };
   return openModal({ title: 'Sign in to AWS', ok: 'Sign in', hint: 'Pasted credentials stay in memory until you sign out, they expire or the app closes. They are not saved in the project, exports or logs.',
     fields: [{ key: 'source', label: 'With', type: 'select', value: v.source, options: HOW.map(([value, label]) => ({ value, label })) },
-      { key: 'text', label: 'Pasted: the access key id, secret access key and session token, in any form AWS gives them', type: 'secret', value: v.text },
-      { key: 'profile', label: `Profile${me.profiles.length ? '' : ' (none found in your AWS files)'}`, value: v.profile, suggest: me.profiles.map((x) => x.name) },
+      { key: 'text', label: 'Pasted: the access key id, secret access key and session token, in any form AWS gives them', type: 'secret', value: v.text, when: ['source', 'pasted'] },
+      { key: 'profile', label: names.length ? 'Profile' : `Profile (none found in ${me.files})`, value: v.profile, when: ['source', 'profile'], ...(names.length && { type: 'select', options: me.profiles.map((x) => ({ value: x.name, label: profileLabel(x) })) }) },
+      { key: 'filesDir', label: 'Folder with your AWS config and credentials files (empty: the usual place)', value: v.filesDir, placeholder: me.files.replace(/[\\/]config$/, ''), when: ['source', 'profile'] },
       { key: 'region', label: 'Region, such as eu-west-1 (empty: the profile\'s own)', value: v.region },
       { key: 'caFile', label: 'CA certificate file, if your company has its own', value: v.caFile }, { key: 'proxy', label: 'Proxy, if one is needed (http://host:port)', value: v.proxy }],
     async onOk(f) {
-      // What was pasted is used, whatever the list above it says.
-      const next = { ...p.aws, source: f.text.trim() ? 'pasted' : f.source, profile: f.profile.trim(), region: f.region.trim(), caFile: f.caFile.trim(), proxy: f.proxy.trim() };
-      notify('Asking AWS…');
-      const r = await window.electronAPI.aws('signIn', { ...at({ ...p, aws: next }), text: f.text });
-      if (!r.ok) { notify(`Not signed in. ${r.error}`, 'error', 10000); if (!S.modal) signInModal(p, f); return null; } // with what was typed
-      const same = p.aws.region === next.region && p.aws.source === next.source && p.aws.profile === next.profile;
-      p.aws = next; saveDB(); notify(r.who?.name ? `Signed in as ${r.who.name}` : 'Signed in to AWS');
-      Object.assign(st, { me: { source: next.source, who: r.who }, queues: null, ...(!same && { open: null }) }); st.list.items = null;
-      return loadAws({ again: true });
+      const filesDir = f.filesDir.trim(), next = { ...p.aws, source: f.source, profile: f.profile.trim(), filesDir, region: f.region.trim(), caFile: f.caFile.trim(), proxy: f.proxy.trim() };
+      if (f.source === 'profile' && filesDir !== v.filesDir) { notify('Choose a profile from that folder'); return signInModal(p, f); }
+      const r = await signIn(p, next, f.text);
+      if (!r.ok && !r.sso && !S.modal) signInModal(p, f); // with what was typed
+      return null;
     } });
 }
+const profileLabel = (x) => [x.name, x.region, x.sso && 'single sign-on'].filter(Boolean).join(', ');
+// Signs in with these settings, and keeps them once AWS accepts them.
+async function signIn(p, next, text = '') {
+  const st = awsState(p.id); Object.assign(st, { busy: 'Asking AWS…', signInError: '', sso: false }); rerender(st);
+  const r = await window.electronAPI.aws('signIn', { ...at({ ...p, aws: next }), text }); st.busy = '';
+  if (!r.ok) {
+    if (r.sso) { p.aws = { ...next }; saveDB(); st.me = null; await readMe(p, st, true); } // the button for it needs to know the profile
+    Object.assign(st, { signInError: r.sso || !st.me?.ready ? r.error : '', sso: r.sso }); // who is signed in already stays so
+    notify(`Not signed in. ${r.error}`, 'error', 10000, r.sso ? { label: 'Sign in with single sign-on', run: () => ssoSignIn(p) } : null); rerender(st); return r;
+  }
+  const same = ['region', 'source', 'profile', 'filesDir'].every((k) => p.aws[k] === next[k]);
+  p.aws = next; saveDB(); notify(r.who?.name ? `Signed in as ${r.who.name}` : 'Signed in to AWS');
+  Object.assign(st, { me: { source: next.source, who: r.who, ready: true }, read: {}, queues: null, ...(!same && { open: null }) }); st.list.items = null;
+  if (!same) Object.assign(st.logs, { open: null, groups: null });
+  reload(); return r;
+}
+// The AWS command line opens the browser for it; then the profile is tried again.
+async function ssoSignIn(p) {
+  const st = awsState(p.id); if (st.busy) return null;
+  st.busy = 'Finish signing in in your browser…'; rerender(st);
+  const r = await window.electronAPI.aws('ssoSignIn', at(p)); st.busy = '';
+  if (!r.ok) { st.signInError = r.error; notify(r.error, 'error', 10000); return rerender(st); }
+  return signIn(p, { ...p.aws });
+}
+// What the pages on screen show is read again.
+const others = new Set(); export const onAwsReload = (fn) => others.add(fn);
+function reload() { if (showing('aws')) loadAws({ again: true }); for (const fn of others) fn(); }
 
 // ---- actions
-const withProject = (fn) => (d, el) => { const p = currentProject(); return p ? fn(p, now(), d, el) : null; };
+export const withProject = (fn) => (d, el) => { const p = currentProject(); return p ? fn(p, now(), d, el) : null; };
 export const awsActions = {
   'open-aws'() { setPage('aws'); return loadAws(); },
   'aws-sign-in': withProject((p) => signInModal(p)),
-  'aws-sign-out': withProject(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, queues: null, open: null }); st.list.items = null; notify('The AWS credentials are forgotten'); return loadAws(); }),
+  'aws-sign-out': withProject(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
+  'aws-use-profile': withProject((p, st, d) => { const x = st.me?.profiles.find((y) => y.name === d.id); return !x ? null : x.region || p.aws.region ? signIn(p, { ...p.aws, source: 'profile', profile: x.name }) : signInModal(p, { source: 'profile', profile: x.name }); }),
+  'aws-files': withProject((p) => signInModal(p, { source: 'profile' })),
+  'aws-sso': withProject((p) => ssoSignIn(p)),
   'aws-refresh'() { return loadAws({ again: true }); },
   'aws-more': withProject((p, st) => readList(p, st, { more: true })),
   'aws-open': withProject((p, st, d) => { const o = st.open = { id: d.id, back: d.back || '', times: st.open?.times }; rerender(st); watch(); return readJob(p, st, o); }),
@@ -155,7 +196,7 @@ export const awsActions = {
 const FIELD = { 'aws-queue': 'queue', 'aws-jobName': 'jobName' };
 export const onAwsInput = (el) => !!FIELD[el.id];
 export function onAwsChange(el) {
-  const p = currentProject(), st = now(); if (!p) return false;
+  const p = currentProject(), st = now(); if (!p || drawing) return false;
   if (el.id === 'aws-log') { const l = st.open.item.logs.find((x) => x.stream === el.value); if (l) openLog(p, st, st.open, l); return true; }
   if (el.id === 'aws-show') st.show = el.value; else if (FIELD[el.id]) { p.aws[FIELD[el.id]] = el.value.trim(); saveDB(); } else return false;
   st.list.items = null; readList(p, st); return true;

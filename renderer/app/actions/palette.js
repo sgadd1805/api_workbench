@@ -107,6 +107,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
+  page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');
@@ -114,7 +115,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
   page('Rally: stories, defects and tasks', act('open-rally'), 'ticket iteration sprint backlog user story agile');
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
-  page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed');
+  page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed storage space drives slow kill');
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');

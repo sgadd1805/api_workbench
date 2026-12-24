@@ -611,17 +611,20 @@ Choose the protocol in the method dropdown.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
 - **Project commands** (the terminal icon): the shell commands, SQL queries and HTTP endpoints a project keeps in `.vscode/commands.json`,
-  `sql-commands.json` and `endpoints.json`, anywhere below its folder, by project and category, with a filter.
-  - Click an entry to see all of it. **Nothing runs by itself:** Run is a button there and in the right-click menu.
+  `sql-commands.json` and `endpoints.json`, anywhere below its folder, as cards grouped by category, with a search. Projects get a
+  heading when there is more than one.
+  - Click a card to see all of it. **Nothing runs by itself:** Run is a button there and in the right-click menu.
   - **Commands** run in the folder of their own project, in a terminal tab kept for it, with their own `shell` if they name one. Running
     one also copies it.
   - **SQL** runs on the Database page, so it can only read. `psql … -c "…"` works as well as a plain query. Commands of psql itself,
     other than `\dt`, can only be copied.
   - **Endpoints** open as a request, or are copied as curl. The token is never in the file or the copy: it stays `$AUTH_TOKEN`, which is
     `{{AUTH_TOKEN}}` in a request.
-  - **Services** lists the Spring services found by their `application.properties` or `.yml`. Load asks the running service for its API
-    documents and shows them in the Swagger viewer.
-  - **+**, Edit and Delete change one entry and leave the rest of the file as it was, comments included. If the file changed in the meantime,
+  - **Swagger** shows the operations of your running services, by tag. **Refresh from running service** asks the Spring services found by
+    their `application.properties` or `.yml` for their API documents; when there is none it asks for an address (also under **⋯**).
+    An operation opens as a request, copies as curl, or shows in the Swagger viewer. What was read last stays when a service is down.
+  - **+ Add command**, **+ Add query**, **⋯ → Add an endpoint**, Edit and Delete (right-click a card) change one entry and leave the rest
+    of the file as it was, comments included. If the file changed in the meantime,
     nothing is written.
 
   ```json
@@ -699,20 +702,33 @@ Choose the protocol in the method dropdown.
   - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
     and, if you like, every file's diff and the discussion.
   - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 3 MB). One that is running is read again every 10 seconds.
-- **AWS Batch** (Project menu → *AWS Batch…*, or ⌘K): the jobs of a queue, their status, and their logs from CloudWatch. The app only reads: it can't
+- **AWS Batch** (its icon in the left bar, or ⌘K → *AWS Batch*): the jobs of a queue, their status, and their logs from CloudWatch. The app only reads: it can't
   submit, change or cancel a job.
   - **Sign in** with temporary credentials: paste the access key, secret key and session token in any form AWS gives them. They stay in memory
-    until you sign out, they expire or the app closes, and are never saved. When they expire, the page says so and asks for new ones. A profile
-    from your `~/.aws` files or the `AWS_…` environment variables work too; a profile with single sign-on or a role needs the AWS command line, version 2.
+    until you sign out, they expire or the app closes, and are never saved. When they expire, the page says so and asks for new ones. The `AWS_…`
+    environment variables the app was started with work too.
+  - **Or use your local AWS config:** the page lists the profiles in your `~/.aws` files, and one click uses one. *My AWS files are in another
+    folder…* reads them from elsewhere. A profile with single sign-on or a role needs the AWS command line, version 2; when single sign-on has
+    expired, a button signs in again in your browser. A profile's `endpoint_url`, such as LocalStack's, is used.
   - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
   - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
     log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
   - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
+- **CloudWatch logs** (its icon in the left bar, or ⌘K → *CloudWatch logs*): any log group, not only those of Batch jobs, with the same AWS sign-in. Read-only too.
+  - **Find** log groups by a part of their name, and keep the ones you use at the top of the project's list.
+  - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
+    are read every 10 seconds while the page is open; untick *Follow* to stop. *Save…* writes what is shown to a file.
+  - Your role needs `logs:FilterLogEvents`, and `logs:DescribeLogGroups` to list the groups; without that one, type a group's full name.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
   - The **page** charts all four over 2 minutes, 15 minutes or an hour (point at a line for the reading), and lists each task and terminal
     with everything it started: processor, memory, processes and running time, with a button to stop it. Click a heading to sort.
+  - **Storage** shows each drive in or plugged into this computer: how full it is and what is free. Network drives are left out.
+  - **Longest and busiest processes** lists yours, or all, by processor now, processor time so far, running time or memory, each with the
+    command that ends it, to copy into a terminal: `kill` (or `kill -9` for one that doesn't react) on macOS and Linux, `taskkill` on Windows.
+    The app doesn't end them itself. What the system can't do without has no command. Another user's needs `sudo`, or on Windows a
+    terminal run as administrator. Passwords and tokens in the command lines shown are left out.
   - Readings are taken every 5 seconds for the status bar and every 2 while the page is open, and only while one of them is shown. They stay in
     memory and are gone when the app closes. On Windows, a PowerShell process in the background takes them.
 - **Audio** (its icon in the left bar, or ⌘K → *Audio*): record meetings, record from the microphone, and send text as sound.
@@ -905,7 +921,7 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
-  aws.js                Reading AWS Batch jobs and CloudWatch logs: credentials in memory, signed requests
+  aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
