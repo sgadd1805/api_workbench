@@ -1136,11 +1136,12 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .lh-file { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 900px; padding: 5px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; text-align: left; cursor: pointer; } .lh-file .item-name { flex: 1; }
 #set-history-days { flex: none; width: auto; }
 /* ---- Project commands (views/commands.js) */
-.side-commands { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.side-view-body.side-commands { display: flex; flex-direction: column; overflow: visible; padding: 0; } /* .cmd-list scrolls; the ⋯ button sits above, on the title's line */
 .side-view-head:has(+ .side-commands) { padding: 10px 12px 2px; border: 0; font-size: 15px; text-transform: capitalize; }
 .cmd-top { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px; } .cmd-top .btn-primary { width: 100%; padding: 6px 10px; } .cmd-top .btn-primary:disabled { opacity: 0.6; cursor: default; }
-.cmd-tabs { display: flex; align-items: flex-end; border-bottom: 1px solid var(--border); } .cmd-tabs .row-btn { margin: 0 0 3px auto; }
-.cmd-tabs [role=tab] { margin-bottom: -1px; padding: 5px 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.cmd-tabs { position: relative; border-bottom: 1px solid var(--border); } .cmd-tabs .row-btn { position: absolute; right: 0; bottom: calc(100% + 6px); } /* on the title's line */
+.cmd-tabs [role=tablist] { display: flex; justify-content: space-between; max-width: 270px; }
+.cmd-tabs [role=tab] { margin-bottom: -1px; padding: 5px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .cmd-tabs [role=tab]:hover { color: var(--text); } .cmd-tabs [role=tab].on { border-bottom-color: var(--accent); color: var(--text); }
 .cmd-list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; } .cmd-list > .gp-pad { padding: 4px 0; }
 .cmd-project { display: flex; align-items: center; gap: 5px; width: 100%; min-height: 26px; margin-top: 6px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
@@ -1151,7 +1152,7 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .cmd-item { margin: 0 0 6px 10px; border: 1px solid color-mix(in srgb, var(--text) 28%, transparent); border-radius: 3px; } .cmd-item:is(:hover, :focus-within) { border-color: var(--accent); }
 .cmd-row { display: block; width: 100%; padding: 7px 9px; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .cmd-row b, .cmd-row .cmd-about { display: block; } .cmd-row .cmd-about { margin-top: 3px; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
-.cmd-row code.cmd-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-row code.cmd-about { padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmd-kind { display: inline-block; margin-top: 4px; padding: 0 7px; border-radius: 9px; background: var(--hover-3); font-size: 10px; font-weight: 600; line-height: 16px; text-transform: uppercase; }
 .cmd-kind.method-tag { min-width: 0; } .cmd-item.deprecated b { text-decoration: line-through; }
 .cmd-empty { padding: 14px; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); border-radius: 3px; text-align: center; line-height: 1.5; } .cmd-empty .hint { display: block; margin-top: 4px; }
