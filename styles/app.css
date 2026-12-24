@@ -1200,3 +1200,6 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 /* ---- Stored data (views/space.js) */
 .space-head { display: flex; align-items: center; gap: 10px; max-width: 900px; margin-top: 14px; } .space-head .grow { flex: 1; }
 .space-table { width: 100%; max-width: 900px; margin: 6px 0 10px; border-collapse: collapse; } .space-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; } .space-size { width: 90px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .space-end { width: 150px; text-align: right; white-space: nowrap; }
+/* In a narrow tab the list goes above what is open. */
+.aws-page { container-type: inline-size; }
+@container (max-width: 640px) { .aws-page .gp-layout.bc-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 5fr); } .aws-page .gp-side.bc-list { border-right: 0; border-bottom: 1px solid var(--border); } }
