@@ -20,11 +20,14 @@ const choose = (id) => { if (W.id !== id) Object.assign(W, { id, at: null, filte
 
 function openViewer() { if (!viewOpen('swagger')) showView('swagger'); if (!showing('swagger')) setPage('swagger'); }
 
-// Reads a document again, or for the first time. One the project already has is read into the project.
-export async function openDoc(source) {
+// Reads a document again, or for the first time. One the project already has is read into the project. → its metadata, or null
+export function readDoc(source, failed) {
   DB.settings.apiDocs ||= [];
   const p = currentProject(), mine = p?.specs.some((s) => s.source.location === source.location);
-  const meta = await attachSpec(mine ? p : { specs: DB.settings.apiDocs }, source); if (!meta) return;
+  return attachSpec(mine ? p : { specs: DB.settings.apiDocs }, source, failed);
+}
+export async function openDoc(source) {
+  const meta = await readDoc(source); if (!meta) return;
   choose(meta.id); openViewer(); renderPage('swagger');
   const el = pageEl('swagger'); if (el) el.scrollTop = 0;
 }
@@ -37,8 +40,8 @@ function toggle(key, open = !W.open.has(key)) {
   const all = pageEl('swagger')?.querySelector('[data-action="swagger-all"]'); if (all) all.textContent = W.open.size ? 'Close all' : 'Open all';
 }
 
-function requestOf(key) {
-  const p = currentProject(), meta = currentDoc(), op = meta && specAnalysis(meta.id)?.byKey.get(key); if (!op) return;
+export function requestOf(key, meta = currentDoc()) {
+  const p = currentProject(), op = meta && specAnalysis(meta.id)?.byKey.get(key); if (!op) return;
   if (!p) return notify('Create or select a project first: a request belongs to one', 'error');
   const had = allRequests(p).find((r) => r.spec?.specId === meta.id && r.spec.opKey === key);
   const r = had || requestForOperation(p, meta, op);
@@ -47,21 +50,30 @@ function requestOf(key) {
   notify(had ? 'Opened the request this project already has for it' : `Made a request in ${p.name}. It goes to {{baseUrl}}${base ? `, which is ${base}` : ''}.`, 'info', 7000);
 }
 
+export function copyCurl(key, meta = currentDoc()) {
+  const a = meta && specAnalysis(meta.id), op = a?.byKey.get(key); if (!op) return;
+  copyText(operationCurl(a, op, serversOf(a, meta.source)[0])); notify(`Copied as curl${signIn(a, op).length ? '. It reads the token from $AUTH_TOKEN.' : ''}`);
+}
+// Asks for a document's address.
+export function askAddress(then) {
+  const vars = activeVars(currentProject());
+  openModal({ title: 'Open a Swagger or OpenAPI address', ok: 'Open', hint: 'The address of the document itself (JSON or YAML), not of the Swagger UI page. Spring serves it at /v3/api-docs or /v2/api-docs. {{variables}} from the active environment work.',
+    fields: [{ key: 'url', label: 'Address', value: vars.baseUrl ? '{{baseUrl}}/v3/api-docs' : 'http://localhost:8080/v3/api-docs' }],
+    onOk: (v) => {
+      const location = resolve(v.url.trim(), activeVars(currentProject()));
+      if (!/^https?:\/\//i.test(location)) return notify('Enter an http(s) address', 'error');
+      then(location);
+    } });
+}
+// Shows one operation on the viewer's page.
+export function showOperation(key, meta) { choose(meta.id); openViewer(); renderPage('swagger'); swaggerActions['swagger-go']({ key }); }
+
 export const swaggerActions = {
   'open-swagger'() { setPage('swagger'); },
   'swagger-icon'() { const open = viewOpen('swagger'); showView('swagger', { toggle: true }); if (!open && !showing('swagger')) setPage('swagger'); },
   'swagger-view'(d) { choose(d.id); openViewer(); renderPage('swagger'); },
   async 'swagger-file'() { const location = await api.specsPickFile(); if (location) openDoc({ type: 'file', location }); },
-  'swagger-url'() {
-    const vars = activeVars(currentProject());
-    openModal({ title: 'Open a Swagger or OpenAPI address', ok: 'Open', hint: 'The address of the document itself (JSON or YAML), not of the Swagger UI page. Spring serves it at /v3/api-docs or /v2/api-docs. {{variables}} from the active environment work.',
-      fields: [{ key: 'url', label: 'Address', value: vars.baseUrl ? '{{baseUrl}}/v3/api-docs' : 'http://localhost:8080/v3/api-docs' }],
-      onOk: (v) => {
-        const location = resolve(v.url.trim(), activeVars(currentProject()));
-        if (!/^https?:\/\//i.test(location)) return notify('Enter an http(s) address', 'error');
-        openDoc({ type: 'url', location });
-      } });
-  },
+  'swagger-url'() { askAddress((location) => openDoc({ type: 'url', location })); },
   async 'swagger-reload'() { const meta = currentDoc(); if (!meta) return; forgetSpec(meta.id); const { project, opened } = docList(); if (await attachSpec({ specs: project.includes(meta) ? project : opened }, meta.source)) notify(`Read ${meta.title} again`); renderPage('swagger'); },
   'swagger-toggle'(d) { toggle(d.key); W.at = d.key; const list = $('sw-list'); if (list) list.innerHTML = swaggerListHtml(); },
   'swagger-go'(d) {
@@ -75,10 +87,7 @@ export const swaggerActions = {
     if (W.open.size) W.open.clear(); else for (const key of [...a.byKey.keys(), ...schemasLike(a).map((s) => schemaKey(s.name))]) W.open.add(key);
     renderPage('swagger');
   },
-  'swagger-curl'(d) {
-    const meta = currentDoc(), a = meta && specAnalysis(meta.id), op = a?.byKey.get(d.key); if (!op) return;
-    copyText(operationCurl(a, op, serversOf(a, meta.source)[0])); notify(`Copied as curl${signIn(a, op).length ? '. It reads the token from $AUTH_TOKEN.' : ''}`);
-  },
+  'swagger-curl'(d) { copyCurl(d.key); },
   'swagger-request'(d) { requestOf(d.key); },
   'swagger-menu'(_d, el) {
     const meta = currentDoc(), p = currentProject(), { opened } = docList(), only = opened.includes(meta);
