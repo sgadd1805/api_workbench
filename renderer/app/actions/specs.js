@@ -14,14 +14,14 @@ import { openReq, setPage } from './core.js';
 const api = window.electronAPI;
 
 // Reads a spec from a file path or URL and attaches it (or refreshes the one already attached from
-// the same place). → the spec's metadata, or null on failure.
-export async function attachSpec(p, source) {
+// the same place). → the spec's metadata, or null on failure, which failed() is told.
+export async function attachSpec(p, source, failed = (text) => notify(text, 'error', 9000)) {
   const res = await api.specsRead(source.location);
-  if (!res.ok) { notify(/^fetch failed/.test(res.error) ? `Nothing answers at ${source.location}. Is the service running?` : `Could not read ${source.location}: ${res.error}`, 'error', 9000); return null; }
+  if (!res.ok) { failed(/^fetch failed/.test(res.error) ? `Nothing answers at ${source.location}. Is the service running?` : `Could not read ${source.location}: ${res.error}`); return null; }
   const existing = p.specs.find((s) => s.source.location === source.location);
   const id = existing?.id || uid();
   const saved = await api.specStoreSave(id, res.doc);
-  if (!saved.ok) { notify('Could not store the spec: ' + saved.error, 'error'); return null; }
+  if (!saved.ok) { failed('Could not store the spec: ' + saved.error); return null; }
   cacheSpec(id, res.doc);
   const meta = { id, title: res.title, version: res.version, specVersion: res.specVersion, operationCount: res.operationCount, source, importedAt: Date.now() };
   if (existing) Object.assign(existing, meta); else p.specs.push(meta);

@@ -7,16 +7,16 @@ import { DB, S, saveDB, currentProject, allRequests, newReq, addRequest, viewOpe
 import { activeVars, resolve } from '../vars.js';
 import { onePath, baseName } from '../files.js';
 import { changeEntry, entryFrom } from '../commandfile.js';
-import { FILE_OF, foldersNow, take, grouped, entryAt, sqlOf, curlFor, endpointUrl, requestFrom, headerLines, headersFrom, secretIn } from '../projectcommands.js';
+import { FILE_OF, foldersNow, take, grouped, entryAt, docSources, sqlOf, curlFor, endpointUrl, requestFrom, headerLines, headersFrom, secretIn } from '../projectcommands.js';
 import { renderSideView } from '../views/index.js';
-import { renderCommandList } from '../views/commands.js';
+import { renderCommandList, groupKeys, operationAt } from '../views/commands.js';
 import { runIn } from '../terminal.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { openReq } from './core.js';
 import { openPanel } from './panel.js';
 import { openFile } from './files.js';
-import { openDoc } from './swagger.js';
+import { readDoc, requestOf, copyCurl, askAddress, showOperation } from './swagger.js';
 import { runQuery } from './database.js';
 
 const C = S.commands, api = window.electronAPI;
@@ -24,12 +24,12 @@ const C = S.commands, api = window.electronAPI;
 let asked = 0;
 export async function loadCommands() {
   const folders = foldersNow(), mine = ++asked, key = folders.join('\n');
-  if (C.key !== key) Object.assign(C, { key, loaded: false, error: '', files: [], services: [], problems: [], more: false });
+  if (C.key !== key) Object.assign(C, { key, loaded: false, error: '', files: [], services: [], problems: [], more: false, unread: new Map() });
   if (!folders.length) return;
   const r = await api.projectCommands(folders); if (mine !== asked) return;
   if (r.ok) Object.assign(C, take(r, folders), { loaded: true, more: r.more, error: '' }); else C.error = r.error;
   // Entries are known by their place in the file: one that was open stays so only while it's the same one.
-  for (const k of [...C.open.keys()]) if (!C.services.some((s) => s.path === k)) { const at = entryAt(k); if (!at || at.entry.name !== C.open.get(k)) C.open.delete(k); }
+  for (const k of [...C.open.keys()]) if (!operationAt(k)) { const at = entryAt(k); if (!at || at.entry.name !== C.open.get(k)) C.open.delete(k); }
   renderCommandList();
 }
 // Another project was chosen: its own commands.
@@ -62,6 +62,20 @@ function request({ entry }) {
 const textOf = ({ file, entry }) => (file.kind === 'endpoints'
   ? curlFor({ method: entry.method, url: resolve(endpointUrl(entry), activeVars(currentProject())), headers: entry.headers, body: entry.payload, token: !!entry.scope }) : entry.command);
 function copy(at) { copyText(textOf(at)); notify(at.file.kind === 'endpoints' ? 'Copied as curl. It reads the token from $AUTH_TOKEN.' : 'Copied'); }
+
+// ---- the API documents of the running services
+// Asks every service found for its document, or the address entered by hand. Only on a click.
+async function refresh() {
+  const from = docSources(); if (C.reading) return;
+  if (!from.length) return askDocs();
+  C.reading = true; C.unread = new Map(); renderSideView();
+  const unread = C.unread;
+  try { await Promise.all(from.map(({ location }) => readDoc({ type: 'url', location }, (why) => unread.set(location, why)))); } finally { C.reading = false; renderSideView(); }
+}
+function askDocs() {
+  const p = currentProject(); if (!p) return notify('Create or select a project first', 'error');
+  askAddress((location) => { p.docsUrl = location; saveDB(); refresh(); });
+}
 
 // ---- changing a file
 // Writes one change, unless the file is no longer the one that was read.
@@ -112,9 +126,10 @@ function form(at, again = null, remark = '') {
       } else Object.assign(values, { command: v.command.trim(), shell: v.shell.trim() });
       const entry = entryFrom(at?.entry.raw || {}, values);
       if (at) return change(at.file.path, at.file.seen, (text) => changeEntry(text, at.entry.index, entry), `Saved ${entry.name}`);
-      const dir = v.dir || dirs[0], file = fileIn(dir), broken = C.problems.find((p) => p.dir === dir && p.kind === kind);
+      const dir = v.dir || dirs[0], file = fileIn(dir), path = file?.path || onePath(joinPath(dir, `.vscode/${name}`)), broken = C.problems.find((p) => p.dir === dir && p.kind === kind);
       if (!file && broken) return notify(`${name} in ${broken.project} has to be put right first: ${broken.why}`, 'error', 8000);
-      return change(file?.path || onePath(joinPath(dir, `.vscode/${name}`)), file?.seen || null, (text) => changeEntry(text, null, entry), `Added ${entry.name}`);
+      C.unfolded.add(`${path}\n${values.category || 'Other'}`); C.shut.delete(path); // so the new entry is in sight
+      return change(path, file?.seen || null, (text) => changeEntry(text, null, entry), `Added ${entry.name}`);
     } });
 }
 function remove(at) {
@@ -132,17 +147,24 @@ function entryMenu(key, where) {
 }
 
 const withEntry = (fn) => (d) => { const at = entryAt(d.key); if (at) return fn(at); };
+const withOperation = (fn) => (d) => { const at = operationAt(d.key); if (at) return fn(at.op.key, at.meta); };
+const turn = (set, key) => { if (set.has(key)) set.delete(key); else set.add(key); renderCommandList(); };
 export const commandActions = {
   'cmd-tab'(d) { C.tab = d.tab; renderSideView(); },
   'cmd-open'(d) { if (C.open.has(d.key)) C.open.delete(d.key); else C.open.set(d.key, entryAt(d.key)?.entry.name); renderCommandList(); document.querySelector(`.cmd-row[data-key="${CSS.escape(d.key)}"]`)?.focus({ preventScroll: true }); },
-  'cmd-fold'(d) { if (C.shut.has(d.key)) C.shut.delete(d.key); else C.shut.add(d.key); renderCommandList(); },
+  'cmd-fold'(d) { turn(C.shut, d.key); },
+  'cmd-group'(d) { turn(C.unfolded, d.key); },
   'cmd-run': withEntry(run), 'cmd-query': withEntry(query), 'cmd-request': withEntry(request), 'cmd-copy': withEntry(copy),
   'cmd-add'() { form(null); },
   'cmd-open-file'(d) { openFile(onePath(d.path), { keep: true }); },
-  'cmd-load'(d) { const s = C.services.find((x) => x.path === d.key); if (s?.docs) return openDoc({ type: 'url', location: s.docs }); },
+  'cmd-refresh'() { return refresh(); },
+  'cmd-op-request': withOperation(requestOf), 'cmd-op-curl': withOperation(copyCurl), 'cmd-op-show': withOperation(showOperation),
   'cmd-more'(_d, el) {
-    const shown = grouped(C.tab).map((f) => f.path);
-    openMenu([{ label: 'Look again', run: () => loadCommands() }, { label: 'Close all projects', disabled: !shown.length, run: () => { for (const p of shown) C.shut.add(p); renderCommandList(); } }, { label: 'Open all', disabled: !C.shut.size, run: () => { C.shut.clear(); renderCommandList(); } }, { sep: true },
+    const groups = groupKeys(), p = currentProject(), files = grouped(C.tab).map((f) => f.path);
+    openMenu([...(C.tab === 'endpoints' ? [{ label: 'Add an endpoint…', run: () => form(null) }, { sep: true }] : []),
+      ...(C.tab === 'swagger' ? [{ label: 'Read from an address…', run: askDocs }, ...(p?.docsUrl ? [{ label: 'Forget the address', hint: p.docsUrl, run: () => { delete p.docsUrl; saveDB(); renderCommandList(); } }] : []), { sep: true }] : []),
+      { label: 'Look again', run: () => loadCommands() }, { label: 'Open all groups', disabled: !groups.length, run: () => { for (const k of groups) C.unfolded.add(k); for (const f of files) C.shut.delete(f); renderCommandList(); } },
+      { label: 'Close all groups', disabled: !groups.some((k) => C.unfolded.has(k)), run: () => { for (const k of groups) C.unfolded.delete(k); renderCommandList(); } }, { sep: true },
       { label: `${DB.settings.commandsAll ? '✓ ' : ''}Show every project in this app`, run: () => { DB.settings.commandsAll = !DB.settings.commandsAll; saveDB(); loadCommands(); renderSideView(); } }], el);
   },
 };

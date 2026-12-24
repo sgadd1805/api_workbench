@@ -13,10 +13,11 @@ globalThis.window = { electronAPI: new Proxy({ storageSet: noop }, { get: (t, k)
 globalThis.navigator ||= { platform: 'Linux' };
 const { find, serviceOf, createWatch } = createRequire(import.meta.url)('../main/projectcommands.js');
 const { readEntries, changeEntry, entryFrom } = await import('../renderer/app/commandfile.js');
-const { take, grouped, entryAt, keyOf, sqlOf, curlFor, requestFrom, headersFrom, headerLines, secretIn, operationCurl } = await import('../renderer/app/projectcommands.js');
+const { take, grouped, entryAt, docSources, keyOf, sqlOf, curlFor, requestFrom, headersFrom, headerLines, secretIn, operationCurl } = await import('../renderer/app/projectcommands.js');
 const { S } = await import('../renderer/app/store.js');
 const { analyzeSpec } = await import('../renderer/app/openapi/spec.js');
-const { commandsHtml } = await import('../renderer/app/views/commands.js');
+const { commandsHtml, operationAt } = await import('../renderer/app/views/commands.js');
+const { cacheSpec } = await import('../renderer/app/openapi/registry.js');
 const { DB, addProject, normalizeDB } = await import('../renderer/app/store.js');
 
 function tree(t, files) {
@@ -107,5 +108,27 @@ test('the view escapes what a file says', () => {
   const p = addProject('Shop'); p.codeFolder = '/x'; S.projectId = p.id;
   const file = (kind, e) => ({ path: `/x/.vscode/${kind}`, dir: '/x', kind, project: 'x', where: '', seen: {}, entries: readEntries(JSON.stringify([e]), kind).entries });
   Object.assign(S.commands, { loaded: true, problems: [], services: [], files: [file('commands', { name: '<b>n</b>', command: '<img src=x>', category: '"><i>', shell: '<u>' }), file('endpoints', { name: 'e', url: '/<s>', scope: '<s>', headers: { a: '<s>' } })], open: new Map([['/x/.vscode/commands#0', ''], ['/x/.vscode/endpoints#0', '']]) });
-  for (const tab of ['commands', 'endpoints']) { S.commands.tab = tab; assert.ok(!/<(b>n|img|i>|u>|s>)/.test(commandsHtml())); }
+  for (const f of S.commands.files) S.commands.unfolded.add(`${f.path}\n${f.entries[0].category}`);
+  for (const tab of ['commands', 'endpoints']) { S.commands.tab = tab; assert.match(commandsHtml(), /cmd-body/); assert.ok(!/<(b>n|img|i>|u>|s>)/.test(commandsHtml())); }
+});
+
+test('groups start closed, a search opens them, and a project is named only beside another', () => {
+  const file = (dir) => ({ path: `/x/${dir}/.vscode/commands.json`, dir: `/x/${dir}`, kind: 'commands', project: dir, where: '', seen: {}, entries: readEntries('[{"name":"Build","command":"make","category":"Dev","shell":"bash"}]', 'commands').entries });
+  Object.assign(S.commands, { tab: 'commands', filter: '', files: [file('orders')], open: new Map(), unfolded: new Set() });
+  assert.match(commandsHtml(), />Dev</); assert.doesNotMatch(commandsHtml(), /cmd-item|cmd-project/);
+  S.commands.filter = 'build'; assert.match(commandsHtml(), /<b>Build<\/b><span class="cmd-kind">bash</); S.commands.filter = '';
+  S.commands.files.push(file('billing')); assert.equal(commandsHtml().match(/class="cmd-project"/g).length, 2);
+});
+
+test('the Swagger tab: whom it asks, and the operations of what was read', () => {
+  const docs = 'http://localhost:8080/v3/api-docs', p = DB.projects[0];
+  Object.assign(S.commands, { tab: 'swagger', filter: '', services: [{ path: '/x/a', project: 'orders', docs }, { path: '/x/b', project: 'billing', docs }, { path: '/x/c', project: 'odd', why: 'It takes a different port at each start' }], unread: new Map([[docs, 'Nothing <answers>']]) });
+  assert.deepEqual(docSources(), [{ name: 'orders, billing', location: docs, meta: null }]);
+  assert.match(commandsHtml(), /Nothing &lt;answers&gt;/); assert.match(commandsHtml(), /Nothing fetched yet/); assert.match(commandsHtml(), /odd: It takes a different port/);
+  cacheSpec('d1', { openapi: '3.0.0', info: {}, paths: { '/o': { get: { tags: ['<b>'], summary: '<i>', responses: {} } } } });
+  DB.settings.apiDocs = [{ id: 'd1', title: 'Orders', source: { type: 'url', location: docs }, importedAt: 0 }];
+  S.commands.unfolded.add('d1\n<b>'); S.commands.open.set('d1\nGET /o', '');
+  const html = commandsHtml(); assert.match(html, /data-action="cmd-op-request" data-key="d1\nGET \/o"/); assert.match(html, /Below is what it said/); assert.doesNotMatch(html, /<i>|<b><b>/);
+  assert.equal(operationAt('d1\nGET /o').op.path, '/o'); assert.equal(operationAt('/x/.vscode/commands.json#0'), null);
+  p.docsUrl = 'https://localhost:9/docs'; assert.equal(docSources()[1].name, 'localhost:9/docs');
 });
