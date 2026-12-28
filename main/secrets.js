@@ -129,8 +129,21 @@ function redactFields(s, field, value, hide) {
 const JSON_FIELD = new RegExp(`(?<q>\\\\?["'])(?<name>${NAME})\\k<q>\\s*:\\s*`, 'g');
 const JSON_VALUE = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,}\]\s]+)/;
 const ESCAPED_JSON_VALUE = /^\\"(?:(?!\\").)*\\"/; // inside a JSON string: {\"password\":\"x\"}
-const INLINE_FIELD = new RegExp(`(?:^|[^\\w.-])(?<name>${NAME})(?:\\s*=\\s*|:\\s*)`, 'g');
+const INLINE_FIELD = new RegExp(`(?<![\\w.-])(?<name>${NAME})(?:\\s*=\\s*|:\\s*)`, 'g');
 const INLINE_VALUE = /^(["']?)((?:Bearer|Basic|Digest|Token)\s+)?([^\s&;,"'<>)}\]\\]+)\1/i; // the auth scheme is kept
+
+// YAML: what is indented below a secret-named key that has no value on its own line, or begins a block (| or >). The number of lines stays.
+const OPENS = new RegExp(`^([^\\S\\n]*)(?:-[^\\S\\n]+)?["']?(${NAME})["']?[^\\S\\n]*:(?:[^\\S\\n]+[|>][-+\\d]*)?[^\\S\\n]*$`);
+function redactBlocks(s) {
+  let deeper = -1; // the indentation of the key whose lines these are
+  return s.split('\n').map((l) => {
+    if (!l.trim()) return l;
+    const lead = /^\s*/.exec(l)[0];
+    if (deeper >= 0 && lead.length > deeper) return lead + HIDDEN;
+    const m = OPENS.exec(l); deeper = m && isSecretName(m[2]) ? lead.length : -1;
+    return l;
+  }).join('\n');
+}
 
 // text with credentials replaced by [REDACTED]:
 // - every known secret value (from secretValues, test-account passwords, cached tokens; 4+ characters);
@@ -150,9 +163,11 @@ function redactText(text, known = []) {
   // "name": "value" / 'name': value (null and "" are kept: they hold nothing)
   s = redactFields(s, JSON_FIELD, (m) => (m.groups.q.length > 1 ? ESCAPED_JSON_VALUE : JSON_VALUE),
     (v, m) => (v[0] === 'null' || v[0] === '""' ? v[0] : m.groups.q.length > 1 ? `\\"${HIDDEN}\\"` : `"${HIDDEN}"`));
+  // What is indented below a secret-named key without a value of its own, or with a YAML block (| or >). It keeps its number of lines.
+  s = redactBlocks(s);
   // A whole line that is `Name: value` (headers, YAML, .properties) — the rest of the line.
-  s = s.replace(new RegExp(`^(\\s*-?\\s*)(${NAME})(\\s*[:=]\\s*)(\\S.*)$`, 'gm'),
-    (m, lead, name, sep, v) => (isSecretName(name) && !v.startsWith(HIDDEN) && !/^[{[]\s*$/.test(v) ? lead + name + sep + HIDDEN : m));
+  s = s.replace(new RegExp(`^([^\\S\\n]*(?:-[^\\S\\n]*)?)(${NAME})([^\\S\\n]*[:=][^\\S\\n]*)(\\S.*)$`, 'gm'),
+    (m, lead, name, sep, v) => (isSecretName(name) && !v.startsWith(HIDDEN) && !/^(?:[{[]|[|>][-+\d]*)\s*$/.test(v) ? lead + name + sep + HIDDEN : m));
   // name=value / name: value inside a line (query strings, form bodies, log messages, HTML attributes).
   s = redactFields(s, INLINE_FIELD, () => INLINE_VALUE, (v) => v[1] + (v[2] || '') + HIDDEN + v[1]);
   // <input type="password" value="x"> and <input name="csrf_token" value="x">

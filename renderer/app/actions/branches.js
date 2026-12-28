@@ -5,6 +5,7 @@ import { showing } from '../groups.js';
 import { gitPage } from '../gitpage.js';
 import { branchState, sideOf, sideKey, firstSides, exists, filesShown } from '../branches.js';
 import { parsePatch } from '../gitpatch.js';
+import { reviewOf } from '../review.js';
 import { comparisonMd, fileNameOf } from '../reviewmd.js';
 import { copyOf } from '../copies.js';
 import { baseName } from '../files.js';
@@ -21,7 +22,9 @@ const now = () => branchState(currentProject()?.codeFolder || '');
 const api = (op, opts) => window.electronAPI.gitRepo(op, opts);
 const wanted = () => showing('branches') || viewOpen('branches');
 const side = (s) => ({ folder: s.folder, ref: { kind: s.kind, name: s.name } });
+export const sideArgs = side;
 
+export { rerender as rerenderBranches, openFile as openBranchFile };
 function rerender() { const el = pageEl('branches'); if (el) keepingPlace(el, () => renderPage('branches')); else renderPage('branches'); }
 
 // Reads the branches, then compares the chosen two. quiet: only if one of the two has moved.
@@ -60,6 +63,7 @@ const diffEl = () => pageEl('branches')?.querySelector('.gp-diff');
 // start: which change to show first, 'first' or 'last'
 async function openFile(st, f, { keep = false, start = 'first' } = {}) {
   const d = { file: f.path, from: f.from || '', area: 'commit', patch: null, text: null, truncated: false, error: '', start };
+  if (!keep && st.reviews) reviewOf(st).view = 'notes';
   if (keep) Object.assign(d, { patch: st.diff.patch, start: '', change: st.diff.change, changes: st.diff.changes });
   st.diff = d; rerender();
   const r = await api('compareFile', { folder: st.folder, a: side(st.a), b: side(st.b), from: st.result.from, to: st.result.to, file: f.path, was: f.from || '', spaces: st.spaces });

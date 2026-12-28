@@ -196,9 +196,14 @@ async function loadSetup() {
   if (m.ok) claudePage.models = m.models;
   Object.assign(claudePage, a.ok ? { profiles: a.profiles, files: a.files } : { profiles: [] }); drawPage();
 }
-function openSetup() { claudePage.setup = true; claudePage.past = null; setPage('claude'); return loadSetup(); }
+export function openSetup() { claudePage.setup = true; claudePage.past = null; setPage('claude'); return loadSetup(); }
 const openPage = () => { setPage('claude'); if (!chatOn()) return Promise.all([loadSetup(), loadList()]); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
 function newPageChat(given, placeId = currentProject()?.id || null) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; claudePage.past = null; return s; }
+// A new topic that knows something from another page. given: [{ key: one of TITLES, text }], without secrets.
+export function topicAbout({ title, placeId, given }) {
+  if (!chatOn()) return openSetup();
+  const s = newPageChat(given, placeId); s.talk.chat.title = title.slice(0, 80); front(); drawPage(); focusBox(s); return loadList();
+}
 function front() { claudePage.setup = false; claudePage.past = null; if (!showing('claude')) setPage('claude'); }
 async function check() {
   Object.assign(claudePage, { checking: true, steps: null }); drawPage();

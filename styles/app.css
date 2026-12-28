@@ -932,6 +932,17 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .bc-commit { padding: 5px 10px; border-bottom: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
 .bc-title { font-family: monospace; font-size: 12px; overflow-wrap: anywhere; }
 .bc-about { min-height: 18px; margin-bottom: 8px; }
+/* Claude's review of the changes: the strip above the diff, and its notes between the lines */
+.rv-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.rv-bar > .icon { flex: none; color: var(--accent); } .rv-bar.rv-failed > .icon { color: var(--warning); }
+.rv-bar > .grow { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; } .rv-bar .hint { margin-top: 2px; }
+.rv-foot { flex: none; padding: 0 14px 7px; border-top: 1px solid var(--border); }
+.rv-count { flex: none; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; }
+.rv-note { display: flex; flex-direction: column; gap: 8px; margin: 6px 14px 8px 56px; padding: 9px 12px; border: 1px solid var(--border); border-left: 3px solid var(--text-muted); border-radius: 5px; background: var(--panel-bg); font: 13px/1.45 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; }
+.rv-note.rv-high { border-left-color: var(--error); } .rv-note.rv-medium { border-left-color: var(--warning); } .rv-note:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rv-level { margin-right: 4px; font-size: 11.5px; color: var(--text-muted); }
+.rv-fix { padding: 4px 0; border: 1px solid var(--border); border-radius: 4px; background: var(--term-bg); overflow: auto; }
+.rv-sent { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; } .rv-sent > * { flex: none; } .rv-sent h4 { margin: 0; } .rv-sent pre { max-height: 360px; margin: 0; padding: 8px 10px; overflow: auto; background: var(--term-bg); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Worktrees and other clones */
 .gp-branch:hover { background: var(--hover-3); }
 .gp-where { padding: 4px 6px; border-bottom: 1px solid var(--border); }

@@ -54,15 +54,15 @@ async function compareFile({ folder, a, b, from, to, file, was = '', spaces = tr
 }
 
 // The patches of many files at once, for writing them out. files: [{ path, from }]. A file's patch stops at `each`
-// characters, and once `all` characters are reached the files after it are left out.
+// characters, and once `all` characters are reached the files after it are left out. around: unchanged lines beside each change.
 // → { patches: [{ text, truncated } | { left: true }] }, in the order of files
-async function comparePatches({ folder, a, b, from, to, files, spaces = true, each = 200 * 1024, all = 4 * 1024 * 1024 }) {
+async function comparePatches({ folder, a, b, from, to, files, spaces = true, each = 200 * 1024, all = 4 * 1024 * 1024, around = 3 }) {
   const top = await topOf(folder), opts = await reading(top, [a, b]);
   const [x, y] = [from, to].map((name) => refArg({ kind: 'commit', name })), patches = [];
   let size = 0;
   for (let i = 0; i < files.length; i += 8) {
     if (size >= all) { patches.push(...files.slice(i).map(() => ({ left: true }))); break; }
-    const texts = await Promise.all(files.slice(i, i + 8).map((f) => run(top, [...DIFF, ...(spaces ? [] : ['-w']), x, y, '--', f.path, ...(f.from ? [f.from] : [])], opts)));
+    const texts = await Promise.all(files.slice(i, i + 8).map((f) => run(top, [...DIFF, `-U${Math.max(0, Math.trunc(around)) || 0}`, ...(spaces ? [] : ['-w']), x, y, '--', f.path, ...(f.from ? [f.from] : [])], opts)));
     for (const text of texts) {
       if (size >= all) { patches.push({ left: true }); continue; }
       const cut = text.length > each ? text.lastIndexOf('\n', each) + 1 || each : text.length;
