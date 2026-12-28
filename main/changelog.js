@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const yaml = require('./yaml');
 
-const LIMITS = { fileBytes: 20 * 1024 * 1024, files: 20000, changes: 100000, depth: 50, source: 20000 };
+const LIMITS = { fileBytes: 20 * 1024 * 1024, files: 20000, changes: 100000, depth: 50, source: 20000, text: 1_000_000 };
 const DBMS = 'postgresql';
 
 // ---- paths
@@ -37,7 +37,7 @@ const isFolder = (f) => { try { return fs.statSync(f).isDirectory(); } catch { r
 const splitList = (s) => String(s ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
 function matchesExpression(expression, items) {
-  let text = expression.trim();
+  let text = expression.trim().replace(/\s+/g, ' ');
   if (text === ':TRUE') return true;
   if (text === ':FALSE') return false;
   while (text.includes('(')) {
@@ -45,7 +45,7 @@ function matchesExpression(expression, items) {
     if (!m) throw new Error(`Can't read the expression "${expression}"`);
     text = `${text.slice(0, m.index)} :${String(matchesExpression(m[1], items)).toUpperCase()} ${text.slice(m.index + m[0].length)}`;
   }
-  text = text.replace(/\s*,\s*/g, ' or ');
+  text = text.replace(/ ?, ?/g, ' or ');
   const or = text.split(/\s+or\s+/); if (or.length > 1) return or.some((x) => matchesExpression(x, items));
   const and = text.split(/\s+and\s+/); if (and.length > 1) return and.every((x) => matchesExpression(x, items));
   text = text.trim();
@@ -88,7 +88,12 @@ class Properties {
   }
   expand(log, text, depth = 0) {
     if (typeof text !== 'string' || !text.includes('${') || depth > 20) return text;
-    return text.replace(/\$\{([^${}]*)\}/g, (all, key) => { const v = key.startsWith(':') ? undefined : this.get(log, key.trim()); return v === undefined ? all : this.expand(log, v, depth + 1); });
+    let size = 0; // properties made of properties can grow without end
+    return text.replace(/\$\{([^${}]*)\}/g, (all, key) => {
+      const v = key.startsWith(':') ? undefined : this.get(log, key.trim()), out = v === undefined ? all : this.expand(log, v, depth + 1);
+      if ((size += out.length) > LIMITS.text) throw new Error('The changelog has properties that stand for too much text');
+      return out;
+    });
   }
 }
 const isTrue = (v, otherwise = false) => (v === undefined || v === null || v === '' ? otherwise : /^(true|yes|on)$/i.test(String(v)));

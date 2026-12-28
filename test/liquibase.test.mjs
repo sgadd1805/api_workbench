@@ -175,3 +175,12 @@ test('api-client.json both ways, the review of changes, a restored backup, and t
   assert.doesNotMatch(html, /Skipped <b>|<w>|<b>1<\/td>/);
   S.database.status = 'ran'; html = databasePageHtml(); assert.match(html, />two</); assert.doesNotMatch(html, /<td>&lt;b&gt;1/);
 });
+
+test('a changelog whose properties grow without end, or with a very long expression, is refused or read quickly', () => {
+  const at = path.join(dir, 'grow.xml'), props = Array.from({ length: 9 }, (_, i) => `<property name="p${i + 1}" value="${`\${p${i}}`.repeat(10)}"/>`).join('');
+  fs.writeFileSync(at, `<databaseChangeLog><property name="p0" value="aaaaaaaaaa"/>${props}<changeSet id="\${p9}" author="a"/></databaseChangeLog>`);
+  assert.throws(() => cl.readChangelog(at), /too much text/);
+  const from = performance.now();
+  assert.equal(cl.matchesExpression(`a${' '.repeat(100_000)}b`, ['a']), false);
+  assert.ok(performance.now() - from < 1000);
+});
