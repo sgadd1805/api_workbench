@@ -242,6 +242,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
   }
   if (pick.settings && d.settings) {
     const keep = Object.fromEntries(SESSION_SETTINGS.filter((k) => k in DB.settings).map((k) => [k, DB.settings[k]]));
+    if (d.settings.chat) d.settings.chat.on = false; // its connection is checked again on this computer
     DB.settings = { ...d.settings, ...keep };
     count('app settings');
   }

@@ -50,13 +50,7 @@ $('open-login-btn').addEventListener('click', async () => {
 });
 $('hide-login-btn').addEventListener('click', () => api.hideLoginWindow());
 $('use-session-btn').addEventListener('click', () => emit('use-login-session'));
-$('investigate-btn').addEventListener('click', async () => {
-  const btn = $('investigate-btn');
-  btn.disabled = true; btn.textContent = 'Capturing…';
-  const result = await api.investigate();
-  btn.disabled = false; btn.textContent = 'Investigate';
-  if (!result.ok) alert('Investigate failed: ' + (result.error || ''));
-});
+$('investigate-btn').addEventListener('click', () => emit('investigate'));
 
 // ---- Network capture: the login window's XHR / Fetch calls. "Network" lists them (newest first);
 // clicking one opens it in the app as a request with the response it got ('open-capture').

@@ -76,7 +76,7 @@ is a complete example that uses every section.
 - Certificate passphrases, test-account passwords and TOTP secrets are entered in the app. The file
   has no field for them, and a `passphrase` in `network` is ignored.
 - Two switches can only be turned on in the app:
-  - **AI assistance**, which sends data to Anthropic;
+  - **Claude chat**, which sends what you ask about to your company's Amazon Bedrock;
   - **letting other devices use the proxy**, which opens a port to your network.
 
   A file can't turn on either one.
@@ -114,7 +114,7 @@ is a complete example that uses every section.
 | Notes | `notes[]` | |
 | OpenTelemetry receiver | `settings.otel` | |
 | Intercepting proxy | `settings.proxy` | Allowing other devices; the local CA |
-| AI prompt contents (Settings → Privacy) | `settings.aiPrompt` | Turning AI assistance on |
+| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt` | Setting up Claude chat: AWS profile, private address, model |
 | MCP server (Claude Code, Claude Desktop …) | — | Switching it on, its token, allowing changes |
 | Theme, zoom, layout, editor wrap | `settings` | |
 | Collection runner, load test, mock server, compare | Nothing to save: chosen when you run them | |
@@ -400,7 +400,7 @@ These are app-wide and apply to every project.
 | `layout` | `{ "split": "row" \| "column", "sideOpen": true, "session": true }`. |
 | `otel` | `{ "autoStart": true, "httpPort": 4318, "grpcPort": 4317 }`: the local OpenTelemetry receiver. |
 | `proxy` | `{ "port": 8899, "decryptHttps": true, "insecureUpstream": false, "toHistory": true, "breakpoints": ["POST /api/orders"] }`. |
-| `aiPrompt` | Which sections Ask Claude and Investigate prompts include, and extra `instructions`. See Settings → Privacy. It doesn't turn AI assistance on. |
+| `aiPrompt` | What Claude chat is told about a response or the login page, and extra `instructions`. See Settings → Privacy. It doesn't turn the chat on. |
 
 ## 4. Recipes
 
@@ -547,6 +547,7 @@ The app keeps its data in its user-data folder:
 |---|---|
 | `db.json` | Projects, folders, requests, environments, features, notes, to-dos, token sources and settings, including secrets (auth tokens, passwords, cookies, secret variables, certificate passphrases), stored as `{ "$secret": … }` encrypted with the operating system's protection (Windows DPAPI, macOS Keychain, Linux keyring; Settings → Privacy). Readable by your user account only. |
 | `history.json` | The last 200 sends. Credentials are removed from headers, URLs and bodies (passwords, tokens, API keys, JWTs, and values the app holds as secrets), and bodies over 100 KB are truncated. |
+| `chats.json` | The last 50 Claude chats, with credentials removed. Readable by your user account only. |
 | `timings.json` | Each request's last 300 response times (time, status, environment id), for its response-time trend. |
 | `accounts.json` | Saved logins for the Session toolbar; passwords and TOTP secrets encrypted like `db.json`'s. Readable by your user account only. |
 | `specs/<id>.json` | Attached OpenAPI documents, bundled. `db.json` refers to them by id. |

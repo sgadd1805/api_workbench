@@ -15,6 +15,10 @@ import { viewerHtml } from './viewer.js';
 import { ignoreRulesFor } from '../snapshot.js';
 import { streamPanelHtml } from './kinds.js';
 import { isLive } from '../protocols.js';
+import { chatOn, responseKey, spotAt } from '../chats.js';
+import { cardHtml, sheetHtml } from './chat.js';
+import { keepingPlace } from './keep.js';
+import { icon } from '../../shared/icons.js';
 
 const byteSize = (s) => new TextEncoder().encode(s).length;
 const fmtSize = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
@@ -122,18 +126,20 @@ function snapshotHtml(res) {
     <textarea id="snap-ignore" rows="3" spellcheck="false">${esc((snap.ignore || []).join('\n'))}</textarea>`;
 }
 
+const claudeBtn = (label, attr) => (chatOn() ? `<button class="btn-ghost small with-icon" data-action="trace"${attr} title="Claude looks at the request, response, spec check, timing, server logs, recent commits and the last good run">${icon('chat')} ${label}</button>` : '');
+
 // slot: compare-mode column (0/1), so Copy/Trace act on that column's response rather than the active tab's.
 // resTab: which pane to show. The History tab only exists in the main panel.
 export function responseHtml(res, assertions, slot, resTab = 'body') {
   if (!res) return '<span class="hint">Send a request to see the response</span>';
+  const talk = spotAt(responseKey(res, slot, slot === 'history' ? S.history.id : S.proxy.selected)), chat = cardHtml(talk), slotAttr = slot == null ? '' : ` data-slot="${slot}"`;
   // An error has no body or headers, but the main panel still offers History (earlier successful runs).
   if (res.error) {
-    const error = `<p class="error-text">${esc(res.error)}</p>${validationHtml(res.validation)}${res.scriptLogs?.length ? `<pre class="resp-body">${esc(res.scriptLogs.join('\n'))}</pre>` : ''}`;
+    const error = `<div class="status-line"><span class="error-text">${esc(res.error)}</span>${claudeBtn('Why did this fail?', slotAttr)}</div>${chat}${validationHtml(res.validation)}${res.scriptLogs?.length ? `<pre class="resp-body">${esc(res.scriptLogs.join('\n'))}</pre>` : ''}`;
     if (slot != null) return error;
     return `${error}<div class="tabs"><button class="tab${resTab === 'history' ? ' active' : ''}" data-action="restab" data-tab="history">History</button></div>
       ${resTab === 'history' ? historyHtml() : ''}`;
   }
-  const slotAttr = slot == null ? '' : ` data-slot="${slot}"`;
   const spanCount = res.correlation ? traceSpans.get(res.correlation.traceId)?.length : 0;
   const vsCaptured = slot == null && S.req?.captured && !res.captured;
   const capturedCount = res.capturedDiff && !res.capturedDiff.same ? (res.capturedDiff.fields?.length || 1) : 0;
@@ -147,7 +153,8 @@ export function responseHtml(res, assertions, slot, resTab = 'body') {
       ${slot == null && res.snapshotResult ? `<button class="link-btn ${res.snapshotResult.matches ? 'assert-pass' : 'assert-fail'}" data-action="restab" data-tab="snapshot" title="Compared with the saved snapshot">${res.snapshotResult.matches ? '✓ snapshot' : `✗ snapshot (${res.snapshotResult.diffs.length})`}</button>` : ''}
       <button class="btn-ghost small" data-action="copy-body"${slotAttr}>Copy</button>
       ${slot == null ? '<button class="btn-ghost small btn-menu" data-action="report-menu" title="Bug report: request, response, checks, timing, server logs and cURL, as Markdown or HTML">Report</button>' : ''}
-      ${DB.settings.ai ? `<button class="btn-ghost small" data-action="trace"${slotAttr} title="Ask Claude, with the spec check, timing, server logs, recent commits and the last good run">${res.status >= 400 ? 'Why did this fail?' : 'Ask Claude'}</button>` : ''}</div>
+      ${claudeBtn(res.status >= 400 ? 'Why did this fail?' : 'Ask Claude', slotAttr)}</div>
+    ${chat}
     ${(res.warnings || []).map((w) => `<div class="warn-text">⚠ ${esc(w)}</div>`).join('')}
     ${validationHtml(res.validation)}
     ${(res.scriptTests || []).map((t) => `<div class="${t.ok ? 'assert-pass' : 'assert-fail'}">${t.ok ? '✓' : '✗'} ${esc(t.name)}${t.error ? ` — ${esc(t.error)}` : ''}</div>`).join('')}
@@ -156,7 +163,8 @@ export function responseHtml(res, assertions, slot, resTab = 'body') {
     ${(res.assertionResults || []).map((a) =>
       `<div class="${a.ok ? 'assert-pass' : 'assert-fail'}">${a.ok ? '✓' : '✗'} ${esc(a.expr)} ${a.err ? esc(a.err) : ''}</div>`).join('')}
     <div class="tabs">${tabs.map(([id, label]) => `<button class="tab${tab === id ? ' active' : ''}" data-action="restab" data-tab="${id}">${label}</button>`).join('')}</div>
-    ${panes[tab](res, slot)}`;
+    ${panes[tab](res, slot)}
+    ${sheetHtml(talk)}`;
 }
 
 export function renderResponsePanel() {
@@ -164,5 +172,5 @@ export function renderResponsePanel() {
   const t = activeTab();
   if (S.req && isLive(S.req, t)) { el.innerHTML = streamPanelHtml(S.req, t); return; }
   if (t?.sending && !t.response) { el.innerHTML = '<span class="hint">Sending…</span>'; return; }
-  el.innerHTML = responseHtml(t?.response, S.req?.assertions, null, t?.resTab);
+  keepingPlace(el, () => { el.innerHTML = responseHtml(t?.response, S.req?.assertions, null, t?.resTab); });
 }

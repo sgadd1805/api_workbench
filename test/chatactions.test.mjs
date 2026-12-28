@@ -1,0 +1,96 @@
+// The Claude chat on the page (renderer/app/actions/chat.js, views/chat.js): asking on a failed response and on a CloudWatch log.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+const sent = []; let answers = [], logs = { ok: true, lines: [], next: '' }, asked = [];
+const api = {
+  claudeSections: async ({ responseData }) => ({ ok: true, sections: [{ key: 'request', text: 'GET http://x.test/orders' }, { key: 'response', text: `HTTP ${responseData.status}` }, { key: 'logs', text: '# orders\nstarted\nERROR timed out after 10000 ms' }] }),
+  claudeChat: async (op, args) => {
+    if (op === 'clean') return { ok: true, texts: args.texts.map((t) => t.replaceAll('hunter2', '[REDACTED]')) };
+    if (op === 'send') { sent.push(structuredClone(args)); const next = answers.shift(); return next.error ? { ok: false, ...next } : { ok: true, message: next, sent: args.messages.at(-1) }; }
+    return { ok: true, chats: [], models: [] };
+  },
+  aws: async (op, args) => { asked.push([op, args]); return op === 'events' ? logs : { ok: true }; },
+};
+globalThis.window = { electronAPI: new Proxy(api, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }), dispatchEvent() {}, addEventListener() {} };
+// The app redraws itself after each step; here that goes nowhere, and the tests ask the views for their HTML.
+const fakeEl = () => new Proxy(function el() {}, { get: (t, k) => (k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === Symbol.toPrimitive ? () => '' : ['querySelectorAll', 'getElementsByClassName'].includes(k) ? () => [] : k === 'contains' ? () => false : k in t && k !== 'name' && k !== 'length' ? t[k] : fakeEl()), set: () => true, apply: () => fakeEl() });
+globalThis.CustomEvent = class { constructor(type, x) { Object.assign(this, { type, ...x }); } };
+globalThis.document = { getElementById: fakeEl, createElement: fakeEl, body: fakeEl(), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: fakeEl(), activeElement: fakeEl() };
+
+const { DB, S, normalizeDB, addProject, addRequest, activateTab, activeTab } = await import('../renderer/app/store.js');
+const { chatActions, onChatChange } = await import('../renderer/app/actions/chat.js');
+const { allSpots, dropSpot, modelName, spotAt } = await import('../renderer/app/chats.js');
+const { responseHtml } = await import('../renderer/app/views/response.js');
+const { cloudwatchPageHtml } = await import('../renderer/app/views/cloudwatch.js');
+const { settingsPageHtml } = await import('../renderer/app/views/settings.js');
+const { awsState, newLogView } = await import('../renderer/app/aws.js');
+
+const says = (text, ...tools) => ({ content: [{ type: 'text', text }, ...tools], stop_reason: tools.length ? 'tool_use' : 'end_turn' });
+const lastText = () => sent.at(-1).messages.at(-1).content.map((b) => b.text || b.content).join('\n---\n');
+let p;
+beforeEach(() => {
+  sent.length = 0; asked = []; answers = []; for (const s of allSpots()) dropSpot(s.key);
+  Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: {} }); normalizeDB(DB); DB.settings.chat.on = true;
+  p = addProject('Shop'); S.projectId = p.id; const r = addRequest(p, null); r.url = 'http://x.test/orders'; activateTab(r.id);
+  activeTab().response = { status: 504, statusText: 'Gateway Timeout', headers: {}, body: '{}', time: 10042, requestData: { method: 'GET', url: 'http://x.test/orders' } };
+});
+const pane = () => responseHtml(activeTab().response, [], null, 'body');
+
+test('off: there is no button, and nothing is asked', async () => {
+  DB.settings.chat.on = false;
+  assert.doesNotMatch(pane(), /data-action="trace"/); assert.match(settingsPageHtml(), /Claude chat[\s\S]*Off[\s\S]*Set up…/);
+  await chatActions.trace({}); assert.equal(sent.length, 0);
+});
+
+test('"Why did this fail?" answers on the response, with a note on the log line', async () => {
+  assert.match(pane(), /Why did this fail\?/);
+  answers = [says('**orders gave up** on payments [line 2].\n@2 This is where it broke\n>> Is payments up?')];
+  await chatActions.trace({});
+  assert.match(lastText(), /<section name="Server log">\n# orders\n1\| started\n2\| ERROR timed out/); assert.match(lastText(), /Why did this fail\?$/);
+  const html = pane();
+  assert.match(html, /<b>orders gave up<\/b>/); assert.match(html, /data-action="chat-lines"[^>]*data-from="2"[^>]*>line 2</);
+  assert.doesNotMatch(html, /@2 This|&gt;&gt; Is/); assert.match(html, /data-text="Is payments up\?"/);
+  assert.match(html, /class="ai-line marked lvl-error" data-line="2">ERROR timed out after 10000 ms<\/div><div class="ai-note">This is where it broke</);
+  // a follow-up doesn't send the context again
+  answers = [says('Yes.')]; const [s] = allSpots(); s.draft = 'Is payments up?'; await chatActions['chat-send']({ chat: s.talk.chat.id });
+  assert.equal(lastText(), 'Is payments up?'); assert.equal(sent.at(-1).messages.length, 3);
+  activeTab().response = { ...activeTab().response }; assert.doesNotMatch(pane(), /ai-card/, 'a new response starts without a card');
+});
+
+test('a section that is unticked is not sent again', async () => {
+  answers = [says('Because.'), says('Still.')]; await chatActions.trace({}); const [s] = allSpots(), { id } = s.talk.chat;
+  onChatChange({ dataset: { chatSection: 'logs', chat: id }, checked: false });
+  await chatActions['chat-next']({ chat: id, text: 'And now?' });
+  const all = JSON.stringify(sent.at(-1).messages); assert.doesNotMatch(all, /timed out/); assert.match(all, /HTTP 504/); assert.doesNotMatch(pane(), /ai-sheet/);
+});
+
+test('no VPN: says that nothing was sent, and offers to try again', async () => {
+  answers = [{ error: 'The private address doesn\'t answer', kind: 'unreachable', unsent: true }, says('Because.')]; await chatActions.trace({});
+  const html = pane(); for (const t of ['Can\'t reach Claude privately', 'Nothing was sent, and the app won\'t use the public internet instead', 'Try again', 'Private connection not available', 'Not sent']) assert.ok(html.includes(t), t);
+  await chatActions['chat-retry']({ chat: allSpots()[0].talk.chat.id }); assert.match(pane(), /Because\./); assert.match(JSON.stringify(sent.at(-1).messages), /HTTP 504/);
+});
+
+test('a log search waits for a yes, and runs with the chat\'s own profile without a project', async () => {
+  S.projectId = null; Object.assign(DB.settings.chat, { profile: 'dev', address: 'https://vpce-1-a.bedrock-runtime.eu-west-1.vpce.amazonaws.com' });
+  answers = [says('I want to look.', { type: 'tool_use', id: 't1', name: 'search_logs', input: { where: '/ecs/orders', text: 'timed out', minutes: 60 } }), says('Twice. [lines 1-2]')];
+  await chatActions['open-claude'](); const s = allSpots().find((x) => x.kind === 'page'); await chatActions['chat-next']({ chat: s.talk.chat.id, text: 'Any timeouts?' });
+  assert.equal(asked.filter(([op]) => op === 'events').length, 0);
+  logs = { ok: true, next: '', lines: [[Date.now() - 5000, 'timed out pw hunter2', 's', 'a'], [Date.now(), 'timed out again', 's', 'b']] };
+  await chatActions['chat-allow']({ chat: s.talk.chat.id, id: 't1' });
+  const [, q] = asked.find(([op]) => op === 'events'); assert.deepEqual([q.group, q.filter, q.profile, q.region, q.source], ['/ecs/orders', 'timed out', 'dev', 'eu-west-1', 'profile']);
+  assert.match(lastText(), /1\| \d\d:\d\d:\d\d timed out pw \[REDACTED\]/);
+});
+
+test('CloudWatch: the lines shown are given once, and those of the answer are marked in the log', async () => {
+  const st = awsState(p.id); st.me = { ready: true, source: 'profile', profiles: [] }; const o = st.logs.open = newLogView('/ecs/orders'); o.from = Date.now() - 900_000;
+  o.lines = [[Date.now() - 9000, 'started', 's', 'a'], [Date.now() - 5000, 'ERROR out of memory', 's', 'b']];
+  assert.match(cloudwatchPageHtml(), /Ask Claude/);
+  await chatActions['cw-claude'](); const s = spotAt(`logs:${p.id}:/ecs/orders`); assert.match(cloudwatchPageHtml(), /ai-card/); assert.equal(sent.length, 0);
+  answers = [says('It ran out of memory [line 2].\n@2 The heap is full'), says('No.')]; await chatActions['chat-next']({ chat: s.talk.chat.id, text: 'What happened?' });
+  assert.match(lastText(), /2 lines in \/ecs\/orders/); assert.match(cloudwatchPageHtml(), /marked" data-line="b">[^<]*ERROR out of memory<\/span><span class="ai-note">The heap is full/);
+  o.lines = [...o.lines, [Date.now(), 'restarted', 's', 'c']]; await chatActions['chat-next']({ chat: s.talk.chat.id, text: 'Is it back?' });
+  assert.match(lastText(), /3\| [\d:]+ restarted/); assert.doesNotMatch(lastText(), /started\n.*ERROR/);
+});
+
+test('names of models', () => { assert.equal(modelName('eu.anthropic.claude-opus-4-8'), 'Claude Opus 4.8'); assert.equal(modelName('claude-sonnet-5'), 'Claude Sonnet 5'); assert.equal(modelName('anthropic.claude-haiku-4-5-20251001-v1:0'), 'Claude Haiku 4.5'); });

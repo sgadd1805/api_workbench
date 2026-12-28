@@ -3,7 +3,7 @@
 // DB shape:
 //   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null, tabHistory: [{ key, at, closed? }] (tabhistory.js),
 //                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
-//                 ai: AI assistance on, aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
+//                 chat: CHAT_DEFAULTS (Claude chat on, and its private connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
 //                          whisper: { kind: 'cpp' | 'python' | 'server', program, model, url, language } (actions/transcripts.js) },
@@ -58,10 +58,13 @@ export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o })
 // barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
 // projectId: the project in front, null = none (rememberPlace);
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
+// Claude chat (actions/chat.js, main/chat.js): the AWS profile and region it signs in with (filesDir: their folder, '' = ~/.aws), the private
+// Bedrock address and the model. on: only once a check of all that has passed.
+export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '' };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
   barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
   barOrder: null, barHidden: [], projectId: undefined }; // the left bar's icons (bar.js)
-// Sections of the "Why did this fail?" / "Investigate" prompts (false leaves one out), and extra instructions for Claude.
+// What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
   request: true, requestBody: true, response: true, responseBody: true, spec: true, warnings: true, timing: true,
   logs: true, lastGood: true, commits: true, commitAuthors: true, page: true, console: true, network: true, networkBodies: true,
@@ -75,7 +78,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], tokenSourc
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch'
+  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -155,6 +158,8 @@ export function normalizeDB(db) {
   // Up to version 1 the sidebar showed one of its three lists at a time (sidebarMode); now each opens and closes.
   db.settings.layout = { ...LAYOUT_DEFAULTS, ...(db.settings.sidebarMode && { sections: [db.settings.sidebarMode] }), ...db.settings.layout };
   delete db.settings.sidebarMode;
+  db.settings.chat = { ...CHAT_DEFAULTS, ...db.settings.chat };
+  delete db.settings.ai; // sent to Anthropic over the internet, up to version 1
   db.settings.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...db.settings.aiPrompt };
   db.settings.theme ||= 'dark';
   db.settings.zoom ||= 1;

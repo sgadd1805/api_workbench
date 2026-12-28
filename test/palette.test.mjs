@@ -28,7 +28,7 @@ test('every option on the Settings page has a palette entry', () => {
   setup();
   const titles = settingItems({}, quiet).map((i) => i.title);
   for (const t of ['Theme: System', 'Theme: Dark', 'Theme: Light', 'Zoom in', 'Zoom out', 'Reset zoom', 'Request and response side by side', 'Request above response (stacked)',
-    'Side panel', 'Session toolbar', 'Wrap long lines in editors', 'AI assistance (Ask Claude, Investigate)', 'Edit extra instructions for Claude…']) assert.ok(titles.includes(t), t);
+    'Side panel', 'Session toolbar', 'Wrap long lines in editors', 'Set up Claude chat (private Amazon Bedrock connection)', 'Edit extra instructions for Claude…']) assert.ok(titles.includes(t), t);
   const aiToggles = titles.filter((t) => t.startsWith('Send to Claude: '));
   assert.equal(aiToggles.length, Object.keys(AI_PROMPT_DEFAULTS).filter((k) => k !== 'instructions').length);
 });
@@ -52,7 +52,6 @@ test('toggles flip their setting, show the new state, and keep the palette open'
   assert.equal(DB.settings.zoom, 1.6, 'zoom stays within the Settings range');
   await find(settingItems({}, quiet), 'Send to Claude: Commit author names').run();
   assert.equal(DB.settings.aiPrompt.commitAuthors, false);
-  assert.ok(calls.includes('aiEnable'), 'the main process hears about AI prompt changes');
 });
 
 test('project, environment and request settings follow the selection', async () => {

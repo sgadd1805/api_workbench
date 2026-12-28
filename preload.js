@@ -34,8 +34,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   backupReadFiles: (what) => inv('backup-read-files', what),
   backupWriteFiles: (files) => inv('backup-write-files', files),
   // main/claude.js
-  investigate: () => inv('investigate-browser'),
-  claudeTrace: (data) => inv('claude-trace', data),
+  investigate: (opts) => inv('investigate-browser', opts || {}),
+  claudeSections: (data) => inv('claude-sections', data),
+  // main/chat.js
+  claudeChat: (op, args) => inv('claude-chat', { ...args, op }),
+  onClaudeChat: (cb) => { ipcRenderer.on('claude-chat-event', (_e, x) => cb(x)); },
   // main/har.js
   harCount: () => inv('har-count'),
   harEntries: () => inv('har-entries'),
@@ -46,7 +49,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/windows.js
   openToolsWindow: () => inv('open-tools-window'),
   openNotesWindow: () => inv('open-notes-window'),
-  aiEnable: (on, prompt) => ipcRenderer.invoke('ai-enable', on, prompt),
   secretsStatus: () => inv('secrets-status'),
   // main/mcp.js
   mcpStart: (opts) => inv('mcp-start', opts),
