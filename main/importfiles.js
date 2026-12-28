@@ -2,7 +2,7 @@
 // Reading what an import needs that isn't one JSON file: YAML text, and the folder of a Bruno collection.
 const fs = require('fs');
 const path = require('path');
-const yaml = require('js-yaml');
+const yaml = require('./yaml');
 
 const MAX_FILES = 20000, MAX_DEPTH = 20, MAX_FILE_BYTES = 20 * 1024 * 1024;
 const SKIP = new Set(['node_modules', '.git']);

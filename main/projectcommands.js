@@ -4,7 +4,7 @@
 // requested by this file: the window asks for that after a click.
 const fs = require('fs');
 const path = require('path');
-const yaml = require('js-yaml');
+const yaml = require('./yaml');
 
 const KINDS = { 'commands.json': 'commands', 'sql-commands.json': 'sql', 'endpoints.json': 'endpoints' };
 const SKIP = new Set(['node_modules', '.git', '.svn', '.hg', 'target', 'build', 'dist', 'out', '.gradle', '.idea', '.venv', 'venv', '__pycache__']);
@@ -39,7 +39,7 @@ function serviceOf(text, name) {
   let p;
   try {
     // Only the first YAML document: later ones are for a profile.
-    p = /\.properties$/i.test(name) ? propertiesOf(text) : flat(yaml.loadAll(text, null, { json: true })[0]);
+    p = /\.properties$/i.test(name) ? propertiesOf(text) : flat(yaml.loadAll(text, { json: true })[0]);
   } catch (err) { return { why: `Its settings could not be read: ${err.message.split('\n')[0]}` }; }
   if (/^none$/i.test(plain(p['spring.main.web-application-type']))) return null;
   const asked = String(p['server.port'] ?? '').trim(), port = plain(asked) || (asked ? asked : '8080');

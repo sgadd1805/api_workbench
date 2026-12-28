@@ -7,7 +7,7 @@
 // (a git pull, a teammate's edit) so the app can offer to reload.
 const fs = require('fs');
 const path = require('path');
-const yaml = require('js-yaml');
+const yaml = require('./yaml');
 
 const REQUEST_EXT = '.request.yaml';
 const HEADER = '# API Workbench request — edit in the app, or here (keep the id).\n';

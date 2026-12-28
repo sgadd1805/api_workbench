@@ -13,13 +13,29 @@ const parse = (line) => { try { const x = JSON.parse(line); return x && typeof x
 const folderOf = (env = process.env, home = os.homedir()) => path.join(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects');
 
 // ---- one entry
+// The text between two marks, or null. Marks are looked up once each, so text full of unclosed ones takes no longer.
+function between(text, open, close) {
+  const from = text.indexOf(open); if (from < 0) return null;
+  const to = text.indexOf(close, from + open.length); return to < 0 ? null : text.slice(from + open.length, to);
+}
+const ADDED = /<(system-reminder|ide_opened_file|ide_selection|ide_diagnostics)>/g;
+function withoutAdded(text) {
+  const unclosed = new Set(); let out = '', at = 0;
+  ADDED.lastIndex = 0;
+  for (let m; (m = ADDED.exec(text));) {
+    const close = `</${m[1]}>`, end = unclosed.has(m[1]) ? -1 : text.indexOf(close, ADDED.lastIndex);
+    if (end < 0) { unclosed.add(m[1]); continue; }
+    out += text.slice(at, m.index); at = ADDED.lastIndex = end + close.length;
+  }
+  return out + text.slice(at);
+}
 // What a person typed, without what Claude Code puts around or in place of it. '' when they typed nothing.
 function typed(text) {
   const command = /<command-name>([^<]*)<\/command-name>/.exec(text);
-  if (command) return `${command[1].trim()} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1].trim() || ''}`.trim();
+  if (command) return `${command[1].trim()} ${between(text, '<command-args>', '</command-args>')?.trim() || ''}`.trim();
   if (/^\s*<(local-command-|bash-stdout|bash-stderr|task-notification)/.test(text)) return '';
   const shell = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/.exec(text); if (shell) return `! ${shell[1].trim()}`;
-  return text.replace(/<(system-reminder|ide_opened_file|ide_selection|ide_diagnostics)>[\s\S]*?<\/\1>/g, '').trim();
+  return withoutAdded(text).trim();
 }
 const blocksOf = (x) => { const c = x.message?.content; return typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c.filter((b) => b && typeof b === 'object') : []; };
 const ofPerson = (x) => x.type === 'user' && !x.isMeta && !x.isSidechain && !x.isCompactSummary;

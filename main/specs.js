@@ -4,7 +4,7 @@
 // outside db.json, since specs can be megabytes and db.json is rewritten on every edit.
 const path = require('path');
 const fs = require('fs');
-const yaml = require('js-yaml');
+const yaml = require('./yaml');
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.svn', '.hg', 'target', 'build', 'dist', 'out', '.gradle', '.idea', '.vscode',
   'vendor', 'venv', '.venv', '__pycache__', 'coverage', 'bin', 'obj', '.next', '.nuxt', 'tmp', '.cache']);
@@ -67,7 +67,12 @@ const fileLoader = async (loc) => parseText(fs.readFileSync(loc, 'utf8'), loc);
 const urlLoader = async (loc) => {
   const res = await fetch(loc, { headers: { Accept: 'application/json, application/yaml, text/yaml, */*' } });
   if (!res.ok) throw new Error(`${loc}: HTTP ${res.status}`);
-  return parseText(await res.text(), new URL(loc).pathname);
+  const parts = []; let size = 0;
+  for await (const part of res.body || []) { // counted as unpacked
+    if ((size += part.length) > MAX_SPEC_BYTES) throw new Error(`${loc}: the document is larger than 20 MB`);
+    parts.push(part);
+  }
+  return parseText(new TextDecoder().decode(Buffer.concat(parts)), new URL(loc).pathname);
 };
 const loaderFor = (loc) => (/^https?:/i.test(loc) ? urlLoader : fileLoader);
 
