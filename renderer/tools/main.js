@@ -14,6 +14,7 @@
 import { $, esc } from '../shared/html.js';
 import { redactCredentials } from '../shared/redact.js';
 import { fmtClock } from './lib/time.js';
+import { wireDoubleShift } from '../shared/doubleshift.js';
 import { api, embedded } from './api.js';
 import jwt from './tabs/jwt.js';
 import url from './tabs/url.js';
@@ -146,7 +147,10 @@ window.addEventListener('message', (e) => {
   if (e.data?.type === 'tools:theme') applyTheme(e.data.theme);
 });
 if (!embedded) api.onToolsSend(receive); // the main process forwards to the popped-out window
-if (embedded) document.body.classList.add('embedded');
+if (embedded) {
+  document.body.classList.add('embedded');
+  wireDoubleShift(() => window.parent.dispatchEvent(new CustomEvent('app:search-everywhere'))); // events.js
+}
 api.storageGet().then((d) => applyTheme(d?.db?.settings?.theme)).catch(() => applyTheme('dark'));
 
 render();
