@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 const { compareFolders } = require('../main/folders.js');
@@ -101,6 +102,42 @@ test('proxyFetch: cookies, redirect modes, timeout, cancel', async (t) => {
   assert.match(refused.error, /ECONNREFUSED/);
 });
 
+test('proxyFetch: a redirect to another site takes no credential header along, whatever its name', async (t) => {
+  let got;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/away') { res.writeHead(307, { Location: `http://localhost:${server.address().port}/end` }); return res.end(); }
+    if (req.url === '/near') { res.writeHead(302, { Location: '/end' }); return res.end(); }
+    got = req.headers; res.end('ok');
+  });
+  await new Promise((r) => server.listen(0, r)); // both address families: localhost may be either
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const secret = { Authorization: 'a', 'X-Api-Key': 'b', 'X-Auth-Token': 'c', 'Proxy-Authorization': 'd', 'X-Amz-Security-Token': 'e', 'PRIVATE-TOKEN': 'f', 'Ocp-Apim-Subscription-Key': 'g' };
+  const plain = { 'X-Request-Id': '1', 'Idempotency-Key': '2', 'Accept-Language': 'en' };
+  const there = (names) => Object.keys(names).filter((k) => k.toLowerCase() in got);
+  const away = await proxyFetch({ url: base + '/away', headers: { ...secret, ...plain, Cookie: 'x=1' } });
+  assert.deepEqual([there(secret), there(plain), 'cookie' in got], [[], Object.keys(plain), false]);
+  assert.deepEqual(away.leftOut, Object.keys(secret), 'and it says which');
+  const near = await proxyFetch({ url: base + '/near', headers: { ...secret, ...plain } });
+  assert.deepEqual([there(secret), near.leftOut], [Object.keys(secret), undefined], 'the same site still gets them');
+});
+
+test('proxyFetch: a response past the size limit is refused, as received and as unpacked', async (t) => {
+  const MB = 1024 * 1024, zeros = Buffer.alloc(3 * MB);
+  const packed = { gzip: zlib.gzipSync(zeros), deflate: zlib.deflateSync(zeros), br: zlib.brotliCompressSync(zeros) };
+  const server = http.createServer((req, res) => {
+    const how = req.url.slice(1);
+    if (packed[how]) res.setHeader('Content-Encoding', how);
+    res.end(packed[how] || zeros);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const get = (how, maxBytes) => proxyFetch({ url: `http://127.0.0.1:${server.address().port}/${how}`, maxBytes });
+  for (const how of ['gzip', 'deflate', 'br']) assert.deepEqual(await get(how, 2 * MB), { ok: false, error: 'The response is larger than 2 MB once unpacked, so it was not read' });
+  assert.deepEqual(await get('plain', 2 * MB), { ok: false, error: 'The response is larger than 2 MB, so it was not read' });
+  for (const how of ['gzip', 'deflate', 'br', 'plain']) assert.equal((await get(how, 3 * MB)).body.length, 3 * MB);
+});
+
 test('findBearerToken: newest Authorization header, else a token field in a JSON response', () => {
   const entry = (url, headers, text) => ({ request: { method: 'GET', url, headers }, response: { content: { text } } });
   assert.deepEqual(findBearerToken([
@@ -132,6 +169,7 @@ test('history store: cap, truncation on disk, remove, clear, survives reload', (
   assert.equal(store.list().length, MAX_ENTRIES);
   assert.equal(store.list()[0].id, 'e' + (MAX_ENTRIES + 4));
   store.flush();
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'only its owner can read it');
   const reloaded = createHistoryStore(file).list();
   assert.equal(reloaded.length, MAX_ENTRIES);
   const small = createHistoryStore(file);

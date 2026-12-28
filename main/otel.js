@@ -92,21 +92,26 @@ function store(spans) {
 // Accepts an OTLP/HTTP body. → { spans } | throws
 function ingestHttp(body, contentType = '', encoding = '') {
   let buf = body;
-  if (/gzip/i.test(encoding)) buf = zlib.gunzipSync(buf);
+  if (/gzip/i.test(encoding)) buf = zlib.gunzipSync(buf, { maxOutputLength: MAX_BYTES });
   const req = /json/i.test(contentType) ? JSON.parse(buf.toString('utf8')) : Req.toObject(Req.decode(buf), { longs: String, bytes: String, defaults: false });
   const spans = normalize(req);
   store(spans);
   return { spans: spans.length };
 }
 
+const MAX_BYTES = 64 * 1024 * 1024; // of one export, as received and unpacked
+
 let httpServer = null, grpcServer = null, ports = {};
 
 async function start({ httpPort = 4318, grpcPort = 4317 } = {}) {
   await stop();
   httpServer = http.createServer((req, res) => {
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
+    // Apps under test don't send an Origin; a browser always does with a POST. No web page may add spans.
+    if (req.headers.origin !== undefined) { res.writeHead(403); return res.end(); }
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size <= MAX_BYTES) return chunks.push(c); if (!res.headersSent) { res.writeHead(413, { Connection: 'close' }); res.end(); chunks.length = 0; } });
     req.on('end', () => {
+      if (res.headersSent) return;
       const json = /json/i.test(req.headers['content-type'] || '');
       if (req.method !== 'POST' || !/^\/v1\/(traces|metrics|logs)$/.test(req.url.split('?')[0])) { res.writeHead(404); return res.end(); }
       try {

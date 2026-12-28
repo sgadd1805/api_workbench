@@ -12,7 +12,7 @@ import { historyEntry } from '../history.js';
 import { logLines, sourceDef, SEARCHABLE } from '../tasks.js';
 import { cachedTokenValues } from '../tokens.js';
 import { openModal } from '../modal.js';
-import { cardInside, talkHtml } from '../views/chat.js';
+import { answerHtml, cardInside, talkHtml, writingOf } from '../views/chat.js';
 import { openMenu } from '../views/menu.js';
 import { keepingPlace } from '../views/keep.js';
 import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel, renderSideView } from '../views/index.js';
@@ -39,7 +39,9 @@ const atEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 40;
 function drawText(s) {
   for (const card of cardsOf(s)) {
     const el = card.querySelector('[data-chat-log]'); if (!el) continue;
-    const end = atEnd(el); el.innerHTML = talkHtml(s, { first: card.dataset.where === 'page' }); if (end) el.scrollTop = el.scrollHeight;
+    const end = atEnd(el), c = s.talk.chat, text = writingOf(c), part = text && el.querySelector(`:scope > [data-chat-writing="${c.items.length}"]`);
+    if (part) part.innerHTML = answerHtml(text, c.id); else el.innerHTML = talkHtml(s, { first: card.dataset.where === 'page' });
+    if (end) el.scrollTop = el.scrollHeight;
   }
 }
 function draw(s) {
