@@ -1,4 +1,4 @@
-// Claude Code's saved sessions: reading them (main/sessions.js) and the list on the Claude page (views/chat.js).
+// Claude Code's saved sessions: reading them (main/sessions.js) and their list below the topics (views/chat.js).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -53,20 +53,20 @@ test('only files in the folder can be opened', async () => {
   assert.equal((await sessions('open', { project: '-d', id: 'gone' })).error, 'This session is no longer there');
 });
 
-test('on the Claude page: one list, also with the chat off; found by folder; read without running what it holds', async () => {
-  const at = Date.now(), api = { claudeChat: async () => ({ ok: true, chats: [{ id: 'k', title: 'Why 504', at: at - 1000 }], models: [] }), aws: async () => ({ ok: true, profiles: [] }),
+test('below the topics, also with the chat off; found by folder; read without running what it holds', async () => {
+  const at = Date.now(), api = { claudeChat: async () => ({ ok: true, chats: [], models: [] }), aws: async () => ({ ok: true, profiles: [] }),
     claudeSessions: async (op) => (op === 'list' ? { ok: true, sessions: [{ id: 'one', project: '-a', title: 'Fix <b>retry</b>', first: '', cwd: 'C:\\code\\orders', branch: 'main', at }] } : { ok: true, earlier: 7, items: [{ who: 'you', text: '<img src=x>' }, { who: 'step', name: 'Bash', what: 'ls', result: '<i>', failed: false }, { who: 'step', name: 'Read', what: 'a.js', result: '', failed: true }, { who: 'claude', text: '[x](https://evil.test)' }] }) };
   const fake = () => new Proxy(function el() {}, { get: (t, k) => (k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === Symbol.toPrimitive ? () => '' : k === 'contains' ? () => false : k in t && k !== 'name' && k !== 'length' ? t[k] : fake()), set: () => true, apply: () => fake() });
   globalThis.window = { electronAPI: new Proxy(api, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }), dispatchEvent() {}, addEventListener() {} };
   globalThis.document = { getElementById: fake, createElement: fake, body: fake(), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: fake(), activeElement: fake() };
   const { DB, normalizeDB } = await import('../renderer/app/store.js'); Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: {} }); normalizeDB(DB);
-  const { chatActions, onChatInput } = await import('../renderer/app/actions/chat.js'), { claudePageHtml, dayName } = await import('../renderer/app/views/chat.js');
-  await chatActions['open-claude'](); let html = claudePageHtml();
-  assert.match(html, /Set up Claude chat/); assert.match(html, /Why 504/); assert.match(html, /Fix &lt;b&gt;retry&lt;\/b&gt;/); assert.match(html, /Claude Code, orders/); assert.match(html, /Today/); assert.doesNotMatch(html, /New chat<\/button>/);
-  onChatInput({ id: 'chat-find', value: 'ORDERS retry' }); html = claudePageHtml(); assert.doesNotMatch(html, /Why 504/); assert.match(html, /retry/);
-  onChatInput({ id: 'chat-find', value: '' }); chatActions['chat-only']({ only: 'chat' }); assert.doesNotMatch(claudePageHtml(), /retry/); chatActions['chat-only']({ only: '' });
+  const { chatActions, onChatInput } = await import('../renderer/app/actions/chat.js'), { claudePageHtml, codeListHtml, topicsHtml } = await import('../renderer/app/views/chat.js');
+  await chatActions['open-claude'](); let html = topicsHtml();
+  assert.match(claudePageHtml(), /Set up Claude chat/); assert.match(html, /Claude chat is off/); assert.match(html, /Fix &lt;b&gt;retry&lt;\/b&gt;/); assert.match(html, /<small class="hint">orders</);
+  onChatInput({ id: 'chat-find', value: 'ORDERS retry' }); assert.match(codeListHtml(), /retry/); onChatInput({ id: 'chat-find', value: 'nope' }); assert.match(codeListHtml(), /Nothing found/); onChatInput({ id: 'chat-find', value: '' });
+  chatActions['chat-fold']({ place: 'claude-code' }); assert.doesNotMatch(topicsHtml(), /retry/); chatActions['chat-fold']({ place: 'claude-code' });
   await chatActions['chat-past']({ id: 'one', project: '-a' }); html = claudePageHtml();
-  assert.match(html, /&lt;img src=x&gt;/); assert.match(html, /2 steps, some failed/); assert.match(html, /Show 7 earlier/); assert.doesNotMatch(html, /<a |<i>|Set up Claude chat/);
+  assert.match(html, /&lt;img src=x&gt;/); assert.match(html, /2 steps, some failed/); assert.match(html, /Show 7 earlier/); assert.doesNotMatch(html, /<a |<i>|Set up Claude chat/); assert.match(topicsHtml(), /aria-current/);
   await chatActions['open-claude'](); await chatActions['chat-setup'](); assert.match(claudePageHtml(), /Set up Claude chat/);
-  const now = new Date(2026, 11, 28, 9).getTime(); assert.deepEqual([[2026, 11, 28, 0], [2026, 11, 27, 23], [2026, 10, 3, 1]].map((d) => dayName(new Date(...d).getTime(), now)).slice(0, 2), ['Today', 'Yesterday']);
+  DB.settings.chat.on = true; await chatActions['chat-past']({ id: 'one', project: '-a' }); chatActions['chat-new']({ place: '' }); assert.doesNotMatch(claudePageHtml(), /Copy resume command/, 'a new topic takes its place');
 });

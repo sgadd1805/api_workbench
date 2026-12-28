@@ -1256,12 +1256,18 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .ai-note { display: block; width: fit-content; max-width: 90%; margin: 4px 12px 8px 24px; padding: 6px 10px; border-radius: 4px 10px 10px 10px; background: var(--active-bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; white-space: normal; }
 .ai-setup { max-width: 620px; padding: 4px 0 24px; } .ai-setup > * { margin-bottom: 8px; } .ai-setup > label { display: block; margin: 14px 0 4px; font-weight: 600; } .ai-setup > :is(input, select) { width: 100%; }
 .ai-check { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; } .ai-check .icon { color: var(--success); } .ai-check .error-text .icon { color: inherit; }
-.ai-past { display: flex; align-items: center; } .ai-past .gl-row { flex: 1; min-width: 0; } .ai-past.active .gl-row { background: var(--active-bg); } .ai-past > .btn-ghost { border-color: transparent; opacity: .6; } .ai-past > .btn-ghost:hover { opacity: 1; }
+.ai-wrap { display: flex; flex-direction: column; container-type: inline-size; } .ai-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel-bg); } .ai-head .grow { flex: 1; }
+.ai-where { min-width: 0; } .ai-where h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; } .ai-pick { min-width: 0; max-width: 60%; } .ai-pick > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ai-side-tools { padding: 4px 8px 6px; } .ai-side-tools .grow { flex: 1; } .ai-group { padding: 0 6px 8px; }
+.ai-group-head { display: flex; align-items: center; gap: 4px; } .ai-group-head > .btn-ghost { border-color: transparent; } .ai-group-head .hint { font-size: 11.5px; }
+.ai-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 4px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .ai-fold .icon { flex: none; color: var(--text-muted); }
+.ai-topic { display: flex; align-items: baseline; gap: 8px; width: calc(100% - 14px); margin-left: 14px; padding: 5px 8px; border: 0; border-radius: 4px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-topic:hover { background: var(--hover-1); } .ai-topic.active { background: var(--active-bg); } .ai-topic time { flex: none; font-size: 11px; } .ai-topic.active time { color: inherit; }
+:is(.ai-topic, .ai-fold) > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-log .ai-line.marked { margin-left: -8px; padding-left: 8px; }
 .status-line > * { white-space: nowrap; } .status-line > .error-text { white-space: normal; overflow-wrap: anywhere; }
 
-/* Earlier sessions on the Claude page, and one of Claude Code's */
-.ai-find { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; border-bottom: 1px solid var(--border); } .ai-find input { width: 100%; } .ai-find .on { background: var(--active-bg); border-color: var(--accent); }
-.ai-past .gl-row > .icon { flex: none; align-self: flex-start; margin-top: 2px; color: var(--text-muted); } .ai-past .gl-title, .ai-past .gl-row .hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ai-past .grow { min-width: 0; }
+/* Claude Code's sessions below the topics, and one of them opened */
+.ai-code { border-top: 1px solid var(--border); padding-top: 6px; } .ai-code > input { width: calc(100% - 14px); margin: 2px 0 4px 14px; } .ai-code p { margin: 6px 8px 6px 22px; } .ai-code .small { margin: 4px 0 0 22px; } .ai-topic small { display: block; overflow: hidden; text-overflow: ellipsis; } .ai-topic.active small { color: inherit; }
 .ai-past-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); } .ai-past-head .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } .ai-past-head h3 { margin: 0 0 2px; font-size: 14px; }
 .ai-step, .ai-steps { font-size: 12px; color: var(--text-muted); } .ai-step summary, .ai-steps summary { cursor: pointer; overflow-wrap: anywhere; } .ai-step summary .icon { color: var(--warning); } .ai-step pre { margin-top: 6px; color: var(--text); } .ai-steps > .ai-step { margin: 6px 0 0 14px; }
