@@ -4,8 +4,10 @@ const CHANGED = '.diff-row.diff-add, .diff-row.diff-del', MARKER = /^<{7}/;
 
 // The first row of every change in the element, in order; for a conflicted file every conflict.
 export function changesIn(el) {
-  const first = (r) => !r.previousElementSibling?.matches(CHANGED);
-  const rows = [...el.querySelectorAll(`${CHANGED}, .diff-side tr[data-hunk], .gp-marker`)];
+  // Claude's notes (views/review.js) stand between the lines, and can hold lines of their own.
+  const above = (r) => { let x = r.previousElementSibling; while (x?.matches('.rv-note')) x = x.previousElementSibling; return x; };
+  const first = (r) => !above(r)?.matches(CHANGED);
+  const rows = [...el.querySelectorAll(`${CHANGED}, .diff-side tr[data-hunk], .gp-marker`)].filter((r) => !r.closest('.rv-note'));
   return rows.filter((r) => (r.matches('tr') ? true : r.matches('.gp-marker') ? MARKER.test(r.textContent) : first(r)));
 }
 // Which change comes next, from the last one gone to if it's still in view, else from what's on screen.

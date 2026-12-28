@@ -8,8 +8,9 @@ const fs = require('fs');
 const { createBedrock, parseAddress, modelId, explain, fail, MODELS } = require('./bedrock');
 const { redactText } = require('./secrets');
 const { replaceFile } = require('./fsutil');
+const { JOBS } = require('./aijobs');
 
-const MAX_TOKENS = 16000, MAX_CHATS = 500;
+const MAX_TOKENS = 16000, JOB_TOKENS = 32000, MAX_CHATS = 500;
 
 const SYSTEM = `You are Claude, inside API Workbench, an app for building, sending and debugging API requests. You help one developer find out why a request failed and what their logs say.
 
@@ -66,6 +67,24 @@ function createChat({ aws, known, store, bedrock = createBedrock() }) {
   const keys = async (t, opts) => { try { return await aws.credentials(t.signIn, opts); } catch (err) { throw fail('signIn', err.message, { sso: !!err.sso }); } };
   const system = [{ type: 'text', text: SYSTEM }];
 
+  // One request to Claude, over the private connection only. what: the rest of the request → { message, cleaned: the messages as they were sent }
+  async function asked({ id, settings, messages, secrets }, what, onText = () => {}) {
+    if (!settings?.on) throw fail('off', 'Claude chat is off. Set it up first.', { unsent: true });
+    let t; const stop = new AbortController(); running.set(id, stop);
+    try {
+      const cleaned = cleanMessages(messages, await known(secrets || []));
+      let client;
+      try { t = target(settings); const creds = await keys(t); await bedrock.reach(t.host); if (stop.signal.aborted) throw fail('stopped', 'Stopped'); client = bedrock.client(t, creds); } catch (err) { err.unsent = true; throw err; }
+      const stream = client.messages.stream({ model: t.model, thinking: { type: 'adaptive' }, ...what, messages: withCache(cleaned) }, { signal: stop.signal });
+      stream.on('text', onText);
+      return { message: await stream.finalMessage(), cleaned };
+    } catch (err) {
+      const e = explain(err, t || {}); e.unsent = !!err.unsent || e.kind === 'public' || e.kind === 'unreachable';
+      if (e.expired) await keys(t, { again: true }).catch((x) => { e.message = x.message; e.sso = x.sso; }); // the next try has new ones, or says how to get them
+      throw e;
+    } finally { running.delete(id); }
+  }
+
   const ops = {
     async models() { return { models: MODELS.map(({ id, name }) => ({ id, name })) }; },
     // Each step of the setup → { steps: [{ id: 'address' | 'signIn' | 'model', ok, text, kind }] }, up to the first that fails. The last one asks the model for one word.
@@ -87,21 +106,18 @@ function createChat({ aws, known, store, bedrock = createBedrock() }) {
     // messages: the whole conversation, as Bedrock takes it → { message: { content, stop_reason }, sent: the last message as it was sent }.
     // What is written meanwhile goes to tell({ id, type: 'text' | 'thinking', text }).
     async send({ id, settings, messages, secrets }, tell) {
-      if (!settings?.on) throw fail('off', 'Claude chat is off. Set it up first.', { unsent: true });
-      let t; const stop = new AbortController(); running.set(id, stop);
-      try {
-        const cleaned = cleanMessages(messages, await known(secrets || []));
-        let client;
-        try { t = target(settings); const creds = await keys(t); await bedrock.reach(t.host); if (stop.signal.aborted) throw fail('stopped', 'Stopped'); client = bedrock.client(t, creds); } catch (err) { err.unsent = true; throw err; }
-        const stream = client.messages.stream({ model: t.model, max_tokens: MAX_TOKENS, thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, system, tools: TOOLS, messages: withCache(cleaned) }, { signal: stop.signal });
-        stream.on('text', (text) => tell({ id, type: 'text', text }));
-        const m = await stream.finalMessage();
-        return { message: { content: m.content, stop_reason: m.stop_reason }, sent: cleaned.at(-1) };
-      } catch (err) {
-        const e = explain(err, t || {}); e.unsent = !!err.unsent || e.kind === 'public' || e.kind === 'unreachable';
-        if (e.expired) await keys(t, { again: true }).catch((x) => { e.message = x.message; e.sso = x.sso; }); // the next try has new ones, or says how to get them
-        throw e;
-      } finally { running.delete(id); }
+      const { message: m, cleaned } = await asked({ id, settings, messages, secrets }, { max_tokens: MAX_TOKENS, output_config: { effort: 'high' }, system, tools: TOOLS }, (text) => tell({ id, type: 'text', text }));
+      return { message: { content: m.content, stop_reason: m.stop_reason }, sent: cleaned.at(-1) };
+    },
+    // One question with a fixed form of answer: a name from main/aijobs.js and what it is about → { answer }, as its schema says.
+    async job({ id, settings, job, text, secrets }) {
+      if (!Object.hasOwn(JOBS, job)) throw fail('job', `There is nothing called ${job} to ask for`);
+      const { system: how, schema } = JOBS[job];
+      const { message: m } = await asked({ id, settings, secrets, messages: [{ role: 'user', content: [{ type: 'text', text }] }] },
+        { max_tokens: JOB_TOKENS, output_config: { effort: 'high', format: { type: 'json_schema', schema } }, system: [{ type: 'text', text: how }] });
+      if (m.stop_reason === 'refusal') throw fail('refusal', 'Claude declined to answer this');
+      if (m.stop_reason === 'max_tokens' || m.stop_reason === 'model_context_window_exceeded') throw fail('long', 'This is too much for one answer. Leave something out and try again.');
+      try { return { answer: JSON.parse(m.content.filter((b) => b.type === 'text').map((b) => b.text).join('')) }; } catch { throw fail('answer', 'Claude\'s answer couldn\'t be read. Try again.'); }
     },
     async stop({ id }) { running.get(id)?.abort(); return {}; },
     // Texts as they would be sent.

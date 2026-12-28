@@ -298,6 +298,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
 - **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
   the chat page work without a project too.
+- **Review my changes:** on **Compare branches**, *Review changes* has Claude read what the branch changes. Its notes stand between the lines they are
+  about, with a fix to copy where a few lines would do, and *Next note* goes through them. *Ask about this* opens a topic about one. *See what's sent*
+  shows the lines first and lets you leave files out; lock files and other generated ones are never sent. The notes last until you close the app.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.

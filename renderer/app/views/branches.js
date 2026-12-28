@@ -5,6 +5,7 @@ import { icon } from '../../shared/icons.js';
 import { currentProject, viewOpen } from '../store.js';
 import { branchState, sideKey, filesShown, exists } from '../branches.js';
 import { copyOf } from '../copies.js';
+import { noteCount, reviewBarHtml, reviewExtra, reviewFootHtml, reviewSentHtml } from './review.js';
 import { btn, plural, when, fileRow, noRepoHtml, diffBodyHtml, diffMoveHtml } from './gitpage.js';
 
 const MAX_FILES = 2000;
@@ -32,7 +33,7 @@ function listHtml(st) {
   const body = st.list === 'commits'
     ? `${r.commits.map((c) => `<div class="bc-commit" title="${esc(c.hash)}"><div>${esc(c.subject)}</div><div class="hint"><code>${esc(c.hash.slice(0, 7))}</code> ${esc(c.author)}, ${esc(when(c.date))}</div></div>`).join('') || '<p class="hint gp-pad">No commits that the other side lacks.</p>'}${r.more ? '<p class="hint gp-pad">Older ones are left out.</p>' : ''}`
     : `${r.files.length > 8 ? `<div class="gp-pad"><input type="text" id="bc-filter" value="${esc(st.filter)}" placeholder="Filter files…" spellcheck="false"/></div>` : ''}
-      ${files.slice(0, MAX_FILES).map((f) => fileRow(st, f, 'commit', f.status, '', 'bc-file')).join('')}${files.length > MAX_FILES ? `<p class="hint gp-pad">${plural(files.length - MAX_FILES, 'more file')}: filter to see them.</p>` : ''}
+      ${files.slice(0, MAX_FILES).map((f) => fileRow(st, f, 'commit', f.status, noteCount(st, f.path), 'bc-file')).join('')}${files.length > MAX_FILES ? `<p class="hint gp-pad">${plural(files.length - MAX_FILES, 'more file')}: filter to see them.</p>` : ''}
       ${r.files.length ? files.length ? '' : '<p class="hint gp-pad">No file matches.</p>' : `<p class="hint gp-pad">${r.from === r.to ? `${sideName(st, st.b)} has no commits that ${sideName(st, st.a)} lacks.${r.behind ? ' Swap the two to see the other way round.' : ''}` : 'No files differ.'}</p>`}`;
   return `<div class="bc-tabs">${tab('files', `Files ${r.files.length}`)}${tab('commits', `Commits ${r.commits.length}${r.more ? '+' : ''}`)}</div>${body}`;
 }
@@ -59,10 +60,10 @@ export function branchesPageHtml() {
   const sum = (k) => (r?.files || []).reduce((n, f) => n + (f[k] || 0), 0);
   const about = !r || !st.a || !st.b ? '' : `<span class="hint">${plural(r.files.length, 'file')}, <span class="status-ok">+${sum('added').toLocaleString()}</span> <span class="status-err">-${sum('removed').toLocaleString()}</span>. ${sideName(st, st.b)} is ${plural(r.commits.length, 'commit')}${r.more ? ' or more' : ''} ahead, ${r.behind.toLocaleString()} behind.${r.split ? '' : ' The two have no commit in common.'}</span>`;
   const files = filesShown(st), at = d ? files.findIndex((f) => f.path === d.file) : -1;
-  const main = !d ? `<p class="hint gp-pad">${r?.files.length ? 'Choose a file to see its changes.' : ''}</p>` : `<div class="gp-bar"><span class="grow gp-path" title="${esc(d.from ? `${d.from} → ${d.file}` : d.file)}"><b>${d.from ? `${esc(d.from)} → ` : ''}${esc(d.file)}</b></span>
+  const main = reviewSentHtml(st) || (!d ? `<p class="hint gp-pad">${r?.files.length ? 'Choose a file to see its changes.' : ''}</p>` : `<div class="gp-bar"><span class="grow gp-path" title="${esc(d.from ? `${d.from} → ${d.file}` : d.file)}"><b>${d.from ? `${esc(d.from)} → ` : ''}${esc(d.file)}</b></span>
       ${at >= 0 ? `<span class="hint">${at + 1} of ${files.length}</span>` : ''}${btn('bc-step', icon('chevron-up'), 'Previous file (Alt+↑)', { data: 'data-step="-1"', off: at <= 0 })}${btn('bc-step', icon('chevron-down'), 'Next file (Alt+↓)', { data: 'data-step="1"', off: at < 0 || at >= files.length - 1 })}
-      ${diffMoveHtml(d, 'branch-diff')}${btn('bc-split', st.split ? 'Unified' : 'Side by side')}</div><div class="gp-scroll gp-diff" data-scroll="branch-diff">${diffBodyHtml(st)}</div>`;
+      ${diffMoveHtml(d, 'branch-diff')}${btn('bc-split', st.split ? 'Unified' : 'Side by side')}</div><div class="gp-scroll gp-diff" data-scroll="branch-diff">${diffBodyHtml(st, reviewExtra(st))}</div>`);
   return `<div class="page-head gp-head-bar">${title}${st.a && st.b ? `<span class="bc-title">${sideName(st, st.a)} → ${sideName(st, st.b)}</span>` : ''}<span class="grow"></span>${btn('bc-markdown', 'Save as Markdown…', 'Write this comparison to a Markdown file', { off: !r })}${btn('bc-refresh', '↻', 'Compare again')}</div>
     <div class="bc-about">${about}</div>
-    <div class="gp-wrap"><div class="gp-layout bc-layout${side ? ' bc-bare' : ''}">${side ? '' : `<div class="gp-side bc-list">${controlsHtml(st)}<div class="gp-scroll" data-scroll="branch-files">${listHtml(st)}</div></div>`}<div class="gp-main">${main}</div></div></div>`;
+    <div class="gp-wrap"><div class="gp-layout bc-layout${side ? ' bc-bare' : ''}">${side ? '' : `<div class="gp-side bc-list">${controlsHtml(st)}<div class="gp-scroll" data-scroll="branch-files">${listHtml(st)}</div></div>`}<div class="gp-main">${reviewBarHtml(st)}${main}${reviewFootHtml(st)}</div></div></div>`;
 }

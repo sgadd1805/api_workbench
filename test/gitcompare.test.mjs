@@ -57,6 +57,7 @@ test('many patches at once, with limits', { skip }, async (t) => {
   const cut = (await comparePatches({ ...all, each: 60, all: 100 })).patches;
   assert.deepEqual(cut.map((p) => [!!p.truncated, !!p.left]), [[true, false], [true, false], [false, true]]);
   assert.ok(cut[0].text.endsWith('\n'), 'cut at the end of a line');
+  assert.match((await comparePatches({ ...all, around: 12 })).patches[0].text, /@@ -1,15 /); assert.match(patches[0].text, /@@ -1,6 /);
   await assert.rejects(comparePatches({ ...all, from: '--output=x' }), /./);
 });
 
