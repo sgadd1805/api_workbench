@@ -218,6 +218,7 @@ export async function send(loc, id = newSendId(), opts = {}) {
     if (extracted.length) { applyExtracted(loc.p, extracted, loc.r.name); dirty = true; }
     if (dirty) { markAutomatic(); saveDB(); } // what a send stores isn't an edit to undo
     const warnings = missingVars.map((v) => `{{${v}}} is not defined in the active environment and was sent as written`);
+    if (res.leftOut) warnings.push(`A redirect led to another site, so these headers were not sent there: ${res.leftOut.join(', ')}`);
     warnings.push(...cookieWarnings);
     if (loc.p.cookies) warnings.push(HELD_WARNING);
     const gqlErrors = kindOf(loc.r) === 'graphql' ? graphqlErrors(res) : [];
