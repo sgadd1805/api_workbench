@@ -345,8 +345,8 @@ Choose the protocol in the method dropdown.
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
-- **Tasks & logs:** start local services (Maven / Gradle / `java -jar` detected) with profile, JVM
-  options and environment variables.
+- **Tasks & logs** (its icon in the left bar, or **Tools → Tasks & logs** there): start local services
+  (Maven / Gradle / `java -jar` detected) with profile, JVM options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
