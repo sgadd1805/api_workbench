@@ -21,7 +21,7 @@ import { safeRepoSubdir } from './repo.js';
 
 export const CONFIG_FILE = 'api-client.json';
 const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
-// App settings a project file may set. AI assistance (sends data to Anthropic) and letting other devices
+// App settings a project file may set. Turning Claude chat on and letting other devices
 // use the proxy (opens a port to the network) stay switches only the user flips in the app.
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
 const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];

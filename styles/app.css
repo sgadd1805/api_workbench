@@ -201,7 +201,7 @@ button { font-family: inherit; }
 .compare-active { background: var(--active-bg) !important; border-color: var(--accent) !important; }
 /* Response panel */
 .response-panel { flex: 1; overflow: auto; padding: 10px 12px; min-height: 0; }
-.status-line { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.status-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 8px; font-size: 12px; }
 .status-ok { color: var(--success); font-weight: 700; } .status-err { color: var(--error); font-weight: 700; }
 pre.resp-body { background: var(--input-bg); padding: 10px; border-radius: 4px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .assert-pass { color: var(--success); } .assert-fail { color: var(--error); }
@@ -1257,3 +1257,5 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .ai-setup { max-width: 620px; padding: 4px 0 24px; } .ai-setup > * { margin-bottom: 8px; } .ai-setup > label { display: block; margin: 14px 0 4px; font-weight: 600; } .ai-setup > :is(input, select) { width: 100%; }
 .ai-check { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; } .ai-check .icon { color: var(--success); } .ai-check .error-text .icon { color: inherit; }
 .ai-past { display: flex; align-items: center; } .ai-past .gl-row { flex: 1; min-width: 0; } .ai-past.active .gl-row { background: var(--active-bg); } .ai-past > .btn-ghost { border-color: transparent; opacity: .6; } .ai-past > .btn-ghost:hover { opacity: 1; }
+.gl-log .ai-line.marked { margin-left: -8px; padding-left: 8px; }
+.status-line > * { white-space: nowrap; } .status-line > .error-text { white-space: normal; overflow-wrap: anywhere; }

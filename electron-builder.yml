@@ -14,6 +14,8 @@ files:
   - README.md
   - bin/api-workbench-mcp.js
   - '!**/*.map'
+  - '!node_modules/@anthropic-ai/*/src/**'
+  - '!node_modules/@anthropic-ai/**/*.d.{ts,mts}'
   - '!node_modules/node-pty/{deps,src,scripts,third_party,node-addon-api}/**'
   - '!node_modules/node-pty/lib/**/*.test.js'
   - '!node_modules/node-pty/build/{Release/obj.target,Release/.deps,*.mk,Makefile,config.gypi}'
