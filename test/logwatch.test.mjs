@@ -24,7 +24,7 @@ test('hits: counts per project, seen marker, during a request (with late lines)'
   assert.equal(W.unseenCount('P'), 0);
   W.addHits([{ projectId: 'P', at: 3500, text: 'late' }]);
   assert.equal(W.unseenCount('P'), 1);
-  assert.deepEqual(W.hitsDuring('P', 900, 1200).map((h) => h.text), ['a']);
-  assert.deepEqual(W.hitsDuring('P', 900, 1200 + 1500).map((h) => h.text), ['a', 'late']); // within the 2 s grace
+  assert.deepEqual(W.hitsDuring(['P'], 900, 1200).map((h) => h.text), ['a']);
+  assert.deepEqual(W.hitsDuring(['P'], 900, 1200 + 1500).map((h) => h.text), ['a', 'late']); // within the 2 s grace
   assert.deepEqual(W.hitsFor('Q').map((h) => h.text), ['b']);
 });

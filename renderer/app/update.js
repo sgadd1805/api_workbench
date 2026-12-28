@@ -1,7 +1,7 @@
 // Updates of the installed app (main/update.js): what the status bar, Settings and the Help menu say about them.
 import { esc } from '../shared/html.js';
 import { notify } from '../shared/notify.js';
-import { DB } from './store.js';
+import { DB, places } from './store.js';
 import { taskInfo } from './tasks.js';
 import { openModal } from './modal.js';
 
@@ -35,7 +35,7 @@ export function setAutoUpdate(on) { DB.settings.autoUpdate = !!on; api().updateA
 
 // Asks first when that would stop something.
 export function restartToUpdate() {
-  const tasks = DB.projects.flatMap((p) => p.tasks || []).filter((t) => ['ready', 'starting'].includes(taskInfo(t.id).state));
+  const tasks = places().flatMap((p) => p.tasks || []).filter((t) => ['ready', 'starting'].includes(taskInfo(t.id).state));
   if (!tasks.length) return api().updateRestart();
   openModal({ title: 'Restart to update?', hint: `This stops ${tasks.map((t) => t.name || 'a task').join(', ')}. Without restarting now, the update is installed when you quit.`, fields: [], cancel: true, ok: 'Restart', onOk: () => api().updateRestart() });
 }

@@ -2,7 +2,7 @@
 // their rows to compare, and the preflight checks that guard tasks. main/db.js runs the queries, main/dbsnapshots.js
 // keeps and compares snapshots, main/preflight.js judges the checks.
 import { esc } from '../../shared/html.js';
-import { S, currentProject, viewOpen } from '../store.js';
+import { S, currentPlace, viewOpen } from '../store.js';
 import { TLS_MODES, OPS, needsValue, hasPairs } from '../database.js';
 import { icon } from '../../shared/icons.js';
 
@@ -13,8 +13,7 @@ const row = (label, id, control) => `<div class="spec-row"><label class="hint ne
 const text = (key, label, value, ph = '', type = 'text') => row(label, `db-${key}`, `<input type="${type}" id="db-${key}" value="${esc(value || '')}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off" class="grow"/>`);
 
 // The selected item, or the first there is. → { kind, item } | null
-export function selectedDb(p = currentProject()) {
-  if (!p) return null;
+export function selectedDb(p = currentPlace()) {
   const list = p[LISTS.find(([k]) => k === S.database.kind)[1]];
   const item = list.find((x) => x.id === S.database.id);
   if (item) return { kind: S.database.kind, item };
@@ -175,8 +174,7 @@ function snapshotHtml(p, s) {
 
 // The page's list, or the sidebar's Database view (activity.js).
 export function databaseListHtml() {
-  const p = currentProject();
-  if (!p) return '<p class="hint pad-10">Select a project first.</p>';
+  const p = currentPlace();
   const sel = selectedDb(p);
   const list = ([kind, key, title]) => `<div class="section-title">${title}</div>
     ${p[key].map((x) => `<div class="sidebar-item${sel?.item === x ? ' active' : ''}" data-action="db-select" data-kind="${kind}" data-id="${esc(x.id)}"><span class="item-name">${esc(x.name)}</span></div>`).join('')}
@@ -185,8 +183,7 @@ export function databaseListHtml() {
 }
 
 export function databasePageHtml() {
-  const p = currentProject();
-  if (!p) return '<p class="hint">Select a project first.</p>';
+  const p = currentPlace();
   const sel = selectedDb(p);
   const body = !sel ? '<p class="hint">Add a Postgres connection, then save read-only queries, compare their rows before and after a job, and build checks that must pass before a task starts.</p>'
     : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : sel.kind === 'snapshot' ? snapshotHtml(p, sel.item) : preflightHtml(p, sel.item);

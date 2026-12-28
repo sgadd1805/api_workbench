@@ -345,6 +345,10 @@ Choose the protocol in the method dropdown.
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
+  Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+  project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
+  request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Tasks & logs** (its icon in the left bar, or **Tools → Tasks & logs** there): start local services
   (Maven / Gradle / `java -jar` detected) with profile, JVM options and environment variables.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.

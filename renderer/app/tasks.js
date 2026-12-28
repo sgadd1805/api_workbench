@@ -5,7 +5,7 @@
 //   preflight: id of the check that must pass before it starts (database.js),
 //   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
-import { uid, findReq } from './store.js';
+import { uid, findReq, general, GENERAL } from './store.js';
 import { otelEnvFor } from './actions/otel.js';
 import { connectionDef, snapshotDef } from './database.js';
 import { activeVars } from './vars.js';
@@ -88,8 +88,8 @@ export function whenReady(id, ms = 180000) {
   });
 }
 
-// Log ids searched for a request's lines: the project's tasks and log sources.
-export const logIdsFor = (p) => [...(p?.tasks || []).map((t) => t.id), ...(p?.logSources || []).map((s) => s.id)];
+// Log ids searched for a request's lines: the tasks and log sources of its project, and those of no project.
+export const logIdsFor = (p) => [...(p && p.id !== GENERAL ? [p] : []), general()].flatMap((x) => [...(x.tasks || []), ...(x.logSources || [])]).map((x) => x.id);
 
 // ---- correlation ids stamped on each send (when the project has them on)
 const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');

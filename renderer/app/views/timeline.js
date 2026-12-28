@@ -1,7 +1,7 @@
 // Record timeline page (S.page === 'timeline'; actions/timeline.js): one record's rows and log lines in time order.
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
-import { S, currentProject } from '../store.js';
+import { S, currentPlace } from '../store.js';
 import { ZONES, merge, dayOf, clockOf, gap } from '../timeline.js';
 import { RECORD_VAR, usesRecordId } from '../logscan.js';
 import { rowsTable } from './database.js';
@@ -48,8 +48,7 @@ function resultHtml(r) {
 }
 
 export function timelinePageHtml() {
-  const p = currentProject();
-  if (!p) return '<p class="hint">Select a project first.</p>';
+  const p = currentPlace();
   const st = S.timeline, runs = st.runs?.for === p.id ? st.runs.list : [];
   return `<div class="page-head"><h3>Record timeline: ${esc(p.name)}</h3></div>
     <div class="spec-row wrap"><label class="hint" for="tl-recordId">Record id</label><input type="text" id="tl-recordId" value="${esc(st.recordId)}" class="db-column mono" spellcheck="false"/>

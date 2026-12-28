@@ -1,6 +1,6 @@
 // AWS Batch page (S.page === 'aws'): the jobs of a queue on the left, the open one with its log on the right.
 import { esc } from '../../shared/html.js';
-import { currentProject } from '../store.js';
+import { currentPlace } from '../store.js';
 import { awsState, SHOW, STYLE, isOver, jobWord, logText } from '../aws.js';
 import { took } from '../gitlab.js';
 import { scrollButtons } from '../autoscroll.js';
@@ -68,8 +68,7 @@ function openHtml(st) {
 }
 
 export function awsPageHtml() {
-  const p = currentProject(); if (!p) return '<div class="content-pad"><p class="hint">Create or select a project first.</p></div>';
-  const st = awsState(p.id), me = st.me;
+  const p = currentPlace(), st = awsState(p.id), me = st.me;
   if (!me) return '<p class="hint gp-pad">Reading…</p>';
   if (!me.ready) return `<div class="page-head"><h3>AWS Batch</h3></div>${signInHtml(st, 'see your AWS Batch jobs and read their logs.')}`;
   return `<div class="gp-wrap aws-page">${awsBarHtml(p, st, 'aws-refresh')}

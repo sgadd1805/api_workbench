@@ -2,7 +2,7 @@
 // run them, take and compare snapshots, and start a guarded task once its check allows it (main/preflight.js decides; this only asks).
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentProject, uid } from '../store.js';
+import { S, saveDB, currentPlace, uid } from '../store.js';
 import { showing } from '../groups.js';
 import { activeVars } from '../vars.js';
 import { taskDef, startDef } from '../tasks.js';
@@ -14,7 +14,7 @@ import { undoable } from '../undo.js';
 import { setPage } from './core.js';
 
 const D = () => S.database;
-const p = () => currentProject();
+const p = () => currentPlace();
 const api = () => window.electronAPI;
 const LIST = { database: 'databases', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
 const MAKE = { database: newDatabase, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
@@ -68,9 +68,9 @@ export function openPreflightFor(t, { restart = false } = {}) {
   return runCheck(f);
 }
 
-// A query from elsewhere (Project Commands): saved with the project's queries, once, and run if it's clear on which connection.
+// A query from elsewhere (Project Commands): saved with the queries of the project, or of none, once, and run if it's clear on which connection.
 export function runQuery({ name, sql, writtenFor = '' }) {
-  const proj = p(); if (!proj) return notify('Create or select a project first: a query belongs to one', 'error');
+  const proj = p();
   let q = proj.queries.find((x) => x.sql.trim() === sql);
   if (!q) {
     const fit = proj.databases.filter((d) => d.database === writtenFor), one = fit.length === 1 ? fit[0] : proj.databases.length === 1 ? proj.databases[0] : null;
@@ -88,7 +88,7 @@ export const databaseActions = {
   'open-database'() { setPage('database'); return loadTaken(); },
   'db-select'(d) { select(d.kind, d.id); toFront(); return loadTaken(); },
   'db-new'(d) {
-    const proj = p(); if (!proj) return;
+    const proj = p();
     const only = proj.databases.length === 1 && d.kind !== 'database' ? { databaseId: proj.databases[0].id } : {};
     const item = MAKE[d.kind](only);
     proj[LIST[d.kind]].push(item); saveDB();
@@ -140,7 +140,7 @@ export const databaseActions = {
   },
   async 'db-check'() { const sel = selectedDb(); if (sel?.kind === 'preflight') await runCheck(sel.item); },
   async 'db-start'() {
-    const st = D(), r = st.result, proj = p(), task = proj?.tasks.find((t) => t.id === st.taskId);
+    const st = D(), r = st.result, proj = p(), task = proj.tasks.find((t) => t.id === st.taskId);
     if (!task || !r?.runId || r.used) return;
     const def = { ...startDef(proj, task), pass: { runId: r.runId, confirm: st.confirm } };
     const res = await (st.restart ? api().taskRestart(def) : api().taskStart(def));

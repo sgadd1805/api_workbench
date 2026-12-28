@@ -14,7 +14,7 @@ function walk(db, fn) {
   const auth = (a) => { if (a) { fn(a, 'token'); fn(a, 'pass'); if (a.type === 'aws') fn(a, 'user'); } };
   if (db.settings?.mcp) fn(db.settings.mcp, 'token'); // the MCP server's bearer token
   for (const t of db.tokenSources || []) if (t.oauth) fn(t.oauth, 'clientSecret');
-  for (const p of db.projects || []) {
+  for (const p of [...(db.projects || []), ...(db.general ? [db.general] : [])]) {
     auth(p.auth); fn(p, 'cookies');
     for (const f of p.folders || []) { auth(f.auth); for (const r of f.requests || []) auth(r.auth); }
     for (const r of p.requests || []) auth(r.auth);

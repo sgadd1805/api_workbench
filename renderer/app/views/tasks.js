@@ -1,7 +1,7 @@
 // Tasks page: local services under test and log sources, with a live log view. Also the log-line
 // renderer used by the response's Logs tab.
 import { $, esc } from '../../shared/html.js';
-import { S, currentProject, viewOpen } from '../store.js';
+import { S, currentPlace, GENERAL, viewOpen } from '../store.js';
 import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
 import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
@@ -14,7 +14,7 @@ import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RAN
 export { stateChip, logEntriesHtml, searchResultsHtml, LEVEL_RANK };
 
 function preflightField(t) {
-  const list = currentProject().preflights;
+  const list = currentPlace().preflights;
   if (!list.length && !t.preflight) return '';
   const missing = t.preflight && !list.some((x) => x.id === t.preflight);
   return `<div class="spec-row"><label class="hint net-label" for="task-preflight">Preflight</label><select id="task-preflight"><option value="">None: starts without a check</option>
@@ -23,7 +23,7 @@ function preflightField(t) {
 }
 
 function recordFields(t) {
-  const list = currentProject().dbSnapshots, missing = t.snapshots && !list.some((x) => x.id === t.snapshots);
+  const list = currentPlace().dbSnapshots, missing = t.snapshots && !list.some((x) => x.id === t.snapshots);
   return `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-record" ${t.record ? 'checked' : ''}/> Record each run: settings, code commit, log and exit code</label></div>
     ${!t.record ? '' : !list.length && !missing ? '<p class="hint">To see what a run changes in a database, add a snapshot set on the Database page and choose it here.</p>'
       : `<div class="spec-row"><label class="hint net-label" for="task-snapshots">Snapshots</label><select id="task-snapshots"><option value="">None: the log only</option>
@@ -32,18 +32,19 @@ function recordFields(t) {
 }
 
 function taskEditor(t) {
+  const home = currentPlace().codeFolder;
   const field = (key, label, ph, extra = '') => `<div class="spec-row"><label class="hint net-label" for="task-${key}">${label}</label><input type="text" id="task-${key}" value="${esc(t[key] || '')}" placeholder="${esc(ph)}" spellcheck="false" class="grow" ${extra}/></div>`;
   return `<details class="task-editor"${S.tasks.editing || !t.command ? ' open' : ''}><summary class="section-title" style="cursor:pointer" data-action="task-edit-toggle">Settings</summary>
     ${field('name', 'Name', 'e.g. pets-service')}
     <div class="spec-row"><label class="hint net-label" for="task-command">Command</label><input type="text" id="task-command" value="${esc(t.command)}" placeholder="./mvnw spring-boot:run" spellcheck="false" class="grow mono"/>
-      <button class="btn-ghost small" data-action="task-detect" title="Suggest a command from the code folder">Detect…</button></div>
-    ${field('cwd', 'Folder', 'relative to the project\'s code folder, or absolute (empty = code folder)')}
+      <button class="btn-ghost small" data-action="task-detect" title="Suggest a command from the folder">Detect…</button></div>
+    ${field('cwd', 'Folder', currentPlace().id !== GENERAL ? 'relative to the project\'s code folder, or absolute (empty = code folder)' : home ? `empty = ${home}` : 'full path (empty = your home folder)')}
     ${field('profile', 'Spring profile', 'e.g. local → SPRING_PROFILES_ACTIVE')}
     ${field('jvmOpts', 'JVM options', '-Xmx1g -Dserver.port=8081 → JAVA_TOOL_OPTIONS')}
     ${field('javaHome', 'JAVA_HOME', 'JDK folder (empty = the one on PATH)')}
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
-    <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>
+    ${currentPlace().id === GENERAL ? '' : `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>`}
     ${preflightField(t)}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
@@ -106,7 +107,7 @@ function flaggedHtml(p) {
       <label class="hint" for="lw-patterns">and lines with</label><input type="text" id="lw-patterns" value="${esc(w.patterns || '')}" placeholder="Timeout, OutOfMemory, /payment .* failed/i" spellcheck="false" class="grow mono"/>
       <label class="hint"><input type="checkbox" id="lw-notify" ${w.notify !== false ? 'checked' : ''}/> Notify</label>
       <button class="btn-ghost small" data-action="log-watch-clear" ${list.length ? '' : 'disabled'}>Clear</button></div>
-    <p class="hint">Checked on every line of the project's tasks and log sources while they run. A response shows the lines flagged while it ran (Logs tab).</p>
+    <p class="hint">Checked on every line of these tasks and log sources while they run. A response shows the lines flagged while it ran (Logs tab).</p>
     <div class="log-flagged">${list.length ? list.map((h) => `<div class="log-flag" data-action="log-hit-open" data-source="${esc(h.sourceId)}" title="Show ${esc(h.sourceName)}">
       <span class="hint">${new Date(h.at).toLocaleTimeString()}</span><b>${esc(h.sourceName)}</b><span class="log-flag-rule">${esc(h.rule)}</span><span class="mono log-flag-text">${esc(h.text)}</span></div>`).join('')
       : '<p class="hint pad-8">Nothing flagged yet.</p>'}</div>`;
@@ -125,8 +126,7 @@ function runsInHtml(p, t, { long = false } = {}) {
 
 // The page's list, or the sidebar's Tasks and logs view (activity.js).
 export function taskListHtml() {
-  const p = currentProject();
-  if (!p) return '<p class="hint pad-10">Select a project first.</p>';
+  const p = currentPlace();
   const all = inList(p), sel = chosen(all);
   const row = ({ kind, item }) => {
     const state = kind === 'task' ? taskInfo(item.id).state : item.running ? 'ready' : 'stopped';
@@ -138,12 +138,11 @@ export function taskListHtml() {
   };
   return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}
         <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button></div>
-        <div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`;
+        ${p.id === GENERAL ? '<div class="hint pad-8">These belong to no project. Pick a project at the top to see its own.</div>' : `<div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`}`;
 }
 
 export function tasksPageHtml() {
-  const p = currentProject();
-  if (!p) return '<p class="hint">Select a project first.</p>';
+  const p = currentPlace();
   const all = inList(p), sel = chosen(all);
   const controls = !sel ? '' : sel.kind === 'task'
     ? (() => { const st = taskInfo(sel.item.id).state; const on = st === 'starting' || st === 'ready' || st === 'stopping';
@@ -182,7 +181,7 @@ export function tasksPageHtml() {
 // Append-only update of the open log view (keeps scroll position unless following).
 export function refreshLogView() {
   const view = $('log-view'); if (!view) return;
-  const p = currentProject(); if (!p) return;
+  const p = currentPlace();
   const id = S.tasks.id || p.tasks[0]?.id || p.logSources[0]?.id;
   view.innerHTML = logEntriesHtml(logLines(id), { filter: S.tasks.filter, minLevel: S.tasks.level });
   if (S.tasks.follow) view.scrollTop = view.scrollHeight;

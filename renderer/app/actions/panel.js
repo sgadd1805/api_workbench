@@ -2,7 +2,7 @@
 // two sides (views/activity.js, views/panel.js, groups.js).
 import { $ } from '../../shared/html.js';
 import { markAllSeen, clearNotifications } from '../../shared/notify.js';
-import { DB, S, saveDB, project } from '../store.js';
+import { DB, S, saveDB, project, currentProject } from '../store.js';
 import { isReq, moveKey, otherGroup, focusGroup, liveGroup } from '../groups.js';
 import { renderAll, renderTopbar, renderSidebar, renderPage, renderStatusBar, renderPanel, swappingFocus } from '../views/index.js';
 import { renderActivityBar } from '../views/activity.js';
@@ -60,7 +60,9 @@ export const panelActions = {
     saveDB(); renderSidebar();
   },
   'menu-pick-project'(_d, el) {
-    openMenu(DB.projects.map((p) => ({ label: (p.id === S.projectId ? '✓ ' : '') + p.name, run: () => switchProject(p.id) })), el);
+    const now = currentProject()?.id ?? null;
+    openMenu([...DB.projects.map((p) => ({ label: (p.id === now ? '✓ ' : '') + p.name, run: () => switchProject(p.id) })), { sep: true },
+      { label: (now ? '' : '✓ ') + 'No project', hint: 'tasks, logs, AWS and commands of their own', run: () => switchProject(null) }], el);
   },
 
   'panel-toggle'() { togglePanel(); },
@@ -82,10 +84,11 @@ export const panelActions = {
   },
 };
 
+// id: null for no project
 export function switchProject(id) {
-  if (id === S.projectId || !project(id)) return;
-  S.projectId = id; S.projectOpen[id] = true;
-  renderAll(); checkConfig(project(id)); pushNotes(); refreshGit();
+  if (id === (currentProject()?.id ?? null) || (id && !project(id))) return;
+  S.projectId = id; if (id) S.projectOpen[id] = true;
+  renderAll(); if (id) checkConfig(project(id)); pushNotes(); refreshGit();
   if (panelShows('runs')) loadRuns();
 }
 

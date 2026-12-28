@@ -4,7 +4,7 @@ import { resetEdits, track } from './edits.js';
 import { adoptCookies } from './cookies.js';
 import { initMcp } from './mcp.js';
 import { $ } from '../shared/html.js';
-import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, currentProject, onAfterSave } from './store.js';
+import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace, rememberPlace, currentProject, currentPlace, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
 import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
@@ -43,6 +43,7 @@ resetEdits(); onAfterSave(() => track()); // undo / redo of edits (edits.js)
 initMcp(); // the MCP server's tools (mcp.js), and the server itself if it's switched on
 await loadTimings(historyEntries());
 restoreTabs();
+restorePlace();
 restoreGroups(PAGE_NAMES);
 applyAppearance();
 applyAiSetting();
@@ -67,7 +68,7 @@ initOtel();
 registerStatusItem(indexStatusItem);
 checkConfig().then((offered) => offered || checkOpenFolders());
 registerStatusItem(() => {
-  const p = currentProject(); if (!p?.tasks.length) return '';
+  const p = currentPlace(); if (!p.tasks.length) return '';
   const states = p.tasks.map((t) => taskInfo(t.id).state);
   const shown = states.find((s) => s === 'failed') || states.find((s) => s === 'starting') || (states.includes('ready') ? 'ready' : 'stopped');
   const running = states.filter((s) => s === 'ready' || s === 'starting').length;
@@ -83,7 +84,7 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(() => { followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followAws(); followCloudwatch(); followMenu(); }); followFolder();
+onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followAws(); followCloudwatch(); followMenu(); }); followFolder();
 initMenu();
 initLocalHistory();
 initFiles();

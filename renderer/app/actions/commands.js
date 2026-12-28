@@ -3,17 +3,17 @@
 import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { joinPath } from '../../shared/paths.js';
-import { DB, S, saveDB, currentProject, allRequests, newReq, addRequest, viewOpen } from '../store.js';
+import { DB, S, saveDB, currentProject, currentPlace, GENERAL, allRequests, newReq, addRequest, viewOpen } from '../store.js';
 import { activeVars, resolve } from '../vars.js';
 import { onePath, baseName } from '../files.js';
 import { changeEntry, entryFrom } from '../commandfile.js';
 import { FILE_OF, foldersNow, take, grouped, entryAt, docSources, sqlOf, curlFor, endpointUrl, requestFrom, headerLines, headersFrom, secretIn } from '../projectcommands.js';
-import { renderSideView } from '../views/index.js';
+import { renderAll, renderSideView } from '../views/index.js';
 import { renderCommandList, groupKeys, operationAt } from '../views/commands.js';
 import { runIn } from '../terminal.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
-import { openReq } from './core.js';
+import { openReq, withRequestProject } from './core.js';
 import { openPanel } from './panel.js';
 import { openFile } from './files.js';
 import { readDoc, requestOf, copyCurl, askAddress, showOperation } from './swagger.js';
@@ -23,9 +23,11 @@ const C = S.commands, api = window.electronAPI;
 
 let asked = 0;
 export async function loadCommands() {
-  const folders = foldersNow(), mine = ++asked, key = folders.join('\n');
+  const mine = ++asked;
+  if (!currentProject()) { const here = await api.openFolders(); if (mine !== asked) return; C.here = here; }
+  const folders = foldersNow(), key = folders.join('\n');
   if (C.key !== key) Object.assign(C, { key, loaded: false, error: '', files: [], services: [], problems: [], more: false, unread: new Map() });
-  if (!folders.length) return;
+  if (!folders.length) return renderCommandList();
   const r = await api.projectCommands(folders); if (mine !== asked) return;
   if (r.ok) Object.assign(C, take(r, folders), { loaded: true, more: r.more, error: '' }); else C.error = r.error;
   // Entries are known by their place in the file: one that was open stays so only while it's the same one.
@@ -51,8 +53,8 @@ function query({ entry }) {
   const q = sqlOf(entry.command); if (q.why) return notify(`"${entry.name}" can't run here: ${q.why}`, 'error', 7000);
   return runQuery({ name: entry.name, sql: q.sql, writtenFor: q.database });
 }
-function request({ entry }) {
-  const p = currentProject(); if (!p) return notify('Create or select a project first: a request belongs to one', 'error');
+const request = ({ entry }) => withRequestProject((p) => requestIn(p, entry));
+function requestIn(p, entry) {
   const fields = requestFrom(entry), had = allRequests(p).find((r) => r.method === fields.method && r.url === fields.url && r.name === fields.name);
   const r = had || addRequest(p, null, newReq(fields));
   saveDB(); openReq(r.id);
@@ -73,8 +75,14 @@ async function refresh() {
   try { await Promise.all(from.map(({ location }) => readDoc({ type: 'url', location }, (why) => unread.set(location, why)))); } finally { C.reading = false; renderSideView(); }
 }
 function askDocs() {
-  const p = currentProject(); if (!p) return notify('Create or select a project first', 'error');
+  const p = currentPlace();
   askAddress((location) => { p.docsUrl = location; saveDB(); refresh(); });
+}
+
+// The folder whose .vscode files are listed: the project's code folder, or one for when no project is chosen.
+async function chooseFolder() {
+  const p = currentPlace(), folder = await api.pickFolder(); if (!folder) return;
+  p.codeFolder = onePath(folder); saveDB(); renderAll(); loadCommands();
 }
 
 // ---- changing a file
@@ -102,7 +110,7 @@ function form(at, again = null, remark = '') {
   const known = new Map(C.files.map((f) => [f.dir, f])), own = foldersNow(), dirs = [...new Set([...C.files.map((f) => f.dir), ...own])];
   const fileIn = (dir) => C.files.find((f) => f.kind === kind && f.dir === dir) || null;
   const cats = [...new Set(C.files.filter((f) => f.kind === kind).flatMap((f) => f.entries.map((x) => x.category)))];
-  if (!at && !dirs.length) return notify('Choose the project\'s code folder first', 'error');
+  if (!at && !dirs.length) return chooseFolder();
   openModal({ title: at ? `Edit ${at.entry.name}` : `Add ${ends ? 'an endpoint' : kind === 'sql' ? 'a query' : 'a command'}`, ok: 'Save', wide: true,
     hint: remark || (at ? `Saves to ${at.file.path}` : `Saves to .vscode/${name}, which can be shared through Git.`),
     fields: [...(!at && dirs.length > 1 ? [{ key: 'dir', label: 'Project', type: 'select', value: e.dir || dirs[0], options: dirs.map((d) => ({ value: d, label: `${known.get(d)?.project || baseName(d)}${known.get(d)?.where ? ` (${known.get(d).where})` : ''}` })) }] : []),
@@ -146,6 +154,7 @@ function entryMenu(key, where) {
     { label: 'Edit…', run: () => form(at) }, { label: 'Delete…', danger: true, run: () => remove(at) }, { sep: true }, { label: `Open ${FILE_OF[kind]}`, run: () => openFile(onePath(at.file.path), { keep: true }) }], where);
 }
 
+function showAll() { DB.settings.commandsAll = !DB.settings.commandsAll; saveDB(); loadCommands(); renderSideView(); }
 const withEntry = (fn) => (d) => { const at = entryAt(d.key); if (at) return fn(at); };
 const withOperation = (fn) => (d) => { const at = operationAt(d.key); if (at) return fn(at.op.key, at.meta); };
 const turn = (set, key) => { if (set.has(key)) set.delete(key); else set.add(key); renderCommandList(); };
@@ -160,13 +169,15 @@ export const commandActions = {
   'cmd-refresh'() { return refresh(); },
   'cmd-op-request': withOperation(requestOf), 'cmd-op-curl': withOperation(copyCurl), 'cmd-op-show': withOperation(showOperation),
   'cmd-more'(_d, el) {
-    const groups = groupKeys(), p = currentProject(), files = grouped(C.tab).map((f) => f.path);
+    const groups = groupKeys(), p = currentPlace(), files = grouped(C.tab).map((f) => f.path);
     openMenu([...(C.tab === 'endpoints' ? [{ label: 'Add an endpoint…', run: () => form(null) }, { sep: true }] : []),
-      ...(C.tab === 'swagger' ? [{ label: 'Read from an address…', run: askDocs }, ...(p?.docsUrl ? [{ label: 'Forget the address', hint: p.docsUrl, run: () => { delete p.docsUrl; saveDB(); renderCommandList(); } }] : []), { sep: true }] : []),
+      ...(C.tab === 'swagger' ? [{ label: 'Read from an address…', run: askDocs }, ...(p.docsUrl ? [{ label: 'Forget the address', hint: p.docsUrl, run: () => { delete p.docsUrl; saveDB(); renderCommandList(); } }] : []), { sep: true }] : []),
+      ...(p.id === GENERAL ? [{ label: p.codeFolder ? 'Choose another folder…' : 'Choose a folder…', hint: p.codeFolder, run: chooseFolder }, ...(p.codeFolder ? [{ label: 'Forget the folder', run: () => { p.codeFolder = ''; saveDB(); renderAll(); loadCommands(); } }] : []), { sep: true }] : []),
       { label: 'Look again', run: () => loadCommands() }, { label: 'Open all groups', disabled: !groups.length, run: () => { for (const k of groups) C.unfolded.add(k); for (const f of files) C.shut.delete(f); renderCommandList(); } },
       { label: 'Close all groups', disabled: !groups.some((k) => C.unfolded.has(k)), run: () => { for (const k of groups) C.unfolded.delete(k); renderCommandList(); } }, { sep: true },
-      { label: `${DB.settings.commandsAll ? '✓ ' : ''}Show every project in this app`, run: () => { DB.settings.commandsAll = !DB.settings.commandsAll; saveDB(); loadCommands(); renderSideView(); } }], el);
+      { label: `${DB.settings.commandsAll ? '✓ ' : ''}Show every project in this app`, run: showAll }], el);
   },
+  'cmd-folder': chooseFolder, 'cmd-all': showAll,
 };
 export function onCommandsInput(el) { if (el.id !== 'cmd-filter') return false; C.filter = el.value; renderCommandList(); return true; }
 export function wireCommands() {

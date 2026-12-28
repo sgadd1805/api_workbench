@@ -1,7 +1,7 @@
 // Spring Boot Actuator page (S.page === 'actuator'): health, environment, mappings and loggers of a
 // running app. State: S.actuator (actions/actuator.js).
 import { esc } from '../../shared/html.js';
-import { S, currentProject } from '../store.js';
+import { S, currentPlace, GENERAL } from '../store.js';
 import { healthRows, envRows, mappingRows, loggerRows, isInternalMapping } from '../actuator.js';
 
 const TABS = [['health', 'Health'], ['env', 'Environment'], ['mappings', 'Mappings'], ['loggers', 'Loggers']];
@@ -53,15 +53,15 @@ function loggersHtml(data, q) {
 }
 
 export function actuatorPageHtml() {
-  const p = currentProject(), A = S.actuator;
+  const p = currentPlace(), A = S.actuator;
   const q = A.filter.trim().toLowerCase();
   const d = A.data[A.tab];
   const body = A.loading ? '<p class="hint">Loading…</p>' : A.error ? `<p class="error-text">${esc(A.error)}</p>` : !d ? '<p class="hint">Enter the app\'s Actuator address and press Load.</p>'
     : { health: () => healthHtml(d), env: () => envHtml(d, q), mappings: () => mappingsHtml(d, q), loggers: () => loggersHtml(d, q) }[A.tab]();
-  return `<div class="page-head"><h3>Spring Boot Actuator${p ? `: ${esc(p.name)}` : ''}</h3></div>
+  return `<div class="page-head"><h3>Spring Boot Actuator${p.id === GENERAL ? '' : `: ${esc(p.name)}`}</h3></div>
     <div class="spec-row"><label class="hint" for="act-base">Actuator</label><input type="text" id="act-base" value="${esc(A.base)}" placeholder="http://localhost:8080/actuator  or  {{baseUrl}}/actuator" spellcheck="false" class="grow mono"/>
       <button class="btn-primary small" data-action="act-load">Load</button></div>
-    <p class="hint">Calls go out with the project's auth, active environment and network settings. The app needs these endpoints exposed (<code>management.endpoints.web.exposure.include=health,env,mappings,loggers</code>).</p>
+    <p class="hint">${p.id === GENERAL ? 'Calls go out without signing in: for a service that needs it, pick a project with its auth.' : 'Calls go out with the project\'s auth, active environment and network settings.'} The app needs these endpoints exposed (<code>management.endpoints.web.exposure.include=health,env,mappings,loggers</code>).</p>
     <div class="tabs act-tabs">${TABS.map(([id, l]) => `<button class="tab${A.tab === id ? ' active' : ''}" data-action="act-tab" data-tab="${id}">${l}</button>`).join('')}
       ${A.tab !== 'health' ? `<input type="text" id="act-filter" value="${esc(A.filter)}" placeholder="Filter…" spellcheck="false" class="act-filter"/>` : ''}</div>
     <div class="act-body">${body}</div>`;

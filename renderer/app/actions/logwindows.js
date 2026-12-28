@@ -3,7 +3,7 @@
 // / Dock here (relayed by main/windows.js); log lines and searches go to main/ directly.
 // DB.settings.logWindows: ids of the windows open when the app closed, reopened on start.
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB, onAfterSave } from '../store.js';
+import { DB, S, saveDB, onAfterSave, places, choosePlace } from '../store.js';
 import { startDef, taskInfo, sourceDef, SEARCHABLE, onTasksChanged } from '../tasks.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { setPage } from './core.js';
@@ -12,9 +12,9 @@ import { openPreflightFor } from './database.js';
 const api = () => window.electronAPI;
 const open = () => (DB.settings.logWindows ||= []);
 
-// The task or log source with this id, in any project. → { p, kind, item } | null
+// The task or log source with this id, in any project or in none. → { p, kind, item } | null
 function find(id) {
-  for (const p of DB.projects) {
+  for (const p of places()) {
     const t = p.tasks.find((x) => x.id === id); if (t) return { p, kind: 'task', item: t };
     const s = p.logSources.find((x) => x.id === id); if (s) return { p, kind: 'source', item: s };
   }
@@ -47,7 +47,7 @@ export async function startItem(id) {
   // A task with a preflight check starts from the main window, where the check runs.
   if (f.kind === 'task' && f.item.preflight) {
     api().logsToWindow(id, { type: 'error', message: `${f.item.name} has a preflight check: finish it in the main window` });
-    S.projectId = f.p.id;
+    choosePlace(f.p);
     return openPreflightFor(f.item);
   }
   const res = f.kind === 'task' ? await api().taskStart(startDef(f.p, f.item)) : await api().logsSourceStart(sourceDef(f.p, f.item));
@@ -73,7 +73,7 @@ async function onMessage(m) {
   if (m.type === 'dock') {
     remember(m.id, false);
     const f = find(m.id); if (!f) return;
-    S.projectId = f.p.id; S.tasks.id = m.id;
+    choosePlace(f.p); S.tasks.id = m.id;
     setPage('tasks');
   }
 }

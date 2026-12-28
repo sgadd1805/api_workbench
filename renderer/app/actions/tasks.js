@@ -1,7 +1,7 @@
 // Tasks page: run local services and follow log sources.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentProject, uid, viewOpen } from '../store.js';
+import { S, saveDB, currentPlace, GENERAL, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { newTask, newLogSource, taskDef, startDef, taskState, logIdsFor, sourceDef, sourceParts, SEARCHABLE } from '../tasks.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
@@ -16,9 +16,9 @@ import { openPreflightFor } from './database.js';
 import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
 
-const p = () => currentProject();
+const p = () => currentPlace();
 const selected = () => {
-  const proj = p(); if (!proj) return null;
+  const proj = p();
   const id = S.tasks.id || proj.tasks[0]?.id || proj.logSources[0]?.id;
   const task = proj.tasks.find((t) => t.id === id);
   if (task) return { kind: 'task', item: task };
@@ -44,7 +44,7 @@ export const taskActions = {
   'list-start'(d) { return startItem(d.id); },
   'list-stop'(d) { return stopItem(d.id); },
   'task-new'() {
-    const proj = p(); if (!proj) return;
+    const proj = p();
     const t = newTask(); proj.tasks.push(t); S.tasks.id = t.id; S.tasks.editing = true; saveDB(); toFront();
     $('task-name')?.select();
   },
@@ -60,9 +60,9 @@ export const taskActions = {
   },
   'task-edit-toggle'() { S.tasks.editing = !S.tasks.editing; },
   async 'task-detect'(_d, el) {
-    const proj = p(), sel = selected(); if (!proj || sel?.kind !== 'task') return;
+    const proj = p(), sel = selected(); if (sel?.kind !== 'task') return;
     const folder = taskDef(proj, sel.item).cwd;
-    if (!folder) return notify('Set the project\'s code folder (Project → Project settings) or the task\'s folder first', 'error', 7000);
+    if (!folder) return notify(proj.id === GENERAL ? 'Set the task\'s folder first' : 'Set the project\'s code folder (Project → Project settings) or the task\'s folder first', 'error', 7000);
     const found = await api.taskDetect(folder);
     if (!found.length) return notify(`No Maven / Gradle build or jar found in ${folder}`, 'error', 7000);
     openMenu(found.map((f) => ({ label: f.command, hint: f.name, run: () => {
@@ -81,7 +81,7 @@ export const taskActions = {
   },
   // ---- log sources
   'ls-new'() {
-    const proj = p(); if (!proj) return;
+    const proj = p();
     const s = newLogSource(); proj.logSources.push(s); S.tasks.id = s.id; saveDB(); toFront();
   },
   'ls-delete'() {
@@ -108,10 +108,10 @@ export const taskActions = {
   'log-view'(d) { S.tasks.view = d.view; if (d.view === 'flagged') { markSeen(); renderStatusBar(); } if (d.view === 'runs') loadRuns(); if (d.view === 'scan') { const sel = selected(); if (sel) scanLog({ kind: 'live', id: sel.item.id }); } renderPage('tasks'); if (d.view === 'live') refreshLogView(); else document.getElementById('ls-q')?.focus(); },
   async 'log-search'() {
     const q = S.tasks.search, proj = p(), sel = selected();
-    if (!proj || q.running) return;
+    if (q.running) return;
     if (!q.pattern.trim()) return notify('Enter something to search for', 'error');
     const sources = q.scope === 'source' && sel?.kind === 'source' && SEARCHABLE.has(sel.item.type) ? [sel.item] : proj.logSources.filter((x) => SEARCHABLE.has(x.type));
-    if (!sources.length) return notify('No searchable log sources in this project', 'error');
+    if (!sources.length) return notify('There are no searchable log sources here', 'error');
     q.running = true;
     q.results = sources.map((src) => ({ name: src.name, running: true, hits: [], searchId: uid() }));
     renderPage('tasks');

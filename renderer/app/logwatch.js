@@ -37,5 +37,5 @@ export const clearHits = () => { hits.length = 0; seenUpTo = 0; };
 export const hitsFor = (projectId) => hits.filter((h) => h.projectId === projectId);
 
 // Flagged lines of the project that arrived while a send ran (from its start until a moment after it finished).
-export const hitsDuring = (projectId, from, to) => hits.filter((h) => h.projectId === projectId && h.at >= from && h.at <= to + LATE_MS);
+export const hitsDuring = (projectIds, from, to) => hits.filter((h) => projectIds.includes(h.projectId) && h.at >= from && h.at <= to + LATE_MS);
 export const LATE = LATE_MS;

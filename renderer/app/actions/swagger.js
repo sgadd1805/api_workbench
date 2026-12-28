@@ -11,7 +11,7 @@ import { renderAll, renderPage, renderSideView, pageEl } from '../views/index.js
 import { swaggerItemHtml, swaggerListHtml } from '../views/swagger.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
-import { openReq, setPage } from './core.js';
+import { openReq, setPage, withRequestProject } from './core.js';
 import { showView } from './panel.js';
 import { attachSpec, requestForOperation } from './specs.js';
 
@@ -41,8 +41,9 @@ function toggle(key, open = !W.open.has(key)) {
 }
 
 export function requestOf(key, meta = currentDoc()) {
-  const p = currentProject(), op = meta && specAnalysis(meta.id)?.byKey.get(key); if (!op) return;
-  if (!p) return notify('Create or select a project first: a request belongs to one', 'error');
+  const op = meta && specAnalysis(meta.id)?.byKey.get(key); if (op) return withRequestProject((p) => requestIn(p, key, meta, op));
+}
+function requestIn(p, key, meta, op) {
   const had = allRequests(p).find((r) => r.spec?.specId === meta.id && r.spec.opKey === key);
   const r = had || requestForOperation(p, meta, op);
   saveDB(); openReq(r.id);
