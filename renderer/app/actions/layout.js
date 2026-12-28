@@ -105,7 +105,7 @@ export const bindActions = (actions) => { ACTIONS_REF = actions; };
 export function showShortcuts() {
   const k = (s) => `<span class="kbd">${esc(s)}</span>`, mod = (rest) => keyLabel(`Mod+${rest}`, mac);
   const also = [
-    [mod('K'), 'Search requests, operations, actions, settings and pages (> for actions and settings only)'], [mod('E'), 'Markdown: reading view and back'],
+    [`${mod('K')} or Shift Shift`, 'Search requests, operations, files, actions, settings and pages (> for actions and settings only)'], [mod('E'), 'Markdown: reading view and back'],
     [keyLabel('Ctrl+Shift+T', mac), 'In the terminal: new tab'], ['F8', 'In a diff or a file: scroll by itself, or pause'], ['?', 'This list'], ['Esc', 'Close dialogs, menus and search'],
     ['Double-click divider', 'Switch side-by-side / stacked'],
   ];

@@ -17,6 +17,7 @@ import { appKey, inTerminal, onTerminalKey, selectShell } from './terminal.js';
 import { wireEditors } from './editor.js';
 import { wireSidebar } from './actions/sidebar.js';
 import { wireAutoScroll } from './autoscroll.js';
+import { wireDoubleShift } from '../shared/doubleshift.js';
 import { wireA11y } from './a11y.js';
 import { mcpIfAsked } from './mcp.js';
 import { runAssertions } from './assertions.js';
@@ -210,7 +211,15 @@ function wireSidebarResize() {
   });
 }
 
+// Shift Shift, here or in the side panel's Tools
+function searchEverywhere() {
+  if (S.modal || S.search.open) return;
+  if (S.menu) closeMenu();
+  openSearch();
+}
+
 export function wireEvents() {
+  wireDoubleShift(searchEverywhere);
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
@@ -236,4 +245,5 @@ export function wireEvents() {
   on('open-capture', openCapture);
   on('capture-flow', saveCaptureFlow);
   on('open-accounts', openAccounts);
+  on('search-everywhere', searchEverywhere); // from the Tools page (renderer/tools/main.js)
 }

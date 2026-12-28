@@ -694,8 +694,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
     use *Start the shell again* in its menu (right-click).
   - `npm install` brings what it needs for Windows and macOS. On Linux one package (`node-pty`) is compiled then, which needs Python, make and a C++
     compiler; without them only the terminal is missing.
-- **⌘K / Ctrl+K palette:** requests, every spec operation, actions, and **every setting and page**, so
-  the whole app can be driven from the keyboard.
+- **⌘K / Ctrl+K, or Shift twice:** search everywhere. Requests, every spec operation, the project's files by name, actions, and
+  **every setting and page**, so the whole app can be driven from the keyboard.
   - Settings show their current state (on / off, current theme, zoom %). Enter flips a toggle and
     keeps the palette open, so you can change several in a row.
   - It covers:
