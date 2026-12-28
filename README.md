@@ -303,6 +303,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
   project. **No project** holds the rest. The last 500 are kept, on this computer, without passwords and tokens.
+- **Claude Code sessions** saved on this computer are listed below the projects, also while the chat is off. Find one by title or folder, read what
+  was said with the steps in between, and use *Copy resume command* to go on with it in a terminal. They are read from `~/.claude/projects` (or
+  `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
+  setting says otherwise. Its format can change with its versions; what isn't recognised is left out.
 
 ### Specs (OpenAPI / Swagger)
 - **Attaching specs:**
@@ -977,6 +981,7 @@ main/
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the private connection to Amazon Bedrock; one question and its answer, tools, earlier chats
+  sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
 cli/

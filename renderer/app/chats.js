@@ -28,8 +28,10 @@ const keys = new WeakMap();
 export function responseKey(res, slot, id) { if (slot === 'history' || slot === 'proxy') return `${slot}:${id}`; if (!keys.has(res)) keys.set(res, `res:${uid()}`); return keys.get(res); }
 export const logsKey = (placeId, group) => `logs:${placeId}:${group}`;
 
-// The Claude page: which chat is open, the earlier ones, and the setup.
-export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false };
+// The Claude page: which chat is open, the earlier ones, and the setup. sessions: Claude Code's, as main/sessions.js lists them (null: not
+// read yet); past: the one that is open instead of a chat, { id, project, title, …, items, earlier } (items null: being read);
+// find: what their list is narrowed to; every: more than the latest are shown.
+export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false, sessions: null, sessionsError: '', past: null, find: '', every: false };
 
 // The topics: every chat under the project it belongs to, latest first → [{ id: project id or '', name, folded, topics: [{ id, title, at, open }] }].
 // One whose project was deleted, or that never had one, is under "No project".
@@ -37,5 +39,5 @@ export function topicGroups() {
   const now = spotAt(claudePage.key), live = allSpots().filter((s) => s.talk.chat.items.length || s === now).map((s) => s.talk.chat), ids = new Set(live.map((c) => c.id));
   const all = [...live, ...(claudePage.list || []).filter((c) => !ids.has(c.id))].sort((a, b) => b.at - a.at);
   return [...DB.projects, { id: '', name: 'No project' }].map(({ id, name }) => ({ id, name, folded: DB.settings.layout.chatFolded.includes(id),
-    topics: all.filter((c) => (project(c.placeId)?.id || '') === id).map((c) => ({ id: c.id, title: c.title || 'New topic', at: c.at, open: c.id === now?.talk.chat.id })) }));
+    topics: all.filter((c) => (project(c.placeId)?.id || '') === id).map((c) => ({ id: c.id, title: c.title || 'New topic', at: c.at, open: !claudePage.past && c.id === now?.talk.chat.id })) }));
 }

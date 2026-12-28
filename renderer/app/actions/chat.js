@@ -12,7 +12,7 @@ import { historyEntry } from '../history.js';
 import { logLines, sourceDef, SEARCHABLE } from '../tasks.js';
 import { cachedTokenValues } from '../tokens.js';
 import { openModal } from '../modal.js';
-import { answerHtml, cardInside, talkHtml, writingOf } from '../views/chat.js';
+import { answerHtml, cardInside, codeListHtml, talkHtml, writingOf } from '../views/chat.js';
 import { openMenu } from '../views/menu.js';
 import { keepingPlace } from '../views/keep.js';
 import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel, renderSideView } from '../views/index.js';
@@ -174,17 +174,32 @@ function base(s) {
 const signedInFor = (s, input) => { try { return requestFor(input, base(s)).signedIn; } catch { return false; } };
 
 // ---- the page
-async function loadList() { const r = await call('list'); claudePage.list = r.ok ? r.chats : []; drawPage(); }
+async function loadList() {
+  await Promise.all([
+    chatOn() && call('list').then((r) => { claudePage.list = r.ok ? r.chats : []; }),
+    api().claudeSessions('list').then((r) => { claudePage.sessions = r.sessions || []; claudePage.sessionsError = r.ok ? '' : r.error || 'Unknown error'; }),
+  ]);
+  drawPage();
+}
+// A session of Claude Code, to read.
+async function openPast({ id, project: folder }, all = false) {
+  const s = claudePage.sessions?.find((x) => x.id === id && x.project === folder); if (!s) return;
+  const past = claudePage.past = { ...s, items: null, earlier: 0 }; claudePage.setup = false; if (!showing('claude')) setPage('claude'); drawPage();
+  const r = await api().claudeSessions('open', { id, project: folder, all }); if (claudePage.past !== past) return;
+  if (!r.ok) { claudePage.past = null; notify(r.error, 'error', 8000); return void loadList(); }
+  Object.assign(past, { items: r.items, earlier: r.earlier }); drawPage();
+  const el = document.querySelector('.ai-past-log'); if (el) el.scrollTop = all ? 0 : el.scrollHeight;
+}
 async function loadSetup() {
   const c = DB.settings.chat, place = currentPlace().aws; if (!c.profile && !c.filesDir && place?.filesDir) c.filesDir = place.filesDir;
   const [m, a] = await Promise.all([call('models'), api().aws('state', signIn())]);
   if (m.ok) claudePage.models = m.models;
   Object.assign(claudePage, a.ok ? { profiles: a.profiles, files: a.files } : { profiles: [] }); drawPage();
 }
-function openSetup() { claudePage.setup = true; setPage('claude'); return loadSetup(); }
-const openPage = () => { setPage('claude'); if (!chatOn()) return loadSetup(); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
-function newPageChat(given, placeId = currentProject()?.id || null) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; return s; }
-function front() { claudePage.setup = false; if (!showing('claude')) setPage('claude'); }
+function openSetup() { claudePage.setup = true; claudePage.past = null; setPage('claude'); return loadSetup(); }
+const openPage = () => { setPage('claude'); if (!chatOn()) return Promise.all([loadSetup(), loadList()]); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
+function newPageChat(given, placeId = currentProject()?.id || null) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; claudePage.past = null; return s; }
+function front() { claudePage.setup = false; claudePage.past = null; if (!showing('claude')) setPage('claude'); }
 async function check() {
   Object.assign(claudePage, { checking: true, steps: null }); drawPage();
   const r = await call('check', { settings: DB.settings.chat });
@@ -234,7 +249,7 @@ export const chatActions = {
   'chat-retry': spot((s) => s.talk.retry()),
   'chat-sso': sso,
   'chat-close': spot((s) => { s.shown = false; draw(s); }),
-  'chat-tab': spot((s) => { claudePage.key = s.key; claudePage.setup = false; setPage('claude'); return loadList(); }),
+  'chat-tab': spot((s) => { claudePage.key = s.key; claudePage.past = null; claudePage.setup = false; setPage('claude'); return loadList(); }),
   'chat-sent': spot(async (s) => {
     s.view = s.view === 'sent' ? 'chat' : 'sent'; redrawCards(s); if (s.view !== 'sent') return;
     try { await gather(s); const news = s.kind === 'logs' && !s.told.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text); } catch (err) { s.sections ||= []; notify(err.message, 'error', 8000); }
@@ -289,6 +304,10 @@ export const chatActions = {
       await call('remove', { id: d.id }); return loadList();
     } });
   },
+  'chat-past': (d) => openPast(d),
+  'chat-past-all': () => openPast(claudePage.past, true),
+  async 'chat-past-resume'() { const text = `claude --resume ${claudePage.past.id}`; await navigator.clipboard.writeText(text); notify(`Copied ${text}`); },
+  'chat-code-every'() { claudePage.every = true; renderSideView(); },
   'chat-setup': () => openSetup(),
   'chat-setup-done'() { claudePage.setup = false; return openPage(); },
   'chat-check': check,
@@ -305,6 +324,7 @@ function setField(key, value) {
   c.on = false; claudePage.steps = null; claudePage.setup = true; applyAiSetting(); drawPage();
 }
 export function onChatInput(el) {
+  if (el.id === 'chat-find') { claudePage.find = el.value; const list = document.getElementById('chat-code-list'); if (list) list.innerHTML = codeListHtml(); return true; }
   if (el.dataset?.chatText) { const s = spotOf(el.dataset.chatText); if (s) s.draft = el.value; fit(el); return true; }
   if (FIELD[el.id] && el.tagName === 'INPUT') { setField(FIELD[el.id], el.value.trim()); return true; }
   return !!el.id?.startsWith('chat-');
@@ -330,5 +350,5 @@ export function onChatKey(e) {
 export function initChat() {
   api().onClaudeChat?.((e) => spotOf(e.id)?.talk.onEvent(e));
   on('investigate', investigate);
-  if (chatOn() && viewOpen('claude')) loadList();
+  if (viewOpen('claude')) loadList();
 }

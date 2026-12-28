@@ -135,13 +135,49 @@ const DAY = { month: 'short', day: 'numeric' }, sameDay = (a, b) => new Date(a).
 const shortWhen = (at) => (sameDay(at, Date.now()) ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : new Date(at).toLocaleDateString([], new Date(at).getFullYear() === new Date().getFullYear() ? DAY : { ...DAY, year: 'numeric' }));
 // The sidebar's view: projects, and the topics of each.
 export function topicsHtml() {
-  if (!DB.settings.chat.on) return `<div class="empty small">Claude chat is off.</div><div class="ai-row ai-side-tools">${btn('chat-setup', 'Set up…')}</div>`;
+  if (!DB.settings.chat.on) return `<div class="empty small">Claude chat is off.</div><div class="ai-row ai-side-tools">${btn('chat-setup', 'Set up…')}</div>${codeHtml()}`;
   return `<div class="ai-row ai-side-tools">${btn('chat-project-new', `${icon('plus')} New project`)}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div>
     ${topicGroups().map((g) => `<section class="ai-group" aria-label="${esc(g.name)}"><div class="ai-group-head"><button class="ai-fold" data-action="chat-fold" data-place="${esc(g.id)}" aria-expanded="${!g.folded}">${icon(g.folded ? 'chevron-right' : 'chevron-down', { size: 12 })}<span>${esc(g.name)}</span></button>
       ${g.folded && g.topics.length ? `<span class="hint">${g.topics.length}</span>` : ''}${btn('chat-new', icon('plus'), `New topic in ${esc(g.name)}`, { data: `data-place="${esc(g.id)}"` })}</div>
-      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(t.title)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}`;
+      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(t.title)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}${codeHtml()}`;
+}
+
+// ---- below the topics: the sessions of Claude Code that are saved on this computer
+export const CODE = 'claude-code', LATEST = 15; // CODE: its id among the folded groups
+const folderName = (cwd) => cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd;
+export function codeListHtml() {
+  const { sessions, sessionsError, past, find, every } = claudePage, words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  if (sessionsError) return `<p class="error-text">Couldn't read them: ${esc(sessionsError)}</p>`;
+  if (!sessions) return '<p class="hint" role="status">Looking…</p>';
+  if (!sessions.length) return '<p class="hint">None were found on this computer.</p>';
+  const all = sessions.filter((c) => { const text = `${c.title}\n${c.first}\n${c.cwd}\n${c.branch}`.toLowerCase(); return words.every((w) => text.includes(w)); }), shown = every ? all : all.slice(0, LATEST);
+  return `${shown.map((c) => { const open = past?.id === c.id && past.project === c.project; return `<button class="ai-topic${open ? ' active' : ''}" data-action="chat-past" data-id="${esc(c.id)}" data-project="${esc(c.project)}" title="${esc([c.title, c.cwd].filter(Boolean).join('\n'))}"${open ? ' aria-current="true"' : ''}><span>${esc(c.title)}${c.cwd ? `<small class="hint">${esc(folderName(c.cwd))}</small>` : ''}</span><time class="hint" title="${esc(when(c.at))}">${esc(shortWhen(c.at))}</time></button>`; }).join('') || '<p class="hint">Nothing found.</p>'}
+    ${all.length > shown.length ? btn('chat-code-every', `Show all ${all.length.toLocaleString()}`) : ''}<p class="hint">Claude Code deletes its sessions after 30 days, unless its cleanupPeriodDays setting says otherwise.</p>`;
+}
+function codeHtml() {
+  const folded = DB.settings.layout.chatFolded.includes(CODE), n = claudePage.sessions?.length || 0;
+  return `<section class="ai-group ai-code" aria-label="Claude Code sessions"><div class="ai-group-head"><button class="ai-fold" data-action="chat-fold" data-place="${CODE}" aria-expanded="${!folded}">${icon(folded ? 'chevron-right' : 'chevron-down', { size: 12 })}<span>Claude Code sessions</span></button>${folded && n ? `<span class="hint">${n.toLocaleString()}</span>` : ''}</div>
+    ${folded ? '' : `${n ? `<input type="text" id="chat-find" value="${esc(claudePage.find)}" placeholder="Find by title or folder…" aria-label="Find a Claude Code session"/>` : ''}<div id="chat-code-list">${codeListHtml()}</div>`}</section>`;
+}
+// A session of Claude Code: what was said, with the steps in between folded.
+const stepHtml = (x) => `<details class="ai-step"><summary>${x.failed ? icon('warning') : ''}<b>${esc(x.name)}</b> <span class="mono">${esc(x.what.split('\n')[0].slice(0, 160))}</span></summary>${x.what ? `<pre class="md-code">${esc(x.what)}</pre>` : ''}${x.result ? `<pre class="md-code">${esc(x.result)}</pre>` : ''}</details>`;
+function pastItems(items) {
+  const out = [];
+  for (let i = 0; i < items.length;) {
+    const x = items[i];
+    if (x.who !== 'step') { out.push(x.who === 'you' ? `<div class="ai-you">${esc(x.text)}</div>` : x.who === 'note' ? `<div class="hint">${esc(x.text)}</div>` : `<div class="ai-said">${markdown(x.text, { links: false })}</div>`); i++; continue; }
+    const run = []; while (items[i]?.who === 'step') run.push(items[i++]);
+    out.push(run.length === 1 ? stepHtml(run[0]) : `<details class="ai-steps"><summary>${run.length} steps${run.some((s) => s.failed) ? ', some failed' : ''}</summary>${run.map(stepHtml).join('')}</details>`);
+  }
+  return out.join('');
+}
+export function pastHtml(p) {
+  return `<section class="ai-card ai-page" aria-label="Claude Code session"><div class="ai-past-head"><div class="grow"><h3>${esc(p.title)}</h3><span class="hint">${[p.cwd, p.branch && `⎇ ${p.branch}`, when(p.at)].filter(Boolean).map(esc).join(' · ')}</span></div>${btn('chat-past-resume', 'Copy resume command', `claude --resume ${p.id}`)}</div>
+    <div class="ai-log ai-past-log" data-scroll="ai-past-${esc(p.id)}">${!p.items ? '<p class="hint" role="status">Reading…</p>' : `${p.earlier ? `<div>${btn('chat-past-all', `Show ${p.earlier.toLocaleString()} earlier entries`)}</div>` : ''}${pastItems(p.items) || '<p class="hint">Nothing was said in this session.</p>'}`}</div>
+    <div class="ai-foot"><div class="ai-lock">${icon('lock')}<span>Read from this computer. Nothing is sent.</span></div></div></section>`;
 }
 export function claudePageHtml() {
+  if (claudePage.past) return `<div class="gp-wrap ai-wrap">${pastHtml(claudePage.past)}</div>`;
   if (!DB.settings.chat.on || claudePage.setup) return setupHtml();
   const s = spotAt(claudePage.key); if (!s) return '';
   const c = s.talk.chat, data = { data: `data-chat="${c.id}"` }, name = esc(project(c.placeId)?.name || 'No project'), title = esc(c.title || 'New topic');
