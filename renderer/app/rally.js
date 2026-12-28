@@ -1,11 +1,14 @@
 // Rally's state for the session (reading: main/rally.js; drawing: views/rally.js; doing: actions/rally.js). Where to look is kept in
 // DB.settings.rally: { workspace: { id, name }, team: { id, name } | null, mine }.
+import { DB, currentProject } from './store.js';
+
 export const rally = {
   server: undefined,            // undefined: not read yet, null: none is set up, else { id, url, user, unreadable }
   user: null, workspaces: [], iterations: [], error: '',
   iteration: null,              // the chosen one's id, '' = any
   list: { items: null, loading: false, error: '', at: 0 }, filter: '',
-  open: null,                   // the ticket on the page: { id, item, error, code: { branches, commits } | null }
+  open: null,                   // the ticket on the page: { id, item, error, code: { branches, commits } | null, refs: gitRepo('overview') | null }
+  folder: '',                   // the code folder to check against, chosen while no project with one is open
   titles: new Map(),            // ticket → { item | null when there's none, at }, for the to-do list
 };
 
@@ -27,3 +30,6 @@ let listener = () => {};
 export const onTicketsShown = (fn) => { listener = fn; };
 export const ticketsShown = (ids) => { if (rally.server) queueMicrotask(() => listener(ids)); };
 export const titleOf = (id) => rally.titles.get(id)?.item || null;
+export const codeFolders = () => [...new Map(DB.projects.filter((p) => p.codeFolder).map((p) => [p.codeFolder, p])).values()];
+// Whose code a ticket is looked up in: the project's, else the chosen one or the only one there is
+export const codeFolderFor = () => { if (currentProject()?.codeFolder) return currentProject().codeFolder; const l = codeFolders(); return (l.find((p) => p.codeFolder === rally.folder) || (l.length === 1 ? l[0] : null))?.codeFolder || ''; };

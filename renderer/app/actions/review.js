@@ -13,14 +13,17 @@ const call = (op, args) => window.electronAPI.claudeChat(op, args);
 const sideName = (s) => (s.kind === 'commit' ? s.name.slice(0, 7) : s.name);
 const failed = (kind, text) => Object.assign(new Error(text), { kind });
 
-// Reads the changes and takes the secrets out, once for each state of the branches.
-async function collect(st, rv) {
-  const { from, to, files } = st.result; if (rv.files && rv.from === from && rv.to === to) return;
-  const wanted = worthReading(files);
-  const r = wanted.length ? await window.electronAPI.gitRepo('comparePatches', { folder: st.folder, a: sideArgs(st.a), b: sideArgs(st.b), from, to, files: wanted.map((f) => ({ path: f.path, from: f.from || '' })), spaces: st.spaces, each: EACH, all: ALL, around: AROUND }) : { ok: true, patches: [] };
+// The changed lines between two commits, without the secrets → { files, skipped } as reviewFiles() gives them. a, b: as main/gitcompare.js takes them
+export async function readChanges({ folder, a, b, result, spaces = true }) {
+  const { from, to, files } = result, wanted = worthReading(files);
+  const r = wanted.length ? await window.electronAPI.gitRepo('comparePatches', { folder, a, b, from, to, files: wanted.map((f) => ({ path: f.path, from: f.from || '' })), spaces, each: EACH, all: ALL, around: AROUND }) : { ok: true, patches: [] };
   if (!r.ok) throw failed('git', `The changes couldn't be read: ${r.error}`);
-  const got = await reviewFiles(files, r.patches, async (texts) => { const c = await call('clean', { texts, secrets: cachedTokenValues() }); if (!c.ok) throw failed('clean', c.error); return c.texts; });
-  Object.assign(rv, got, { from, to });
+  return reviewFiles(files, r.patches, async (texts) => { const c = await call('clean', { texts, secrets: cachedTokenValues() }); if (!c.ok) throw failed('clean', c.error); return c.texts; });
+}
+// Once for each state of the branches.
+async function collect(st, rv) {
+  const { from, to } = st.result; if (rv.files && rv.from === from && rv.to === to) return;
+  Object.assign(rv, await readChanges({ folder: st.folder, a: sideArgs(st.a), b: sideArgs(st.b), result: st.result, spaces: st.spaces }), { from, to });
 }
 async function start(st) {
   if (!chatOn()) return openSetup();

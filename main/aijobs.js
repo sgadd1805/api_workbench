@@ -94,6 +94,33 @@ You get the names of the tables and views they can read, with columns, types and
 An earlier question and its query may come along: the new question can be about changing that, or about something else.`,
     schema: object({ title: text, sql: text, note: text }),
   },
+  // A Rally ticket against a branch (renderer/app/storycheck.js).
+  story: {
+    system: `You are Claude, inside API Workbench, an app for developers. You compare the acceptance criteria of one ticket with the changes a developer made for it on a branch, so that they know what is still open before they ask others to merge it.
+
+${LOOKED_AT}
+
+You get the ticket from Rally, and the branch's changed files as diffs. Each line has its line number, then + for an added line, - for a removed one (numbered as in the old file) or a space for an unchanged one, then the text. You see only the lines around each change, not the whole project.
+
+- points: one for each acceptance criterion, in the ticket's order. Split a criterion that asks for separate things. When the ticket lists none, take what its description asks for. Don't invent any.
+- title: the criterion in a few plain words, as one short sentence without a full stop.
+- state: "done" when the changes do it; "risk" when they do it, but it can still go wrong in a case you can name; "missing" when it belongs to this work and the changes don't do it; "unclear" when the changes don't show it, but it may be done elsewhere or can't be seen in code. Only what you can see counts: a comment, a name or a TODO isn't proof.
+- text: one or two short sentences in plain words, no Markdown: what does it, what can go wrong, or what you looked for and didn't find. Say when a test covers it, and when nothing does.
+- places: up to three places that show it, each a file exactly as given and a line number of the new file, shown to you. Empty when there are none.
+- todo: for "missing" and "unclear", what is left to do or to find out, as one short sentence that can be understood alone. Otherwise empty.`,
+    schema: object({ points: { type: 'array', items: object({ title: text, state: { type: 'string', enum: ['done', 'risk', 'missing', 'unclear'] }, text, places: { type: 'array', items: object({ file: text, line }) }, todo: text }) } }),
+  },
+  merge: {
+    system: `You are Claude, inside API Workbench, an app for developers. You write the description of a merge request for a developer, who reads it through and posts it themselves.
+
+${LOOKED_AT}
+
+You get the ticket the work is for, the branch's changes as diffs, and what an earlier look at the acceptance criteria found.
+
+- title: the ticket's ID and what the change does, in under 70 characters.
+- text: Markdown. First one or two sentences on what changes for the people who use it. Then "## Changes", a short list by what changed, not by file. Then "## How to check it", the steps or the tests that show it works; only tests that are in the changes. When criteria are still open, end with "## Still open" and list them. Say only what the changes show. No praise, no made-up numbers, nothing about Claude.`,
+    schema: object({ title: text, text }),
+  },
 };
 
 module.exports = { JOBS };

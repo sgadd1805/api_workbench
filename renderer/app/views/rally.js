@@ -5,6 +5,7 @@ import { icon } from '../../shared/icons.js';
 import { DB, currentProject, viewOpen } from '../store.js';
 import { rally, stateKind, stateWord, currentIteration, isTicket } from '../rally.js';
 import { cleanHtml, hasText } from '../richtext.js';
+import { storyCheckHtml } from './storycheck.js';
 import { btn, plural, when } from './gitpage.js';
 
 const place = () => DB.settings.rally || {};
@@ -82,7 +83,7 @@ function ticketHtml() {
     x.priority && x.priority !== 'None' && ['Priority', esc(x.priority)], x.severity && x.severity !== 'None' && ['Severity', esc(x.severity)], x.iteration && ['Iteration', `<span title="${esc(span(x.iteration).trim())}">${esc(x.iteration.name)}</span>`], x.release && ['Release', esc(x.release)], x.team && ['Team', esc(x.team)], x.partOf?.id && ['Part of', link(x.partOf)]].filter(Boolean);
   return `<div class="rl-ticket"><div class="rl-head"><code class="hint">${esc(x.id)}</code><h2 class="grow">${esc(x.name)}</h2>${btn('rally-copy', 'Copy ID')}${currentProject()?.codeFolder ? btn('rally-new-branch', 'New branch for this…', 'In your repository on this computer') : ''}<a class="btn-ghost small" href="${esc(x.url)}" target="_blank" rel="noopener">Open in Rally ↗</a></div>
     <div class="rl-facts">${facts.map(([k, v]) => `<div><div class="hint">${k}</div><div>${v}</div></div>`).join('')}</div>
-    <div class="rl-cols"><div>${card('Description', text('', x.text).replace('<h4></h4>', '') + text('Acceptance criteria', x.criteria) + text('Notes', x.notes) || '<p class="hint">No description.</p>')}${x.tasks.length ? tasksHtml(x) : ''}</div>
+    <div class="rl-cols"><div>${card('Description', text('', x.text).replace('<h4></h4>', '') + text('Acceptance criteria', x.criteria) + text('Notes', x.notes) || '<p class="hint">No description.</p>')}${storyCheckHtml(o)}${x.tasks.length ? tasksHtml(x) : ''}</div>
       <div>${codeHtml(o)}${todosHtml(x.id)}${x.defects.length ? card('Defects', lines(x.defects), String(x.defects.length)) : ''}${card('Discussion', x.talkError ? `<p class="hint">${esc(x.talkError)}</p>` : x.talk.map((t) => `<div class="rl-post"><b>${esc(t.who)}</b> <span class="hint">${t.at ? esc(when(t.at)) : ''}</span>${rich(t.text, site)}</div>`).join('') || '<p class="hint">Nobody has written anything.</p>', x.talk.length ? String(x.talk.length) : '')}</div></div></div>`;
 }
 export function rallyPageHtml() {
