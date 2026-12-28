@@ -51,7 +51,7 @@ export function renderActivityBar() {
 const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
   ['Watch traffic', [['open-tasks', 'Tasks & logs', 'run'], ['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes']]],
-  ['Claude', [['open-claude', 'Claude chat', 'chat']]],
+  ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-compose', 'Describe a request', 'edit']]],
   ['AWS', [['open-aws', 'AWS Batch', 'cloud'], ['open-cloudwatch', 'CloudWatch logs', 'cloudlogs']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
   ['More', [['side-toggle-notes', 'Notes', 'edit'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse']]],

@@ -15,6 +15,7 @@ import { fuzzPageHtml } from './fuzz.js';
 import { audioPageHtml } from './audio.js';
 import { databasePageHtml } from './database.js';
 import { timelinePageHtml } from './timeline.js';
+import { composePageHtml } from './compose.js';
 import { fakesPageHtml } from './fakes.js';
 import { awsPageHtml } from './aws.js';
 import { cloudwatchPageHtml } from './cloudwatch.js';
@@ -48,7 +49,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

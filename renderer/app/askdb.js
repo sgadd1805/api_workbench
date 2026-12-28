@@ -13,7 +13,7 @@ export const canAsk = (d) => !!(d.host && d.database && d.schema && d.user);
 export const keyOf = (d) => JSON.stringify([d.host, d.port, d.database, d.schema, d.user]);
 
 const nameOf = (t, home) => (t.schema === home ? t.name : `${t.schema}.${t.name}`);
-const wordsOf = (s) => new Set((String(s).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).map((w) => w.replace(/ies$/, 'y').replace(/(?:es|s)$/, '')));
+export const wordsOf = (s) => new Set((String(s).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[\p{L}\d]{3,}/gu) || []).map((w) => w.replace(/ies$/, 'y').replace(/(?:es|s)$/, '')));
 const describe = (t, home) => `${nameOf(t, home)}${t.kind === 'view' ? ' [view]' : ''} (${t.columns.map(([n, type, required]) => `${n} ${type}${required ? ' not null' : ''}`).join(', ')})${t.keys.map((k) => `\n  ${k}`).join('')}`;
 
 // When a database is too big for one question: the tables whose names the question uses come first, then the ones they refer to; of the rest only the names.

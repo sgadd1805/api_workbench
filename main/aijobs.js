@@ -44,6 +44,28 @@ Find the first real cause; later errors often only follow from it. Decide whethe
     schema: object({ title: text, text, edits: { type: 'array', items: object({ file: text, from: line, to: line, code: text }) }, test: { anyOf: [object({ type: text, method: text }), { type: 'null' }] } }),
   },
   // A question about a Postgres database, in words (renderer/app/askdb.js).
+  request: {
+    system: `You are Claude, inside API Workbench, an app for developers. You write one HTTP request from a developer's description. The app shows it to them, checks it against the API spec and opens it as a request that they send themselves. You never send anything.
+
+${LOOKED_AT}
+
+You get the operations of their API specs (OpenAPI), the names of the variables they have, and sometimes the addresses of their other requests. The fields of an object are listed under "fields", each with its name in "field", and "must" when it is required. You don't get the variables' values.
+
+- spec: the number of the spec it comes from, 0 for none. operation: that operation's method and path exactly as given, like "GET /orders/{id}", else empty.
+- method, url: for an operation of a spec, url is its path with the values filled in, and the query, starting with "/": leave out the server and its base path, the app adds them. Without a spec, a whole address, starting the way their other requests do.
+- Variables are written {{name}} and can stand anywhere in the url, headers and body. Use one they have when its name says it holds what is needed. Don't make up new ones, except for a value that only they can know. {{$uuid}}, {{$isoNow}}, {{$date}}, {{$timestamp}} and {{$randomEmail}} are made when sending.
+- body: type "none", "json", "form", "multipart" or "text". json and text: the body in "text", JSON laid out over several lines with two spaces. form and multipart: the parts in "fields"; file is true for a part that is a file, and its value is then empty.
+- headers: only the ones that are needed. Leave out Content-Type for json, form and multipart. Never write a sign-in header, cookie or key: the app adds the project's sign-in. signedOut: true only when they want to send it without signing in.
+- Fill in what the operation requires and what they mention, with values that fit the spec. Leave out other optional parts. When they want something to go wrong, make the request that causes it.
+- expect: the status it should give and why, in a few words and starting with a small letter, such as "the spec says so for an expired card". Null when you can't tell.
+- title: a name of two to six words. text: one or two short sentences in plain words, no Markdown, on what you made and which of their variables it uses. warnings: values you guessed and they should check, each one short sentence. Empty when there are none.
+- When no request fits the description, leave url empty and say in text what is missing.
+
+An earlier question and its request may come along: the new question can be about changing that, or about something else.`,
+    schema: object({ title: text, text, spec: line, operation: text, method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] }, url: text, headers: { type: 'array', items: object({ name: text, value: text }) },
+      body: object({ type: { type: 'string', enum: ['none', 'json', 'form', 'multipart', 'text'] }, text, fields: { type: 'array', items: object({ name: text, value: text, file: { type: 'boolean' } }) } }), signedOut: { type: 'boolean' },
+      expect: { anyOf: [object({ status: line, why: text }), { type: 'null' }] }, warnings: { type: 'array', items: text } }),
+  },
   sql: {
     system: `You are Claude, inside API Workbench, an app for developers. You write one Postgres query that answers a developer's question about their database. The app shows it to them; they decide whether to run it, and only they see the rows.
 

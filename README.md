@@ -304,6 +304,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
 - **Why did this fail?** When a task on **Tasks & logs** fails, *Find out* has Claude read its output and the source files the output names, and say
   what is wrong. When it suggests a change, you see it line by line. *Apply* writes it to your files, *Apply and run this test* also runs the one test
   that failed (Maven and Gradle), and *Undo the change* puts the files back. Nothing changes before you press one of them.
+- **Describe a request:** a project's ⋯ menu, the link on a new request, or ⌘K → *Describe a request*. Claude writes the method, address, headers and
+  body from your API spec, and the app checks them against that spec. **Open as a request** adds it to the project, with a test for the
+  expected status if you want one. Nothing is sent until you press Send. Claude gets the specs and the names of your variables, not their values;
+  without a spec, also the addresses of the project's other requests.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.

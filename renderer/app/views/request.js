@@ -2,6 +2,7 @@ import { $, esc } from '../../shared/html.js';
 import { isJson } from '../../shared/json.js';
 import { DB, S, activeTab, kindOf, currentProject } from '../store.js';
 import { activeVars, resolve } from '../vars.js';
+import { chatOn } from '../chats.js';
 import { showing } from '../groups.js';
 import { queryRows } from '../query.js';
 import { kvRows } from './kv.js';
@@ -168,7 +169,7 @@ export function renderRequestPanel() {
       <button class="btn-ghost" data-action="duplicate-req" title="Duplicate request">Duplicate</button>
       <button class="btn-ghost" data-action="side-open" data-tab="spec" title="Spec: docs and checks for this request">Spec${specTabBadge(r) ? ' ' + specTabBadge(r) : ''}</button>
       <button class="btn-ghost" data-action="request-menu" title="Rename, move, add to feature, delete">${icon('more')}</button></div>
-    ${fullUrlHtml()}${opSummaryHtml(r)}${tokenChipHtml(r)}
+    ${!r.url && kindOf(r) === 'http' && chatOn() ? '<p class="hint cp-hint">Or <button class="link-btn" data-action="compose-here">describe it in words</button>, and Claude writes it.</p>' : ''}${fullUrlHtml()}${opSummaryHtml(r)}${tokenChipHtml(r)}
     <div class="tabs">${tabsFor(r).map(([id, label]) => {
       const count = id === 'headers' ? r.headers.length : id === 'more' ? r.chain.length + r.assertions.filter((a) => a.trim()).length + (r.scripts.pre.trim() ? 1 : 0) + (r.scripts.post.trim() ? 1 : 0) : 0;
       const badge = count ? `<span class="hint">${count}</span>` : '';
