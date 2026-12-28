@@ -107,6 +107,7 @@ is a complete example that uses every section.
 | Log scan (errors by cause) | `project.logScan` | |
 | Record timeline | `project.timeline` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
+| Liquibase: which changes have run | `changelogs[]` | |
 | Fake services and their scenarios | `fakeServices[]`, `fakeScenarios[]` | Starting them and choosing a scenario |
 | AWS Batch jobs and CloudWatch logs | `project.aws` | Signing in to AWS |
 | Spring Boot Actuator | `project.actuatorBase` | |
@@ -349,8 +350,21 @@ with read-only rights is still the strongest guard. `{{variables}}` are sent as 
 | `allowOverride` | A blocked rule can be overridden by typing the connection's name. |
 
 A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
-start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, snapshot set
+start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
 or a task's `preflight`, `record` or `snapshots` lists it for review first.
+
+A Liquibase changelog shows which of its changesets have run on a database and which haven't. It only reads:
+
+```json
+"changelogs": [{ "name": "Jobs changelog", "database": "testdb",
+  "file": "src/main/resources/db/changelog/db.changelog-master.yaml", "contexts": "prod" }]
+```
+
+| `changelogs[]` | Meaning |
+|---|---|
+| `file` | The main changelog, relative to the code folder. XML, YAML, JSON and formatted SQL are read, with their includes. |
+| `contexts`, `labels` | The contexts and label filter Liquibase is given (for Spring Boot, `spring.liquibase.contexts` and `label-filter`). They decide what shows as skipped. |
+| `table` | Only when it isn't `databasechangelog` in the connection's schema, e.g. `liquibase.databasechangelog`. |
 
 A snapshot set saves the rows of several queries at one moment, to compare before and after a job:
 

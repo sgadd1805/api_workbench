@@ -762,6 +762,54 @@
         }
       }
     },
+    "changelogs": {
+      "type": "array",
+      "description": "Liquibase changelogs, to see which of their changesets have run on a database. Read-only.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "description": "Name of the connection to compare with."
+          },
+          "file": {
+            "type": "string",
+            "description": "The main changelog file (XML, YAML, JSON or formatted SQL), relative to the code folder. Its includes are read too."
+          },
+          "contexts": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Contexts as given to Liquibase. Empty: none given, so changesets of every context would run."
+          },
+          "labels": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Label filter as given to Liquibase."
+          },
+          "table": {
+            "type": "string",
+            "description": "Where Liquibase records what ran. Default: databasechangelog in the connection's schema. schema.table for another one."
+          }
+        }
+      }
+    },
     "dbSnapshots": {
       "type": "array",
       "description": "Sets of queries whose rows can be saved before and after a job, and compared.",

@@ -7,7 +7,7 @@
 // current setup as an api-client.json, without secret values.
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
-import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, DATABASE_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
@@ -200,6 +200,12 @@ function applyDatabases(p, cfg, base, count, warnings) {
       if (otherId === 'missing') warnings.push(`Snapshot set "${c.name}": no query "${x.against}", so no snapshot can be taken until one is chosen`);
       return newSnapshotQuery({ queryId, otherId, keys: columnList(x.keys), ignore: columnList(x.ignore) });
     });
+  }
+  for (const c of cfg.changelogs || []) {
+    if (!c.name) { warnings.push('A Liquibase changelog without a name was skipped'); continue; }
+    const x = upsert(p.changelogs, c.name, newChangelog, 'Liquibase changelogs');
+    linkDatabase(x, c, 'Liquibase changelog');
+    for (const k of CHANGELOG_FIELDS) if (c[k] !== undefined) x[k] = k === 'file' ? c[k] && join(base, c[k]) : columnList(c[k]);
   }
 }
 
@@ -467,6 +473,13 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (c.database !== undefined) diff('Snapshot set', c.name, 'database', p?.databases.find((x) => x.id === s?.databaseId)?.name, c.database);
     if (c.queries) diff('Snapshot set', c.name, 'queries', s ? JSON.stringify(s.queries.map((x) => snapshotQueryOut(p, x)), null, 1) : '', JSON.stringify(c.queries.map(normalSnapshotQuery), null, 1));
   }
+  // Which files are read, and which database they are compared with.
+  for (const c of cfg.changelogs || []) {
+    if (!c.name) continue;
+    const x = p?.changelogs.find((y) => y.name === c.name);
+    if (c.database !== undefined) diff('Liquibase changelog', c.name, 'database', p?.databases.find((y) => y.id === x?.databaseId)?.name, c.database);
+    if (c.file !== undefined) diff('Liquibase changelog', c.name, 'file', x?.file, c.file && join(base, c.file));
+  }
   for (const tc of cfg.tasks || []) {
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
     if (!tc.name) continue;
@@ -663,6 +676,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }));
   if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
+  if (p.changelogs.length) cfg.changelogs = p.changelogs.map((c) => ({ name: c.name, ...dbName(c.databaseId), ...Object.fromEntries(CHANGELOG_FIELDS.filter((k) => c[k]).map((k) => [k, k === 'file' ? rel(base, c[k]) : c[k]])) }));
   Object.assign(cfg, fakesOut(p, base));
   if (p.fakes.services.some((s) => s.routes.length)) warnings.push('The fake services\' responses are in the file; check that they hold no real data before sharing it');
   if (p.logSources.length) cfg.logSources = p.logSources.map((s) => {

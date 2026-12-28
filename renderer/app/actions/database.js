@@ -6,22 +6,23 @@ import { S, saveDB, currentPlace, uid } from '../store.js';
 import { showing } from '../groups.js';
 import { activeVars } from '../vars.js';
 import { taskDef, startDef } from '../tasks.js';
-import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, connectionDef, preflightDef, snapshotDef, hasPairs, DATABASE_FIELDS } from '../database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, connectionDef, preflightDef, snapshotDef, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { selectedDb, snapshotTitle } from '../views/database.js';
 import { openModal } from '../modal.js';
 import { undoable } from '../undo.js';
+import { changelogActions, onChangelogFind } from './changelog.js';
 import { setPage } from './core.js';
 
 const D = () => S.database;
 const p = () => currentPlace();
 const api = () => window.electronAPI;
-const LIST = { database: 'databases', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
-const MAKE = { database: newDatabase, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
+const LIST = { database: 'databases', changelog: 'changelogs', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
+const MAKE = { database: newDatabase, changelog: newChangelog, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
 const rerender = () => renderPage('database');
 const toFront = () => (showing('database') ? rerender() : setPage('database')); // chosen in the sidebar
 
-function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true }); }
+function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false }); }
 function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
 
 // Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
@@ -85,7 +86,10 @@ export function runQuery({ name, sql, writtenFor = '' }) {
 }
 
 export const databaseActions = {
+  ...changelogActions(execute),
   'open-database'() { setPage('database'); return loadTaken(); },
+  // The first changelog, or a new one to fill in.
+  'open-changelogs'() { const first = p().changelogs[0]; return first ? databaseActions['db-select']({ kind: 'changelog', id: first.id }) : databaseActions['db-new']({ kind: 'changelog' }); },
   'db-select'(d) { select(d.kind, d.id); toFront(); return loadTaken(); },
   'db-new'(d) {
     const proj = p();
@@ -163,6 +167,7 @@ export function onDatabaseInput(el) {
     return true;
   }
   if (el.id === 'db-label') { D().label = el.value; return true; }
+  if (el.id === 'db-find') { onChangelogFind(el.value); return true; }
   const sel = selectedDb(); if (!sel) return false;
   const snap = /^dbs-(\d+)-(keys|ignore)$/.exec(el.id);
   if (snap && sel.kind === 'snapshot') {
@@ -173,10 +178,12 @@ export function onDatabaseInput(el) {
   const rule = /^dbr-(\d+)-(name|column|value)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') { sel.item.rules[+rule[1]][rule[2]] = el.value; edited(); saveDB(); return true; }
   const key = /^db-(\w+)$/.exec(el.id)?.[1];
-  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : ['name'];
+  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : sel.kind === 'changelog' ? ['name', ...CHANGELOG_FIELDS] : ['name'];
   if (!allowed.includes(key)) return false;
   sel.item[key] = el.value;
   if (key === 'name') { const label = document.querySelector(':is(.tasks-list, .side-database) .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
+  if (sel.kind === 'changelog') { if (key === 'name') { const h = document.querySelector('.lb-head h3'); if (h) h.textContent = el.value; } else { D().result = null; document.querySelector('.lb-result')?.remove(); } }
+  if (key === 'file') { const b = document.querySelector('[data-action="lb-check"]'); if (b) b.disabled = !el.value.trim() || !p().databases.some((d) => d.id === sel.item.databaseId); }
   if (key === 'sql') { const b = document.querySelector('[data-action="db-run"]'); if (b) b.disabled = !el.value.trim() || !sel.item.databaseId; }
   saveDB(); return true;
 }

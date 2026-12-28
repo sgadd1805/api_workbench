@@ -220,7 +220,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projectCommands: (folders) => inv('project-commands', { folders }),
   onProjectCommands: (cb) => { ipcRenderer.on('project-commands', () => cb()); },
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
-  // main/db.js, main/preflight.js, main/dbsnapshots.js
+  // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
   dbTest: (opts) => inv('db-test', opts),
   dbCancel: (id) => inv('db-cancel', id),
@@ -229,6 +229,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dbSnapshotDelete: (opts) => inv('db-snapshot-delete', opts),
   dbSnapshotCompare: (opts) => inv('db-snapshot-compare', opts),
   preflightRun: (opts) => inv('preflight-run', opts),
+  liquibaseCheck: (opts) => inv('liquibase-check', opts),
+  liquibaseSource: (opts) => inv('liquibase-source', opts),
   // main/runs.js
   jobRunList: (opts) => inv('job-run-list', opts),
   jobRunOpen: (opts) => inv('job-run-open', opts),

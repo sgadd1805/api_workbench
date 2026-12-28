@@ -31,7 +31,7 @@ function stripSourceSecrets(t) {
 }
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
-const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots'];
+const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs'];
 export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || !!g.aws?.logGroups?.length || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
@@ -176,8 +176,8 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
       if (r.spec?.specId) r.spec.specId = specIds.get(r.spec.specId) || r.spec.specId;
     }
     const fresh = (list) => new Map(list.map((x) => [x.id, (x.id = uid())]));
-    const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights);
-    for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots]) x.databaseId = dbIds.get(x.databaseId) || '';
+    const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights); fresh(p.changelogs);
+    for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots, ...p.changelogs]) x.databaseId = dbIds.get(x.databaseId) || '';
     if (p.logScan?.queryId) p.logScan.queryId = queryIds.get(p.logScan.queryId) || '';
     for (const x of p.timeline?.queries || []) x.queryId = queryIds.get(x.queryId) || '';
     renewFakeIds(p);

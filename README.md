@@ -370,6 +370,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
+- **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
+  Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON and formatted SQL changelogs with
+  everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
+  *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
+  change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
