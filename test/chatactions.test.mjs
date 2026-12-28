@@ -15,7 +15,7 @@ const api = {
 globalThis.window = { electronAPI: new Proxy(api, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }), dispatchEvent() {}, addEventListener() {} };
 // The app redraws itself after each step; here that goes nowhere, and the tests ask the views for their HTML.
 const fakeEl = () => new Proxy(function el() {}, { get: (t, k) => (k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === Symbol.toPrimitive ? () => '' : ['querySelectorAll', 'getElementsByClassName'].includes(k) ? () => [] : k === 'contains' ? () => false : k in t && k !== 'name' && k !== 'length' ? t[k] : fakeEl()), set: () => true, apply: () => fakeEl() });
-globalThis.Element = class {}; globalThis.CustomEvent = class { constructor(type, x) { Object.assign(this, { type, ...x }); } };
+Object.assign(globalThis, { Element: class {}, innerWidth: 1000, innerHeight: 800 }); globalThis.CustomEvent = class { constructor(type, x) { Object.assign(this, { type, ...x }); } };
 globalThis.document = { getElementById: fakeEl, createElement: fakeEl, body: fakeEl(), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: fakeEl(), activeElement: fakeEl() };
 
 const { DB, S, normalizeDB, addProject, addRequest, activateTab, activeTab } = await import('../renderer/app/store.js');
