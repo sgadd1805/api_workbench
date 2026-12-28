@@ -980,6 +980,7 @@ main/
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
+  yaml.js               Reading YAML: text that repeats its parts too many times is refused
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed
