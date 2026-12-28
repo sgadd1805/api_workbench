@@ -2,7 +2,7 @@
 // and run show the lists of the Git, Database and Tasks pages, which leave them out while they're here; tools lists every page.
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
-import { DB, S, currentProject, viewOpen } from '../store.js';
+import { DB, S, currentProject, currentPlace, viewOpen } from '../store.js';
 import { gitPage } from '../gitpage.js';
 import { unseenCount } from '../logwatch.js';
 import { gitSideHtml } from './gitpage.js';
@@ -37,7 +37,7 @@ export const ICONS = [...VIEWS.slice(0, -1).map((v) => view(v, PAIRED[v[0]])),
 export const barIcons = () => inOrder(ICONS.map((x) => x.id), L().barOrder);
 
 export function renderActivityBar() {
-  const p = currentProject(), badge = { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length : 0, run: p ? unseenCount(p.id) : 0 };
+  const p = currentProject(), badge = { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length : 0, run: unseenCount(currentPlace().id) };
   const what = { git: 'changed files', run: 'flagged log lines' };
   const button = ({ id, title, name, action, on }) => `<button class="activity${on() ? ' active' : ''}" data-action="${action}" data-view="${id}" data-icon="${id}" draggable="true" title="${esc(title)}${badge[id] ? ` (${badge[id]} ${what[id]})` : ''}" aria-label="${esc(title)}" aria-pressed="${on()}">
       ${icon(name, { size: 20 })}${id === 'audio' && (S.meetings.now || S.audio.recording) ? '<span class="activity-dot" title="Recording"></span>' : ''}${badge[id] ? `<span class="activity-badge">${badge[id] > 99 ? '99+' : badge[id]}</span>` : ''}</button>`;

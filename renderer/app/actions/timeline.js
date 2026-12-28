@@ -1,6 +1,6 @@
 // Record timeline page (views/timeline.js): reads one record's rows with the project's saved queries, and its log entries
 // from the live logs or a recorded run (main/timeline.js).
-import { S, currentProject, saveDB, uid } from '../store.js';
+import { S, currentPlace, saveDB, uid } from '../store.js';
 import { newTimelineQuery, rowEvents, logEvents } from '../timeline.js';
 import { RECORD_VAR, usesRecordId } from '../logscan.js';
 import { connectionDef } from '../database.js';
@@ -14,9 +14,9 @@ const rerender = () => renderPage('timeline');
 const ROWS = 500;
 
 async function loadRuns() {
-  const p = currentProject(); if (!p) return;
+  const p = currentPlace();
   const r = await api().jobRunList({ taskIds: p.tasks.map((t) => t.id) });
-  if (!r.ok || currentProject() !== p) return;
+  if (!r.ok || currentPlace() !== p) return;
   st().runs = { for: p.id, list: r.runs || [] };
   if (!st().runs.list.some((x) => x.id === st().runId)) st().runId = '';
   rerender();
@@ -25,7 +25,7 @@ async function loadRuns() {
 // Reads everything for the record; what fails is named and the rest is still shown. The newest request wins.
 let asked = 0;
 export async function showTimeline() {
-  const p = currentProject(), recordId = st().recordId.trim(); if (!p || !recordId) return;
+  const p = currentPlace(), recordId = st().recordId.trim(); if (!recordId) return;
   const n = ++asked, events = [], problems = [], run = st().runs?.for === p.id ? st().runs.list.find((x) => x.id === st().runId) : null;
   Object.assign(st(), { busy: true, result: null, open: [] }); rerender();
   // One at a time: they may share a database that allows few connections.
@@ -69,17 +69,17 @@ export const timelineActions = {
   'timeline-cancel'() { cancel(); rerender(); },
   'timeline-settings'() { st().editing = !st().editing; },
   'timeline-open'(d) { const i = +d.index, open = st().open; st().open = open.includes(i) ? open.filter((x) => x !== i) : [...open, i]; },
-  'timeline-query-add'() { const p = currentProject(); if (!p) return; p.timeline.queries.push(newTimelineQuery()); st().editing = true; saveDB(); rerender(); },
-  'timeline-query-delete'(d) { const p = currentProject(); if (!p) return; p.timeline.queries.splice(+d.index, 1); st().editing = true; saveDB(); rerender(); },
+  'timeline-query-add'() { const p = currentPlace(); p.timeline.queries.push(newTimelineQuery()); st().editing = true; saveDB(); rerender(); },
+  'timeline-query-delete'(d) { const p = currentPlace(); p.timeline.queries.splice(+d.index, 1); st().editing = true; saveDB(); rerender(); },
 };
 
 export function onTimelineInput(el) {
   if (el.id === 'tl-recordId') { st().recordId = el.value; const b = document.querySelector('[data-action="timeline-show"]'); if (b) b.disabled = !el.value.trim(); return true; }
-  const m = /^tl-(\d+)-(time|title)$/.exec(el.id || ''), p = currentProject(); if (!m || !p) return false;
+  const m = /^tl-(\d+)-(time|title)$/.exec(el.id || ''), p = currentPlace(); if (!m) return false;
   p.timeline.queries[+m[1]][m[2]] = el.value; saveDB(); return true;
 }
 export function onTimelineChange(el) {
-  const p = currentProject(); if (!p) return false;
+  const p = currentPlace();
   if (el.id === 'tl-runId') { st().runId = el.value; return true; }
   if (el.id === 'tl-databaseZone' || el.id === 'tl-logZone') { p.timeline[el.id.slice(3)] = el.value; saveDB(); if (st().result) showTimeline(); return true; }
   const m = /^tl-(\d+)-queryId$/.exec(el.id || '');

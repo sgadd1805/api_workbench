@@ -1,6 +1,6 @@
 // CloudWatch logs page (S.page === 'cloudwatch'): log groups on the left, the open one's lines on the right.
 import { esc } from '../../shared/html.js';
-import { currentProject } from '../store.js';
+import { currentPlace, GENERAL } from '../store.js';
 import { SINCE, awsState, eventText, sizeText } from '../aws.js';
 import { scrollButtons } from '../autoscroll.js';
 import { awsBarHtml, signInHtml } from './aws.js';
@@ -11,7 +11,7 @@ const rowHtml = (name, hint, open) => `<button class="gl-row${open?.group === na
 function listHtml(p, st) {
   const l = st.logs, kept = p.aws.logGroups, found = l.groups || [], named = l.find && ![...kept, ...found.map((g) => g.name)].includes(l.find);
   return `<div class="gl-narrow"><input type="text" id="cw-find" value="${esc(l.typed['cw-find'] ?? l.find)}" placeholder="Find log groups by part of their name" aria-label="Find log groups" spellcheck="false"/></div>
-    <div class="gp-scroll" data-scroll="cw-list">${kept.length ? `<div class="side-list-title">Kept in this project</div>${kept.map((x) => rowHtml(x, '', l.open)).join('')}<div class="side-list-title">All log groups</div>` : ''}
+    <div class="gp-scroll" data-scroll="cw-list">${kept.length ? `<div class="side-list-title">${p.id === GENERAL ? 'Kept' : 'Kept in this project'}</div>${kept.map((x) => rowHtml(x, '', l.open)).join('')}<div class="side-list-title">All log groups</div>` : ''}
       ${l.error ? `<p class="error-text gp-pad">${esc(l.error)}</p><p class="hint gp-pad">You can still open a log group: type its full name above.</p>` : ''}
       ${found.map((g) => rowHtml(g.name, about(g), l.open)).join('')}
       ${l.loading ? '<p class="hint gp-pad">Reading…</p>' : `${l.groups && !found.length ? '<p class="hint gp-pad">No log groups with this in their name. Capitals matter.</p>' : ''}${l.next ? `<div class="gp-pad">${btn('cw-more-groups', 'Show more')}</div>` : ''}${named && (l.error || !found.length) ? rowHtml(l.find, 'Open this name', l.open) : ''}`}</div>`;
@@ -19,7 +19,7 @@ function listHtml(p, st) {
 function openHtml(p, st) {
   const o = st.logs.open; if (!o) return '<p class="hint gp-pad">Choose a log group from the list.</p>';
   const kept = p.aws.logGroups.includes(o.group), n = o.lines?.length;
-  return `<div class="gp-bar"><b class="grow gl-head" title="${esc(o.group)}">${esc(o.group)}</b>${btn('cw-keep', kept ? '★ Kept' : '☆ Keep in the list', kept ? 'Take it off this project\'s list' : 'Always show it at the top for this project')}</div>
+  return `<div class="gp-bar"><b class="grow gl-head" title="${esc(o.group)}">${esc(o.group)}</b>${btn('cw-keep', kept ? '★ Kept' : '☆ Keep in the list', kept ? 'Take it off the list' : `Always show it at the top${p.id === GENERAL ? '' : ' for this project'}`)}</div>
     <div class="gp-bar cw-ask"><select id="cw-since" aria-label="Since">${SINCE.map(([v, t]) => `<option value="${v}" ${v === o.since ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <input type="text" id="cw-filter" value="${esc(o.typed['cw-filter'] ?? o.filter)}" placeholder="Lines with… such as ERROR" title="Every word has to be in the line, and capitals matter. CloudWatch's filter patterns work too." aria-label="Lines with" spellcheck="false"/>
       <input type="text" id="cw-stream" value="${esc(o.typed['cw-stream'] ?? o.stream)}" placeholder="Log streams that begin with…" aria-label="Log streams that begin with" spellcheck="false"/>
@@ -29,8 +29,7 @@ function openHtml(p, st) {
 }
 
 export function cloudwatchPageHtml() {
-  const p = currentProject(); if (!p) return '<div class="content-pad"><p class="hint">Create or select a project first.</p></div>';
-  const st = awsState(p.id);
+  const p = currentPlace(), st = awsState(p.id);
   if (!st.me) return '<p class="hint gp-pad">Reading…</p>';
   if (!st.me.ready) return `<div class="page-head"><h3>CloudWatch logs</h3></div>${signInHtml(st, 'search and follow your CloudWatch logs.')}`;
   return `<div class="gp-wrap aws-page">${awsBarHtml(p, st, 'cw-refresh')}

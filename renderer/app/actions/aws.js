@@ -1,7 +1,7 @@
 // AWS Batch: signing in (for CloudWatch logs too, actions/cloudwatch.js), reading the list and the open job, and following a job that is still going.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, currentProject, saveDB } from '../store.js';
+import { S, currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
 import { awsState, isOver, logText, mergeJobs } from '../aws.js';
 import { openModal } from '../modal.js';
@@ -10,7 +10,7 @@ import { keepingPlace } from '../views/keep.js';
 import { scrollable } from '../autoscroll.js';
 import { setPage } from './core.js';
 
-export const now = () => awsState(currentProject()?.id || '');
+export const now = () => awsState(currentPlace().id);
 const at = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, filesDir: p.aws.filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy });
 // Both pages show who is signed in. A field that is replaced while it has the focus says it changed: that isn't the reader's doing (isDrawing).
 let drawing = false; export const isDrawing = () => drawing;
@@ -51,8 +51,7 @@ export async function readMe(p, st, again) {
   return st.me.ready;
 }
 export async function loadAws({ again = false } = {}) {
-  const p = currentProject(); if (!p) return renderPage('aws');
-  const st = now();
+  const p = currentPlace(), st = now();
   if (!await readMe(p, st, again)) return null;
   st.read.aws = true;
   if (!st.queues || again) readQueues(p, st);
@@ -63,7 +62,7 @@ export async function loadAws({ again = false } = {}) {
 // Another project came to the front, or the sign-in changed while the page was behind another.
 export const needsReading = (st, page) => !st.finding?.[page] && (!st.me || (st.me.ready && !st.read[page]));
 export function loadFor(st, page, load) { (st.finding ||= {})[page] = true; load().finally(() => { st.finding[page] = false; }); }
-export function followAws() { if (showing('aws') && currentProject() && needsReading(now(), 'aws')) loadFor(now(), 'aws', loadAws); }
+export function followAws() { if (showing('aws') && needsReading(now(), 'aws')) loadFor(now(), 'aws', loadAws); }
 
 // ---- the open job
 async function readJob(p, st, o) {
@@ -116,9 +115,9 @@ let timer = null;
 // While a job that is still going is on screen, it's read again.
 function watch() {
   clearTimeout(timer); timer = setTimeout(async () => {
-    const p = currentProject(), st = now(), o = st.open;
+    const p = currentPlace(), st = now(), o = st.open;
     if (!showing('aws')) return; // opening the page starts it again
-    if (p && !document.hidden && st.me?.ready && o?.item && !isOver(o.item.status)) await readJob(p, st, o);
+    if (!document.hidden && st.me?.ready && o?.item && !isOver(o.item.status)) await readJob(p, st, o);
     watch();
   }, 10_000);
 }
@@ -173,21 +172,21 @@ const others = new Set(); export const onAwsReload = (fn) => others.add(fn);
 function reload() { if (showing('aws')) loadAws({ again: true }); for (const fn of others) fn(); }
 
 // ---- actions
-export const withProject = (fn) => (d, el) => { const p = currentProject(); return p ? fn(p, now(), d, el) : null; };
+export const here = (fn) => (d, el) => fn(currentPlace(), now(), d, el); // for the project in front, or for no project
 export const awsActions = {
   'open-aws'() { setPage('aws'); return loadAws(); },
-  'aws-sign-in': withProject((p) => signInModal(p)),
-  'aws-sign-out': withProject(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
-  'aws-use-profile': withProject((p, st, d) => { const x = st.me?.profiles.find((y) => y.name === d.id); return !x ? null : x.region || p.aws.region ? signIn(p, { ...p.aws, source: 'profile', profile: x.name }) : signInModal(p, { source: 'profile', profile: x.name }); }),
-  'aws-files': withProject((p) => signInModal(p, { source: 'profile' })),
-  'aws-sso': withProject((p) => ssoSignIn(p)),
+  'aws-sign-in': here((p) => signInModal(p)),
+  'aws-sign-out': here(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
+  'aws-use-profile': here((p, st, d) => { const x = st.me?.profiles.find((y) => y.name === d.id); return !x ? null : x.region || p.aws.region ? signIn(p, { ...p.aws, source: 'profile', profile: x.name }) : signInModal(p, { source: 'profile', profile: x.name }); }),
+  'aws-files': here((p) => signInModal(p, { source: 'profile' })),
+  'aws-sso': here((p) => ssoSignIn(p)),
   'aws-refresh'() { return loadAws({ again: true }); },
-  'aws-more': withProject((p, st) => readList(p, st, { more: true })),
-  'aws-open': withProject((p, st, d) => { const o = st.open = { id: d.id, back: d.back || '', times: st.open?.times }; rerender(st); watch(); return readJob(p, st, o); }),
-  'aws-older': withProject((p, st) => readOlder(p, st, st.open)),
-  'aws-times': withProject((_p, st) => { st.open.times = !st.open.times; rerender(st); }),
+  'aws-more': here((p, st) => readList(p, st, { more: true })),
+  'aws-open': here((p, st, d) => { const o = st.open = { id: d.id, back: d.back || '', times: st.open?.times }; rerender(st); watch(); return readJob(p, st, o); }),
+  'aws-older': here((p, st) => readOlder(p, st, st.open)),
+  'aws-times': here((_p, st) => { st.open.times = !st.open.times; rerender(st); }),
   'aws-log-end': toEnd,
-  'aws-save': withProject(async (_p, st) => {
+  'aws-save': here(async (_p, st) => {
     const { item, log, times } = st.open, r = await window.electronAPI.saveTextFile(`${item.name}-${item.id.slice(0, 8)}.log`, `${logText(log.lines, times)}\n`);
     if (r.ok) notify(`Saved ${r.filePath}`); else if (!r.canceled) notify(`Could not save it: ${r.error}`, 'error', 8000);
   }),
@@ -196,7 +195,7 @@ export const awsActions = {
 const FIELD = { 'aws-queue': 'queue', 'aws-jobName': 'jobName' };
 export const onAwsInput = (el) => !!FIELD[el.id];
 export function onAwsChange(el) {
-  const p = currentProject(), st = now(); if (!p || drawing) return false;
+  const p = currentPlace(), st = now(); if (drawing) return false;
   if (el.id === 'aws-log') { const l = st.open.item.logs.find((x) => x.stream === el.value); if (l) openLog(p, st, st.open, l); return true; }
   if (el.id === 'aws-show') st.show = el.value; else if (FIELD[el.id]) { p.aws[FIELD[el.id]] = el.value.trim(); saveDB(); } else return false;
   st.list.items = null; readList(p, st); return true;

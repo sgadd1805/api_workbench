@@ -2,7 +2,7 @@
 // cards, one group per category. The Swagger tab shows the operations of the running services' API documents the same way.
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
-import { S } from '../store.js';
+import { DB, S, currentProject } from '../store.js';
 import { KINDS, FILE_OF, foldersNow, grouped, docSources, keyOf, sqlOf } from '../projectcommands.js';
 import { docList, byTag } from '../apidocs.js';
 import { specAnalysis, specLoadError, ensureProjectSpecs } from '../openapi/registry.js';
@@ -94,14 +94,15 @@ export function groupKeys() {
 
 function listHtml() {
   const { tab, filter, error, loaded, problems, more } = C();
-  if (!foldersNow().length) return '<p class="gp-pad hint">Choose the project\'s code folder first (project ⋯ menu → Project settings).</p>';
+  if (!foldersNow().length) return `<div class="cmd-empty">${currentProject() ? 'Choose the project\'s code folder' : 'Choose a folder'} to see the commands in its .vscode files.
+    <div class="cmd-does"><button class="btn-primary small" data-action="cmd-folder">Choose a folder…</button>${DB.projects.some((p) => p.codeFolder) ? '<button class="btn-ghost small" data-action="cmd-all">Show every project\'s</button>' : ''}</div></div>`;
   if (error) return `<p class="gp-pad error-text">${esc(error)}</p>`;
   if (!loaded) return '<p class="gp-pad hint">Looking for .vscode files…</p>';
   if (tab === 'swagger') return swaggerHtml();
   const warn = problems.filter((p) => p.kind === tab).map((p) => problem(`<b>${esc(p.project)}</b>${p.where ? ` <span class="hint">${esc(p.where)}</span>` : ''}: ${esc(FILE_OF[p.kind])}: ${esc(p.why)} <button class="link-btn" data-action="cmd-open-file" data-path="${esc(p.path)}">Open</button>`)).join('')
     + (more ? '<p class="gp-pad hint">This folder is very large, so part of it was not looked in.</p>' : '');
   const files = grouped(tab, filter), several = grouped(tab).length > 1;
-  if (!files.length) return `${warn}<p class="gp-pad hint">${searching() ? 'Nothing matches.' : `Nothing here yet. Entries come from every .vscode/${FILE_OF[tab]} below the project's folder. ${ADD[tab] ? `+ ${ADD[tab]}` : 'Add an endpoint, in the ⋯ menu,'} makes the first.`}</p>`;
+  if (!files.length) return `${warn}<p class="gp-pad hint">${searching() ? 'Nothing matches.' : `Nothing here yet. Entries come from every .vscode/${FILE_OF[tab]} below ${currentProject() ? 'the project\'s' : 'this'} folder. ${ADD[tab] ? `+ ${ADD[tab]}` : 'Add an endpoint, in the ⋯ menu,'} makes the first.`}</p>`;
   return warn + files.map((f) => {
     const body = () => f.categories.map((c) => group(`${f.path}\n${c.name}`, c.name, () => c.entries.map((e) => {
       const key = keyOf(f.path, e.index);

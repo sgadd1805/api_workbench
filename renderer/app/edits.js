@@ -5,7 +5,7 @@
 // Undo puts those items back as they were, leaving everything else alone, so it doesn't also roll back a
 // token or cookie a send stored meanwhile: changes made by sends (markAutomatic) aren't steps at all.
 // App settings (theme, layout …) aren't undone. Inside a text field, ⌘Z is the field's own undo.
-import { DB } from './store.js';
+import { DB, emptyGeneral } from './store.js';
 
 const MAX_STEPS = 100;
 let base = null;          // unit key → JSON at the last save
@@ -22,6 +22,7 @@ export function unitsOf(db) {
     out.set(`p:${p.id}`, JSON.stringify({ ...p, requests: (p.requests || []).map((r) => r.id), folders: (p.folders || []).map((f) => ({ ...f, requests: (f.requests || []).map((r) => r.id) })), envs: (p.envs || []).map((e) => e.id) }));
   }
   out.set('order', JSON.stringify((db.projects || []).map((p) => p.id)));
+  out.set('general', JSON.stringify(db.general || emptyGeneral())); // it comes to be when it's first shown: no step
   for (const k of ['features', 'notes', 'tokenSources']) out.set(k, JSON.stringify(db[k] || []));
   return out;
 }
@@ -44,7 +45,7 @@ function describe(step) {
     if (c.key.startsWith('r:')) names.push(`“${v?.name}”`);
     else if (c.key.startsWith('e:')) names.push(`environment “${v?.name}”`);
     else if (c.key.startsWith('p:')) names.push(`project “${v?.name}”`);
-    else if (c.key !== 'order') names.push({ features: 'feature groups', notes: 'notes', tokenSources: 'token sources' }[c.key]);
+    else if (c.key !== 'order') names.push({ general: 'what belongs to no project', features: 'feature groups', notes: 'notes', tokenSources: 'token sources' }[c.key]);
   }
   const unique = [...new Set(names)];
   return unique.length > 2 ? `${unique.slice(0, 2).join(', ')} and ${unique.length - 2} more` : unique.join(' and ') || 'the project order';
@@ -95,6 +96,7 @@ function apply(db, step, side) {
   for (const c of step) {
     if (c.key.startsWith('r:')) put(reqs, c.key.slice(2), c[side]);
     else if (c.key.startsWith('e:')) put(envs, c.key.slice(2), c[side]);
+    else if (c.key === 'general') db.general = JSON.parse(c[side]);
     else if (['features', 'notes', 'tokenSources'].includes(c.key)) db[c.key] = JSON.parse(c[side] ?? '[]');
   }
   // Project structure: rebuilt from the ids in its unit (a project whose unit didn't change keeps its arrays).

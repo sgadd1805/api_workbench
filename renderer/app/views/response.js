@@ -2,7 +2,7 @@ import { $, esc } from '../../shared/html.js';
 import { prettyJson } from '../../shared/json.js';
 import { lineDiff, diffHtml, sortedJson } from '../../shared/diff.js';
 import { capturedDiff } from '../capture.js';
-import { DB, S, activeTab, findReq } from '../store.js';
+import { DB, S, activeTab, findReq, GENERAL } from '../store.js';
 import { hitsDuring } from '../logwatch.js';
 import { traceHtml } from './trace.js';
 import { traceSpans } from '../actions/otel.js';
@@ -71,7 +71,7 @@ function serverSearchHtml(res) {
 // Lines the project's log watch flagged while this request ran (logwatch.js).
 function flaggedDuring(res) {
   const loc = S.req && findReq(S.req.id);
-  return loc && res.ranFrom ? hitsDuring(loc.p.id, res.ranFrom, res.ranTo) : [];
+  return loc && res.ranFrom ? hitsDuring([loc.p.id, GENERAL], res.ranFrom, res.ranTo) : [];
 }
 
 function flaggedHtml(res) {

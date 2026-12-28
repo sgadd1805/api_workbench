@@ -1,20 +1,20 @@
 // Spring Boot Actuator page: load an endpoint, change logger levels (remembering the old ones so they
 // can be put back), and create requests from /actuator/mappings.
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentProject, newReq, addRequest, addFolder, uid } from '../store.js';
+import { S, saveDB, currentPlace, newReq, addRequest, addFolder, uid } from '../store.js';
 import { buildRequest } from '../http.js';
 import { activeVars, resolve } from '../vars.js';
 import { downHealth, mappingRows, isInternalMapping, requestForMapping, pathVariables, actuatorBaseFor } from '../actuator.js';
 import { renderPage, renderAll } from '../views/index.js';
 import { openModal } from '../modal.js';
-import { setPage } from './core.js';
+import { setPage, withRequestProject } from './core.js';
 
 const A = () => S.actuator;
 const ENDPOINT = { health: 'health', env: 'env', mappings: 'mappings', loggers: 'loggers' };
 
 // A call to the Actuator with the project's auth / environment / network settings. → { ok, status, json | error }
 async function call(path, { method = 'GET', body } = {}) {
-  const p = currentProject(); if (!p) return { ok: false, error: 'Select a project first' };
+  const p = currentPlace();
   const r = newReq({ method, url: `${A().base.replace(/\/+$/, '')}/${path}`, headers: [{ k: 'Accept', v: 'application/json', on: true }], body: body !== undefined ? { type: 'json', text: JSON.stringify(body), form: [] } : undefined });
   const { missingVars, ...wire } = buildRequest({ p, f: null, r });
   if (missingVars.length) return { ok: false, error: `{{${missingVars.join('}}, {{')}}} isn't defined in the active environment` };
@@ -56,14 +56,14 @@ function defaultBase(p) {
 
 export const actuatorActions = {
   'open-actuator'(d) {
-    const p = currentProject(); if (!p) return notify('Select a project first', 'error');
+    const p = currentPlace();
     if (d?.port) A().base = `http://localhost:${d.port}/actuator`;
     else if (!A().base || A().projectId !== p.id) A().base = defaultBase(p);
     A().projectId = p.id;
     setPage('actuator');
     if (A().base) load();
   },
-  'act-load'() { const p = currentProject(); if (p) { p.actuatorBase = A().base; saveDB(); } A().data = {}; load(); },
+  'act-load'() { const p = currentPlace(); p.actuatorBase = A().base; saveDB(); A().data = {}; load(); },
   'act-tab'(d) { A().tab = d.tab; A().filter = ''; if (!A().data[d.tab] && A().base) load(d.tab); else renderPage('actuator'); },
   async 'act-reset-all'() {
     const entries = Object.entries(A().changed);
@@ -77,8 +77,10 @@ export const actuatorActions = {
     if (!name) return notify('Enter a logger name (a package or class)', 'error');
     if (await setLevel(name, level)) { notify(`${name} → ${level}`); load('loggers'); }
   },
-  'act-create'() {
-    const p = currentProject(); const d = A().data.mappings; if (!p || !d) return;
+  'act-create'() { return withRequestProject(createRequests); },
+};
+function createRequests(p) {
+    const d = A().data.mappings; if (!d) return;
     const q = A().filter.trim().toLowerCase();
     const shown = mappingRows(d).filter((m) => (A().showInternal || !isInternalMapping(m)) && (!q || `${m.path} ${m.handler} ${m.methods.join(' ')}`.toLowerCase().includes(q)));
     const picked = A().picked.size ? shown.filter((m) => A().picked.has(m.methods.join(',') + ' ' + m.path)) : shown;
@@ -106,8 +108,7 @@ export const actuatorActions = {
       saveDB(); renderAll();
       notify(`Created ${made} request${made === 1 ? '' : 's'}${env ? '' : ' (add an environment with baseUrl)'}`);
     } });
-  },
-};
+}
 
 export async function onActuatorChange(el) {
   if (el.classList.contains('act-level')) {

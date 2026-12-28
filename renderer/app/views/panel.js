@@ -4,7 +4,7 @@ import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { notifications, unseenErrors } from '../../shared/notify.js';
 import { stateChip, logEntriesHtml } from '../../shared/logview.js';
-import { DB, S, currentProject } from '../store.js';
+import { DB, S, currentPlace } from '../store.js';
 import { taskInfo, logLines } from '../tasks.js';
 import { historyEntries } from '../history.js';
 import { unseenCount } from '../logwatch.js';
@@ -16,24 +16,24 @@ export const panelShows = (tab) => L().panelOpen && L().panelTab === tab;
 const MAX_ROWS = 300;
 const none = (text) => `<p class="hint pad-10">${text}</p>`;
 
-const sources = (p) => (p ? [...p.tasks.map((t) => ({ task: true, item: t })), ...p.logSources.map((s) => ({ task: false, item: s }))] : []);
-export const panelLog = () => { const all = sources(currentProject()); return (all.find((x) => x.item.id === S.panel.logId) || all[0])?.item.id || null; };
+const sources = (p) => [...p.tasks.map((t) => ({ task: true, item: t })), ...p.logSources.map((s) => ({ task: false, item: s }))];
+export const panelLog = () => { const all = sources(currentPlace()); return (all.find((x) => x.item.id === S.panel.logId) || all[0])?.item.id || null; };
 
 const logLinesHtml = () => logEntriesHtml(logLines(panelLog()), { filter: S.panel.filter, minLevel: S.panel.level });
 
 function logsHtml() {
-  const all = sources(currentProject()), id = panelLog();
-  if (!all.length) return none('This project has no tasks or log sources yet. Add one on the Tasks page to see its log here.');
+  const all = sources(currentPlace()), id = panelLog();
+  if (!all.length) return none('There are no tasks or log sources here yet. Add one on the Tasks page to see its log here.');
   return `<div class="panel-split"><div class="panel-list" data-scroll="panel-sources">${all.map(({ task, item }) => `<div class="sidebar-item${item.id === id ? ' active' : ''}" data-action="panel-log" data-id="${esc(item.id)}"><span class="item-name">${esc(item.name)}</span>${stateChip(task ? taskInfo(item.id).state : item.running ? 'ready' : 'stopped')}</div>`).join('')}</div>
     <div id="panel-log" class="log-view" tabindex="0" aria-label="Log">${logLinesHtml()}</div></div>`;
 }
 
 function runsHtml() {
-  const list = S.runs.list, p = currentProject();
+  const list = S.runs.list, p = currentPlace();
   if (S.runs.error) return `<p class="error-text pad-10">${esc(S.runs.error)}</p>`;
   if (!list) return none('Reading…');
   if (!list.length) return none('No recorded runs. Turn on recording in a task\'s settings to keep each run\'s log, exit code and row changes.');
-  const name = (id) => p?.tasks.find((t) => t.id === id)?.name || '';
+  const name = (id) => p.tasks.find((t) => t.id === id)?.name || '';
   return `<table class="panel-table"><thead><tr><th>Task</th><th>Started</th><th>Result</th><th>Took</th></tr></thead><tbody>${list.slice(0, MAX_ROWS).map((r) => `<tr data-action="panel-run" data-id="${esc(r.id)}" data-task="${esc(r.taskId)}">
       <td>${esc(name(r.taskId))}</td><td>${esc(runWhen(r.startedAt))}</td><td>${runStateHtml(r)}</td><td>${esc(duration(r))}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -54,8 +54,8 @@ function messagesHtml() {
 const BODY = { logs: logsHtml, runs: runsHtml, network: networkHtml, messages: messagesHtml };
 
 function headHtml() {
-  const { panelTab } = L(), p = currentProject();
-  const badge = { logs: p ? unseenCount(p.id) : 0, messages: unseenErrors() };
+  const { panelTab } = L(), p = currentPlace();
+  const badge = { logs: unseenCount(p.id), messages: unseenErrors() };
   const extra = panelTab === 'logs' ? `<input type="text" id="panel-filter" placeholder="Filter lines…" value="${esc(S.panel.filter)}" spellcheck="false"/>
       <select id="panel-level" aria-label="Lowest level">${['all', 'INFO', 'WARN', 'ERROR'].map((l) => `<option value="${l}" ${S.panel.level === l ? 'selected' : ''}>${l === 'all' ? 'All levels' : l + '+'}</option>`).join('')}</select>`
     : panelTab === 'messages' ? '<button class="btn-ghost small" data-action="notifications-clear">Clear all</button>' : '';

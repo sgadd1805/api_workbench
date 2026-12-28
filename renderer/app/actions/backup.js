@@ -1,6 +1,6 @@
 // Back up everything to one file, and restore chosen parts of a backup (backup.js).
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB } from '../store.js';
+import { DB, S, saveDB, places } from '../store.js';
 import { buildBackup, parseBackup, backupContents, restoreBackup, filesWanted, historyToRestore, encryptBackup, decryptBackup, isEncryptedBackup } from '../backup.js';
 import { summaryText } from '../config.js';
 import { cacheSpec } from '../openapi/registry.js';
@@ -23,7 +23,7 @@ async function createBackup({ includeSecrets, includeHistory, includeFiles, pass
   const history = includeHistory ? await api.historyLoad() : null;
   let files = {}, missing = [], skipped = [];
   if (includeFiles) {
-    const read = await api.backupReadFiles(filesWanted(DB.projects));
+    const read = await api.backupReadFiles(filesWanted(places()));
     if (read.ok) ({ files, missing, skipped } = read); else notify('Request files were left out: ' + read.error, 'error', 8000);
   }
   const backup = buildBackup({ specs, accounts, history, files, includeSecrets });
@@ -103,7 +103,7 @@ function chooseWhatToRestore(text) {
   openModal({ title: `Restore backup from ${new Date(c.createdAt).toLocaleString()}`, ok: 'Restore', wide: true,
     hint: `Restored projects get new ids, so nothing you have is overwritten unless you choose Replace.${c.secrets ? ' This backup includes secrets.' : ' This backup has no secrets: you\'ll enter tokens and passwords again.'}`,
     fields: [
-      { key: 'projects', label: 'Projects', type: 'checklist', options: c.projects.map((p) => ({ value: p.id, label: `${p.name} · ${plural(p.requests, 'request')}${p.exists ? ' · a project with this name exists' : ''}`, checked: true })) },
+      { key: 'projects', label: 'Projects', type: 'checklist', options: c.projects.map((p) => ({ value: p.id, label: p.general ? `Tasks, logs, AWS settings and databases outside projects${p.exists ? ' · you have some already' : ''}` : `${p.name} · ${plural(p.requests, 'request')}${p.exists ? ' · a project with this name exists' : ''}`, checked: true })) },
       { key: 'sameName', label: 'When a project with the same name exists', type: 'select', value: 'keep',
         options: [{ value: 'keep', label: 'Keep both (the restored one is named "… (restored)")' }, { value: 'replace', label: 'Replace it (its notes are kept)' }] },
       { key: 'parts', label: 'Also restore', type: 'checklist', options: [

@@ -1,7 +1,7 @@
 // Tasks page, Runs tab (views/runs.js): recorded runs, read from main/runs.js as they're needed.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, currentProject } from '../store.js';
+import { S, currentPlace } from '../store.js';
 import { showing } from '../groups.js';
 import { renderPage, renderPanel } from '../views/index.js';
 import { panelShows } from '../views/panel.js';
@@ -15,7 +15,7 @@ const rerender = () => { if (S.tasks.view === 'runs') renderPage('tasks'); if (p
 const closed = { id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '', error: '' };
 
 export async function loadRuns() {
-  const p = currentProject(); if (!p) return;
+  const p = currentPlace();
   if (R().for !== p.id) Object.assign(R(), closed, { for: p.id, list: null });
   const r = await api().jobRunList({ taskIds: p.tasks.map((t) => t.id) });
   if (R().for !== p.id) return;

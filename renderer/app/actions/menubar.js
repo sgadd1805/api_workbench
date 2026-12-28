@@ -2,7 +2,7 @@
 // and the commands that had no other home: Back and Forward, Reopen Closed Tab, Open File and Folder, Zen mode, running a file.
 import { notify } from '../../shared/notify.js';
 import { joinPath, relPath } from '../../shared/paths.js';
-import { DB, S, saveDB, addProject, currentProject, activeTab } from '../store.js';
+import { DB, S, saveDB, addProject, currentProject, currentPlace, activeTab } from '../store.js';
 import { isFile, idOf, currentKey, moveKey, otherGroup } from '../groups.js';
 import { openFiles, fileDoc, frontDoc, baseName, dirName, onePath } from '../files.js';
 import { places, lastEdit } from '../places.js';
@@ -27,7 +27,7 @@ let actions = {};
 export const bindMenu = (table) => { actions = table; };
 
 // ---- what's in the menus, and what can be chosen
-const list = () => menus({ projects: DB.projects, recent: DB.settings.recentFiles || [], views: VIEWS, tasks: (currentProject()?.tasks || []).map((t) => ({ id: t.id, name: t.name || 'Task', running: running(t) })) });
+const list = () => menus({ projects: DB.projects, recent: DB.settings.recentFiles || [], views: VIEWS, tasks: currentPlace().tasks.map((t) => ({ id: t.id, name: t.name || 'Task', running: running(t) })) });
 const running = (t) => ['ready', 'starting'].includes(taskInfo(t.id).state);
 export function menuState() {
   const p = currentProject(), front = frontDoc(S), key = currentKey(), group = S.groups[S.focus], l = L(), s = DB.settings;
@@ -37,7 +37,7 @@ export function menuState() {
     diff: ['git', 'branches', 'versions', 'gitlab'].includes(S.page), two: S.groups.length > 1, canSplit: S.groups.length > 1 || group?.tabs.length > 1,
     closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!s.recentFiles?.length,
     autoSave: !!s.autoSave, wrap: !!s.editorWrap, zen: !!l.zen, sidebar: l.barOpen, sidePanel: l.sideOpen, panel: l.panelOpen, statusBar: l.statusBar !== false, session: l.session, [`theme-${s.theme}`]: true,
-    ...Object.fromEntries((p?.tasks || []).map((t) => [`task:${t.id}`, running(t)])),
+    ...Object.fromEntries(currentPlace().tasks.map((t) => [`task:${t.id}`, running(t)])),
   };
 }
 let sent = '', timer = 0;

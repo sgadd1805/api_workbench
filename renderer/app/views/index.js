@@ -61,7 +61,7 @@ export function renderTopbar() {
   const toggle = (action, name, on, title) => `<button class="layout-toggle${on ? ' on' : ''}" data-action="${action}" title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${on}">${icon(name, { size: 16 })}</button>`;
   $('topbar').innerHTML = `<div class="topbar-left"><span class="app-title"><img class="app-logo" src="assets/logo.svg" alt="" />API Workbench</span>
       <button class="btn-ghost small btn-menu project-pick" data-action="menu-pick-project" ${DB.projects.length ? '' : 'disabled'} title="Switch project">${p ? esc(p.name) : 'No project'}</button>
-      <button class="btn-ghost small btn-menu" data-action="menu-project" ${p ? '' : 'disabled'} title="Environments, specs, settings, export">Project</button>
+      <button class="btn-ghost small btn-menu" data-action="menu-project" title="Environments, specs, settings, export">Project</button>
       <button class="btn-ghost small btn-menu" data-action="menu-import" title="cURL, collections, specs, captured traffic">Import</button></div>
     <button class="topbar-search" data-action="open-search" title="Search requests, API operations and commands">${icon('search')} Search requests, operations, commands <span class="hint">${mac ? '⌘K' : 'Ctrl+K'}</span></button>
     <div class="topbar-right">${envSelect}

@@ -2,7 +2,7 @@
 // 'params' is special: its rows are the URL's query string, so edits rewrite S.req.url.
 import { recordVar } from '../varlog.js';
 import { $ } from '../../shared/html.js';
-import { S, saveDB, setRequestUrl, currentProject, activeTab } from '../store.js';
+import { S, saveDB, setRequestUrl, currentProject, currentPlace, activeTab } from '../store.js';
 import { queryRows, withQuery } from '../query.js';
 import { selectedEnv } from '../views/envs.js';
 import { selectedTokenSource } from '../views/tokens.js';
@@ -21,7 +21,7 @@ const LISTS = {
   'ts-params': () => selectedTokenSource()?.oauth?.params,
   'rp-headers': () => S.runner.paused?.draft.headers, // a paused collection-runner step (actions/runner.js)
   'rp-vars': () => S.runner.paused?.varRows,
-  'task-env': () => { const p = currentProject(); return p?.tasks.find((t) => t.id === (S.tasks.id || p.tasks[0]?.id))?.env; },
+  'task-env': () => { const p = currentPlace(); return p.tasks.find((t) => t.id === (S.tasks.id || p.tasks[0]?.id))?.env; },
 };
 const PAGE_LISTS = new Set(['vars', 'login-urls', 'ts-headers', 'ts-form', 'ts-params', 'task-env', 'rp-headers', 'rp-vars']);
 const rerenderFor = (list) => (PAGE_LISTS.has(list) ? renderPage() : renderRequestPanel());

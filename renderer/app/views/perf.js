@@ -1,6 +1,6 @@
 // Performance: the page (S.page === 'performance'), the readings in the status bar and what opens above them.
 import { esc } from '../../shared/html.js';
-import { DB, currentProject } from '../store.js';
+import { currentPlace, places } from '../store.js';
 import { shellInfo, placeLabel } from '../terminal.js';
 import { taskInfo } from '../tasks.js';
 import { perf, perfInBar, RANGES, VALUE, runsOf, topOf, percent, bytes, ram, speed, lasting, inRowOrder, processesBy, fullness } from '../perf.js';
@@ -44,7 +44,7 @@ export function whatIs(row) {
   if (kind === 'app') return { name: 'API Workbench', kind: 'This app' };
   if (kind === 'else') return { name: 'Everything else', kind: 'Computer' };
   if (kind === 'terminal') { const t = shellInfo(id); return { name: t?.name || 'Shell', kind: 'Terminal', cwd: t?.cwd, id }; }
-  const at = DB.projects.flatMap((p) => p.tasks.map((t) => ({ p, t }))).find((x) => x.t.id === id);
+  const at = places().flatMap((p) => p.tasks.map((t) => ({ p, t }))).find((x) => x.t.id === id);
   return { name: at?.t.name || 'Task', kind: 'Task', cwd: taskInfo(id).cwd || at?.t.cwd || at?.p.codeFolder, id };
 }
 export function perfRowsHtml() {
@@ -106,5 +106,5 @@ export function perfPopHtml() {
   return `<div class="perf-line"><b>${NAMES[k]} ${SHOW[k](VALUE[k](s))}</b><span class="hint">last 2 min</span></div>${chartHtml(k, 2, { live: true })}${list}
     <div class="row gap-6 mt-8"><button class="btn-ghost small" data-action="open-performance">Open Performance</button><button class="btn-ghost small" data-action="perf-hide">Hide from the status bar</button></div>`;
 }
-export const projectFolder = () => currentProject()?.codeFolder || '';
+export const projectFolder = () => currentPlace().codeFolder;
 export { NAMES, SHOW };

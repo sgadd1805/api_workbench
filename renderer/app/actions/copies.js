@@ -3,7 +3,7 @@
 import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { joinPath } from '../../shared/paths.js';
-import { DB, saveDB, currentProject } from '../store.js';
+import { DB, saveDB, currentProject, places } from '../store.js';
 import { gitPage } from '../gitpage.js';
 import { noteCopies, forgetCopy, copyOf, inCopy, movePaths, branchLabel } from '../copies.js';
 import { taskInfo } from '../tasks.js';
@@ -42,7 +42,7 @@ export async function loadCopies(pg, { search = false } = {}) {
 // Everywhere a copy's name or branch is written.
 function shown() { rerenderGit(); renderStatusBar(); renderTabBar(); renderPage('tasks'); refreshTerminalTabs(); branchesMoved(); redrawFiles(); }
 
-const tasksIn = (path) => DB.projects.flatMap((p) => p.tasks.filter((t) => { const s = taskInfo(t.id); return s.cwd && !['stopped', 'failed'].includes(s.state) && inCopy(s.cwd, path); }));
+const tasksIn = (path) => places().flatMap((p) => p.tasks.filter((t) => { const s = taskInfo(t.id); return s.cwd && !['stopped', 'failed'].includes(s.state) && inCopy(s.cwd, path); }));
 
 // Moves the project to another copy. The same subfolder is used there when the code folder is one.
 export async function switchCopy(path) {

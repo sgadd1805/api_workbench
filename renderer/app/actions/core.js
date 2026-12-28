@@ -1,6 +1,6 @@
 // Navigation, tabs and sending, used by several action groups and by events.js.
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB, findReq, activeTab, activateTab, tabFor, addRequest, currentProject } from '../store.js';
+import { DB, S, saveDB, findReq, activeTab, activateTab, tabFor, addRequest, addProject, project, currentProject } from '../store.js';
 import { closeKey, isReq, isFile, idOf, currentKey, showing, reqKey } from '../groups.js';
 import { recordHistory } from '../history.js';
 import { ensureProjectSpecs } from '../openapi/registry.js';
@@ -13,6 +13,7 @@ import { sendStreamRequest } from './protocols.js';
 import { openFile, askUnsaved, filesClosed } from './files.js';
 import { noteClosed } from '../tabhistory.js';
 import { LATE } from '../logwatch.js';
+import { openModal } from '../modal.js';
 
 // Opens the request in its tab (creating the tab if needed) and shows the editor.
 export function openReq(id) {
@@ -66,6 +67,16 @@ export async function loadShownPages() {
 export function cycleTab(step) {
   const { tabs, active } = S.groups[S.focus] || { tabs: [] };
   if (tabs.length) showTab(tabs[(tabs.indexOf(active) + step + tabs.length) % tabs.length]);
+}
+
+// A request belongs to a project: then(project) gets the one in front, or the one chosen here, which can be new.
+export function withRequestProject(then) {
+  const p = currentProject(); if (p) return then(p);
+  const go = (to) => { S.projectId = to.id; S.projectOpen[to.id] = true; saveDB(); renderAll(); then(to); };
+  openModal({ title: 'Which project is the request for?', ok: 'Go on', hint: 'Requests are kept in a project.', fields: [
+    ...(DB.projects.length ? [{ key: 'project', label: 'Project', type: 'select', value: DB.projects[0].id, options: [...DB.projects.map((x) => ({ value: x.id, label: x.name })), { value: '', label: 'A new one' }] }] : []),
+    { key: 'name', label: 'Name of the new project', value: 'My requests', ...(DB.projects.length && { when: ['project', ''] }) }],
+  onOk: (v) => go(project(v.project) || addProject(v.name.trim() || 'My requests')) });
 }
 
 // "+" in the tab bar: a new request next to the active one (same folder), else in the current project.

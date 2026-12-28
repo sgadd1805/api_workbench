@@ -1,12 +1,11 @@
 // CloudWatch logs: finding log groups, reading and searching one, and following it. Signing in is actions/aws.js.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { currentProject, saveDB } from '../store.js';
+import { currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
 import { LATE, addLines, eventText, newLogView } from '../aws.js';
-import { renderPage } from '../views/index.js';
 import { scrollable } from '../autoscroll.js';
-import { ask, isDrawing, loadFor, needsReading, now, onAwsReload, readMe, rerender, withProject } from './aws.js';
+import { ask, isDrawing, loadFor, needsReading, now, onAwsReload, readMe, rerender, here } from './aws.js';
 import { setPage } from './core.js';
 
 async function readGroups(p, st, { more = false } = {}) {
@@ -17,8 +16,7 @@ async function readGroups(p, st, { more = false } = {}) {
   rerender(st);
 }
 export async function loadCloudwatch({ again = false } = {}) {
-  const p = currentProject(); if (!p) return renderPage('cloudwatch');
-  const st = now();
+  const p = currentPlace(), st = now();
   if (!await readMe(p, st, again)) return null;
   st.read.cloudwatch = true;
   if (!st.logs.groups || again) readGroups(p, st);
@@ -26,7 +24,7 @@ export async function loadCloudwatch({ again = false } = {}) {
   return watch();
 }
 onAwsReload(() => { if (showing('cloudwatch')) loadCloudwatch({ again: true }); });
-export function followCloudwatch() { if (showing('cloudwatch') && currentProject() && needsReading(now(), 'cloudwatch')) loadFor(now(), 'cloudwatch', loadCloudwatch); }
+export function followCloudwatch() { if (showing('cloudwatch') && needsReading(now(), 'cloudwatch')) loadFor(now(), 'cloudwatch', loadCloudwatch); }
 
 // ---- the open group
 const logEl = () => $('cw-log-text');
@@ -58,9 +56,9 @@ const isTyping = (st) => !!(Object.keys(st.logs.typed).length || Object.keys(st.
 let timer = null;
 function watch() {
   clearTimeout(timer); timer = setTimeout(async () => {
-    const p = currentProject(), st = now(), o = st.logs.open;
+    const p = currentPlace(), st = now(), o = st.logs.open;
     if (!showing('cloudwatch')) return; // opening the page starts it again
-    if (p && !document.hidden && st.me?.ready && o?.follow && o.lines && !o.next && !o.loading && !isTyping(st)) await readNew(p, st, o);
+    if (!document.hidden && st.me?.ready && o?.follow && o.lines && !o.next && !o.loading && !isTyping(st)) await readNew(p, st, o);
     watch();
   }, 10_000);
 }
@@ -69,13 +67,13 @@ const openGroup = (p, st, name) => { const o = st.logs.open = newLogView(name, s
 export const cloudwatchActions = {
   'open-cloudwatch'() { setPage('cloudwatch'); return loadCloudwatch(); },
   'cw-refresh'() { return loadCloudwatch({ again: true }); },
-  'cw-more-groups': withProject((p, st) => readGroups(p, st, { more: true })),
-  'cw-open': withProject((p, st, d) => openGroup(p, st, d.id)),
-  'cw-keep': withProject((p, st) => { const { group } = st.logs.open, had = p.aws.logGroups; p.aws.logGroups = had.includes(group) ? had.filter((x) => x !== group) : [...had, group]; saveDB(); rerender(st); }),
-  'cw-more': withProject((p, st) => readLines(p, st, st.logs.open, { more: true })),
-  'cw-streams': withProject((_p, st) => { st.logs.open.streams = !st.logs.open.streams; rerender(st); }),
+  'cw-more-groups': here((p, st) => readGroups(p, st, { more: true })),
+  'cw-open': here((p, st, d) => openGroup(p, st, d.id)),
+  'cw-keep': here((p, st) => { const { group } = st.logs.open, had = p.aws.logGroups; p.aws.logGroups = had.includes(group) ? had.filter((x) => x !== group) : [...had, group]; saveDB(); rerender(st); }),
+  'cw-more': here((p, st) => readLines(p, st, st.logs.open, { more: true })),
+  'cw-streams': here((_p, st) => { st.logs.open.streams = !st.logs.open.streams; rerender(st); }),
   'cw-end': toEnd,
-  'cw-save': withProject(async (_p, st) => {
+  'cw-save': here(async (_p, st) => {
     const o = st.logs.open, r = await window.electronAPI.saveTextFile(`${o.group.split('/').filter(Boolean).join('-').replace(/[^\w.-]/g, '_')}.log`, `${eventText(o.lines, o.streams)}\n`);
     if (r.ok) notify(`Saved ${r.filePath}`); else if (!r.canceled) notify(`Could not save it: ${r.error}`, 'error', 8000);
   }),
@@ -88,7 +86,7 @@ export function onCloudwatchInput(el) {
   return true;
 }
 export function onCloudwatchChange(el, { enter = false } = {}) {
-  const p = currentProject(), st = now(), o = st.logs.open, v = el.value?.trim(); if (!p || isDrawing()) return false;
+  const p = currentPlace(), st = now(), o = st.logs.open, v = el.value?.trim(); if (isDrawing()) return false;
   if (el.id === 'cw-find') { st.logs.typed = {}; if (enter || v !== st.logs.find) { st.logs.find = v; readGroups(p, st); } return true; }
   if (!o) return false;
   if (el.id === 'cw-follow') { o.follow = el.checked; return true; }

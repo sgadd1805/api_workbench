@@ -5,7 +5,7 @@ import { onPerfSetting } from './perf.js';
 import { $, esc } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
-import { DB, S, saveDB, flushDB, hasPendingSave, findReq, currentProject } from '../store.js';
+import { DB, S, saveDB, flushDB, hasPendingSave, findReq, currentProject, currentPlace } from '../store.js';
 import { undo as undoEdit, redo as redoEdit } from '../edits.js';
 import { onMcpSettingChange } from './mcp.js';
 import { setAutoUpdate } from '../update.js';
@@ -67,23 +67,23 @@ const IMPORT_ITEMS = () => [
   { label: 'Restore from backup…', hint: 'pick what', run: () => ACTIONS_REF['backup-restore']() },
 ];
 const PROJECT_ITEMS = () => {
-  const p = currentProject();
+  const p = currentProject(), tasks = currentPlace().tasks.length;
   return [
     { head: p ? p.name : 'No project' },
     { label: 'Environments…', run: () => ACTIONS_REF['open-envs']() },
     { label: `API specs…${p?.specs.length ? ` (${p.specs.length})` : ''}`, run: () => ACTIONS_REF['open-specs']() },
     { label: 'Run collection…', run: () => ACTIONS_REF['open-runner']() },
-    { label: `Tasks & logs…${p?.tasks.length ? ` (${p.tasks.length})` : ''}`, run: () => ACTIONS_REF['open-tasks']() },
+    { label: `Tasks & logs…${tasks ? ` (${tasks})` : ''}`, run: () => ACTIONS_REF['open-tasks']() },
     { label: 'Project settings…', run: () => ACTIONS_REF['project-settings']({ id: p.id }), disabled: !p },
     { label: `Cookies…${p?.cookieJar.length ? ` (${p.cookieJar.length})` : ''}`, hint: 'kept per site', run: () => ACTIONS_REF['open-cookies'](), disabled: !p },
     { label: 'Git…', hint: 'graph, changes, branches', run: () => ACTIONS_REF['open-git-page'](), disabled: !p },
     { label: 'Database…', run: () => ACTIONS_REF['open-database']() },
-    { label: 'Record timeline…', hint: 'one record\'s rows and log lines', run: () => ACTIONS_REF['open-timeline'](), disabled: !p },
+    { label: 'Record timeline…', hint: 'one record\'s rows and log lines', run: () => ACTIONS_REF['open-timeline']() },
     { label: 'Fake services…', hint: 'stand-ins that can be slow or fail', run: () => ACTIONS_REF['open-fakes'](), disabled: !p },
-    { label: 'AWS Batch…', hint: 'jobs and their CloudWatch logs', run: () => ACTIONS_REF['open-aws'](), disabled: !p },
-    { label: 'CloudWatch logs…', hint: 'log groups: search and follow', run: () => ACTIONS_REF['open-cloudwatch'](), disabled: !p },
+    { label: 'AWS Batch…', hint: 'jobs and their CloudWatch logs', run: () => ACTIONS_REF['open-aws']() },
+    { label: 'CloudWatch logs…', hint: 'log groups: search and follow', run: () => ACTIONS_REF['open-cloudwatch']() },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
-    { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator'](), disabled: !p },
+    { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator']() },
     { label: `Token sources…${DB.tokenSources.length ? ` (${DB.tokenSources.length})` : ''}`, run: () => ACTIONS_REF['open-tokens']() },
     { sep: true },
     { label: 'Save requests to repo', hint: p?.repo?.auto ? 'auto-sync on' : '', run: () => ACTIONS_REF['repo-save'](), disabled: !p },

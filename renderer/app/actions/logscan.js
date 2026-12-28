@@ -1,6 +1,6 @@
 // Tasks page: scanning a live log (Errors tab) or a recorded run for errors, and looking up the records they name.
 import { notify } from '../../shared/notify.js';
-import { S, currentProject, saveDB, uid } from '../store.js';
+import { S, currentPlace, saveDB, uid } from '../store.js';
 import { LOG_SCAN_DEFAULTS, RECORD_VAR, scanOptions } from '../logscan.js';
 import { connectionDef } from '../database.js';
 import { activeVars } from '../vars.js';
@@ -13,7 +13,7 @@ const rerender = () => { if (S.tasks.view === 'scan' || S.tasks.view === 'runs')
 // target: { kind: 'live', id } or { kind: 'run', id, taskId }. The newest scan wins.
 let asked = 0;
 export async function scanLog(target) {
-  const p = currentProject(); if (!p || !target) return;
+  const p = currentPlace(); if (!target) return;
   const key = `${target.kind}:${target.id}`, n = ++asked;
   Object.assign(st(), { for: key, busy: true, error: '', result: null, open: [], rows: null }); rerender();
   const options = scanOptions(p);
@@ -32,7 +32,7 @@ export const logScanActions = {
   'log-scan-open'(d) { const i = +d.group, open = st().open; st().open = open.includes(i) ? open.filter((x) => x !== i) : [...open, i]; },
   'job-run-scan'() { const { run } = S.runs; if (run) return scanLog({ kind: 'run', id: run.id, taskId: run.taskId }); },
   async 'log-scan-rows'(d) {
-    const p = currentProject(), q = p?.queries.find((x) => x.id === p.logScan?.queryId); if (!q) return;
+    const p = currentPlace(), q = p.queries.find((x) => x.id === p.logScan?.queryId); if (!q) return;
     const connection = connectionDef(p, q.databaseId);
     if (!connection) return notify(`Choose a connection for the query ${q.name}`, 'error');
     if (st().rows?.busy) api().dbCancel(st().rows.runId);
@@ -46,7 +46,7 @@ export const logScanActions = {
 
 // Settings are saved as typed; leaving a field scans again.
 const KEY = /^scan-(packages|idPattern|queryId)$/;
-const set = (el) => { const p = currentProject(), key = KEY.exec(el.id || '')?.[1]; if (!p || !key) return ''; p.logScan = { ...LOG_SCAN_DEFAULTS, ...p.logScan, [key]: el.value }; saveDB(); return key; };
+const set = (el) => { const p = currentPlace(), key = KEY.exec(el.id || '')?.[1]; if (!key) return ''; p.logScan = { ...LOG_SCAN_DEFAULTS, ...p.logScan, [key]: el.value }; saveDB(); return key; };
 export const onLogScanInput = (el) => !!set(el);
 export function onLogScanChange(el) {
   const key = set(el); if (!key) return false;

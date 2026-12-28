@@ -4,11 +4,11 @@
 // (.proto files and their imports, certificates and keys), read by main/backup.js.
 //
 // Backup file: { format: BACKUP_FORMAT, version: 1, createdAt, secrets: bool,
-//   data: { projects, features, notes, todos, tokenSources, settings }, specs: { [specId]: document },
+//   data: { projects, general? (what belongs to no project), features, notes, todos, tokenSources, settings }, specs: { [specId]: document },
 //   accounts: [{ label, user, env, pass?, totp? }], history?: [entry], files: { [absolutePath]: base64 } }
 // Without secrets, auth tokens and passwords, secret variables, cookie jars, certificate passphrases,
 // secret-looking token source fields and account passwords are blanked (the shape stays complete).
-import { DB, uid, normalizeProject, normalizeDB, allRequests, pruneFeatures, findReq } from './store.js';
+import { DB, uid, GENERAL, general, normalizeProject, normalizeDB, allRequests, pruneFeatures, findReq } from './store.js';
 import { stripSecrets } from './collection.js';
 import { renewFakeIds } from './fakes.js';
 import { joinPath, relPath, isAbsPath } from '../shared/paths.js';
@@ -30,6 +30,11 @@ function stripSourceSecrets(t) {
   return t;
 }
 
+// Whether anything was ever put in what belongs to no project (store.js DB.general).
+const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots'];
+export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || !!g.aws?.logGroups?.length || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan);
+const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
+
 // What main/backup.js should read for these projects: certificate files and .proto files (with includes).
 export function filesWanted(projects) {
   const paths = new Set(), protos = [];
@@ -47,11 +52,11 @@ export function filesWanted(projects) {
 
 // → the backup object. specs / accounts / history / files are gathered by the caller (they live in main).
 export function buildBackup({ specs = {}, accounts = [], history = null, files = {}, includeSecrets = false, now = Date.now() } = {}) {
-  const data = structuredClone({ projects: DB.projects, features: DB.features, notes: DB.notes, todos: DB.todos, tokenSources: DB.tokenSources, settings: DB.settings });
+  const data = structuredClone({ projects: DB.projects, ...(inUse(DB.general) && { general: DB.general }), features: DB.features, notes: DB.notes, todos: DB.todos, tokenSources: DB.tokenSources, settings: DB.settings });
   for (const k of SESSION_SETTINGS) delete data.settings[k];
   if (!includeSecrets) {
     if (data.settings?.mcp) data.settings.mcp.token = '';
-    for (const p of data.projects) { stripSecrets(p); p.cookies = ''; p.cookieJar = []; }
+    for (const p of placesIn(data)) { stripSecrets(p); p.cookies = ''; p.cookieJar = []; }
     data.tokenSources.forEach(stripSourceSecrets);
   }
   return {
@@ -106,7 +111,8 @@ export function backupContents(b) {
   const d = b.data;
   return {
     createdAt: b.createdAt, secrets: !!b.secrets,
-    projects: d.projects.map((p) => ({ id: p.id, name: p.name, requests: allRequests(normalizeProject(structuredClone(p))).length, exists: DB.projects.some((x) => x.name === p.name) })),
+    projects: [...d.projects.map((p) => ({ id: p.id, name: p.name, requests: allRequests(normalizeProject(structuredClone(p))).length, exists: DB.projects.some((x) => x.name === p.name) })),
+      ...(d.general ? [{ id: GENERAL, name: 'No project', general: true, requests: 0, exists: inUse(DB.general) }] : [])],
     tokenSources: (d.tokenSources || []).length, notes: (d.notes || []).length, todos: (d.todos || []).length, features: (d.features || []).length,
     settings: !!d.settings, accounts: (b.accounts || []).length, history: (b.history || []).length, files: Object.keys(b.files || {}).length,
   };
@@ -154,8 +160,8 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
   }
 
   const projectMap = new Map();
-  for (const src of d.projects.filter((p) => pick.projects.includes(p.id))) {
-    const p = normalizeProject(src), oldId = p.id;
+  for (const src of placesIn(d).filter((p) => pick.projects.includes(p.id))) {
+    const p = normalizeProject(src), oldId = p.id, loose = oldId === GENERAL;
     p.id = uid();
     const envIds = new Map(p.envs.map((e) => [e.id, (e.id = uid())]));
     p.activeEnv = envIds.get(p.activeEnv) ?? p.envs[0]?.id ?? null;
@@ -177,7 +183,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     renewFakeIds(p);
     for (const f of p.preflights) for (const r of f.rules) r.queryId = queryIds.get(r.queryId) || '';
     // Taken snapshots are filed under their set's id: replacing a project keeps it, so they stay with the set.
-    const old = pick.sameName === 'replace' && DB.projects.find((x) => x.name === p.name);
+    const old = pick.sameName === 'replace' && (loose ? general() : DB.projects.find((x) => x.name === p.name));
     const setIds = new Map();
     for (const s of p.dbSnapshots) {
       const was = s.id;
@@ -199,8 +205,11 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     delete p.configHash;
     relinkFiles(p, moved, root);
 
+    // What belonged to no project does so again. Kept beside what's there now, it becomes a project.
+    if (loose && (pick.sameName === 'replace' || !inUse(DB.general))) { DB.general = Object.assign(p, { id: GENERAL }); count('items outside projects', KEPT.reduce((n, k) => n + p[k].length, 0)); continue; }
+    if (loose) p.name = 'Outside projects';
     const existing = DB.projects.find((x) => x.name === p.name);
-    if (existing && pick.sameName === 'replace') {
+    if (existing && !loose && pick.sameName === 'replace') {
       DB.projects = DB.projects.filter((x) => x !== existing);
       for (const n of DB.notes) if (n.projectId === existing.id) n.projectId = p.id; // the old project's notes stay
       count('projects replaced');

@@ -1,6 +1,6 @@
 // Project Commands: what the .vscode files of a project offer (commandfile.js reads them, main/projectcommands.js finds them), and
 // what can be made of an entry: a query for the read-only database page, a request, a curl command.
-import { DB, S, currentProject } from './store.js';
+import { DB, S, currentPlace, GENERAL } from './store.js';
 import { baseName, onePath } from './files.js';
 import { relPath } from '../shared/paths.js';
 import { readEntries } from './commandfile.js';
@@ -12,7 +12,8 @@ export const KINDS = [['commands', 'Commands'], ['sql', 'SQL'], ['endpoints', 'E
 export const FILE_OF = { commands: 'commands.json', sql: 'sql-commands.json', endpoints: 'endpoints.json' };
 
 export function foldersNow() {
-  const all = DB.settings.commandsAll ? DB.projects.map((p) => p.codeFolder) : [currentProject()?.codeFolder];
+  const p = currentPlace(), own = p.id === GENERAL && !p.codeFolder ? S.commands.here : [p.codeFolder];
+  const all = DB.settings.commandsAll ? [...DB.projects.map((x) => x.codeFolder), ...(p.id === GENERAL ? own : [])] : own;
   return [...new Set(all.filter(Boolean).map(onePath))];
 }
 
@@ -46,7 +47,7 @@ export function grouped(kind, query = '') {
 // Where the Swagger tab's documents come from: the services found, and the address entered by hand. → [{ name, location, meta }], meta
 // being the copy read last (apidocs.js docList). Services at the same address (the default port, usually) are one.
 export function docSources() {
-  const by = new Map(), { project, opened } = docList(), mine = currentProject()?.docsUrl;
+  const by = new Map(), { project, opened } = docList(), mine = currentPlace().docsUrl;
   for (const s of S.commands.services) if (s.docs) by.set(s.docs, [...(by.get(s.docs) || []), s.project]);
   if (mine && !by.has(mine)) by.set(mine, [mine.replace(/^https?:\/\//i, '')]);
   return [...by].map(([location, names]) => ({ name: [...new Set(names)].join(', '), location, meta: [...project, ...opened].find((d) => d.source.location === location) || null }));

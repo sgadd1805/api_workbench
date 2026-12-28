@@ -8,6 +8,8 @@
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
 //                          whisper: { kind: 'cpp' | 'python' | 'server', program, model, url, language } (actions/transcripts.js) },
 //     projects: [Project],
+//     general?: Project (id GENERAL: tasks, log sources, AWS settings, databases … that belong to no project. It never has requests or
+//               environments, and isn't in `projects`; see currentPlace()),
 //     features: [Feature],
 //     notes: [Note],
 //     todos: [Todo] (todos.js),
@@ -54,10 +56,11 @@ export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', key
 export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', scope: '', redirectUri: 'http://localhost:8976/callback', clientAuth: 'body', params: [] };
 export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
 // barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
+// projectId: the project in front, null = none (rememberPlace);
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
   barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
-  barOrder: null, barHidden: [] }; // the left bar's icons (bar.js)
+  barOrder: null, barHidden: [], projectId: undefined }; // the left bar's icons (bar.js)
 // Sections of the "Why did this fail?" / "Investigate" prompts (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
   request: true, requestBody: true, response: true, responseBody: true, spec: true, warnings: true, timing: true,
@@ -70,7 +73,7 @@ export const viewOpen = (view) => !!DB.settings.layout?.barOpen && DB.settings.l
 export const DB = { projects: [], features: [], notes: [], todos: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } };
 
 export const S = {
-  commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
+  commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
   page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'git' | 'branches' | 'versions' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
@@ -157,6 +160,7 @@ export function normalizeDB(db) {
   db.settings.zoom ||= 1;
   db.settings.audio = { device: '', baud: 100, ...db.settings.audio };
   db.projects.forEach(normalizeProject);
+  if (db.general) normalizeProject(db.general);
   db.features ||= [];
   for (const f of db.features) { f.requestIds ||= []; f.notes ??= ''; f.branch ??= ''; f.done ??= false; f.collapsed ??= false; }
   db.notes ||= [];
@@ -207,6 +211,15 @@ export const methodLabel = (r) => KIND_LABEL[kindOf(r)] || r.method;
 // ---- lookups
 export const project = (id) => DB.projects.find((p) => p.id === id);
 export const currentProject = () => project(S.projectId);
+
+// Tasks, logs, AWS, databases and the like work without a project too: then they belong to DB.general, which has a
+// project's shape. currentPlace() is where those pages read and write; what needs requests or environments asks currentProject().
+export const GENERAL = 'general';
+export const emptyGeneral = () => normalizeProject({ id: GENERAL, name: 'No project' });
+export const general = () => (DB.general ||= emptyGeneral());
+export const currentPlace = () => currentProject() || general();
+export const places = () => (DB.general ? [...DB.projects, DB.general] : DB.projects);
+export const choosePlace = (p) => { S.projectId = p.id === GENERAL ? null : p.id; };
 export const folder = (p, id) => p?.folders.find((f) => f.id === id);
 export const allRequests = (p) => [...p.requests, ...p.folders.flatMap((f) => f.requests)];
 
@@ -384,6 +397,16 @@ export function restoreTabs() {
   S.tabs = (DB.settings.openTabs || []).filter((id) => findReq(id)).map(newTab);
   const active = tabFor(DB.settings.activeTab) || S.tabs[0];
   if (active) activateTab(active.id);
+}
+
+// The project in front, or none, is chosen again on the next start. (Its tabs alone don't say: none may be open.)
+export function rememberPlace() {
+  const id = currentProject()?.id ?? null, l = DB.settings.layout;
+  if (l.projectId !== id) { l.projectId = id; saveDB(); }
+}
+export function restorePlace() {
+  const { projectId: id } = DB.settings.layout;
+  if (id === null || project(id)) S.projectId = id;
 }
 
 // ---- feature groups (sidebar → Current work)
