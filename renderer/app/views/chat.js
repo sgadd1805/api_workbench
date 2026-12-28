@@ -83,7 +83,7 @@ function sentHtml(s) {
     <div class="ai-row">${btn('chat-sent', 'Done', '', { cls: 'btn-primary', data: `data-chat="${id}"` })}${btn('chat-always', 'Always leave these out…', 'Opens Settings')}</div>`;
 }
 
-const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask something…' };
+const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic…' };
 // where: sets the fields of the same chat apart when it is on screen twice
 export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;
