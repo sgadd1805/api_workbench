@@ -108,6 +108,19 @@ test('functions that act outside the transaction are refused, however they are r
   } finally { await pg.admin('drop view aw_test.kill_view; drop function aw_test.outer_kill(), aw_test.inner_kill(), aw_test.fine()'); }
 });
 
+test('functions whose SQL can\'t be known beforehand are refused, however they are reached', async () => {
+  await pg.admin(`create function aw_test.hidden() returns text language plpgsql as $$declare r text; begin execute 'select pg_reload' || '_conf()' into r; return r; end$$;
+    create function aw_test.calls_hidden() returns text language sql stable as 'select aw_test.hidden()';
+    create view aw_test.hidden_view as select aw_test.hidden() as h;
+    create function aw_test.execute_count() returns bigint language plpgsql as 'begin return (select count(*) from job); end'`);
+  try {
+    for (const sql of ['select hidden()', 'select calls_hidden()', 'select * from hidden_view']) {
+      const r = await run(sql); assert.equal(r.ok, false, sql); assert.match(r.error, /hidden\(\) can't be checked/, sql);
+    }
+    assert.equal((await run('select execute_count()')).ok, true); // only a name with "execute" in it
+  } finally { await pg.admin('drop view aw_test.hidden_view; drop function aw_test.calls_hidden(), aw_test.hidden(), aw_test.execute_count()'); }
+});
+
 test('after a failed query the next still runs, in the right schema and at the same moment', async () => {
   await db.withDatabase(connection, async ({ query }) => {
     const [[t1]] = (await query('select now()')).rows;

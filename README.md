@@ -369,7 +369,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
   or restart (*at most 100 rows waiting*, *email is off*). The app never changes data
   in a database: every query runs in a read-only transaction that Postgres enforces and that is rolled back, on a
-  database whose name and schema are checked first. Also `api-workbench preflight <check>` for scripts.
+  database whose name and schema are checked first. A query that calls a function which could get around that, or one that
+  can't be checked for it, is refused. Also `api-workbench preflight <check>` for scripts.
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
