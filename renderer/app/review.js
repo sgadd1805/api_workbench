@@ -51,7 +51,7 @@ export const reviewText = (rv, { a, b }) => {
 export const given = (rv) => (rv.files || []).filter((f) => !rv.off.has(f.path));
 
 // ---- what Claude answers
-const lineIn = (patch, side, n) => { for (const h of patch.hunks) for (const l of h.lines) if ((side === 'old' ? l.type === 'del' && l.a : l.type !== 'del' && l.b) === n) return l; return null; };
+export const lineIn = (patch, side, n) => { for (const h of patch.hunks) for (const l of h.lines) if ((side === 'old' ? l.type === 'del' && l.a : l.type !== 'del' && l.b) === n) return l; return null; };
 // The answer's notes about files it was given, in the order of the files → [Note]
 export function readNotes(answer, files) {
   const order = new Map(files.map((f, i) => [f.path, i])), list = Array.isArray(answer?.notes) ? answer.notes : [];

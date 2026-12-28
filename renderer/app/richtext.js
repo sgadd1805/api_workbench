@@ -28,3 +28,10 @@ export function cleanHtml(html, { site = '' } = {}) {
   return out + open.reverse().map((n) => `</${n}>`).join('');
 }
 export const hasText = (html) => /<img\b/i.test(html || '') || !!String(html || '').replace(/<[^>]*>|&nbsp;|\s/gi, '');
+// The same HTML as plain text, a line for each paragraph and list item
+const SIGNS = { nbsp: ' ', lt: '<', gt: '>', apos: "'", ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”' };
+export function plainText(html) {
+  const src = String(html || '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(HIDDEN, '').replace(/\s+/g, ' ')
+    .replace(/<li\b[^>]*>/gi, '\n- ').replace(/<br\b[^>]*>|<\/?(?:p|div|ul|ol|li|h[1-6]|tr|table|pre|blockquote)\b[^>]*>/gi, '\n').replace(/<\/t[dh]\s*>/gi, ' | ').replace(/<\/?[a-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gi, '').replace(/\n- [\s]*\n+\s*(?!- )/g, '\n- ');
+  return decode(src.replace(/&([a-z]+);/gi, (m, n) => SIGNS[n.toLowerCase()] ?? m)).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l && l !== '-').join('\n');
+}

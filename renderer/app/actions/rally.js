@@ -3,7 +3,7 @@ import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, currentProject, saveDB, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
-import { rally, currentIteration, isTicket, branchName, commitsNaming, names, onTicketsShown, titleOf } from '../rally.js';
+import { rally, currentIteration, isTicket, branchName, commitsNaming, names, onTicketsShown, titleOf, codeFolderFor } from '../rally.js';
 import { addTodo, ticketsIn } from '../todos.js';
 import { gitPage } from '../gitpage.js';
 import { openModal } from '../modal.js';
@@ -19,6 +19,7 @@ const OLD = 5 * 60_000, HOME = 'https://rally1.rallydev.com';
 const here = () => ({ server: rally.server.id, workspace: DB.settings.rally.workspace.id, team: DB.settings.rally.team?.id });
 const ask = (op, args) => window.electronAPI.rally(op, args);
 const wanted = () => showing('rally') || viewOpen('rally');
+export { rerender as rerenderRally };
 function rerender() {
   if (viewOpen('rally')) renderSideView();
   const el = pageEl('rally'); if (el) keepingPlace(el, () => renderPage('rally'));
@@ -104,11 +105,12 @@ async function openTicket(id, { again = false } = {}) {
   if (r.ok) { Object.assign(o, { item: r.item, error: '' }); rally.titles.set(r.item.id, { item: r.item, at: Date.now() }); } else if (o.item) notify(`Could not read it again: ${r.error}`, 'error'); else o.error = r.error;
   return rerender();
 }
-// Branches and commits that name it, in the project's repository on this computer
-async function readCode(o) {
-  const folder = currentProject()?.codeFolder; if (!folder) return;
+// Branches and commits that name it, in the project's repository on this computer (without a project: the one chosen for the check, storycheck.js)
+export async function readCode(o) {
+  const folder = codeFolderFor(); if (!folder) return;
   const [refs, log] = await Promise.all([window.electronAPI.gitRepo('overview', { folder }), window.electronAPI.gitRepo('log', { folder, query: o.id, limit: 200 })]);
   const bad = [refs, log].find((r) => !r.ok);
+  o.refs = refs.ok ? refs : null;
   if (bad) o.code = { error: 'This project\'s folder has no Git repository to look in.' };
   else {
     const local = refs.local.filter((b) => names(b.name, o.id)), away = refs.remote.filter((b) => names(b.name, o.id) && !local.some((l) => l.upstream === b.name));
