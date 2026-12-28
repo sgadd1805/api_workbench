@@ -3,6 +3,7 @@
 //
 // Item: { kind: 'request', id, projectId, projectName, method, title, path, … }
 //     | { kind: 'operation', projectId, projectName, specId, specTitle, opKey, method, title, path, … }
+//     | { kind: 'file', title, path, dir, file } (actions/search.js withFiles)
 //     | { kind: 'command', title, hint, run } (actions/search.js commandItems)
 //     | { kind: 'setting' | 'page', group, title, state, run, keepOpen } (actions/palette.js)
 
