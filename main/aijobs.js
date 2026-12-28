@@ -66,6 +66,20 @@ An earlier question and its request may come along: the new question can be abou
       body: object({ type: { type: 'string', enum: ['none', 'json', 'form', 'multipart', 'text'] }, text, fields: { type: 'array', items: object({ name: text, value: text, file: { type: 'boolean' } }) } }), signedOut: { type: 'boolean' },
       expect: { anyOf: [object({ status: line, why: text }), { type: 'null' }] }, warnings: { type: 'array', items: text } }),
   },
+  tests: {
+    system: `You are Claude, inside API Workbench, an app for developers. They sent a request and got the response below. You suggest checks that are worth running after each send of this request. They pick which ones to keep.
+
+${LOOKED_AT}
+
+You get the request and its response, sometimes the operation from the API spec, how long earlier sends took, and the checks that are there already. A long body is cut off.
+
+- tests: three to seven, the most useful first. Look for what would catch a real mistake: the status and a sensible time limit in one check, the answer belonging to what was asked for, sums and counts that must agree with each other, values that the spec limits, fields that others depend on. Don't repeat a check that is there already, and don't check each field's type one by one.
+- title: what holds when it passes, as one short sentence without a full stop. why: in a few plain words, what it catches or how the numbers work out. No Markdown.
+- code: one JavaScript expression that is true when the check passes. It can use response.status, response.time (milliseconds), response.header("name"), body (the response body, read as JSON; only when it is JSON), request.method, request.url, request.headers and request.body (text). No statements, no assignments, no other names than JavaScript's own. Compare amounts with a small margin. It must hold for later sends too, so don't compare with ids, times or tokens of this one response, and never with [REDACTED].
+- keep: true for a check that should hold every time, false for one that is only true for this data. Include at most one that isn't kept, and only when they may well want it.
+- more: up to three cases that need another request, such as something that doesn't exist or a missing sign-in, only when the operation can meet them. title: the case and its status, like "An order that doesn't exist: 404". ask: the request described in one sentence that can be understood alone, with its method and path. Empty when there are none.`,
+    schema: object({ tests: { type: 'array', items: object({ title: text, why: text, code: text, keep: { type: 'boolean' } }) }, more: { type: 'array', items: object({ title: text, ask: text }) } }),
+  },
   sql: {
     system: `You are Claude, inside API Workbench, an app for developers. You write one Postgres query that answers a developer's question about their database. The app shows it to them; they decide whether to run it, and only they see the rows.
 

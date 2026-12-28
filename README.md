@@ -308,6 +308,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   body from your API spec, and the app checks them against that spec. **Open as a request** adds it to the project, with a test for the
   expected status if you want one. Nothing is sent until you press Send. Claude gets the specs and the names of your variables, not their values;
   without a spec, also the addresses of the project's other requests.
+- **Suggest tests:** on a response, Claude suggests checks worth running after each send, with a reason for each. The app tries them on the response
+  you have, in the sandbox that scripts run in, and says which ones fail. Tick the ones to keep; **Add** puts them in the request's
+  script after the response. Claude gets the request, the response, the operation from the spec and the checks there are, with credentials removed.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
