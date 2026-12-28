@@ -10,7 +10,7 @@
 // Must not require Electron at load time (tests run it in plain Node).
 const fs = require('fs');
 const path = require('path');
-const yaml = require('js-yaml');
+const yaml = require('./yaml');
 
 const LIMITS = { fileBytes: 20 * 1024 * 1024, files: 20000, changes: 100000, depth: 50, source: 20000 };
 const DBMS = 'postgresql';
