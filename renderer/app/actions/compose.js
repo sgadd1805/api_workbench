@@ -1,12 +1,12 @@
 // A request described in words (compose.js, views/compose.js): Claude writes it, it is checked against the spec here, and opens as a
 // request like any other. Nothing on this page sends it.
 import { notify } from '../../shared/notify.js';
-import { DB, S, addRequest, currentPlace, findReq, newReq, saveDB, uid } from '../store.js';
+import { DB, S, addRequest, currentPlace, findReq, newReq, saveDB, tabFor, uid } from '../store.js';
 import { chatOn } from '../chats.js';
 import { cachedTokenValues } from '../tokens.js';
 import { aroundText, composeOf, composeText, makeRequest, specMetas, specText, specsHere } from '../compose.js';
 import { ensureProjectSpecs } from '../openapi/registry.js';
-import { renderPage } from '../views/index.js';
+import { renderAll, renderPage } from '../views/index.js';
 import { openReq, setPage, withRequestProject } from './core.js';
 import { openSetup } from './chat.js';
 
@@ -50,7 +50,7 @@ export const composeActions = {
       const f = structuredClone(got.fields); if (!p.specs.some((s) => s.id === f.spec?.specId)) f.spec = null; // a document opened only to read isn't the project's
       const c = composeOf(p.id), empty = c.into && findReq(c.into), made = newReq({ ...f, ...(test && expect && { assertions: [`status === ${expect.status}`] }) }); c.into = '';
       const r = empty?.p === p && !empty.r.url && !empty.r.body.text ? Object.assign(empty.r, { ...made, id: empty.r.id }) : addRequest(p, null, made);
-      S.projectOpen[p.id] = true; saveDB(); openReq(r.id); notify('Nothing is sent until you press Send');
+      S.projectOpen[p.id] = true; saveDB(); openReq(r.id); if (r.body.type !== 'none') { tabFor(r.id).editorTab = 'body'; renderAll(); } notify('Nothing is sent until you press Send');
     });
   },
 };
