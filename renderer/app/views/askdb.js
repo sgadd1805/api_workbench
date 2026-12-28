@@ -25,7 +25,7 @@ export function askDbHtml(d, { busy, identityLine, errorLine, rowsTable }) {
   else if (a.state === 'done') {
     const head = `<div class="ai-row">${icon('chat', { size: 16 })}<b class="grow">${esc(a.question)}</b></div>`, note = a.note ? `<div>${esc(a.note)}</div>` : '';
     body = card(!a.sql && !a.editing ? `${head}${note || '<div>These tables can\'t answer that.</div>'}` : `${head}${a.editing ? `<textarea id="ask-sql" class="mono db-sql" rows="${Math.min(16, a.sql.split('\n').length + 1)}" spellcheck="false" aria-label="Query">${esc(a.sql)}</textarea>` : `<pre class="ask-sql">${esc(a.sql)}</pre>`}${note}
-      ${a.wrong ? `<div class="warn-text">Postgres can't run this: ${esc(a.wrong)}</div>` : ''}
+      ${a.wrong ? `<div class="warn-text">This can't run: ${esc(a.wrong)}</div>` : ''}
       <div class="ai-row">${st.runId ? busy('Running…') : `${btn('ask-run', `${icon('play')} Run`, '', { cls: 'btn-primary' })}${btn('ask-edit', a.editing ? 'Done editing' : 'Edit')}${btn('ask-save', 'Save query', 'Keep it under Queries')}`}<span class="grow"></span><span class="hint">Read-only. It can't change the database.</span></div>`);
   }
   const rows = !r || a.view === 'sent' ? '' : r.ok ? `${rowsTable(r)}<p class="${r.truncated ? 'warn-text' : 'hint'}">${r.truncated ? `⚠ Only the first ${plural(r.rows.length, 'row')}: there are more` : plural(r.rows.length, 'row')} in ${r.ms} ms. Claude isn't sent these.</p>${identityLine(r.identity)}` : errorLine(r.error);

@@ -65,7 +65,7 @@ test('a question becomes a query, which only runs when asked; its rows stay here
 });
 test('a query that Postgres refuses goes back once, with its message', async () => {
   answers = [say({ sql: 'SELECT nope FROM payments' }), say({ sql: GOOD })]; await ask('x?'); assert.equal(jobs().length, 2); assert.match(jobs()[1], /can't run it[\s\S]*SELECT nope[\s\S]*"nope" does not exist/); assert.equal(askOf(d.id).sql, GOOD); assert.equal(askOf(d.id).wrong, '');
-  answers = [say({ sql: 'DROP TABLE payments' }), say({ sql: 'DROP TABLE payments' })]; await ask('y?'); assert.equal(answers.length, 0); assert.match(databasePageHtml(), /Postgres can't run this: Only queries can run here/); await act('ask-run'); assert.match(databasePageHtml(), /Only queries can run here/);
+  answers = [say({ sql: 'DROP TABLE payments' }), say({ sql: 'DROP TABLE payments' })]; await ask('y?'); assert.equal(answers.length, 0); assert.match(databasePageHtml(), /This can't run: Only queries can run here/); await act('ask-run'); assert.match(databasePageHtml(), /Only queries can run here/);
 });
 test('no query, a failure, stopping, and a missing connection', async () => {
   answers = [say({ sql: '', note: 'No table holds the weather.' })]; await ask('Weather?'); assert.match(databasePageHtml(), /No table holds the weather/); assert.doesNotMatch(databasePageHtml(), /ask-run/);
