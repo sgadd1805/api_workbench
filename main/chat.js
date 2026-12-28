@@ -9,6 +9,7 @@ const { createBedrock, parseAddress, modelId, explain, fail, MODELS } = require(
 const { redactText } = require('./secrets');
 const { replaceFile } = require('./fsutil');
 const { JOBS } = require('./aijobs');
+const { readSetup } = require('./claudesettings');
 
 const MAX_TOKENS = 16000, JOB_TOKENS = 32000, MAX_CHATS = 500;
 
@@ -87,6 +88,8 @@ function createChat({ aws, known, store, bedrock = createBedrock() }) {
 
   const ops = {
     async models() { return { models: MODELS.map(({ id, name }) => ({ id, name })) }; },
+    // What Claude Code's settings.json has for the setup → { file, values, left }. Nothing is changed or sent.
+    async claudeCode() { return readSetup(); },
     // Each step of the setup → { steps: [{ id: 'address' | 'signIn' | 'model', ok, text, kind }] }, up to the first that fails. The last one asks the model for one word.
     async check({ settings }) {
       const steps = [], step = async (id, fn) => { try { steps.push({ id, ok: true, text: await fn() }); return true; } catch (err) { const e = explain(err, t || {}); steps.push({ id, ok: false, text: e.message, kind: e.kind, sso: !!e.sso }); return false; } };

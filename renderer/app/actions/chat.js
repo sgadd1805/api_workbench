@@ -196,7 +196,7 @@ async function loadSetup() {
   if (m.ok) claudePage.models = m.models;
   Object.assign(claudePage, a.ok ? { profiles: a.profiles, files: a.files } : { profiles: [] }); drawPage();
 }
-export function openSetup() { claudePage.setup = true; claudePage.past = null; setPage('claude'); return loadSetup(); }
+export function openSetup() { claudePage.setup = true; claudePage.past = null; claudePage.filled = null; setPage('claude'); return loadSetup(); }
 const openPage = () => { setPage('claude'); if (!chatOn()) return Promise.all([loadSetup(), loadList()]); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
 function newPageChat(given, placeId = currentProject()?.id || null) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; claudePage.past = null; return s; }
 // A new topic that knows something from another page. given: [{ key: one of TITLES, text }], without secrets.
@@ -205,6 +205,14 @@ export function topicAbout({ title, placeId, given }) {
   const s = newPageChat(given, placeId); s.talk.chat.title = title.slice(0, 80); front(); drawPage(); focusBox(s); return loadList();
 }
 function front() { claudePage.setup = false; claudePage.past = null; if (!showing('claude')) setPage('claude'); }
+// Fills in what Claude Code's settings.json has. The person looks at it, checks the connection and turns it on.
+const NAMES = { profile: 'AWS profile', region: 'region', address: 'private address', model: 'model' };
+async function fillIn() {
+  const r = await call('claudeCode'); if (!r.ok) { claudePage.filled = { error: r.error }; return drawPage(); }
+  const c = DB.settings.chat, keys = Object.keys(NAMES).filter((k) => r.values[k]), changed = keys.filter((k) => c[k] !== r.values[k]);
+  if (changed.length) { for (const k of changed) c[k] = r.values[k]; c.on = false; claudePage.steps = null; claudePage.setup = true; claudePage.other = false; saveDB(); applyAiSetting(); }
+  claudePage.filled = { file: r.file, names: keys.map((k) => NAMES[k]), left: r.left }; return drawPage();
+}
 async function check() {
   Object.assign(claudePage, { checking: true, steps: null }); drawPage();
   const r = await call('check', { settings: DB.settings.chat });
@@ -316,6 +324,7 @@ export const chatActions = {
   'chat-setup': () => openSetup(),
   'chat-setup-done'() { claudePage.setup = false; return openPage(); },
   'chat-check': check,
+  'chat-fill': fillIn,
   'chat-on': async () => { turn(true); return openPage(); },
   'chat-off': () => turn(false),
 };

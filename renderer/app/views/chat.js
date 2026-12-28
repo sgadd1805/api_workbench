@@ -116,12 +116,19 @@ export function marksIn(s) {
 }
 
 // ---- the Claude page
+function filledHtml(f) {
+  if (!f) return '';
+  const list = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
+  if (f.error) return `<div class="ai-check" role="status"><div class="ai-row error-text">${icon('warning')}<span>${esc(f.error)}</span></div></div>`;
+  return `<div class="ai-check" role="status"><b>${f.names.length ? `Filled in the ${list(f.names)}` : 'Nothing for Bedrock was found'}</b><p class="hint">${f.names.length ? 'Look at the values below, then check the connection. ' : ''}From ${esc(f.file)}, which stays as it is.</p>${f.left.map((x) => `<div class="ai-row">${icon('warning')}<span>${esc(x)}</span></div>`).join('')}</div>`;
+}
 function setupHtml() {
   const c = DB.settings.chat, st = claudePage, known = st.models.some((m) => m.id === c.model), good = st.steps?.length === 3 && st.steps.every((x) => x.ok), other = st.other || (st.models.length > 0 && !known);
   const field = (id, label, html, hint = '') => `<label for="${id}">${label}</label>${html}${hint ? `<p class="hint">${hint}</p>` : ''}`;
   const text = (id, value, more = '') => `<input type="text" id="${id}" value="${esc(value)}" spellcheck="false" ${more}/>`;
   const list = st.profiles || [];
   return `<div class="ai-setup"><h3>Set up Claude chat</h3><p class="hint">Claude runs on Bedrock through your company's AWS account. Chat stays off until this is done.</p>
+    <div class="ai-row">${btn('chat-fill', 'Fill in from Claude Code\'s settings', 'Reads settings.json of Claude Code on this computer')}<span class="hint">If your Claude Code runs on Bedrock.</span></div>${filledHtml(st.filled)}
     ${field('chat-profile', 'AWS profile', list.length ? `<select id="chat-profile"><option value="">Choose…</option>${[...new Set([...list.map((p) => p.name), ...(c.profile ? [c.profile] : [])])].map((n) => `<option ${n === c.profile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : text('chat-profile', c.profile), st.profiles && !list.length ? `No AWS profiles were found in ${esc(st.files)}. Your AWS team can tell you how to add one.` : '')}
     ${(st.profiles && !list.length) || c.filesDir ? field('chat-filesDir', 'Folder with your AWS config and credentials files', text('chat-filesDir', c.filesDir), 'Leave it empty for the usual place.') : ''}
     ${field('chat-region', 'Region', text('chat-region', c.region, 'placeholder="such as us-east-1"'))}
