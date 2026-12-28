@@ -1,11 +1,14 @@
-// The ⌘K palette: saved requests, spec operations, actions, and every setting and page (actions/palette.js).
+// The ⌘K / Shift Shift palette: saved requests, spec operations, files by name, actions, and every setting and page (actions/palette.js).
 // Typing ">" first searches only actions, settings and pages; ">" alone lists them all.
 // Open/close, typing, keyboard navigation, and running a result.
 import { DB, S, saveDB, project, allRequests } from '../store.js';
 import { searchItems, searchApi } from '../search.js';
 import { specAnalysis, ensureProjectSpecs } from '../openapi/registry.js';
 import { renderSearch, renderSearchResults } from '../views/search.js';
+import { joinPath } from '../../shared/paths.js';
+import { baseName, dirName } from '../files.js';
 import { openReq } from './core.js';
+import { openFile } from './files.js';
 import { requestForOperation } from './specs.js';
 import { currentProject } from '../store.js';
 import { selectActiveEnv } from './envs.js';
@@ -55,16 +58,44 @@ export function paletteResults(list, query) {
   return rest ? searchApi(cmds, rest, 300) : cmds;
 }
 
+// The code folder whose files are found: the project's, or without a project the one open in VS Code.
+async function filesFolder() {
+  const p = currentProject();
+  return p ? p.codeFolder || '' : (await window.electronAPI.openFolders())?.[0] || '';
+}
+
+// Files by name, among the other results by how well they match. Ones that only fit loosely ("OrdSvc") come last.
+export function withFiles(results, folder, paths, query) {
+  const files = paths.map((path) => ({ kind: 'file', title: baseName(path), path, dir: dirName(path), file: joinPath(folder, path) }));
+  const close = searchApi(files, query), names = new Set(close.map((f) => f.path));
+  return [...[...results, ...close].sort((a, b) => b.score - a.score), ...files.filter((f) => !names.has(f.path))];
+}
+
+let folder = '', asked = null;
+// The file index answers a moment later than the rest: what was selected with the arrows stays selected.
+async function addFiles() {
+  const mine = asked = {}, { query } = S.search;
+  if (!folder || !query.trim() || query.startsWith('>')) return;
+  const r = await window.electronAPI.fileIndex('find', { folder, query, limit: 20 });
+  if (asked !== mine || !S.search.open || !r?.ok || !r.paths.length) return;
+  const { selected, results } = S.search, chosen = selected ? results[selected] : null;
+  S.search.results = withFiles(results, folder, r.paths, query);
+  S.search.selected = chosen ? S.search.results.indexOf(chosen) : 0;
+  renderSearchResults();
+}
+
 export async function openSearch(query) {
   S.search.open = true; S.search.selected = 0;
   if (query !== undefined) S.search.query = query;
   // Index everything: specs of every project, not only the current one.
-  await Promise.all(DB.projects.map((p) => ensureProjectSpecs(p)));
+  [folder] = await Promise.all([filesFolder(), ...DB.projects.map((p) => ensureProjectSpecs(p))]);
+  if (!S.search.open) return; // closed meanwhile
   items = [...searchItems(DB.projects, specAnalysis), ...commandsAndSettings()];
   S.search.results = paletteResults(items, S.search.query);
   renderSearch();
   const input = document.getElementById('api-search-input');
   if (query !== undefined) { input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); } else input?.select();
+  addFiles();
 }
 
 export function closeSearch() { S.search.open = false; renderSearch(); }
@@ -73,6 +104,7 @@ export function onSearchInput(value) {
   S.search.query = value; S.search.selected = 0;
   S.search.results = paletteResults(items, value);
   renderSearchResults();
+  addFiles();
 }
 
 // ↑ / ↓ / Enter / Esc inside the search box. → true when handled.
@@ -97,11 +129,13 @@ async function pick(i) {
     S.search.selected = Math.min(i, S.search.results.length - 1);
     renderSearch();
     const input = document.getElementById('api-search-input'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length);
+    addFiles();
     return;
   }
   closeSearch();
   if (isCommand(item)) return item.run();
   if (item.kind === 'request') return openReq(item.id);
+  if (item.kind === 'file') return openFile(item.file);
   // An operation: open the request already linked to it, else create one (in the tag's folder).
   const p = project(item.projectId);
   const existing = allRequests(p).find((r) => r.spec?.specId === item.specId && r.spec.opKey === item.opKey);

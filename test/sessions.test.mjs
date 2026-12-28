@@ -70,3 +70,10 @@ test('below the topics, also with the chat off; found by folder; read without ru
   await chatActions['open-claude'](); await chatActions['chat-setup'](); assert.match(claudePageHtml(), /Set up Claude chat/);
   DB.settings.chat.on = true; await chatActions['chat-past']({ id: 'one', project: '-a' }); chatActions['chat-new']({ place: '' }); assert.doesNotMatch(claudePageHtml(), /Copy resume command/, 'a new topic takes its place');
 });
+test('a message full of marks that never close is read as quickly as any other', async () => {
+  const many = '<system-reminder>'.repeat(60000);
+  put('-marks', 'open', [you(`${many}`, 1), you(`<command-name>/x</command-name>${'<command-args>'.repeat(60000)}`, 2), you('a<ide_selection>1</ide_selection>b<system-reminder>2<ide_selection>3</system-reminder>c<ide_diagnostics>', 3)]);
+  const t = performance.now(), r = await sessions('open', { project: '-marks', id: 'open' });
+  assert.ok(performance.now() - t < 2000);
+  assert.deepEqual(r.items.slice(1).map((x) => x.text), ['/x', 'abc<ide_diagnostics>']);
+});

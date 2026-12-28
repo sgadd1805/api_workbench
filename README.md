@@ -699,8 +699,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
     use *Start the shell again* in its menu (right-click).
   - `npm install` brings what it needs for Windows and macOS. On Linux one package (`node-pty`) is compiled then, which needs Python, make and a C++
     compiler; without them only the terminal is missing.
-- **⌘K / Ctrl+K palette:** requests, every spec operation, actions, and **every setting and page**, so
-  the whole app can be driven from the keyboard.
+- **⌘K / Ctrl+K, or Shift twice:** search everywhere. Requests, every spec operation, the project's files by name, actions, and
+  **every setting and page**, so the whole app can be driven from the keyboard.
   - Settings show their current state (on / off, current theme, zoom %). Enter flips a toggle and
     keeps the palette open, so you can change several in a row.
   - It covers:
@@ -982,6 +982,7 @@ main/
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
+  yaml.js               Reading YAML: text that repeats its parts too many times is refused
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed

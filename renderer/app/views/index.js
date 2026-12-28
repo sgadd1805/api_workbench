@@ -64,7 +64,7 @@ export function renderTopbar() {
       <button class="btn-ghost small btn-menu project-pick" data-action="menu-pick-project" ${DB.projects.length ? '' : 'disabled'} title="Switch project">${p ? esc(p.name) : 'No project'}</button>
       <button class="btn-ghost small btn-menu" data-action="menu-project" title="Environments, specs, settings, export">Project</button>
       <button class="btn-ghost small btn-menu" data-action="menu-import" title="cURL, collections, specs, captured traffic">Import</button></div>
-    <button class="topbar-search" data-action="open-search" title="Search requests, API operations and commands">${icon('search')} Search requests, operations, commands <span class="hint">${mac ? '⌘K' : 'Ctrl+K'}</span></button>
+    <button class="topbar-search" data-action="open-search" title="Search requests, API operations, files and commands (or press Shift twice)">${icon('search')} Search requests, operations, commands <span class="hint">${mac ? '⌘K' : 'Ctrl+K'}</span></button>
     <div class="topbar-right">${envSelect}
       <button class="btn-ghost small${l.session ? ' compare-active' : ''}" data-action="session-toggle" title="Login window, test accounts and capture" aria-pressed="${l.session}">Session</button>
       ${toggle('bar-toggle', 'side-left', l.barOpen, `Sidebar (${mod}B)`)}
