@@ -83,6 +83,7 @@ const PROJECT_ITEMS = () => {
     { label: 'Fake services…', hint: 'stand-ins that can be slow or fail', run: () => ACTIONS_REF['open-fakes'](), disabled: !p },
     { label: 'AWS Batch…', hint: 'jobs and their CloudWatch logs', run: () => ACTIONS_REF['open-aws']() },
     { label: 'CloudWatch logs…', hint: 'log groups: search and follow', run: () => ACTIONS_REF['open-cloudwatch']() },
+    { label: 'Claude chat…', hint: 'through your own AWS account', run: () => ACTIONS_REF['open-claude']() },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator']() },
     { label: `Token sources…${DB.tokenSources.length ? ` (${DB.tokenSources.length})` : ''}`, run: () => ACTIONS_REF['open-tokens']() },
@@ -166,7 +167,7 @@ function undoRedo(which) {
 // ---- settings page inputs ('input' / 'change' events)
 export function onSettingsInput(el) {
   if (onMavenSetting(el)) return true;
-  if (el.id === 'set-ai-instructions') { DB.settings.aiPrompt.instructions = el.value; applyAiSetting(); saveDB(); return true; }
+  if (el.id === 'set-ai-instructions') { DB.settings.aiPrompt.instructions = el.value; saveDB(); return true; }
   if (el.id === 'set-zoom') { DB.settings.zoom = Number(el.value); $('set-zoom-label').textContent = Math.round(DB.settings.zoom * 100) + '%'; applyAppearance(); saveDB(); return true; }
   return false;
 }
@@ -186,19 +187,12 @@ export async function loadSecretsStatus() {
   try { S.secretsStatus = await window.electronAPI.secretsStatus(); } catch { S.secretsStatus = null; }
 }
 
-// AI assistance is opt-in (Settings → Privacy): main/claude.js refuses while it's off, and the buttons are hidden.
-export function applyAiSetting() {
-  window.electronAPI.aiEnable?.(!!DB.settings.ai, { ...DB.settings.aiPrompt });
-  const btn = document.getElementById('investigate-btn'); if (btn) btn.hidden = !DB.settings.ai;
-}
-
 export function onSettingsChange(el) {
-  if (el.id === 'set-ai') { DB.settings.ai = el.checked; applyAiSetting(); saveDB(); renderAll(); return true; }
   if (onHistorySetting(el) || onPerfSetting(el)) return true;
   if (el.id === 'set-encrypt') { setEncryption(el.checked); return true; }
   if (onMcpSettingChange(el)) return true;
   if (el.id === 'set-auto-update') { setAutoUpdate(el.checked); saveDB(); return true; }
-  if (el.dataset.aiSection) { DB.settings.aiPrompt[el.dataset.aiSection] = el.checked; applyAiSetting(); saveDB(); return true; }
+  if (el.dataset.aiSection) { DB.settings.aiPrompt[el.dataset.aiSection] = el.checked; saveDB(); return true; }
   if (el.name === 'set-theme') { DB.settings.theme = el.value; applyAppearance(); }
   else if (el.name === 'set-split') L().split = el.value;
   else if (el.id === 'set-side') L().sideOpen = el.checked;

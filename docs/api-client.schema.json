@@ -1125,7 +1125,7 @@
         "aiPrompt": {
           "type": "object",
           "additionalProperties": false,
-          "description": "What “Why did this fail?” / “Investigate” prompts include (Settings → Privacy). Each section defaults to true.",
+          "description": "What Claude chat is told about a response or the login page (Settings → Privacy). Each section defaults to true.",
           "properties": {
             "request": {
               "type": "boolean"

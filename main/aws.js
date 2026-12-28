@@ -299,6 +299,8 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
   const ask = async (op, args = {}) => { if (!Object.hasOwn(ops, op)) throw fail(`Unknown operation ${op}`); return ops[op]({ ...args, project: String(args.project || ''), profile: text(args.profile, 200), filesDir: text(args.filesDir, 4000), caFile: text(args.caFile, 4000), proxy: text(args.proxy, 1000) }); };
   // The secrets held now, for redaction (main/claude.js knownSecrets).
   ask.held = () => [...[...pasted.values()].map((s) => s.creds), ...resolved.values(), fromEnv()].filter(Boolean).flatMap((c) => [c.secret, c.token]).filter(Boolean);
+  // The keys themselves, for the one other thing that signs requests (main/chat.js). again: not those the command line gave before.
+  ask.credentials = (at, { again = false } = {}) => { const a = { project: '', source: 'profile', ...at, profile: text(at.profile, 200), filesDir: text(at.filesDir, 4000) }; if (again) resolved.delete(`${a.filesDir}\n${a.profile}`); return credentials(a); };
   return ask;
 }
 
@@ -310,4 +312,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { createAws, parseCredentials, readProfiles, filterPattern, sign, detailOf, CALLS, heldSecrets: () => aws().held(), register };
+module.exports = { createAws, parseCredentials, readProfiles, filterPattern, sign, detailOf, CALLS, heldSecrets: () => aws().held(), aws, register };

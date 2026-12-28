@@ -11,6 +11,7 @@ const { newTask, newLogSource, logIdsFor, taskDef } = await import('../renderer/
 const { newDatabase, newQuery } = await import('../renderer/app/database.js');
 const { tasksPageHtml } = await import('../renderer/app/views/tasks.js');
 const { awsPageHtml } = await import('../renderer/app/views/aws.js');
+const { claudePageHtml } = await import('../renderer/app/views/chat.js');
 const { cloudwatchPageHtml } = await import('../renderer/app/views/cloudwatch.js');
 const { databasePageHtml } = await import('../renderer/app/views/database.js');
 const { timelinePageHtml } = await import('../renderer/app/views/timeline.js');
@@ -28,7 +29,7 @@ test('the pages work with no project, whether or not there are any', () => {
   start();
   for (const some of [false, true]) {
     if (some) addProject('Shop');
-    for (const page of [tasksPageHtml, awsPageHtml, cloudwatchPageHtml, databasePageHtml, timelinePageHtml, actuatorPageHtml, commandsHtml]) assert.doesNotMatch(page(), /project first/i);
+    for (const page of [tasksPageHtml, awsPageHtml, cloudwatchPageHtml, claudePageHtml, databasePageHtml, timelinePageHtml, actuatorPageHtml, commandsHtml]) assert.doesNotMatch(page(), /project first/i);
     assert.match(tasksPageHtml(), /data-action="task-new"/);
   }
   assert.equal(currentProject(), undefined);

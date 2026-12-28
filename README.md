@@ -67,7 +67,6 @@ The app runs on Windows 10 and 11 as well as macOS and Linux.
   - **Kubernetes** and **Docker** need `kubectl` / `docker` on `PATH`.
   - **File** sources and log search need nothing extra.
 - **Git panel** needs [Git for Windows](https://git-scm.com/download/win) on `PATH`.
-- **Ask Claude** opens a Command Prompt window that runs the `claude` command-line tool.
 - **Intercepting proxy:** the setup instructions show Command Prompt and PowerShell commands, plus
   `certutil` to trust the local CA for browsers and .NET.
 - **Data** lives in `%APPDATA%\api-workbench\`, inside your user profile, which other users of the
@@ -266,14 +265,14 @@ Choose the protocol in the method dropdown.
   Credentials are redacted.
 - **Logs:** each send carries `X-Request-Id` and W3C `traceparent`. The Logs tab shows the matching
   lines from the project's running tasks and log files, stack traces included.
-- **Why did this fail? / Ask Claude** opens Claude with the request, response, spec check, timing,
-  server logs, recent commits and the last good run. It is off until you turn on AI assistance in
-  **Settings → Privacy**.
-  - **What Claude is sent:** tick the sections each prompt includes (request and response heads and
+- **Why did this fail? / Ask Claude** answers right on the response, from the request, response, spec check,
+  timing, server logs, recent commits and the last good run. Below the response, the server log lines show
+  Claude's notes on the ones that matter. See [Claude chat](#claude-chat).
+  - **What Claude is sent:** **See what's sent** under each chat shows it, and lets you leave parts out. In
+    **Settings → Privacy** you choose what is never included (request and response heads and
     bodies, spec check, warnings, timing, log lines, last good run, commits, commit author names; for
-    Investigate, the page HTML, console logs, network calls and their bodies). You can also add extra
-    instructions to every prompt.
-  - **Passwords, tokens, API keys and cookies are always removed** from the whole prompt:
+    Investigate, the page HTML, console logs, network calls and their bodies), and add extra instructions.
+  - **Passwords, tokens, API keys and cookies are always removed** from everything that is sent:
     - credential headers;
     - secret-named fields in URLs, JSON, form bodies, YAML, log lines and HTML inputs (`password`,
       `token`, `api_key`, `client_secret` …);
@@ -282,6 +281,23 @@ Choose the protocol in the method dropdown.
       and cached tokens. Values shorter than 4 characters are not matched this way.
 - **Compare:** two requests side by side, or **the same request against two environments** (status,
   timing, changed headers, body diff).
+
+### Claude chat
+Claude runs on Amazon Bedrock in your company's own AWS account, reached over a private address only. It is off until you set it up.
+- **Set it up:** open **Claude chat** in the left bar (or ⌘K → *Set up Claude chat*) and fill in:
+  - an **AWS profile** from `~/.aws`, single sign-on included, whose role may use the model (`bedrock:InvokeModelWithResponseStream` and
+    `bedrock:InvokeModel`, or `bedrock-mantle:CreateInference` for a `bedrock-mantle` address);
+  - the **private Bedrock address** from your AWS team: an interface endpoint (AWS PrivateLink) for Bedrock, such as
+    `https://vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com`, that your office network or VPN leads to;
+  - the **model**, then **Check the connection** and **Turn on chat**.
+- **Never over the public internet:** before each question the app looks the address up, and sends nothing unless it is on a private
+  network. With the VPN off it says so, and there is no other route it falls back on.
+- **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
+- **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
+  the chat page work without a project too.
+- **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
+  and requests to another server go without your sign-in.
+- **Earlier chats** are on the Claude page: the last 50, on this computer, without passwords and tokens.
 
 ### Specs (OpenAPI / Swagger)
 - **Attaching specs:**
@@ -675,7 +691,7 @@ Choose the protocol in the method dropdown.
     keeps the palette open, so you can change several in a row.
   - It covers:
     - theme, zoom, layout, side panel, Session toolbar, editor wrap;
-    - AI assistance and each AI prompt section;
+    - setting up Claude chat, and each section of what it is sent;
     - the trace receiver and proxy options;
     - the selected project's correlation headers and log watch;
     - the active environment's TLS verification and HTTP/2;
@@ -884,6 +900,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 |---|---|
 | `db.json` | Projects, features, notes, to-dos, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
+| `chats.json` | The last 50 Claude chats, with credentials removed (readable by your user only). |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
@@ -897,7 +914,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `mcp.json` | While the MCP server is on: its address and token, for `bin/api-workbench-mcp.js` (readable by your user only). |
 
 **Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
-log lines and received traces at once; history, response times, recorded runs, snapshots, local history and meeting recordings are deleted one
+log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats and meeting recordings are deleted one
 kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
 
 **One window, shared data.** Starting the app while it's open brings its window to the front. When the VS Code extension
@@ -953,7 +970,8 @@ main/
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
-  claude.js             "Why did this fail?" → claude in a terminal (prompt sections from Settings, secrets removed)
+  claude.js             What Claude can be told about a response or the login page, secrets removed
+  bedrock.js, chat.js   Claude chat: the private connection to Amazon Bedrock; one question and its answer, tools, earlier chats
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
 cli/

@@ -1,0 +1,299 @@
+// The Claude chat: asking on a response, on a CloudWatch log or on its page; running what Claude asks for once it's allowed; the setup.
+// The conversation itself is chat.js, where it is shown is chats.js, and how it looks is views/chat.js.
+import { on } from '../../shared/bus.js';
+import { notify } from '../../shared/notify.js';
+import { DB, S, saveDB, uid, findReq, project, general, currentPlace, activeTab, addNote, updateNote, GENERAL } from '../store.js';
+import { showing } from '../groups.js';
+import { answerParts, citedLines, contextText, createConversation, logResult, newChat, nextLine, numberLines, requestFor, responseResult, waiting } from '../chat.js';
+import { TITLES, addSpot, allSpots, chatOn, claudePage, dropSpot, logsKey, responseKey, spotAt, spotOf } from '../chats.js';
+import { awsState } from '../aws.js';
+import { send, newSendId } from '../http.js';
+import { historyEntry } from '../history.js';
+import { logLines, sourceDef, SEARCHABLE } from '../tasks.js';
+import { cachedTokenValues } from '../tokens.js';
+import { openModal } from '../modal.js';
+import { cardInside, talkHtml } from '../views/chat.js';
+import { keepingPlace } from '../views/keep.js';
+import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel } from '../views/index.js';
+import { ask as askAws, rerender as rerenderAws } from './aws.js';
+import { failureContext, responseFor } from './response.js';
+import { openSide } from './layout.js';
+import { setPage } from './core.js';
+
+const api = () => window.electronAPI;
+const call = (op, args) => api().claudeChat(op, args);
+const drawPage = () => { const el = pageEl('claude'), draw = () => renderPage('claude'); if (el && showing('claude')) keepingPlace(el, draw); };
+
+// ---- drawing. While an answer is being written only its text is drawn again, so that what is typed or selected below stays.
+const queued = new Map(); // spot → whether all of it has to be drawn
+let timer = 0;
+function changed(s, all) {
+  queued.set(s, all || queued.get(s) || false);
+  if (!timer) timer = setTimeout(() => { timer = 0; const list = [...queued]; queued.clear(); for (const [x, whole] of list) if (whole) draw(x); else drawText(x); }, 80);
+}
+const cardsOf = (s) => [...document.querySelectorAll(`[data-chat-card="${s.talk.chat.id}"]`)];
+const atEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+function drawText(s) {
+  for (const card of cardsOf(s)) {
+    const el = card.querySelector('[data-chat-log]'); if (!el) continue;
+    const end = atEnd(el); el.innerHTML = talkHtml(s, { first: card.dataset.where === 'page' }); if (end) el.scrollTop = el.scrollHeight;
+  }
+}
+function draw(s) {
+  const ends = cardsOf(s).filter((c) => { const el = c.querySelector('[data-chat-log]'); return !el || atEnd(el); }).map((c) => c.dataset.where);
+  if (s.kind === 'response') {
+    if (showing('request') && activeTab()?.response === s.res) renderResponsePanel();
+    if (showing('compare') && cardsOf(s).length) renderCompare();
+    for (const page of ['history', 'proxy']) if (showing(page)) { const el = pageEl(page); if (el) keepingPlace(el, () => renderPage(page)); }
+  }
+  if (s.kind === 'logs' && currentPlace().id === s.placeId) rerenderAws(awsState(s.placeId));
+  if (claudePage.key === s.key) drawPage();
+  for (const card of cardsOf(s)) if (ends.includes(card.dataset.where)) { const el = card.querySelector('[data-chat-log]'); if (el) el.scrollTop = el.scrollHeight; }
+}
+const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(card, () => { card.innerHTML = cardInside(s, card.dataset.where); }); };
+
+// ---- a place to talk
+function makeSpot(fields, chat = newChat()) {
+  let s = null, wasBusy = false;
+  const talk = createConversation({ call, run: (t) => run(s, t), settings: () => DB.settings.chat, secrets: cachedTokenValues,
+    changed: () => { for (const t of waiting(chat)) if (t.name === 'send_request') t.signedIn ??= signedInFor(s, t.input); const writing = chat.busy && wasBusy && chat.writing; wasBusy = chat.busy; changed(s, !writing); } }, chat);
+  s = addSpot({ ...fields, talk }); return s;
+}
+const placeOf = (s) => (s.placeId && s.placeId !== GENERAL && project(s.placeId)) || (s.reqId && findReq(s.reqId)?.p) || (s.kind === 'page' && currentPlace()) || general();
+
+function spotForResponse(d) {
+  const res = responseFor(d); if (!res) return null;
+  const id = d.slot === 'history' ? S.history.id : S.proxy.selected, key = responseKey(res, d.slot, id), had = spotAt(key); if (had) return had;
+  const reqId = d.slot == null ? S.req?.id : d.slot === 'history' ? historyEntry(id)?.reqId : null;
+  return makeSpot({ key, kind: 'response', res, reqId, envId: (reqId && findReq(reqId)?.p.activeEnv) || null });
+}
+function spotForLogs() {
+  const p = currentPlace(), o = awsState(p.id).logs.open; if (!o) return null;
+  return spotAt(logsKey(p.id, o.group)) || makeSpot({ key: logsKey(p.id, o.group), kind: 'logs', placeId: p.id, group: o.group, seen: new Set() });
+}
+
+// ---- what Claude is told
+const wants = (k) => DB.settings.aiPrompt?.[k] !== false;
+const sourcesOf = (p) => [...new Map([...(p.id === GENERAL ? [] : [p]), general()].flatMap((x) => [...(x.tasks || []).map((t) => [t.name, { p: x, task: t }]), ...(x.logSources || []).filter((l) => SEARCHABLE.has(l.type)).map((l) => [l.name, { p: x, source: l }])]).reverse()).entries()];
+async function sourcesSection(s) {
+  if (!wants('logs')) return [];
+  const p = placeOf(s), own = sourcesOf(p).map(([name]) => name), groups = [...new Set([...(p.aws?.logGroups || []), ...(general().aws?.logGroups || [])])];
+  const text = [own.length && `The project's own logs: ${own.join(', ')}`, groups.length && `CloudWatch log groups the person keeps at hand: ${groups.join(', ')}`].filter(Boolean).join('\n');
+  if (!text) return [];
+  const r = await call('clean', { texts: [text], secrets: cachedTokenValues() }); return r.ok ? [{ key: 'sources', text: r.texts[0] }] : [];
+}
+async function gather(s) {
+  if (s.sections) return; s.gathering = true; changed(s, true);
+  try {
+    let sections = [];
+    if (s.kind === 'response') {
+      const { res } = s, context = await failureContext(res, s.reqId);
+      const r = await api().claudeSections({ requestData: res.requestData, responseData: { status: res.status, statusText: res.statusText, headers: res.headers, body: res.binary ? '(a file, not text)' : res.body, error: res.error }, context, options: DB.settings.aiPrompt, secrets: cachedTokenValues() });
+      if (!r.ok) throw new Error(r.error);
+      sections = r.sections.map((x) => {
+        if (x.key !== 'logs') return x;
+        const { text } = numberLines(x.text, nextLine(s.talk.chat)); s.sheet = [...text.matchAll(/^(\d+)\| (.*)$/gm)].map((m) => [+m[1], m[2]]);
+        return { ...x, text };
+      });
+    } else if (s.kind === 'page') sections = s.given || [];
+    s.sections = [...sections, ...await sourcesSection(s)].map((x) => ({ ...x, title: TITLES[x.key] || x.key }));
+  } finally { s.gathering = false; changed(s, true); }
+}
+// The lines of the open log group that Claude wasn't given yet. A new search starts over.
+async function logLinesFor(s) {
+  const o = awsState(s.placeId).logs.open; if (o?.group !== s.group || !o.lines) return null;
+  const question = JSON.stringify([o.filter, o.stream, o.since]); if (question !== s.question) { s.seen = new Set(); s.question = question; }
+  const lines = o.lines.filter((l) => !s.seen.has(l[3])); if (!lines.length) return null;
+  const last = lines.slice(-300), r = await call('clean', { texts: last.map((l) => l[1]), secrets: cachedTokenValues() }); if (!r.ok) throw new Error(r.error);
+  const first = nextLine(s.talk.chat), minutes = Math.max(1, Math.round((Date.now() - (o.from || Date.now() - o.since * 1000)) / 60_000));
+  const out = logResult({ where: `${o.group}${o.stream ? ` (streams that begin with ${o.stream})` : ''}`, text: o.filter, minutes, lines: last.map((l, i) => [l[0], r.texts[i]]), first, more: !!o.next || last.length < lines.length });
+  return { text: out.text, told() { for (const l of lines) s.seen.add(l[3]); last.slice(-out.shown).forEach((l, i) => s.ids.set(first + i, l[3])); } };
+}
+const setLines = (s, text) => { s.sections = [...(text ? [{ key: 'lines', title: TITLES.lines, text }] : []), ...(s.sections || []).filter((x) => x.key !== 'lines')]; };
+
+async function ask(s, text) {
+  if (!chatOn()) return openSetup();
+  if (!text.trim() || s.gathering || s.talk.chat.busy || s.talk.chat.items.some((x) => x.state === 'running')) return null;
+  Object.assign(s, { draft: '', view: 'chat', shown: true, peek: null });
+  try {
+    await gather(s);
+    const news = s.kind === 'logs' && !s.off.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text);
+    const say = s.sections.filter((x) => !s.off.has(x.key) && (x.key === 'lines' ? news : !s.told.has(x.key)));
+    const context = contextText(say, { titles: TITLES, instructions: s.told.has('instructions') ? '' : DB.settings.aiPrompt?.instructions || '' });
+    news?.told?.(); s.told.add('instructions'); for (const x of say) s.told.add(x.key);
+    changed(s, true);
+    await s.talk.ask(text, context); claudePage.list = null; if (showing('claude')) loadList();
+  } catch (err) { s.draft = text; notify(`Claude wasn't asked. ${err.message}`, 'error', 8000); changed(s, true); }
+  return null;
+}
+
+// ---- what Claude asked for and the person allowed
+const signIn = () => { const c = DB.settings.chat; return { project: 'claude-chat', source: 'profile', profile: c.profile, region: c.region || /\.([a-z]{2}(?:-[a-z]+)+-\d)\./.exec(c.address)?.[1] || '', filesDir: c.filesDir }; };
+// CloudWatch, as whoever is signed in on its page, else with the chat's own profile
+const cloudwatch = (s, op, args) => { const p = placeOf(s), st = awsState(p.id); return st.me?.ready ? askAws(p, st, op, args) : api().aws(op, { ...args, ...signIn() }); };
+const wrong = (error) => ({ text: error, summary: error, failed: true });
+const TOOLS = {
+  async send_request(s, input) {
+    const { loc } = requestFor(input, base(s));
+    return responseResult(await send(loc, newSendId(), { scripts: false, sideEffects: false }));
+  },
+  async search_logs(s, { where, text, minutes }) {
+    const own = sourcesOf(placeOf(s)).find(([name]) => name === where.trim())?.[1], from = Date.now() - minutes * 60_000; let lines, more = false;
+    if (own?.task) lines = logLines(own.task.id).filter((l) => text.split(/\s+/).every((w) => l.text.includes(w)) && !(l.at < from)).map((l) => [l.at ?? null, l.text]);
+    else if (own) {
+      const r = await api().logsSearch(uid(), sourceDef(own.p, own.source), { pattern: text || '.', regex: !text, ignoreCase: false, context: 0, since: `${minutes}m`, max: 300 });
+      if (r.error || r.ok === false) return wrong(r.error || 'The search failed');
+      lines = r.hits.map((h) => [null, h.text]); more = !!r.truncated;
+    } else {
+      const r = await cloudwatch(s, 'events', { group: where.trim(), filter: text, from }); if (!r.ok) return wrong(r.error);
+      lines = r.lines; more = !!r.next;
+    }
+    const last = lines.slice(-300), c = await call('clean', { texts: last.map((l) => l[1]), secrets: cachedTokenValues() }); if (!c.ok) return wrong(c.error);
+    const first = nextLine(s.talk.chat), out = logResult({ where, text, minutes, lines: [...lines.slice(0, -300).map((l) => [l[0], '']), ...last.map((l, i) => [l[0], c.texts[i]])], first, more });
+    if (s.kind === 'logs' && where.trim() === s.group) lines.slice(-out.shown).forEach((l, i) => s.ids.set(first + i, l[3]));
+    return { text: out.text, summary: out.count };
+  },
+  async find_log_groups(s, { text }) {
+    const r = await cloudwatch(s, 'logGroups', { find: text, next: '' }); if (!r.ok) return wrong(r.error);
+    return { text: r.groups.length ? `${r.groups.map((g) => g.name).join('\n')}${r.next ? '\n(there are more)' : ''}` : 'No log group has this in its name.', summary: `${r.groups.length}${r.next ? ' or more' : ''} found` };
+  },
+};
+const run = (s, t) => TOOLS[t.name](s, t.input);
+// The request the chat is about, with the environment it was sent in.
+function base(s) {
+  const loc = s.kind === 'response' && s.reqId && findReq(s.reqId), url = s.res?.requestData?.url; if (!loc || !url) return null;
+  return { loc: { ...loc, p: { ...loc.p, activeEnv: s.envId } }, url };
+}
+// The approval card says whether the sign-in goes along.
+const signedInFor = (s, input) => { try { return requestFor(input, base(s)).signedIn; } catch { return false; } };
+
+// ---- the page
+async function loadList() { const r = await call('list'); claudePage.list = r.ok ? r.chats : []; drawPage(); }
+async function loadSetup() {
+  const c = DB.settings.chat, place = currentPlace().aws; if (!c.profile && !c.filesDir && place?.filesDir) c.filesDir = place.filesDir;
+  const [m, a] = await Promise.all([call('models'), api().aws('state', signIn())]);
+  if (m.ok) claudePage.models = m.models;
+  Object.assign(claudePage, a.ok ? { profiles: a.profiles, files: a.files } : { profiles: [] }); drawPage();
+}
+function openSetup() { claudePage.setup = true; setPage('claude'); return loadSetup(); }
+const openPage = () => { setPage('claude'); if (!chatOn()) return loadSetup(); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
+function newPageChat(given) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }); claudePage.key = s.key; return s; }
+async function check() {
+  Object.assign(claudePage, { checking: true, steps: null }); drawPage();
+  const r = await call('check', { settings: DB.settings.chat });
+  Object.assign(claudePage, { checking: false, steps: r.ok ? r.steps : [{ id: 'address', ok: false, text: r.error }] }); drawPage();
+}
+// AI assistance is opt-in: nothing asks Claude before the setup is done and turned on.
+export function applyAiSetting() { const btn = document.getElementById('investigate-btn'); if (btn) btn.hidden = !chatOn(); }
+function turn(to) { DB.settings.chat.on = to; saveDB(); applyAiSetting(); if (to) { claudePage.setup = false; notify('Claude chat is on'); } renderAll(); }
+async function sso(d) {
+  notify('Finish signing in in your browser…'); const r = await api().aws('ssoSignIn', signIn()); if (!r.ok) return notify(r.error, 'error', 10000);
+  const s = spotOf(d.chat); return s ? s.talk.retry() : check();
+}
+
+async function investigate() {
+  if (!chatOn()) return openSetup();
+  const r = await api().investigate({ options: DB.settings.aiPrompt, secrets: cachedTokenValues() });
+  if (!r.ok) return notify(`Could not read the login window. ${r.error || ''}`, 'error', 8000);
+  claudePage.setup = false; const s = newPageChat(r.sections); setPage('claude'); loadList();
+  return ask(s, 'What is wrong on this page?');
+}
+
+// ---- actions
+const spot = (fn) => (d, el) => { const s = spotOf(d.chat); return s ? fn(s, d, el) : null; };
+const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
+function show(s, question) {
+  s.shown = true;
+  if (question && !s.talk.chat.items.length) return ask(s, question);
+  draw(s); focusBox(s); return null;
+}
+export const chatActions = {
+  'open-claude': () => openPage(),
+  trace(d) {
+    if (!chatOn()) return openSetup();
+    const s = spotForResponse(d); return s && show(s, s.res.error || s.res.status >= 400 ? 'Why did this fail?' : '');
+  },
+  'cw-claude'() { if (!chatOn()) return openSetup(); const s = spotForLogs(); return s && show(s); },
+  'chat-send': spot((s) => ask(s, s.draft)),
+  'chat-next': spot((s, d) => ask(s, d.text)),
+  'chat-stop': spot((s) => s.talk.stop()),
+  'chat-allow': spot((s, d) => s.talk.allow(d.id)),
+  'chat-refuse': spot((s, d) => s.talk.refuse(d.id)),
+  'chat-retry': spot((s) => s.talk.retry()),
+  'chat-sso': sso,
+  'chat-close': spot((s) => { s.shown = false; draw(s); }),
+  'chat-tab': spot((s) => { claudePage.key = s.key; claudePage.setup = false; setPage('claude'); return loadList(); }),
+  'chat-sent': spot(async (s) => {
+    s.view = s.view === 'sent' ? 'chat' : 'sent'; redrawCards(s); if (s.view !== 'sent') return;
+    try { await gather(s); const news = s.kind === 'logs' && !s.told.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text); } catch (err) { s.sections ||= []; notify(err.message, 'error', 8000); }
+    redrawCards(s);
+  }),
+  'chat-always'() { setPage('settings'); document.querySelector('[data-ai-section]')?.scrollIntoView({ block: 'center' }); },
+  // To the lines on screen, or else shown below the answer.
+  'chat-lines': spot((s, d, el) => {
+    const from = +d.from, to = +d.to, id = [...s.ids].find(([n]) => n >= from && n <= to)?.[1], place = el.closest('[data-where]')?.dataset.where !== 'page';
+    const line = place && (document.querySelector(`.ai-sheet [data-line="${from}"]`) || (id && document.querySelector(`#cw-log-text [data-line="${CSS.escape(id)}"]`)));
+    if (line) { line.scrollIntoView({ block: 'center' }); line.classList.add('ai-flash'); setTimeout(() => line.classList.remove('ai-flash'), 1500); return; }
+    s.peek = [from, to]; redrawCards(s); document.querySelector(`[data-chat-card="${s.talk.chat.id}"] .ai-peek`)?.scrollIntoView({ block: 'nearest' });
+  }),
+  'chat-lines-close': spot((s) => { s.peek = null; redrawCards(s); }),
+  'chat-note': spot((s) => {
+    const { chat } = s.talk, said = chat.items.findLast((x) => x.who === 'claude'), asked = chat.items.findLast((x) => x.who === 'you'); if (!said) return;
+    const p = placeOf(s), quote = (_m, a, b) => { const got = citedLines(chat, +a, +(b || a)); return got ? `\n\n\`\`\`\n${got.lines.join('\n')}\n\`\`\`\n` : ''; };
+    const n = addNote(p.id === GENERAL ? null : p.id); updateNote(n.id, { title: asked?.text.slice(0, 80) || 'Claude', body: answerParts(said.text).text.replace(/ ?\[lines? (\d+)(?:\s*[-–]\s*(\d+))?\]/g, quote) });
+    S.notes.id = n.id; saveDB(); openSide('notes'); notify('Saved as a note');
+  }),
+  'chat-new'() { const now = spotAt(claudePage.key); if (!now || now.kind !== 'page' || now.talk.chat.items.length) newPageChat(); drawPage(); focusBox(spotAt(claudePage.key)); },
+  async 'chat-open'(d) {
+    const open = allSpots().find((s) => s.talk.chat.id === d.id); if (open) { claudePage.key = open.key; return drawPage(); }
+    const r = await call('open', { id: d.id }); if (!r.ok || !r.chat) { notify('This chat is no longer there', 'error'); return loadList(); }
+    claudePage.key = makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat }).key; return drawPage();
+  },
+  'chat-delete'(d) {
+    openModal({ title: 'Delete this chat?', ok: 'Delete', fields: [], onOk: async () => {
+      const s = spotOf(d.id); if (s) { s.talk.stop(); s.shown = false; draw(s); dropSpot(s.key); if (claudePage.key === s.key) newPageChat(); }
+      await call('remove', { id: d.id }); return loadList();
+    } });
+  },
+  'chat-setup': () => openSetup(),
+  'chat-setup-done'() { claudePage.setup = false; return openPage(); },
+  'chat-check': check,
+  'chat-on': async () => { turn(true); return openPage(); },
+  'chat-off': () => turn(false),
+};
+
+// ---- typing
+const FIELD = { 'chat-profile': 'profile', 'chat-region': 'region', 'chat-address': 'address', 'chat-model-id': 'model', 'chat-filesDir': 'filesDir' };
+// A changed connection has to be checked again before anything is sent over it.
+function setField(key, value) {
+  const c = DB.settings.chat; if (c[key] === value) return; c[key] = value; saveDB();
+  if (!c.on && !claudePage.steps) return;
+  c.on = false; claudePage.steps = null; claudePage.setup = true; applyAiSetting(); drawPage();
+}
+export function onChatInput(el) {
+  if (el.dataset?.chatText) { const s = spotOf(el.dataset.chatText); if (s) s.draft = el.value; fit(el); return true; }
+  if (FIELD[el.id] && el.tagName === 'INPUT') { setField(FIELD[el.id], el.value.trim()); return true; }
+  return !!el.id?.startsWith('chat-');
+}
+const fit = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`; };
+export function onChatChange(el) {
+  if (el.dataset?.chatSection) {
+    const s = spotOf(el.dataset.chat), k = el.dataset.chatSection; if (!s) return true;
+    if (el.checked) s.off.delete(k); else { s.off.add(k); s.told.delete(k); s.talk.forget(TITLES[k] || k); if (k === 'lines') { s.seen = new Set(); s.ids.clear(); } }
+    draw(s); redrawCards(s); return true;
+  }
+  if (el.id === 'chat-model') { claudePage.other = !el.value; if (el.value) setField('model', el.value); drawPage(); return true; }
+  if (el.id === 'chat-profile') { setField('profile', el.value.trim()); const p = claudePage.profiles?.find((x) => x.name === DB.settings.chat.profile); if (p?.region && !DB.settings.chat.region) setField('region', p.region); if (el.tagName === 'SELECT') drawPage(); return true; }
+  if (el.id === 'chat-filesDir') { loadSetup(); return true; }
+  return !!(el.dataset?.chatText || el.id?.startsWith('chat-'));
+}
+// Enter sends, Shift+Enter makes a new line.
+export function onChatKey(e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target.dataset?.chatText) return false;
+  const s = spotOf(e.target.dataset.chatText); if (s && !s.talk.chat.busy) ask(s, s.draft);
+  return true;
+}
+export function initChat() {
+  api().onClaudeChat?.((e) => spotOf(e.id)?.talk.onEvent(e));
+  on('investigate', investigate);
+}

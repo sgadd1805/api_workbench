@@ -7,7 +7,8 @@ import { cacheSpec } from '../openapi/registry.js';
 import { loadHistory, historyEntries } from '../history.js';
 import { openModal } from '../modal.js';
 import { renderAll } from '../views/index.js';
-import { applyAppearance, applyAiSetting } from './layout.js';
+import { applyAppearance } from './layout.js';
+import { applyAiSetting } from './chat.js';
 
 const api = window.electronAPI;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

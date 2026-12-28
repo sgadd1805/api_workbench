@@ -25,6 +25,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.4.2",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-css": "^6.3.1",

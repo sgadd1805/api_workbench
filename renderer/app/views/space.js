@@ -17,6 +17,7 @@ export const KEPT = [
   ['runs', 'Recorded runs', 'Logs and settings of recorded tasks, the database snapshots taken for them, and the record of preflight checks.', 'open-tasks'],
   ['snapshots', 'Database snapshots', 'The ones you took yourself. Those of recorded runs stay with their run.', 'open-database'],
   ['versions', 'Local history', 'Earlier versions of files. The files themselves stay as they are.', 'open-versions'],
+  ['chats', 'Claude chats', 'The last 50, without passwords and tokens.', 'open-claude'],
   ['recordings', 'Meeting recordings', 'The sound, and transcripts if there are any.', 'open-audio'],
 ];
 export const sizeText = (n) => (!n ? 'Empty' : n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${(n / 1e9).toFixed(1)} GB`);

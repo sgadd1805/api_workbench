@@ -5,7 +5,7 @@
 import { DB, S, saveDB, currentProject, findReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../store.js';
 import { renderAll } from '../views/index.js';
 import { AI_SECTIONS } from '../views/settings.js';
-import { applyAppearance, applyAiSetting, openSide, sendToTool, setEncryption } from './layout.js';
+import { applyAppearance, openSide, sendToTool, setEncryption } from './layout.js';
 import { setPage } from './core.js';
 import { startReceiver, stopReceiver } from './otel.js';
 import { setProxyOption, proxyOptions } from './proxy.js';
@@ -49,10 +49,9 @@ export function settingItems(actions, { render = renderAll } = {}) {
   // ---- Privacy and AI
   items.push({ kind: 'setting', group: 'Privacy', title: 'Encrypt secrets on this computer', state: onOff(s.encryptSecrets !== false), keywords: 'keychain dpapi credential security passwords tokens', keepOpen: true, run: () => setEncryption(s.encryptSecrets === false) });
   items.push({ kind: 'setting', group: 'MCP', title: 'MCP server (let Claude Code / Claude Desktop use the app)', state: onOff(!!s.mcp?.enabled), keywords: 'mcp model context protocol claude agent ai server', keepOpen: true, run: () => setMcpEnabled(!s.mcp?.enabled) });
-  toggle('Privacy', 'AI assistance (Ask Claude, Investigate)', () => !!s.ai, (v) => { s.ai = v; applyAiSetting(); }, 'claude anthropic why did this fail');
   const prompt = (s.aiPrompt ||= { ...AI_PROMPT_DEFAULTS });
   for (const [, sections] of AI_SECTIONS) for (const [key, label] of sections) {
-    toggle('AI prompt', `Send to Claude: ${label}`, () => prompt[key] !== false, (v) => { prompt[key] = v; applyAiSetting(); }, 'ai claude prompt include privacy');
+    toggle('AI prompt', `Send to Claude: ${label}`, () => prompt[key] !== false, (v) => { prompt[key] = v; }, 'ai claude prompt include privacy');
   }
   page('Edit extra instructions for Claude…', () => { setPage('settings'); setTimeout(() => document.getElementById('set-ai-instructions')?.focus(), 0); }, 'ai claude prompt instructions', 'AI prompt');
 
@@ -109,6 +108,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
+  page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
+  page('Set up Claude chat (private Amazon Bedrock connection)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');

@@ -20,7 +20,7 @@ function aiPromptHtml(p) {
   const box = ([key, label]) => `<label class="mr-12"><input type="checkbox" data-ai-section="${key}" ${p[key] !== false ? 'checked' : ''}/> ${label}</label>`;
   return `${AI_SECTIONS.map(([title, items]) => `<div class="spec-row items-start"><span class="w-110 hint">${title}</span><span class="row wrap grow gap-6">${items.map(box).join('')}</span></div>`).join('')}
       <div class="spec-row items-start"><span class="w-110 hint">Extra instructions</span>
-        <textarea id="set-ai-instructions" class="grow" rows="3" spellcheck="true" placeholder="Added to every prompt, e.g. “The service is Spring Boot 3 on Java 21. Keep the answer short.”">${esc(p.instructions || '')}</textarea></div>
+        <textarea id="set-ai-instructions" class="grow" rows="3" spellcheck="true" placeholder="Added to every chat, e.g. “The service is Spring Boot 3 on Java 21. Keep the answer short.”">${esc(p.instructions || '')}</textarea></div>
       <p class="hint">Passwords, tokens, API keys and cookies are always removed before anything is sent: credential headers,
         secret-looking fields in URLs, bodies, logs and page HTML (password, token, api_key, secret …), bearer tokens, JWTs,
         private keys and well-known API key formats, and every value saved in the app as a secret (auth, secret variables,
@@ -90,12 +90,12 @@ export function settingsPageHtml() {
       ${updateSettingsHtml()}
       <h4 class="section-title">Privacy</h4>
       ${encryptionHtml(s)}
-      <div class="spec-row"><span class="w-110 hint">AI assistance</span><label><input type="checkbox" id="set-ai" ${s.ai ? 'checked' : ''}/> “Why did this fail?”, “Ask Claude” and “Investigate”</label></div>
-      <p class="hint">Off by default. When on, those buttons send the request, response, matching log lines, recent commit messages
-        or the login page to Anthropic through your own <code>claude</code> command-line tool, with credentials removed.
+      <div class="spec-row"><span class="w-110 hint">Claude chat</span><span>${s.chat.on ? 'On' : 'Off'}</span><button class="btn-ghost small" data-action="chat-setup">${s.chat.on ? 'Connection…' : 'Set up…'}</button></div>
+      <p class="hint">Off until you set it up. Claude then runs on Amazon Bedrock in your company's AWS account, over a private address only:
+        nothing goes over the public internet or to Anthropic. It gets what you ask about, with credentials removed.
         The app contacts no service you haven't pointed it at, and there is no telemetry. It asks GitHub for new versions
         only when you press Check now, or by itself if you turn that on under Updates.</p>
-      ${s.ai ? `<h4 class="section-title">What Claude is sent</h4>${aiPromptHtml(s.aiPrompt || {})}` : ''}
+      ${s.chat.on ? `<h4 class="section-title">What Claude is sent</h4>${aiPromptHtml(s.aiPrompt || {})}` : ''}
       ${mcpHtml(s)}
     </div>`;
 }
