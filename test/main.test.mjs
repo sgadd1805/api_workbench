@@ -259,6 +259,10 @@ test('redactText removes passwords, tokens and API keys from free text', () => {
     if (text[0] === '{' && text[1] === '"') assert.doesNotThrow(() => JSON.parse(said), said);
   }
   for (const text of ['if (token === null) return next();', '- name: MODE\n  value: full', '<property name="url" value="jdbc:x"/>', 'class A {\n  String password;\n  int age;\n}', 'INSERT INTO pets(id) VALUES (\'Rex\')', '{"tokens":{"out":null},"next":"a"}', 'function hash(password) {\n  return kdf(password, salt);\n}']) assert.equal(redactText(text), text);
+  // A value that is only a variable stays; one with more around it doesn't.
+  for (const text of ['{"token": "{{petToken}}"}', '{\\"token\\": \\"{{petToken}}\\"}', '{"token":{"value":"{{a}}"}}', 'Authorization: Bearer {{token}}', 'password: {{pw}}', 'password={{pw}}&a=1', '<password>{{pw}}</password>', '{"name":"password","value":"{{pw}}"}', 'setPassword("{{pw}}")', 'https://me:{{pw}}@h/']) assert.equal(redactText(text), text);
+  for (const text of ['password: {{pw}}LEAK', 'password={{pw}}LEAK&a=1', '{"token":"{{a}} LEAK"}', '{"token":"LEAK{{a}}"}', 'Authorization: Bearer {{token}}LEAK', 'https://me:{{pw}}LEAK@h/', 'password: {ab}cLEAK']) assert.doesNotMatch(redactText(text), /LEAK/, text);
+  assert.equal(redactText('{"name":"password","value":"abc"}'), '{"name":"password","value":"[REDACTED]"}');
   assert.equal(redactText('- password: x\n  user: bo'), '- password: [REDACTED]\n  user: bo');
   assert.equal(redactText('echo My Pa$$ / My%20Pa%24%24 / abc', ['My Pa$$', 'abc']), 'echo [REDACTED] / [REDACTED] / abc');
   assert.equal(redactText(''), '');

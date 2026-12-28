@@ -130,29 +130,34 @@ const JSON_FIELD = new RegExp(`(?<q>\\\\?["'])(?<name>[A-Za-z_][\\w. -]*)\\k<q>\
 const JSON_VALUE = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,{}[\]\s][^,}\]\s]*)/;
 const ESCAPED_JSON_VALUE = /^\\"(?:(?!\\").)*\\"/; // inside a JSON string: {\"password\":\"x\"}
 const INLINE_FIELD = new RegExp(`(?<![\\w.-])-{0,2}(?<name>${NAME})(?:\\s*(?:[=!]==?|:=|=>|=)\\s*|:\\s*)`, 'g');
-const INLINE_VALUE = /^(["']?)((?:Bearer|Basic|Digest|Token)\s+)?(?!\{|\[(?!REDACTED)|(?:null|undefined|true|false)\b)([^\s&;,"'<>)}\]\\]+)\1/i; // the auth scheme is kept
+const INLINE_VALUE = /^(["']?)((?:Bearer|Basic|Digest|Token)\s+)?(?!\{|\[(?!REDACTED)|(?:null|undefined|true|false)\b|(?:Bearer|Basic|Digest|Token)\s+\{\{[\w .-]{1,100}\}\}(?=[\s"',&]|$))([^\s&;,"'<>)}\]\\]+)\1/i; // the auth scheme is kept
 // Quoted text with spaces in it, or in pieces: "a b" + "c"
 const LITERALS = new RegExp(`^${QUOTED}(?:\\s*\\+\\s*${QUOTED})*`);
 const INLINE = { exec(t) { const q = LITERALS.exec(t), v = INLINE_VALUE.exec(t); return q && q[0].length > (v?.[0].length || 0) ? q : v; } };
 
+// A value that is only a variable, {{name}}, holds no secret: it stays, after a scheme too.
+const VARIABLE = /^(\\?["'`])?(?:(?:Bearer|Basic|Digest|Token)\s+)?\{\{[\w .-]{1,100}\}\}\1$/i, isVariable = (v) => VARIABLE.test(v.trim());
 // Every quoted text in some code, hidden; its quotes and lines stay.
-const hideQuoted = (s) => s.replace(new RegExp(QUOTED, 'g'), (q) => q[0] + q.slice(1, -1).split('\n').map((l) => l && HIDDEN).join('\n') + q[0]);
+const hideQuoted = (s) => s.replace(new RegExp(QUOTED, 'g'), (q) => (isVariable(q) ? q : q[0] + q.slice(1, -1).split('\n').map((l) => l && HIDDEN).join('\n') + q[0]));
 
 // An object or a list under a secret name, { … } or [ … ]: every value in it is hidden and the names stay. One that isn't closed goes to the end.
 const OPENED = new RegExp(`(?:(["'])(?<quoted>[A-Za-z_][\\w. -]*)\\1\\s*|(?<![\\w.-])(?<name>${NAME})\\s*)(?::=|=>|=|:)\\s*(?=[{[])`, 'g');
 const PART = new RegExp(`(\\\\?["'][\\w. $-]+\\\\?["']\\s*:)|(${QUOTED}|\\\\"(?:(?!\\\\").)*\\\\")|([\\w$.-]+\\s*[:=](?![/:]))|([{}[\\],:;=\\s()])|([^{}[\\],;\\s()"'\`]+|["'\`])`, 'g');
+const ONLY_VARIABLE = /^\{\{[\w .-]{1,100}\}\}(?=[\s,;&<)"']|$)/, AFTER_GROUP = /[^\s,;:&<>(){}[\]"'`]*/y;
 function redactGroups(s) {
   let out = '', last = 0, m;
   OPENED.lastIndex = 0;
   while ((m = OPENED.exec(s))) {
     if (!isSecretName(m.groups.quoted ?? m.groups.name)) continue;
     let depth = 0, part, at = OPENED.lastIndex, json = !!m.groups.quoted; out += s.slice(last, at);
+    const variable = ONLY_VARIABLE.exec(s.slice(at, at + 200)); if (variable) { out += variable[0]; last = OPENED.lastIndex = at + variable[0].length; continue; }
     for (PART.lastIndex = at; (part = PART.exec(s));) {
       const [all, key, quoted, name, mark] = part; at = PART.lastIndex;
       if (key || name) { out += all; json = !!key; }
-      else if (quoted) out += quoted.length > 2 ? (quoted[0] === '\\' ? `\\"${HIDDEN}\\"` : hideQuoted(quoted)) : quoted;
+      else if (quoted) out += quoted.length > 2 ? (isVariable(quoted) ? quoted : quoted[0] === '\\' ? `\\"${HIDDEN}\\"` : hideQuoted(quoted)) : quoted;
       else if (mark) { out += mark; if (/[{[]/.test(mark)) depth++; else if (/[}\]]/.test(mark) && !--depth) break; } else out += /^(null|true|false)$/.test(all) ? all : json ? `"${HIDDEN}"` : HIDDEN;
     }
+    AFTER_GROUP.lastIndex = at; const [rest] = AFTER_GROUP.exec(s); if (rest) { out += HIDDEN; at += rest.length; } // {a}b
     last = OPENED.lastIndex = at;
   }
   return out + s.slice(last);
@@ -161,7 +166,7 @@ function redactGroups(s) {
 // XML: <password>x</password>, and the value of an element whose name, key or id says it is a secret: <property name="db.password" value="x"/>.
 function redactXml(s) {
   const lines = (v) => v.split('\n').map((l) => l.replace(/\S(?:.*\S)?/, HIDDEN)).join('\n');
-  s = s.replace(/<([A-Za-z_][\w:.-]*)((?:\s[^<>]*)?)>([^<>]+)(?=<\/\1\s*>)/g, (all, name, attrs, v) => (isSecretName(name.replace(/^.*:/, '')) && v.trim() ? `<${name}${attrs}>${lines(v)}` : all));
+  s = s.replace(/<([A-Za-z_][\w:.-]*)((?:\s[^<>]*)?)>([^<>]+)(?=<\/\1\s*>)/g, (all, name, attrs, v) => (isSecretName(name.replace(/^.*:/, '')) && v.trim() && !isVariable(v) ? `<${name}${attrs}>${lines(v)}` : all));
   return s.replace(/(<[A-Za-z][^<>]*\s(?:name|key|id)\s*=\s*["'])([^"'<>]+)(["'][^<>]*>)(\s*<value>)?([^<>]*)/g, (all, start, name, end, inner = '', v) => {
     if (!isSecretName(name)) return all;
     const hide = (t) => t.replace(/(\s(?:default)?value\s*=\s*)(["'])[^"']+\2/i, `$1$2${HIDDEN}$2`);
@@ -180,7 +185,7 @@ const CODE = [
   // setPassword("x"), new PasswordCredentials("me", "x")
   [new RegExp(`(?<![\\w.-])(\\.?${NAME})(\\(\\s*)(${QUOTED}(?:\\s*,\\s*${QUOTED})*)`, 'g'), 1, (m) => m[1] + m[2] + hideQuoted(m[3])],
   // put("password", "x"), getenv("DB_PASSWORD") || "x", config['password'] = 'x', "password" => "x"
-  [new RegExp(`(["'\`])([A-Za-z_][\\w. -]*)(\\1\\s*(?:,|=>|\\]\\s*=|[)\\]]\\s*(?:\\|\\||\\?\\?))\\s*)(${QUOTED})`, 'g'), 2, (m) => m[1] + m[2] + m[3] + hideQuoted(m[4])],
+  [new RegExp(`(["'\`])([A-Za-z_][\\w. -]*)(\\1\\s*(?:,|=>|\\]\\s*=|[)\\]]\\s*(?:\\|\\||\\?\\?))\\s*)(${QUOTED})(?!\\s*:)`, 'g'), 2, (m) => m[1] + m[2] + m[3] + hideQuoted(m[4])],
   // process.env.DB_PASSWORD || 'x'
   [new RegExp(`(?<![\\w.-])(\\.?${NAME})(\\s*(?:\\|\\||\\?\\?)\\s*)(${QUOTED})`, 'g'), 1, (m) => m[1] + m[2] + hideQuoted(m[3])],
   // variable "db_password" { default = "x" }
@@ -239,17 +244,17 @@ function redactText(text, known = []) {
   for (const re of SECRET_SHAPES) s = s.replace(re, HIDDEN);
   s = redactKeyLines(s);
   s = s.replace(/\b(Bearer|Basic|Token|Digest)(\s+)[A-Za-z0-9._~+/=-]{8,}/gi, (_m, scheme, sp) => scheme + sp + HIDDEN);
-  s = s.replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@"'<>]+:)(?!\d+\/)[^\s@"'<>]{1,300}@/gi, `$1${HIDDEN}@`);
+  s = s.replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@"'<>]+:)(?!\d+\/|\{\{[\w.-]{1,100}\}\}@)[^\s@"'<>]{1,300}@/gi, `$1${HIDDEN}@`);
   s = redactGroups(redactXml(s));
   s = s.replace(NAME_FIRST, (all, a, name, b, v) => (isSecretName(name) ? a + name + b + hideHeld(v) : all)).replace(VALUE_FIRST, (all, a, v, b, name) => (isSecretName(name) ? a + hideHeld(v) + b + name : all));
   s = redactCode(s);
   // "name": "value" / 'name': value (null and "" are kept: they hold nothing)
   s = redactFields(s, JSON_FIELD, (m) => (m.groups.q.length > 1 ? ESCAPED_JSON_VALUE : JSON_VALUE),
-    (v, m) => (v[0] === 'null' || v[0] === '""' ? v[0] : m.groups.q.length > 1 ? `\\"${HIDDEN}\\"` : `"${HIDDEN}"`));
+    (v, m) => (v[0] === 'null' || v[0] === '""' || isVariable(v[0]) ? v[0] : m.groups.q.length > 1 ? `\\"${HIDDEN}\\"` : `"${HIDDEN}"`));
   s = redactBlocks(s);
   // A whole line that is `Name: value` (headers, YAML, .properties) — the rest of the line.
   s = s.replace(new RegExp(`^([^\\S\\n]*(?:-[^\\S\\n]*)?)(${NAME})([^\\S\\n]*[:=][^\\S\\n]*)(\\S.*)$`, 'gm'),
-    (m, lead, name, sep, v) => (isSecretName(name) && !v.startsWith(HIDDEN) && !/^(?:[{[].*|[|>][-+\d]*)\s*$/.test(v) ? lead + name + sep + HIDDEN : m));
+    (m, lead, name, sep, v) => (isSecretName(name) && !v.startsWith(HIDDEN) && !isVariable(v) && !/^(?:[{[].*|[|>][-+\d]*)\s*$/.test(v) ? lead + name + sep + HIDDEN : m));
   // name=value / name: value inside a line (query strings, form bodies, log messages, HTML attributes).
   s = redactFields(s, INLINE_FIELD, () => INLINE, (v) => (v.length > 1 ? v[1] + (v[2] || '') + HIDDEN + v[1] : hideQuoted(v[0])));
   // <input type="password" value="x"> and <input name="csrf_token" value="x">
