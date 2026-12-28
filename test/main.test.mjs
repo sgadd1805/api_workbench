@@ -249,6 +249,21 @@ test('redactText removes passwords, tokens and API keys from free text', () => {
   ];
   for (const [input, want] of cases) assert.equal(redactText(input), want, input);
   // Known secret values go wherever they appear, URL-encoded too; values under 4 characters are left alone.
+  // Code, settings files and commands: the name and the value stand apart, or the value has more than one part.
+  for (const text of ['<password>LEAK</password>', '<server>\n <passphrase>\n  LEAK\n </passphrase>', '<property name="db.password" value="LEAK"/>', '<property value="LEAK" name="db.password"/>', '<property name="password">\n <value>LEAK</value>\n</property>', '<entry key="db.password">LEAK</entry>',
+    '- name: DB_PASSWORD\n  value: LEAK', '- value: LEAK\n  name: DB_PASSWORD', '{"name":"DB_PASSWORD","value":"LEAK"}', 'passwords:\n- LEAK\n- "b LEAK"', 'secrets:\n- name: a\n  value: LEAK', 'secret: | # why\n  LEAK', 'password: abc\n  LEAK', 'db.password=ab\\\n  LEAK', 'credentials: {\n  user: LEAK, value: LEAK\n}',
+    '{"credentials":{"value":"LEAK","n":[1,"LEAK"]}}', '{"tokens":["LEAK","b LEAK"]}', '{"Api Key":"LEAK"}', '{ password: \'a b LEAK\' }', 'String password = "a b" +\n  "LEAK";', 'ds.setPassword("LEAK");', '.password("LEAK")', 'props.put("password", "LEAK");', 'cfg[\'password\'] = \'LEAK\'', 'process.env.DB_PASSWORD || \'LEAK\'', 'os.getenv("DB_PASSWORD", "LEAK")', 'new UsernamePasswordCredentials("me", "LEAK")',
+    'variable "db_password" {\n  default = "LEAK"\n}', 'ENV DB_PASSWORD LEAK', 'mysql --password LEAK', 'mysql --password=LEAK', 'curl -u me:LEAK https://a.test', 'machine a login me password LEAK', '//r/:_authToken=LEAK', 'db.password LEAK', 'jdbc:oracle:thin:me/LEAK@h:1521/x', 'postgres://me:a/LEAK@h/db', 'export DB_PASSWORD="a b LEAK"',
+    'ALTER USER a IDENTIFIED BY \'LEAK\'', 'CREATE USER a PASSWORD \'LEAK\'', 'INSERT INTO users(name, password) VALUES (\'a\', \'LEAK\')', 'encryption_key: LEAK', 'AccountKey=LEAK;', `${'LEAKabcd'.repeat(8)}\n-----END RSA PRIVATE KEY-----`]) {
+    const said = redactText(text); assert.doesNotMatch(said, /LEAK/, text); assert.equal(said.split('\n').length, text.split('\n').length, text);
+    if (text[0] === '{' && text[1] === '"') assert.doesNotThrow(() => JSON.parse(said), said);
+  }
+  for (const text of ['if (token === null) return next();', '- name: MODE\n  value: full', '<property name="url" value="jdbc:x"/>', 'class A {\n  String password;\n  int age;\n}', 'INSERT INTO pets(id) VALUES (\'Rex\')', '{"tokens":{"out":null},"next":"a"}', 'function hash(password) {\n  return kdf(password, salt);\n}']) assert.equal(redactText(text), text);
+  // A value that is only a variable stays; one with more around it doesn't.
+  for (const text of ['{"token": "{{petToken}}"}', '{\\"token\\": \\"{{petToken}}\\"}', '{"token":{"value":"{{a}}"}}', 'Authorization: Bearer {{token}}', 'password: {{pw}}', 'password={{pw}}&a=1', '<password>{{pw}}</password>', '{"name":"password","value":"{{pw}}"}', 'setPassword("{{pw}}")', 'https://me:{{pw}}@h/']) assert.equal(redactText(text), text);
+  for (const text of ['password: {{pw}}LEAK', 'password={{pw}}LEAK&a=1', '{"token":"{{a}} LEAK"}', '{"token":"LEAK{{a}}"}', 'Authorization: Bearer {{token}}LEAK', 'https://me:{{pw}}LEAK@h/', 'password: {ab}cLEAK']) assert.doesNotMatch(redactText(text), /LEAK/, text);
+  assert.equal(redactText('{"name":"password","value":"abc"}'), '{"name":"password","value":"[REDACTED]"}');
+  assert.equal(redactText('- password: x\n  user: bo'), '- password: [REDACTED]\n  user: bo');
   assert.equal(redactText('echo My Pa$$ / My%20Pa%24%24 / abc', ['My Pa$$', 'abc']), 'echo [REDACTED] / [REDACTED] / abc');
   assert.equal(redactText(''), '');
 });
