@@ -13,7 +13,7 @@ export const modelName = (id) => { const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2})
 
 export const TITLES = { request: 'Request', requestBody: 'Request body', response: 'Response', responseBody: 'Response body', spec: 'Spec check', warnings: 'Warnings', timing: 'Timing', logs: 'Server log', lastGood: 'Last response that worked', commits: 'Recent commits',
   page: 'Page', console: 'Console', network: 'Network calls', lines: 'Log lines', sources: 'Logs it can ask to search',
-  note: 'Note from the review', changes: 'Changes in the file' };
+  note: 'Note from the review', changes: 'Changes in the file', output: 'Output', files: 'Source files', fix: 'What Claude suggested' };
 
 const spots = new Map();
 export const allSpots = () => [...spots.values()];

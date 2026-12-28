@@ -226,7 +226,7 @@ export function filesClosed(keys) { for (const k of keys) if (isFile(k)) forget(
 
 // ---- what changes on disk
 let checking = false, again = false;
-async function checkOpen() {
+export async function checkOpen() {
   if (checking) { again = true; return; }
   checking = true;
   try {

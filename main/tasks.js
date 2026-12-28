@@ -20,6 +20,7 @@ const preflight = require('./preflight');
 const runs = require('./runs');
 const maven = require('./maven');
 const db = require('./db');
+const { buildFix } = require('./buildfix');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
 const launching = new Map(); // task id → { snapshotId, canceled } while a recorded run is being prepared
@@ -212,6 +213,7 @@ function register(ipcMain) {
   ipcMain.handle('task-restart', (_e, def) => launch(def, { again: true }));
   // A command for the Terminal, which types it into a shell of its own.
   ipcMain.handle('maven-command', (_e, { command, ...how }) => { try { return { ok: true, command: maven.withSettings(command, how) }; } catch (err) { return { ok: false, error: err.message }; } });
+  ipcMain.handle('build-fix', (_e, args) => buildFix(args));
   ipcMain.handle('task-states', () => [...new Set([...running.keys(), ...launching.keys()])].map(stateOf));
   // Don't leave servers running after the app quits.
   require('electron').app.on('before-quit', stopAll);
