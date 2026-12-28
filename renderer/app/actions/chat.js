@@ -12,7 +12,7 @@ import { historyEntry } from '../history.js';
 import { logLines, sourceDef, SEARCHABLE } from '../tasks.js';
 import { cachedTokenValues } from '../tokens.js';
 import { openModal } from '../modal.js';
-import { cardInside, talkHtml } from '../views/chat.js';
+import { cardInside, pastListHtml, talkHtml } from '../views/chat.js';
 import { keepingPlace } from '../views/keep.js';
 import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel } from '../views/index.js';
 import { ask as askAws, rerender as rerenderAws } from './aws.js';
@@ -168,16 +168,29 @@ function base(s) {
 const signedInFor = (s, input) => { try { return requestFor(input, base(s)).signedIn; } catch { return false; } };
 
 // ---- the page
-async function loadList() { const r = await call('list'); claudePage.list = r.ok ? r.chats : []; drawPage(); }
+async function loadList() {
+  const chats = call('list').then((r) => { claudePage.list = r.ok ? r.chats : []; drawPage(); });
+  const r = await api().claudeSessions('list'); claudePage.sessions = r.sessions || []; claudePage.sessionsError = r.ok ? '' : r.error || ''; await chats; drawPage();
+}
 async function loadSetup() {
   const c = DB.settings.chat, place = currentPlace().aws; if (!c.profile && !c.filesDir && place?.filesDir) c.filesDir = place.filesDir;
   const [m, a] = await Promise.all([call('models'), api().aws('state', signIn())]);
   if (m.ok) claudePage.models = m.models;
   Object.assign(claudePage, a.ok ? { profiles: a.profiles, files: a.files } : { profiles: [] }); drawPage();
 }
-function openSetup() { claudePage.setup = true; setPage('claude'); return loadSetup(); }
-const openPage = () => { setPage('claude'); if (!chatOn()) return loadSetup(); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
-function newPageChat(given) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }); claudePage.key = s.key; return s; }
+function openSetup() { claudePage.setup = true; claudePage.past = null; setPage('claude'); return loadSetup(); }
+const openPage = () => { setPage('claude'); if (!chatOn()) return Promise.all([loadSetup(), loadList()]); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
+function newPageChat(given) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }); openChat(s.key); return s; }
+function openChat(key) { claudePage.key = key; claudePage.past = null; }
+// A session of Claude Code, to read.
+async function openPast({ id, project }, all = false) {
+  const s = claudePage.sessions?.find((x) => x.id === id && x.project === project); if (!s) return;
+  const past = claudePage.past = { ...s, items: null, earlier: 0 }; claudePage.setup = false; drawPage();
+  const r = await api().claudeSessions('open', { id, project, all }); if (claudePage.past !== past) return;
+  if (!r.ok) { claudePage.past = null; notify(r.error, 'error', 8000); return void loadList(); }
+  Object.assign(past, { items: r.items, earlier: r.earlier }); drawPage();
+  const el = document.querySelector('.ai-past-log'); if (el) el.scrollTop = all ? 0 : el.scrollHeight;
+}
 async function check() {
   Object.assign(claudePage, { checking: true, steps: null }); drawPage();
   const r = await call('check', { settings: DB.settings.chat });
@@ -222,7 +235,7 @@ export const chatActions = {
   'chat-retry': spot((s) => s.talk.retry()),
   'chat-sso': sso,
   'chat-close': spot((s) => { s.shown = false; draw(s); }),
-  'chat-tab': spot((s) => { claudePage.key = s.key; claudePage.setup = false; setPage('claude'); return loadList(); }),
+  'chat-tab': spot((s) => { openChat(s.key); claudePage.setup = false; setPage('claude'); return loadList(); }),
   'chat-sent': spot(async (s) => {
     s.view = s.view === 'sent' ? 'chat' : 'sent'; redrawCards(s); if (s.view !== 'sent') return;
     try { await gather(s); const news = s.kind === 'logs' && !s.told.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text); } catch (err) { s.sections ||= []; notify(err.message, 'error', 8000); }
@@ -243,11 +256,11 @@ export const chatActions = {
     const n = addNote(p.id === GENERAL ? null : p.id); updateNote(n.id, { title: asked?.text.slice(0, 80) || 'Claude', body: answerParts(said.text).text.replace(/ ?\[lines? (\d+)(?:\s*[-–]\s*(\d+))?\]/g, quote) });
     S.notes.id = n.id; saveDB(); openSide('notes'); notify('Saved as a note');
   }),
-  'chat-new'() { const now = spotAt(claudePage.key); if (!now || now.kind !== 'page' || now.talk.chat.items.length) newPageChat(); drawPage(); focusBox(spotAt(claudePage.key)); },
+  'chat-new'() { const now = spotAt(claudePage.key); if (!now || now.kind !== 'page' || now.talk.chat.items.length) newPageChat(); claudePage.past = null; drawPage(); focusBox(spotAt(claudePage.key)); },
   async 'chat-open'(d) {
-    const open = allSpots().find((s) => s.talk.chat.id === d.id); if (open) { claudePage.key = open.key; return drawPage(); }
+    const open = allSpots().find((s) => s.talk.chat.id === d.id); if (open) { openChat(open.key); return drawPage(); }
     const r = await call('open', { id: d.id }); if (!r.ok || !r.chat) { notify('This chat is no longer there', 'error'); return loadList(); }
-    claudePage.key = makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat }).key; return drawPage();
+    openChat(makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat }).key); return drawPage();
   },
   'chat-delete'(d) {
     openModal({ title: 'Delete this chat?', ok: 'Delete', fields: [], onOk: async () => {
@@ -255,6 +268,11 @@ export const chatActions = {
       await call('remove', { id: d.id }); return loadList();
     } });
   },
+  'claude-sessions'() { claudePage.only = ''; claudePage.find = ''; return openPage(); },
+  'chat-only'(d) { claudePage.only = d.only; drawPage(); },
+  'chat-past': (d) => openPast(d),
+  'chat-past-all': () => openPast(claudePage.past, true),
+  async 'chat-past-resume'() { const text = `claude --resume ${claudePage.past.id}`; await navigator.clipboard.writeText(text); notify(`Copied ${text}`); },
   'chat-setup': () => openSetup(),
   'chat-setup-done'() { claudePage.setup = false; return openPage(); },
   'chat-check': check,
@@ -271,6 +289,7 @@ function setField(key, value) {
   c.on = false; claudePage.steps = null; claudePage.setup = true; applyAiSetting(); drawPage();
 }
 export function onChatInput(el) {
+  if (el.id === 'chat-find') { claudePage.find = el.value; const list = document.getElementById('chat-past-list'); if (list) list.innerHTML = pastListHtml(); return true; }
   if (el.dataset?.chatText) { const s = spotOf(el.dataset.chatText); if (s) s.draft = el.value; fit(el); return true; }
   if (FIELD[el.id] && el.tagName === 'INPUT') { setField(FIELD[el.id], el.value.trim()); return true; }
   return !!el.id?.startsWith('chat-');

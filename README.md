@@ -297,7 +297,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   the chat page work without a project too.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
-- **Earlier chats** are on the Claude page: the last 50, on this computer, without passwords and tokens.
+- **Earlier chats** are on the Claude page: the last 500, on this computer, without passwords and tokens.
+- **Claude Code's sessions** on this computer are in the same list, also while the chat is off. Find one by its title or folder, read what was
+  said with the steps in between, and use *Copy resume command* to go on with it in a terminal. They are read from `~/.claude/projects` (or
+  `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
+  setting says otherwise. Claude Code's format can change with its versions; what isn't recognised is left out.
 
 ### Specs (OpenAPI / Swagger)
 - **Attaching specs:**
@@ -898,7 +902,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 |---|---|
 | `db.json` | Projects, features, notes, to-dos, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
-| `chats.json` | The last 50 Claude chats, with credentials removed (readable by your user only). |
+| `chats.json` | The last 500 Claude chats, with credentials removed (readable by your user only). |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
@@ -970,6 +974,7 @@ main/
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the private connection to Amazon Bedrock; one question and its answer, tools, earlier chats
+  sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
 cli/

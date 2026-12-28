@@ -9,7 +9,7 @@ const { createBedrock, parseAddress, modelId, explain, fail, MODELS } = require(
 const { redactText } = require('./secrets');
 const { replaceFile } = require('./fsutil');
 
-const MAX_TOKENS = 16000, MAX_CHATS = 50;
+const MAX_TOKENS = 16000, MAX_CHATS = 500;
 
 const SYSTEM = `You are Claude, inside API Workbench, an app for building, sending and debugging API requests. You help one developer find out why a request failed and what their logs say.
 

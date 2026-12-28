@@ -73,6 +73,7 @@ for (const mod of [
   require('./main/rally'),
   require('./main/aws'),
   require('./main/chat'),
+  require('./main/sessions'),
   require('./main/otel'),
   require('./main/backup'),
   require('./main/timings'),

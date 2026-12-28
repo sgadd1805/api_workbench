@@ -547,7 +547,7 @@ The app keeps its data in its user-data folder:
 |---|---|
 | `db.json` | Projects, folders, requests, environments, features, notes, to-dos, token sources and settings, including secrets (auth tokens, passwords, cookies, secret variables, certificate passphrases), stored as `{ "$secret": … }` encrypted with the operating system's protection (Windows DPAPI, macOS Keychain, Linux keyring; Settings → Privacy). Readable by your user account only. |
 | `history.json` | The last 200 sends. Credentials are removed from headers, URLs and bodies (passwords, tokens, API keys, JWTs, and values the app holds as secrets), and bodies over 100 KB are truncated. |
-| `chats.json` | The last 50 Claude chats, with credentials removed. Readable by your user account only. |
+| `chats.json` | The last 500 Claude chats, with credentials removed. Readable by your user account only. |
 | `timings.json` | Each request's last 300 response times (time, status, environment id), for its response-time trend. |
 | `accounts.json` | Saved logins for the Session toolbar; passwords and TOTP secrets encrypted like `db.json`'s. Readable by your user account only. |
 | `specs/<id>.json` | Attached OpenAPI documents, bundled. `db.json` refers to them by id. |

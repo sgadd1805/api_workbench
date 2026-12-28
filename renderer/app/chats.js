@@ -28,5 +28,7 @@ const keys = new WeakMap();
 export function responseKey(res, slot, id) { if (slot === 'history' || slot === 'proxy') return `${slot}:${id}`; if (!keys.has(res)) keys.set(res, `res:${uid()}`); return keys.get(res); }
 export const logsKey = (placeId, group) => `logs:${placeId}:${group}`;
 
-// The Claude page: which chat is open, the earlier ones, and the setup.
-export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false };
+// The Claude page: which chat is open, the earlier ones, and the setup. sessions: Claude Code's, as main/sessions.js lists them (null: not
+// read yet); past: the one that is open instead of a chat, { id, project, title, …, items, earlier } (items null: being read);
+// find, only ('' | 'chat' | 'code'): what the list is narrowed to.
+export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false, sessions: null, sessionsError: '', past: null, find: '', only: '' };

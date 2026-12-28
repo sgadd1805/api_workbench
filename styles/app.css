@@ -1259,3 +1259,9 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .ai-past { display: flex; align-items: center; } .ai-past .gl-row { flex: 1; min-width: 0; } .ai-past.active .gl-row { background: var(--active-bg); } .ai-past > .btn-ghost { border-color: transparent; opacity: .6; } .ai-past > .btn-ghost:hover { opacity: 1; }
 .gl-log .ai-line.marked { margin-left: -8px; padding-left: 8px; }
 .status-line > * { white-space: nowrap; } .status-line > .error-text { white-space: normal; overflow-wrap: anywhere; }
+
+/* Earlier sessions on the Claude page, and one of Claude Code's */
+.ai-find { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; border-bottom: 1px solid var(--border); } .ai-find input { width: 100%; } .ai-find .on { background: var(--active-bg); border-color: var(--accent); }
+.ai-past .gl-row > .icon { flex: none; align-self: flex-start; margin-top: 2px; color: var(--text-muted); } .ai-past .gl-title, .ai-past .gl-row .hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ai-past .grow { min-width: 0; }
+.ai-past-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); } .ai-past-head .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } .ai-past-head h3 { margin: 0 0 2px; font-size: 14px; }
+.ai-step, .ai-steps { font-size: 12px; color: var(--text-muted); } .ai-step summary, .ai-steps summary { cursor: pointer; overflow-wrap: anywhere; } .ai-step summary .icon { color: var(--warning); } .ai-step pre { margin-top: 6px; color: var(--text); } .ai-steps > .ai-step { margin: 6px 0 0 14px; }

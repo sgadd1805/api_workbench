@@ -129,14 +129,54 @@ function setupHtml() {
     <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p></div>`;
 }
 const titleOf = (c) => c.title || 'New chat';
+// ---- every earlier session: this app's chats and Claude Code's
+const DAY = new Intl.DateTimeFormat([], { weekday: 'long' }), MONTH = new Intl.DateTimeFormat([], { month: 'long', year: 'numeric' });
+const TIME = new Intl.DateTimeFormat([], { timeStyle: 'short' }), DATE = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' }); // what the heading above doesn't say
+export function dayName(at, now = Date.now()) {
+  const start = new Date(now); start.setHours(0, 0, 0, 0); const that = new Date(at); that.setHours(0, 0, 0, 0);
+  const days = Math.round((start - that) / 86_400_000); return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? DAY.format(that) : MONTH.format(that);
+}
+const timeIn = (at, now = Date.now()) => (dayName(at, now) === MONTH.format(at) ? DATE : TIME).format(at);
+const folderName = (cwd) => cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd;
+const ONLY = [['', 'All'], ['chat', 'Chats'], ['code', 'Claude Code']];
+function pastRow(c) {
+  const mine = claudePage.past ? c.code && c.id === claudePage.past.id && c.project === claudePage.past.project : !c.code && c.id === spotAt(claudePage.key)?.talk.chat.id;
+  const act = c.code ? `data-action="chat-past" data-id="${esc(c.id)}" data-project="${esc(c.project)}" title="${esc([c.title, c.cwd].filter(Boolean).join('\n'))}"` : `data-action="chat-open" data-id="${esc(c.id)}"`;
+  const where = c.code ? `Claude Code${c.cwd ? `, ${esc(folderName(c.cwd))}` : ''}` : 'Chat';
+  return `<div class="ai-past${mine ? ' active' : ''}"><button class="gl-row" ${act}>${icon(c.code ? 'commands' : 'chat')}<span class="grow"><span class="gl-title">${esc(titleOf(c))}</span><span class="hint">${where} · ${esc(timeIn(c.at))}</span></span></button>${c.code ? '' : btn('chat-delete', icon('trash'), 'Delete this chat', { data: `data-id="${esc(c.id)}"` })}</div>`;
+}
+export function pastListHtml() {
+  const open = new Map(allSpots().filter((s) => s.talk.chat.items.length).map((s) => [s.talk.chat.id, s.talk.chat])), saved = (claudePage.list || []).filter((c) => !open.has(c.id));
+  const words = claudePage.find.toLowerCase().split(/\s+/).filter(Boolean), { only } = claudePage;
+  const every = [...(only === 'code' ? [] : [...[...open.values()].map((c) => ({ id: c.id, title: c.title, at: c.at })), ...saved]), ...(only === 'chat' ? [] : (claudePage.sessions || []).map((c) => ({ ...c, code: true })))];
+  const all = every.filter((c) => { const text = `${titleOf(c)}\n${c.first || ''}\n${c.cwd || ''}\n${c.branch || ''}`.toLowerCase(); return words.every((w) => text.includes(w)); }).sort((a, b) => b.at - a.at);
+  let day = ''; const rows = all.map((c) => { const d = dayName(c.at), head = d === day ? '' : `<div class="side-list-title">${esc(d)}</div>`; day = d; return head + pastRow(c); }).join('');
+  const none = every.length ? 'Nothing found.' : claudePage.sessions === null ? 'Looking…' : only === 'code' ? 'No Claude Code sessions were found on this computer.' : 'None yet. Ask on a failed response, on a CloudWatch log, or here.';
+  return `${rows || `<p class="hint gp-pad">${none}</p>`}${only !== 'chat' && claudePage.sessionsError ? `<p class="error-text gp-pad">Couldn't read the Claude Code sessions: ${esc(claudePage.sessionsError)}</p>` : ''}${only !== 'chat' && claudePage.sessions?.length ? '<p class="hint gp-pad">Claude Code deletes its own sessions after 30 days, unless its cleanupPeriodDays setting says otherwise.</p>' : ''}`;
+}
 function listHtml() {
-  const open = new Map(allSpots().filter((s) => s.talk.chat.items.length).map((s) => [s.talk.chat.id, s.talk.chat])), saved = (claudePage.list || []).filter((c) => !open.has(c.id)), mine = spotAt(claudePage.key)?.talk.chat.id;
-  const all = [...[...open.values()].map((c) => ({ id: c.id, title: c.title, at: c.at })), ...saved].sort((a, b) => b.at - a.at);
-  return `<div class="gl-narrow">${btn('chat-new', `${icon('plus')} New chat`)}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div>
-    <div class="gp-scroll" data-scroll="ai-list"><div class="side-list-title">Earlier chats</div>${all.map((c) => `<div class="ai-past${c.id === mine ? ' active' : ''}"><button class="gl-row" data-action="chat-open" data-id="${esc(c.id)}"><span class="grow"><span class="gl-title">${esc(titleOf(c))}</span><span class="hint">${esc(when(c.at))}</span></span></button>${btn('chat-delete', icon('trash'), 'Delete this chat', { data: `data-id="${esc(c.id)}"` })}</div>`).join('') || '<p class="hint gp-pad">None yet. Ask on a failed response, on a CloudWatch log, or here.</p>'}</div>`;
+  return `<div class="ai-find"><div class="ai-row">${DB.settings.chat.on ? btn('chat-new', `${icon('plus')} New chat`) : '<b>Claude sessions</b>'}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div><input type="text" id="chat-find" value="${esc(claudePage.find)}" placeholder="Find by title or folder…" aria-label="Find a session"/><div class="ai-row">${ONLY.map(([k, name]) => `<button class="btn-ghost small${claudePage.only === k ? ' on' : ''}" data-action="chat-only" data-only="${k}" aria-pressed="${claudePage.only === k}">${name}</button>`).join('')}</div></div>
+    <div class="gp-scroll" id="chat-past-list" data-scroll="ai-list">${pastListHtml()}</div>`;
+}
+
+// A session of Claude Code: what was said, with the steps in between folded.
+const stepHtml = (x) => `<details class="ai-step"><summary>${x.failed ? icon('warning') : ''}<b>${esc(x.name)}</b> <span class="mono">${esc(x.what.split('\n')[0].slice(0, 160))}</span></summary>${x.what ? `<pre class="md-code">${esc(x.what)}</pre>` : ''}${x.result ? `<pre class="md-code">${esc(x.result)}</pre>` : ''}</details>`;
+function pastItems(items) {
+  const out = [];
+  for (let i = 0; i < items.length;) {
+    const x = items[i];
+    if (x.who !== 'step') { out.push(x.who === 'you' ? `<div class="ai-you">${esc(x.text)}</div>` : x.who === 'note' ? `<div class="hint">${esc(x.text)}</div>` : `<div class="ai-said">${markdown(x.text, { links: false })}</div>`); i++; continue; }
+    const run = []; while (items[i]?.who === 'step') run.push(items[i++]);
+    out.push(run.length === 1 ? stepHtml(run[0]) : `<details class="ai-steps"><summary>${run.length} steps${run.some((s) => s.failed) ? ', some failed' : ''}</summary>${run.map(stepHtml).join('')}</details>`);
+  }
+  return out.join('');
+}
+export function pastHtml(p) {
+  return `<section class="ai-card ai-page" aria-label="Claude Code session"><div class="ai-past-head"><div class="grow"><h3>${esc(p.title)}</h3><span class="hint">${[p.cwd, p.branch && `⎇ ${p.branch}`, when(p.at)].filter(Boolean).map(esc).join(' · ')}</span></div>${btn('chat-past-resume', 'Copy resume command', `claude --resume ${p.id}`)}</div>
+    <div class="ai-log ai-past-log" data-scroll="ai-past-${esc(p.id)}">${!p.items ? '<p class="hint" role="status">Reading…</p>' : `${p.earlier ? `<div>${btn('chat-past-all', `Show ${p.earlier.toLocaleString()} earlier entries`)}</div>` : ''}${pastItems(p.items) || '<p class="hint">Nothing was said in this session.</p>'}`}</div>
+    <div class="ai-foot"><div class="ai-lock">${icon('lock')}<span>Read from this computer. Nothing is sent.</span></div></div></section>`;
 }
 export function claudePageHtml() {
-  if (!DB.settings.chat.on || claudePage.setup) return setupHtml();
-  const s = spotAt(claudePage.key);
-  return `<div class="gp-wrap aws-page"><div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml()}</div><div class="gp-main">${s ? cardHtml(s, 'page') : ''}</div></div></div>`;
+  const s = spotAt(claudePage.key), main = claudePage.past ? pastHtml(claudePage.past) : !DB.settings.chat.on || claudePage.setup ? `<div class="gp-scroll gp-pad" data-scroll="ai-setup">${setupHtml()}</div>` : s ? cardHtml(s, 'page') : '';
+  return `<div class="gp-wrap aws-page"><div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml()}</div><div class="gp-main">${main}</div></div></div>`;
 }
