@@ -21,6 +21,7 @@ const snapshots = require('./dbsnapshots');
 const { scanner } = require('./logscan');
 const { redactText, isSecretName } = require('./secrets');
 const { replaceFile } = require('./fsutil');
+const { usesMaven } = require('./maven');
 
 const LIMITS = { log: 100 * 1024 * 1024, tail: 2000, flushMs: 500, flushBytes: 256 * 1024 }; // log: characters kept from the start of a run
 const SHOWN = 2000; // log entries sent to the page
@@ -124,7 +125,7 @@ const secretEnv = (def) => (def.env || []).filter((r) => r.on && r.k && isSecret
 
 function settingsOf(def, known, extra) {
   const env = Object.fromEntries((def.env || []).filter((r) => r.on && r.k).map((r) => [r.k, isSecretName(r.k) ? HIDDEN : clean(r.v, known)]));
-  return { command: clean(def.command, known), cwd: def.cwd || '', profile: def.profile || '', jvmOpts: clean(def.jvmOpts, known), javaHome: def.javaHome || '', env, ...extra };
+  return { command: clean(def.command, known), cwd: def.cwd || '', profile: def.profile || '', jvmOpts: clean(def.jvmOpts, known), javaHome: def.javaHome || '', mavenSettings: usesMaven(def.command, def.shell) ? def.mavenSettings || '' : '', env, ...extra };
 }
 
 // ---- one run
@@ -275,7 +276,7 @@ async function changes(taskId, id) {
 
 const git = (g) => (g ? `${g.commit.slice(0, 10)}${g.branch && g.branch !== 'HEAD' ? ` (${g.branch})` : ''}${g.changes ? `, ${g.changes} uncommitted file${g.changes === 1 ? '' : 's'}` : ''}` : '');
 const FIELDS = [['Task', (r) => r.task], ['Command', (r) => r.settings.command], ['Folder', (r) => r.settings.cwd], ['Spring profile', (r) => r.settings.profile], ['JVM options', (r) => r.settings.jvmOpts],
-  ['JAVA_HOME', (r) => r.settings.javaHome], ['Code', (r) => git(r.settings.git)], ['Preflight', (r) => r.settings.preflight],
+  ['JAVA_HOME', (r) => r.settings.javaHome], ['Maven settings', (r) => r.settings.mavenSettings || ''], ['Code', (r) => git(r.settings.git)], ['Preflight', (r) => r.settings.preflight],
   ['Result', (r) => (r.exitCode === null ? r.state : `${r.state}, exit code ${r.exitCode}`)], ['Error lines', (r) => String(r.errors)]];
 
 // Two runs, the earlier one first: how they were started and ended, and the rows each left behind.

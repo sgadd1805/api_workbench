@@ -163,6 +163,7 @@ export function normalizeDB(db) {
   db.settings.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...db.settings.aiPrompt };
   db.settings.theme ||= 'dark';
   db.settings.zoom ||= 1;
+  db.settings.mavenSettings ??= ''; // the settings.xml Maven runs with where a task names none ('' = Maven's own)
   db.settings.audio = { device: '', baud: 100, ...db.settings.audio };
   db.projects.forEach(normalizeProject);
   if (db.general) normalizeProject(db.general);
@@ -182,7 +183,7 @@ export function normalizeDB(db) {
 }
 export function normalizeProject(p) {
   p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
-  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; }
+  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };

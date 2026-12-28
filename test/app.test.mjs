@@ -145,7 +145,7 @@ test('setRequestUrl: auto names follow the URL, custom names stay', () => {
 
 test('normalizeDB fills missing fields', () => {
   const db = normalizeDB({ projects: [{ id: 'p', requests: [{ id: 'r' }], folders: [{ id: 'f' }] }] });
-  assert.deepEqual(db.settings, { layout: LAYOUT_DEFAULTS, chat: CHAT_DEFAULTS, aiPrompt: AI_PROMPT_DEFAULTS, theme: 'dark', zoom: 1, audio: { device: '', baud: 100 } });
+  assert.deepEqual(db.settings, { layout: LAYOUT_DEFAULTS, chat: CHAT_DEFAULTS, aiPrompt: AI_PROMPT_DEFAULTS, theme: 'dark', zoom: 1, mavenSettings: '', audio: { device: '', baud: 100 } });
   // The sidebar list that was chosen before there were sections stays open.
   assert.deepEqual(normalizeDB({ projects: [], settings: { sidebarMode: 'history' } }).settings.layout.sections, ['history']);
   // Saved prompt choices are kept; sections added later default to on.

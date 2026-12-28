@@ -270,6 +270,8 @@ export async function runIn({ name, cwd, shell = '', command }) {
   await init();
   const want = shell.split(/[\\/]/).pop().replace(/\.exe$/i, '').toLowerCase(), id = want ? SHELLS(want).find((x) => T.shells.some((s) => s.id === x)) : defaultShell();
   if (!id) return notify(`This command asks for ${shell}, which wasn't found on this computer`, 'error', 7000);
+  const r = DB.settings.mavenSettings ? await window.electronAPI.mavenCommand({ command, settings: DB.settings.mavenSettings, shell: id, cwd }) : { ok: true, command };
+  if (!r.ok) return notify(r.error, 'error', 9000);
   let t = null;
   for (const x of T.tabs) {
     const p = x.panes[0]; if (x.name !== name || x.panes.length > 1 || p.shell !== id) continue;
@@ -278,7 +280,7 @@ export async function runIn({ name, cwd, shell = '', command }) {
   }
   if (!t && full()) return;
   activate((t || newTab({ name, panes: [{ shell: id, cwd }] })).id);
-  return runCommand(command);
+  return runCommand(r.command);
 }
 // Types a command into the shell in front, and Enter. A shell that was just opened first shows its prompt.
 export async function runCommand(command) {

@@ -80,6 +80,11 @@ export function settingsPageHtml() {
         <label><input type="checkbox" id="set-session" ${l.session ? 'checked' : ''}/> Session toolbar (Login / Creds / Capture)</label></div>
       <div class="spec-row"><span class="w-110 hint">Status bar</span><label><input type="checkbox" id="set-perf" ${perfInBar() ? 'checked' : ''}/> Show processor, memory, disk and network</label></div>
       <div class="spec-row"><span class="w-110 hint">Left bar</span><button class="btn-ghost small" data-action="bar-icons">Choose icons…</button><span class="hint">Drag an icon to move it, or right-click it.</span></div>
+      <h4 class="section-title">Maven</h4>
+      <div class="spec-row"><label class="w-110 hint" for="set-maven">settings.xml</label><input type="text" id="set-maven" class="grow mono" value="${esc(s.mavenSettings)}" placeholder="Maven's own: ~/.m2/settings.xml" spellcheck="false"/>
+        <button class="btn-ghost small" data-action="maven-browse">Browse…</button>${s.mavenSettings ? '<button class="btn-ghost small" data-action="maven-clear">Clear</button>' : ''}</div>
+      <p class="hint">Tasks and Project commands that run <code>mvn</code> or <code>./mvnw</code> get <code>-s</code> with this file. A task can name another one, and a
+        command with its own <code>-s</code> keeps it. The app passes on the file's path and never reads the file.</p>
       ${historySettingsHtml()}
       <div class="spec-row"><span class="w-110 hint">Stored data</span><button class="btn-ghost small" data-action="open-space">Show what the app keeps…</button><button class="btn-ghost small" data-action="space-clear-caches">Clear caches and logs</button></div>
       ${updateSettingsHtml()}
