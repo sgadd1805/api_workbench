@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { gzipSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 const otel = require('../main/otel.js');
@@ -47,4 +48,17 @@ test('OTLP over HTTP (protobuf + JSON) and gRPC → one trace', async (t) => {
   // metrics are accepted and dropped; junk is a 400
   assert.equal((await fetch(`http://127.0.0.1:${ports.http}/v1/metrics`, { method: 'POST', body: 'x' })).status, 200);
   assert.equal((await fetch(`http://127.0.0.1:${ports.http}/v1/traces`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{nope' })).status, 400);
+});
+
+test('a web page can\'t add spans, and an export can\'t unpack without end', async (t) => {
+  const { http: port } = await otel.start({ httpPort: 0, grpcPort: null });
+  t.after(() => otel.stop());
+  const id = 'c'.repeat(32), body = JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: [{ traceId: id, spanId: 'd'.repeat(16), name: 'made up' }] }] }] });
+  const post = (headers, data = body) => fetch(`http://127.0.0.1:${port}/v1/traces`, { method: 'POST', headers, body: data }).then((r) => r.status);
+  assert.equal(await post({ 'Content-Type': 'text/plain; x=application/json', Origin: 'https://example.com' }), 403);
+  assert.equal(await post({ 'Content-Type': 'application/json', Origin: 'null' }), 403);
+  assert.deepEqual(otel.trace(id), []);
+  assert.equal(await post({ 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, gzipSync(Buffer.alloc(65 * 1024 * 1024, 32))), 400);
+  assert.equal(await post({ 'Content-Type': 'application/json' }), 200);
+  assert.equal(otel.trace(id).length, 1);
 });

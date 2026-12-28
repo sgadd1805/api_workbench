@@ -3,7 +3,7 @@
 import { $ } from '../shared/html.js';
 import { on } from '../shared/bus.js';
 import { DB, S, saveDB, setRequestUrl, activeTab } from './store.js';
-import { renderResponsePanel, renderSidebar, renderRequestPanel, renderTopbar, renderTabBar, refreshTabBody, jsonStatus, renderHistoryList, refreshSideSpecSoon } from './views/index.js';
+import { renderResponsePanel, renderSidebar, renderRequestRows, renderRequestPanel, renderTopbar, renderTabBar, refreshTabBody, jsonStatus, renderHistoryList, refreshSideSpecSoon } from './views/index.js';
 import { closeMenu } from './views/menu.js';
 import { filterBranches } from './actions/git.js';
 import { onReplayInput, onReplayChange } from './actions/history.js';
@@ -24,7 +24,7 @@ import { AUTH_INPUT_KEYS, newAuth } from './auth.js';
 
 // 'input' events on the request editor, keyed by element id. Each one saves the DB afterwards.
 const ON_INPUT = {
-  'url-input': (r, el) => { setRequestUrl(r, el.value); renderSidebar(); renderTabBar(); if (activeTab()?.editorTab === 'params') refreshTabBody(); },
+  'url-input': (r, el) => { setRequestUrl(r, el.value); renderRequestRows(r); renderTabBar(); if (activeTab()?.editorTab === 'params') refreshTabBody(); },
   'body-text': (r, el) => { r.body.text = el.value; const st = $('json-status'); if (st) st.innerHTML = jsonStatus(el.value); },
   'body-file': (r, el) => { r.body.file = el.value; },
   'assert-text': (r, el) => { r.assertions = el.value.split('\n'); recheckAssertionsSoon(); },
@@ -48,7 +48,7 @@ function recheckAssertionsSoon() {
 
 // 'change' events on the request editor, keyed by element id (or radio name). Each one saves the DB afterwards.
 const ON_CHANGE = {
-  'method-select': (r, el) => { r.method = el.value; renderSidebar(); renderTabBar(); },
+  'method-select': (r, el) => { r.method = el.value; renderRequestRows(r); renderTabBar(); },
   'auth-type': (r, el) => { r.auth = { ...newAuth(el.value), ...(el.value === 'token' && { sourceId: DB.tokenSources[0]?.id || '' }) }; renderRequestPanel(); },
   'auth-in': (r, el) => { r.auth.in = el.value; },
   'auth-source': (r, el) => { r.auth.sourceId = el.value; renderRequestPanel(); },

@@ -56,6 +56,8 @@ function peekHtml(s) {
   const got = s.peek && citedLines(s.talk.chat, ...s.peek); if (!got) return s.peek ? '<p class="hint">These lines are no longer here.</p>' : '';
   return `<div class="ai-peek"><div class="ai-row"><span class="hint grow">${esc(got.where)} ${lineWord(...s.peek)}</span>${btn('chat-lines-close', icon('close'), 'Hide these lines', { data: `data-chat="${s.talk.chat.id}"` })}</div><pre class="md-code">${got.lines.map((l) => (badLine(l) ? `<span class="lvl-error">${esc(l)}</span>` : esc(l))).join('\n')}</pre></div>`;
 }
+// The answer that is being written, the only part that changes while it comes in. data-chat-writing: how many items stand before it.
+export const writingOf = (c) => answerParts(c.writing).text;
 // first: also show the question that a button asked
 export function talkHtml(s, { first = true } = {}) {
   const c = s.talk.chat, id = c.id, end = c.items.findLastIndex((x) => x.who === 'claude'), quiet = !c.busy && !waiting(c).length;
@@ -66,8 +68,8 @@ export function talkHtml(s, { first = true } = {}) {
     const { text, next } = answerParts(x.text);
     return `<div class="ai-said">${answerHtml(text, id)}</div>${i === end && quiet && !c.problem ? `${peekHtml(s)}<div class="ai-row">${next.map((q) => btn('chat-next', esc(q), 'Ask this', { data: `data-chat="${id}" data-text="${esc(q)}"` })).join('')}${btn('chat-note', 'Save as a note', '', { data: `data-chat="${id}"` })}</div>` : ''}`;
   };
-  const writing = answerParts(c.writing).text;
-  return `${c.items.map(item).join('')}${writing ? `<div class="ai-said">${answerHtml(writing, id)}</div>` : ''}${s.gathering ? '<div class="hint" role="status">Collecting what Claude needs…</div>' : c.busy && !writing ? '<div class="hint" role="status">Claude is looking at it…</div>' : ''}${c.problem ? problemHtml(c, id) : ''}`;
+  const writing = writingOf(c);
+  return `${c.items.map(item).join('')}${writing ? `<div class="ai-said" data-chat-writing="${c.items.length}">${answerHtml(writing, id)}</div>` : ''}${s.gathering ? '<div class="hint" role="status">Collecting what Claude needs…</div>' : c.busy && !writing ? '<div class="hint" role="status">Claude is looking at it…</div>' : ''}${c.problem ? problemHtml(c, id) : ''}`;
 }
 
 const HIDDEN = '[REDACTED]';

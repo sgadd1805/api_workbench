@@ -14,8 +14,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { agentFor, httpProxyTarget, h2Session } = require('./network');
 const { signedExchange } = require('./signin');
+const { SENSITIVE_HEADERS, isSecretName } = require('./secrets');
 
 const MAX_REDIRECTS = 20;
+const MAX_BODY_BYTES = 200 * 1024 * 1024; // of a response, as received and unpacked: a small compressed one can hold gigabytes
 const DEFAULT_HEADERS = { accept: '*/*', 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'api-workbench/1.0' };
 const inflight = new Map(); // id → AbortController
 
@@ -31,21 +33,37 @@ function withDefaults(headers) {
 const TEXTUAL = /^(text\/|application\/([\w.+-]*\+)?(json|xml|javascript|x-www-form-urlencoded|graphql|yaml|x-yaml|problem\+json)\b)|^image\/svg\+xml/i;
 const isBinary = (type) => !!type && /^(image|audio|video|font)\/|^application\/(pdf|octet-stream|zip|gzip|x-tar|vnd\.|msword|x-protobuf|protobuf|grpc)/i.test(type) && !TEXTUAL.test(type);
 
-function decode(buffer, encoding) {
-  switch ((encoding || '').trim().toLowerCase()) {
-    case 'gzip': case 'x-gzip': return zlib.gunzipSync(buffer, { finishFlush: zlib.constants.Z_SYNC_FLUSH });
-    case 'deflate': try { return zlib.inflateSync(buffer); } catch { return zlib.inflateRawSync(buffer); }
-    case 'br': return zlib.brotliDecompressSync(buffer);
-    default: return buffer;
-  }
+const tooLarge = (max, how = '') => Object.assign(new Error(`The response is larger than ${Math.round(max / 1024 / 1024)} MB${how}, so it was not read`), { tooLarge: true });
+
+function decode(buffer, encoding, max = MAX_BODY_BYTES) {
+  const limit = { maxOutputLength: max };
+  try {
+    switch ((encoding || '').trim().toLowerCase()) {
+      case 'gzip': case 'x-gzip': return zlib.gunzipSync(buffer, { ...limit, finishFlush: zlib.constants.Z_SYNC_FLUSH });
+      case 'deflate': try { return zlib.inflateSync(buffer, limit); } catch (err) { if (err.code === 'ERR_BUFFER_TOO_LARGE') throw err; return zlib.inflateRawSync(buffer, limit); }
+      case 'br': return zlib.brotliDecompressSync(buffer, limit);
+      default: return buffer;
+    }
+  } catch (err) { throw err.code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge(max, ' once unpacked') : err; }
 }
+
+// Keeps a response's chunks up to the limit; past it, stop(error) is called once. → () => the whole body
+function collect(stream, max, stop) {
+  const chunks = []; let size = 0;
+  stream.on('data', (c) => { if (size > max) return; size += c.length; if (size > max) { chunks.length = 0; stop(tooLarge(max)); } else chunks.push(c); });
+  return () => Buffer.concat(chunks);
+}
+
+// Headers that identify the sender: they don't follow a redirect to another site. A header someone typed can have any name,
+// so names that look like a credential count too (Idempotency-Key only names the request).
+const isCredentialHeader = (name) => SENSITIVE_HEADERS.has(name.toLowerCase()) || isSecretName(name) || (/[-_]key$/i.test(name) && !/^(x-)?idempotency-key$/i.test(name));
 
 // One HTTP exchange (no redirect following). → { res, body: Buffer, timing, sentHeaders, certificate?: the server's, DER }
 // opts.agent: a connection pool of its own (NTLM); otherwise the shared one for these network settings.
 // timing (ms from the start of this hop): { dns, tcp, tls, request, wait, download, total, reused, remoteAddress }
 function exchange(url, opts) {
   if (opts.network?.http2 && url.protocol === 'https:') return exchangeH2(url, opts);
-  const { method, headers, body, signal, network, agent } = opts;
+  const { method, headers, body, signal, network, agent, maxBytes = MAX_BODY_BYTES } = opts;
   return new Promise((resolve, reject) => {
     const t0 = performance.now();
     const marks = {};
@@ -74,8 +92,7 @@ function exchange(url, opts) {
     req.on('response', (res) => {
       mark('firstByte');
       const certificate = agent && res.socket?.getPeerCertificate?.()?.raw;
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
+      const whole = collect(res, maxBytes, (err) => { reject(err); req.destroy(); });
       res.on('error', reject);
       res.on('aborted', () => reject(new Error('Response aborted')));
       res.on('end', () => {
@@ -93,7 +110,7 @@ function exchange(url, opts) {
           total: round(m.end),
           reused, remoteAddress,
         };
-        resolve({ res, body: Buffer.concat(chunks), timing, sentHeaders, certificate });
+        resolve({ res, body: whole(), timing, sentHeaders, certificate });
       });
     });
     req.end(payload || undefined);
@@ -102,7 +119,7 @@ function exchange(url, opts) {
 
 // HTTP/2 (https only). Same result shape as exchange(); connection phases are measured when a new
 // session is opened, and are zero when an existing session is reused.
-function exchangeH2(url, { method, headers, body, signal, network }) {
+function exchangeH2(url, { method, headers, body, signal, network, maxBytes = MAX_BODY_BYTES }) {
   return new Promise((resolve, reject) => {
     const t0 = performance.now();
     const marks = {};
@@ -120,8 +137,7 @@ function exchangeH2(url, { method, headers, body, signal, network }) {
       const stream = session.request(h2headers, { signal });
       let resHeaders = {};
       stream.on('response', (h) => { mark('firstByte'); resHeaders = h; });
-      const chunks = [];
-      stream.on('data', (c) => chunks.push(c));
+      const whole = collect(stream, maxBytes, (err) => { reject(err); stream.close(); });
       stream.on('error', reject);
       stream.on('end', () => {
         mark('end'); mark('sent');
@@ -129,7 +145,7 @@ function exchangeH2(url, { method, headers, body, signal, network }) {
         const res = { statusCode: status, statusMessage: '', headers: rest, httpVersion: '2.0', socket: session.socket };
         const m = { lookup: 0, connect: 0, secure: 0, ...marks };
         resolve({
-          res, body: Buffer.concat(chunks), sentHeaders: h2headers,
+          res, body: whole(), sentHeaders: h2headers,
           timing: { dns: 0, tcp: reused ? 0 : round(m.connect), tls: reused ? 0 : round(m.secure - m.connect), request: 0, wait: round(m.firstByte - m.secure), download: round(m.end - m.firstByte), total: round(m.end), reused, remoteAddress: session.socket?.remoteAddress || '' },
         });
       });
@@ -199,19 +215,21 @@ function describeError(err) {
 // auth: sign-in that's done while sending (main/signin.js).
 // cookieJar (renderer/shared/cookies.js): picks the cookies for each redirect, with those set on the way. Without it,
 // the request's Cookie header follows redirects on the same origin only.
+// maxBytes: how large a response may be.
+// → leftOut: the names of credential headers that were not sent on to another site.
 // → cookieSets: [{ url, setCookies }] of every response on the way (setCookies: the last one's).
-async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyParts, bodyFile, timeoutMs = 0, redirect = 'follow', network = null, cookieJar = null, auth = null }) {
+async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyParts, bodyFile, timeoutMs = 0, redirect = 'follow', network = null, cookieJar = null, auth = null, maxBytes = MAX_BODY_BYTES }) {
   const ctrl = new AbortController();
   if (id) inflight.set(id, ctrl);
   const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(new Error(`Timed out after ${timeoutMs / 1000} s`)), timeoutMs) : null;
   const started = performance.now();
-  const hops = [], cookieSets = [];
+  const hops = [], cookieSets = [], leftOut = new Set();
   try {
     const cookies = cookieJar && await import('../renderer/shared/cookies.js');
     let target = new URL(url);
     if (!/^https?:$/.test(target.protocol)) throw new Error(`Unsupported protocol ${target.protocol}`);
     const built = await buildPayload({ body, bodyParts, bodyFile, headers });
-    let opts = { method, headers: withDefaults(built.headers), body: built.payload, signal: ctrl.signal, network };
+    let opts = { method, headers: withDefaults(built.headers), body: built.payload, signal: ctrl.signal, network, maxBytes };
     for (let n = 0; ; n++) {
       const steps = await signedExchange(exchange, target, opts, auth), cookiesOf = (r) => [].concat(r.headers['set-cookie'] || []);
       for (const s of steps) if (cookiesOf(s.res).length) cookieSets.push({ url: target.href, setCookies: cookiesOf(s.res) });
@@ -228,7 +246,11 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
         // Don't carry credentials to another origin.
         if (next.origin !== target.origin) {
           const key = auth?.type === 'apikey' && auth.in !== 'query' ? auth.name.toLowerCase() : '';
-          nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => !/^(authorization|cookie)$/i.test(k) && k.toLowerCase() !== key));
+          nextHeaders = Object.fromEntries(Object.entries(nextHeaders).filter(([k]) => {
+            if (!isCredentialHeader(k) && k.toLowerCase() !== key) return true;
+            if (!/^cookie$/i.test(k)) leftOut.add(k); // cookies have rules of their own, below
+            return false;
+          }));
           auth = null;
         }
         if (cookies) {
@@ -241,7 +263,7 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
         target = next;
         continue;
       }
-      const decoded = decode(raw, res.headers['content-encoding']);
+      const decoded = decode(raw, res.headers['content-encoding'], maxBytes);
       // Binary bodies (images, PDFs, archives…) also come back as base64 for previews and saving;
       // the text body is then a short placeholder rather than mojibake.
       const binary = isBinary(res.headers['content-type']);
@@ -250,6 +272,7 @@ async function proxyFetch({ id, url, method = 'GET', headers = {}, body, bodyPar
       for (const [k, v] of Object.entries(res.headers)) resHeaders[k] = Array.isArray(v) ? v.join(', ') : v;
       return {
         ok: true, status: res.statusCode, statusText: res.statusMessage || '', headers: resHeaders, setCookies, cookieSets, body: text,
+        ...(leftOut.size && { leftOut: [...leftOut] }),
         ...(binary && { binary: true, bodyBase64: decoded.toString('base64'), size: decoded.length }),
         url: target.href, sentHeaders, // exactly what went out on the final hop
         timing: { ...timing, redirects: hops, overall: round(performance.now() - started), httpVersion: res.httpVersion },

@@ -78,7 +78,7 @@ function createHistoryStore(file) {
     }
     unsaved = [];
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    replaceFile(file, JSON.stringify(entries));
+    replaceFile(file, JSON.stringify(entries), { mode: 0o600 });
     stamp.mark();
   }
   // Writes are batched, since a burst of sends would otherwise rewrite the file each time.

@@ -26,7 +26,7 @@ import { spacePageHtml } from './space.js';
 import { perfPageHtml } from './perf.js';
 import { gitlabPageHtml } from './gitlab.js';
 import { rallyPageHtml } from './rally.js';
-import { renderSidebar } from './sidebar.js';
+import { renderSidebar, renderRequestRows } from './sidebar.js';
 import { syncGroups } from '../groups.js';
 import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, swappingFocus } from './editors.js';
 import { renderActivityBar, renderSideView, VIEW_OF_PAGE } from './activity.js';
@@ -43,7 +43,7 @@ import { actuatorPageHtml } from './actuator.js';
 import { swaggerPageHtml } from './swagger.js';
 import { icon } from '../../shared/icons.js';
 
-export { renderSidebar, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
+export { renderSidebar, renderRequestRows, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
 export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWindow, forgetBranch } from './layout.js';
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';

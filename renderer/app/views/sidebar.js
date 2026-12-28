@@ -32,11 +32,22 @@ function pathHtml(r) {
   return path ? `<span class="item-path">${esc(path).replaceAll('/', '<wbr>/')}</span>` : '';
 }
 
+// data-kind: what a right-click, double-click (rename) or drop on the row acts on (actions/sidebar.js).
+const reqRow = (r, nested) => `<div class="sidebar-item request-item${nested ? ' nested' : ''}${S.req?.id === r.id ? ' active' : ''}" data-action="open-req" data-id="${esc(r.id)}" data-kind="request" draggable="true" title="${esc(`${methodLabel(r)} ${r.url}`)}">
+      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="item-name">${esc(r.name)}</span>${pathHtml(r)}</div>`;
+
+// One request changed its name, URL or method: only its rows are drawn again, as the lists can hold thousands.
+export function renderRequestRows(r) {
+  if (!viewOpen('requests')) return;
+  const { sections } = DB.settings.layout;
+  if (sections.includes('current')) renderCurrentList();
+  if (!sections.includes('projects')) return;
+  const row = $('sidebar-list').querySelector(`.request-item[data-id="${CSS.escape(r.id)}"]`);
+  if (row) row.outerHTML = reqRow(r, row.classList.contains('nested'));
+}
+
 function renderProjects() {
   const rows = [];
-  // data-kind: what a right-click, double-click (rename) or drop on the row acts on (actions/sidebar.js).
-  const reqRow = (r, nested) => `<div class="sidebar-item request-item${nested ? ' nested' : ''}${S.req?.id === r.id ? ' active' : ''}" data-action="open-req" data-id="${esc(r.id)}" data-kind="request" draggable="true" title="${esc(`${methodLabel(r)} ${r.url}`)}">
-      <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="item-name">${esc(r.name)}</span>${pathHtml(r)}</div>`;
   for (const p of DB.projects) {
     const open = S.projectOpen[p.id];
     rows.push(`<div class="sidebar-item project-item${S.projectId === p.id ? ' active' : ''}" data-action="toggle-project" data-id="${esc(p.id)}" data-kind="project">

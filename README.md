@@ -235,6 +235,9 @@ Choose the protocol in the method dropdown.
   - Images, HTML (sandboxed) and PDFs preview.
   - *Save…* writes any body, binary included. *Open ↗* opens it in its default app.
   - Very long bodies render their first 5,000 lines until you ask for all.
+  - A response over 200 MB, also once unpacked, is refused with a message.
+- **Redirects to another site** don't take credentials along: `Authorization`, API keys, tokens and other headers named
+  like one are left out, and a warning lists them.
 - Headers, a per-phase **Timing** waterfall (DNS, TCP, TLS, TTFB, download, per redirect) and
   **History** (diff against earlier runs).
 - **Response-time trend:** each request remembers its last 300 response times, per environment.
@@ -246,7 +249,7 @@ Choose the protocol in the method dropdown.
     for this environment or all of them, plus Reset.
   - The collection runner marks slow requests in its Time column.
 - **Trace:** a local OpenTelemetry receiver (status bar ◉, or the Trace tab), accepting OTLP/HTTP on
-  4318 and gRPC on 4317.
+  4318 and gRPC on 4317. Requests from web pages are refused.
   - The app's spans for each request are drawn as a waterfall across services, with DB calls,
     outgoing HTTP, errors and slow spans marked. Click a span for its attributes and exception
     events.
