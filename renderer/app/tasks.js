@@ -3,9 +3,10 @@
 //
 // Project.tasks: [{ id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
 //   preflight: id of the check that must pass before it starts (database.js),
+//   mavenSettings: the settings.xml for its Maven calls ('' = the one in the app's settings),
 //   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
-import { uid, findReq, general, GENERAL } from './store.js';
+import { DB, uid, findReq, general, GENERAL } from './store.js';
 import { otelEnvFor } from './actions/otel.js';
 import { connectionDef, snapshotDef } from './database.js';
 import { activeVars } from './vars.js';
@@ -40,7 +41,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
@@ -61,11 +62,12 @@ export function sourceDef(p, s) {
 // Sources whose logs can be searched where they live (a command source only has its live lines).
 export const SEARCHABLE = new Set(['ssh', 'kubernetes', 'docker', 'file']);
 
-// The definition main/tasks.js runs: a relative working folder is resolved against the project's code folder.
+// The definition main/tasks.js runs: a relative working folder or settings.xml is resolved against the project's code folder.
 export function taskDef(p, t) {
   const base = p.codeFolder || '';
-  const cwd = !t.cwd ? base : /^([/\\]|[A-Za-z]:)/.test(t.cwd) ? t.cwd : base ? `${base.replace(/[/\\]$/, '')}/${t.cwd}` : t.cwd;
-  return { ...t, cwd, env: [...t.env.filter((r) => r.on && r.k), ...otelEnvFor(t)] };
+  const at = (path) => (/^([/\\]|[A-Za-z]:|~([/\\]|$))/.test(path) || !base ? path : `${base.replace(/[/\\]$/, '')}/${path}`);
+  const own = (t.mavenSettings || '').trim();
+  return { ...t, cwd: t.cwd ? at(t.cwd) : base, mavenSettings: own ? at(own) : DB.settings.mavenSettings || '', env: [...t.env.filter((r) => r.on && r.k), ...otelEnvFor(t)] };
 }
 
 // What starting it takes: a recorded task also carries what its snapshots read. Nothing for a set that no longer

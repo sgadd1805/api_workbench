@@ -296,6 +296,7 @@ They answer on that computer only. Use made-up responses, since the file is shar
 | `name`, `command` | e.g. `./mvnw spring-boot:run`, `./gradlew bootRun`, `java -jar target/app.jar`. On Windows, `./mvnw` and `./gradlew` run `mvnw.cmd` / `gradlew.bat`, so one file works for everyone. |
 | `cwd` | Working folder, relative to the code folder. |
 | `javaHome`, `profile`, `jvmOpts` | JDK, Spring profile(s), JVM options. |
+| `mavenSettings` | The `settings.xml` its `mvn` / `./mvnw` calls run with, relative to the code folder (`~` is the home folder). Leave it out to use the one each person chose in the app's Settings, or Maven's own. |
 | `env` | Environment variables. |
 | `readyLog` / `readyUrl` | Ready when a log line matches the regex, or the URL answers below 400. |
 | `waitForReady` | Hold sends until the task is ready (default `true`). |

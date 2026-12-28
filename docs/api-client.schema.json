@@ -843,6 +843,10 @@
           "javaHome": {
             "type": "string"
           },
+          "mavenSettings": {
+            "type": "string",
+            "description": "The settings.xml its mvn / mvnw calls run with (-s), relative to the code folder. Without it, the one chosen in the app's settings."
+          },
           "profile": {
             "type": "string",
             "description": "Spring profile(s)."

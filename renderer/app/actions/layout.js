@@ -2,6 +2,7 @@
 // theme and zoom, top-bar menus, notifications, keyboard-shortcut sheet, settings page.
 import { onHistorySetting } from './localhistory.js';
 import { onPerfSetting } from './perf.js';
+import { onMavenSetting } from './maven.js';
 import { $, esc } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
@@ -164,6 +165,7 @@ function undoRedo(which) {
 
 // ---- settings page inputs ('input' / 'change' events)
 export function onSettingsInput(el) {
+  if (onMavenSetting(el)) return true;
   if (el.id === 'set-ai-instructions') { DB.settings.aiPrompt.instructions = el.value; applyAiSetting(); saveDB(); return true; }
   if (el.id === 'set-zoom') { DB.settings.zoom = Number(el.value); $('set-zoom-label').textContent = Math.round(DB.settings.zoom * 100) + '%'; applyAppearance(); saveDB(); return true; }
   return false;

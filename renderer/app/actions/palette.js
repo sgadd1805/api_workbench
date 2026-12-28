@@ -90,6 +90,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   // ---- Pages, panels and tools
   page('Request editor', () => setPage('request'), 'home main');
   page('Settings', act('open-settings'), 'preferences options');
+  page('Maven settings.xml…', act('maven-browse'), 'mvn mvnw repository mirror -s');
   page('Environments', act('open-envs'), 'variables');
   page('Session test accounts', () => openAccounts(), 'creds logins passwords totp');
   page('Token sources', act('open-tokens'), 'oauth bearer');
