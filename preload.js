@@ -224,6 +224,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
   dbTest: (opts) => inv('db-test', opts),
+  dbSchema: (opts) => inv('db-schema', opts),
+  dbCheck: (opts) => inv('db-check', opts),
   dbCancel: (id) => inv('db-cancel', id),
   dbSnapshotTake: (opts) => inv('db-snapshot-take', opts),
   dbSnapshotList: (opts) => inv('db-snapshot-list', opts),

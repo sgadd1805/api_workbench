@@ -863,6 +863,7 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 /* Database page */
 .db-main { overflow: auto; }
 .db-new { margin: 4px 4px 12px; }
+.ask-db { margin-bottom: 14px; } .ask-db .ask-card { margin: 10px 0; } .ask-db .ai-log { overflow: visible; } .ask-db .db-sql { margin: 0; } .ask-db .ai-card pre { max-height: 360px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .db-sql { width: 100%; resize: vertical; margin-bottom: 6px; }
 .db-main .spec-row select.db-short { flex: none; width: auto; }
 .db-column { width: 180px; }

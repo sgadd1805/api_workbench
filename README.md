@@ -377,6 +377,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
+- **Ask the database** (Database page, choose a connection; needs [Claude chat](#claude-chat) set up): write a question, and Claude writes the
+  query. You see the SQL first and press **Run**, edit it, or save it with your other queries. It runs like any other query
+  here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
+  read, their keys and the labels of their enum types. It never gets rows. Postgres checks the query before you see it, and
+  when it refuses it, its message goes back to Claude once. **See what's sent** shows the list.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON and formatted SQL changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),

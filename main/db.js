@@ -176,13 +176,15 @@ async function withDatabase(c, work, { id = null } = {}) {
     if (identity.schema !== c.schema) throw new Error(`Schema ${c.schema} doesn't exist in ${identity.database}, or ${identity.user} can't use it`);
 
     const seen = new Set();
-    const query = async (sql, vars = {}, max = LIMITS.rows) => {
+    // plan: only asks Postgres whether it can run
+    const query = async (sql, vars = {}, max = LIMITS.rows, { plan = false } = {}) => {
       const { text, values } = bindVariables(checkStatement(sql), vars);
       await client.query('SAVEPOINT aw');
       // The server's own timeout can be changed by a query (set_config), so there's one here too.
       const timer = setTimeout(() => { state.timedOut = true; client.connection.stream.destroy(); }, LIMITS.statementMs + 5000);
       try {
         await checkFunctions(client, text, values, seen);
+        if (plan) return {};
         const t1 = Date.now();
         return { ...await read(client, text, values, max), ms: Date.now() - t1 };
       } catch (err) {
@@ -223,6 +225,37 @@ async function runQuery({ id, connection, sql, vars, limit }) {
   } catch (err) { return { ok: false, error: err.message }; }
 }
 
+// What can be read here, for a question in words: names, types and keys, never rows.
+const COLUMNS = `SELECT n.nspname, c.relname, c.relkind::text, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull::text
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND coalesce(to_jsonb(c)->>'relispartition', 'false') = 'false'
+    AND has_schema_privilege(n.oid, 'USAGE') AND has_column_privilege(c.oid, a.attnum, 'SELECT') ORDER BY n.nspname <> current_schema(), n.nspname, c.relname, a.attnum`;
+const KEYS = `SELECT n.nspname, c.relname, pg_get_constraintdef(k.oid) FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE k.contype IN ('p', 'f', 'u') AND n.nspname !~ '^pg_' AND coalesce(to_jsonb(k)->>'conparentid', '0') = '0' ORDER BY k.contype = 'f', k.conname`;
+const ENUMS = `SELECT format_type(t.oid, NULL), e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid ORDER BY t.oid, e.enumsortorder`;
+const MAX_COLUMNS = 40000;
+// → { ok, identity, tables: [{ schema, name, kind, columns: [[name, type, required]], keys: [text] }], enums: [[type, [label]]], more }
+async function readSchema({ id, connection }) {
+  try {
+    return await withDatabase(connection, async ({ query, identity }) => {
+      const cols = await query(COLUMNS, {}, MAX_COLUMNS), keys = await query(KEYS, {}, MAX_COLUMNS), labels = await query(ENUMS, {}, MAX_COLUMNS), tables = new Map(), enums = new Map();
+      for (const [schema, name, kind, column, type, required] of cols.rows) {
+        const key = JSON.stringify([schema, name]); if (!tables.has(key)) tables.set(key, { schema, name, kind: kind === 'v' || kind === 'm' ? 'view' : 'table', columns: [], keys: [] });
+        tables.get(key).columns.push([column, type, required === 'true']);
+      }
+      for (const [schema, name, text] of keys.rows) tables.get(JSON.stringify([schema, name]))?.keys.push(text);
+      for (const [type, label] of labels.rows) { if (!enums.has(type)) enums.set(type, []); enums.get(type).push(label); }
+      return { ok: true, identity, tables: [...tables.values()], enums: [...enums], more: cols.truncated };
+    }, { id });
+  } catch (err) { return { ok: false, error: err.message }; }
+}
+// Whether Postgres could run a query, without running it. wrong: the SQL is at fault, not the connection
+async function checkQuery({ id, connection, sql }) {
+  try { bindVariables(checkStatement(sql), {}); } catch (err) { return { ok: false, wrong: true, error: err.message }; }
+  let wrong = false;
+  try { return await withDatabase(connection, async ({ query }) => { try { await query(sql, {}, 1, { plan: true }); } catch (err) { wrong = !/^(Canceled|Timed out)$/.test(err.message); throw err; } return { ok: true }; }, { id }); } catch (err) { return { ok: false, wrong, error: err.message }; }
+}
+
 async function testConnection({ connection, id }) {
   try { return await withDatabase(connection, async ({ identity }) => ({ ok: true, identity }), { id }); } catch (err) { return { ok: false, error: err.message }; }
 }
@@ -230,7 +263,9 @@ async function testConnection({ connection, id }) {
 function register(ipcMain) {
   ipcMain.handle('db-run', (_e, opts) => runQuery(opts || {}));
   ipcMain.handle('db-test', (_e, opts) => testConnection(opts || {}));
+  ipcMain.handle('db-schema', (_e, opts) => readSchema(opts || {}));
+  ipcMain.handle('db-check', (_e, opts) => checkQuery(opts || {}));
   ipcMain.handle('db-cancel', (_e, id) => cancel(id));
 }
 
-module.exports = { withDatabase, runQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };
+module.exports = { withDatabase, runQuery, readSchema, checkQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };

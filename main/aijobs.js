@@ -43,6 +43,21 @@ Find the first real cause; later errors often only follow from it. Decide whethe
 - test: the one test that shows whether it is repaired, when the output names it: "type" is the class without its package, "method" its method, or "" for all of them. Otherwise null.`,
     schema: object({ title: text, text, edits: { type: 'array', items: object({ file: text, from: line, to: line, code: text }) }, test: { anyOf: [object({ type: text, method: text }), { type: 'null' }] } }),
   },
+  // A question about a Postgres database, in words (renderer/app/askdb.js).
+  sql: {
+    system: `You are Claude, inside API Workbench, an app for developers. You write one Postgres query that answers a developer's question about their database. The app shows it to them; they decide whether to run it, and only they see the rows.
+
+${LOOKED_AT}
+
+You get the names of the tables and views they can read, with columns, types and keys. You get no rows, so you don't know what values a column holds, except the ones of enum types.
+
+- sql: one statement that only reads, starting with SELECT or WITH, without a semicolon at the end, in the syntax of the Postgres version given. Use only tables and columns from the list. Tables marked with a schema need it in front; the others don't. Quote names that need it. Lay it out over several lines. Name columns by what they mean, sort by what the question is about, and say LIMIT when there can be very many rows. Don't select passwords, tokens or keys unless the question is about them. Write values into the query itself: no parameters, no {{…}}. Empty when the tables can't answer the question.
+- title: a name of two to six words to save the query under.
+- note: one or two short sentences in plain words, no Markdown: what you took a word of the question to mean, and any value you guessed, so they can check it. When sql is empty, what is missing. Empty when there is nothing to say.
+
+An earlier question and its query may come along: the new question can be about changing that, or about something else.`,
+    schema: object({ title: text, sql: text, note: text }),
+  },
 };
 
 module.exports = { JOBS };

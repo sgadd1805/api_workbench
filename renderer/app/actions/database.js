@@ -26,7 +26,7 @@ function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: 
 function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
 
 // Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
-async function execute(item, work) {
+export async function execute(item, work) {
   const st = D(); if (st.runId) return null;
   const runId = st.runId = uid();
   st.result = null; st.confirm = '';
