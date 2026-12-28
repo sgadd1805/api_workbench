@@ -6,6 +6,7 @@ import { S, currentPlace, viewOpen } from '../store.js';
 import { TLS_MODES, OPS, needsValue, hasPairs } from '../database.js';
 import { icon } from '../../shared/icons.js';
 import { changelogHtml } from './changelog.js';
+import { askDbHtml } from './askdb.js';
 
 const LISTS = [['database', 'databases', 'Connections'], ['changelog', 'changelogs', 'Liquibase'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
 const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
@@ -36,7 +37,7 @@ const busy = (label) => `<button class="btn-ghost small" data-action="db-cancel"
 
 function connectionHtml(d) {
   const st = S.database, r = st.result;
-  return `${text('name', 'Name', d.name, 'e.g. test database')}
+  const ask = askDbHtml(d, { busy, identityLine, errorLine, rowsTable }), form = `${text('name', 'Name', d.name, 'e.g. test database')}
     ${text('host', 'Host', d.host, 'db.example.com')}${text('port', 'Port', d.port, '5432')}
     ${text('database', 'Database', d.database)}${text('schema', 'Schema', d.schema, 'checked before every run; queries can leave it out')}
     ${text('user', 'User', d.user, 'a login with read-only rights is safest')}
@@ -47,6 +48,7 @@ function connectionHtml(d) {
     <div class="spec-row"><span class="net-label"></span>${st.runId ? busy('Connecting…') : `<button class="btn-primary small" data-action="db-test">Test connection</button>`}
       <button class="btn-ghost small" data-action="db-delete">Delete</button></div>
     ${r?.for === d.id ? (r.ok ? `<p class="assert-pass">✓ Connected</p>${identityLine(r.identity)}` : errorLine(r.error)) : ''}`;
+  return ask ? `${ask}<details class="task-editor" id="db-settings" ${st.settings || r?.for === d.id ? 'open' : ''}><summary class="section-title" style="cursor:pointer" data-action="db-settings">Connection settings</summary>${form}</details>` : form;
 }
 
 function queryHtml(p, q) {
