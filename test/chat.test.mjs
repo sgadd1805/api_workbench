@@ -94,6 +94,13 @@ test('a redirect isn\'t followed', async () => {
   await assert.rejects(client.messages.create({ model: 'm', max_tokens: 17, messages: [user('Hi')] }), (err) => /elsewhere/.test(err.cause?.message));
 });
 
+test('VS Code\'s own https.request, which goes through a proxy, is never used', async () => {
+  const mods = [require('https'), require('http')], had = mods.map((m) => [m.request, m.get]), used = [];
+  for (const m of mods) m.request = m.get = () => { used.push(m); throw new Error('through the proxy'); };
+  try { cloud.answers.push(say('Hello.')); const r = await chat('send', { id: 'c', settings, messages: [user('Hi')] }); assert.equal(r.message?.content[0].text, 'Hello.', r.error); } finally { mods.forEach((m, i) => { [m.request, m.get] = had[i]; }); }
+  assert.equal(used.length, 0); assert.equal(cloud.calls.at(-1).host, HOST);
+});
+
 test('without the VPN: no address, or no answer', async () => {
   resolved = []; let r = await chat('send', { id: 'a', settings, messages: [user('Why?')] });
   assert.deepEqual([r.kind, r.unsent], ['unreachable', true]);

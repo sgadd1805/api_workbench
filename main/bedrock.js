@@ -4,7 +4,7 @@
 // goes to exactly the address that was checked. Nothing here uses a proxy, follows a redirect or has another address to fall back on.
 // Must not require Electron at load time (tests run it in plain Node).
 const dns = require('dns');
-const https = require('https');
+const http = require('http');
 const net = require('net');
 const tls = require('tls');
 const { Readable } = require('stream');
@@ -64,27 +64,31 @@ function createBedrock({ lookup = dns.promises.lookup, allow = isPrivate, port =
     return all[0];
   }
 
-  // Connects without asking anything, so that a VPN that is off is known before there is something to send. → the address
-  async function reach(host) {
+  // An encrypted connection to the host at one of its private addresses, and to nowhere else → { socket, address }. It is made here, not by
+  // https.request(): in VS Code that one is replaced, and goes through whatever proxy is set.
+  async function open(host) {
     const at = await resolve(host);
-    await new Promise((done, stop) => {
-      const socket = tls.connect({ host: at.address, port, servername: host, ca, rejectUnauthorized: true });
-      const end = (err) => { clearTimeout(timer); socket.destroy(); if (err) stop(err); else done(); };
+    const socket = await new Promise((done, stop) => {
+      const s = tls.connect({ host: at.address, port, servername: host, ca, rejectUnauthorized: true, ALPNProtocols: ['http/1.1'] });
+      const end = (err) => { clearTimeout(timer); s.off('error', failed).on('error', () => {}); if (err) { s.destroy(); stop(err); } else done(s); };
+      const failed = (err) => end(/CERT|SELF_SIGNED|ALTNAME|UNABLE_TO/.test(err.code || '') ? fail('certificate', `${at.address} answered, but not with Amazon's certificate (${err.code})`) : fail('unreachable', `${at.address} didn't answer`));
       const timer = setTimeout(() => end(fail('unreachable', `${at.address} didn't answer`)), connectMs);
-      socket.once('secureConnect', () => end());
-      socket.once('error', (err) => end(/CERT|SELF_SIGNED|ALTNAME|UNABLE_TO/.test(err.code || '') ? fail('certificate', `${at.address} answered, but not with Amazon's certificate (${err.code})`) : fail('unreachable', `${at.address} didn't answer`)));
+      s.once('secureConnect', () => end()); s.on('error', failed);
     });
-    return at.address;
+    return { socket, address: at.address };
   }
+
+  // Connects without asking anything, so that a VPN that is off is known before there is something to send. → the address
+  async function reach(host) { const { socket, address } = await open(host); socket.destroy(); return address; }
 
   // fetch() for the SDK, for this one host.
   const fetchFrom = (host) => async (input, init = {}) => {
     const url = new URL(input); if (url.protocol !== 'https:' || url.hostname !== host || url.port) throw fail('public', `Refused to connect to ${url.host}`);
-    const at = await resolve(host);
+    init.signal?.throwIfAborted();
+    const { socket } = await open(host);
     return new Promise((done, stop) => {
-      const req = https.request({
-        host, servername: host, port, path: url.pathname + url.search, method: init.method || 'GET', headers: Object.fromEntries(new Headers(init.headers)), agent: false, ca, rejectUnauthorized: true, signal: init.signal || undefined,
-        lookup: (_host, o, found) => (o.all ? found(null, [at]) : found(null, at.address, at.family)),
+      const req = new http.ClientRequest({
+        createConnection: () => socket, path: url.pathname + url.search, method: init.method || 'GET', headers: { ...Object.fromEntries(new Headers(init.headers)), host, connection: 'close' }, signal: init.signal || undefined,
       }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400) { res.destroy(); return stop(fail('public', `${host} tried to send the request elsewhere`)); }
         const headers = new Headers(); for (const [k, v] of Object.entries(res.headers)) headers.set(k, [v].flat().join(', '));
