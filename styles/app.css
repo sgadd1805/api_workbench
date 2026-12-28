@@ -872,6 +872,19 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-table th { position: sticky; top: 0; background: var(--panel-bg); text-align: left; }
 .db-table th, .db-table td { padding: 3px 10px; border-bottom: 1px solid var(--border); white-space: pre; }
 .db-rule { border: 1px solid var(--border); border-radius: 6px; padding: 8px 8px 0; margin-bottom: 8px; }
+.lb-head h3 { font-size: 14px; }
+.lb-filter { margin: 12px 0 8px; gap: 6px; }
+.lb-filter input { width: 220px; }
+.lb-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.lb-table { max-height: 55vh; }
+#lb-changes:has(.lb-row.active) .lb-table { max-height: 38vh; }
+.lb-table table { width: 100%; }
+.lb-table td.hint { font: inherit; }
+.lb-row { cursor: pointer; }
+.lb-row:hover { background: var(--hover-1); }
+.lb-row.active { background: var(--active-bg); }
+.lb-open { padding: 10px 12px; margin-top: 10px; }
+.lb-source { font-size: 12px; line-height: 1.5; margin: 6px 0 2px; white-space: pre; overflow: auto; max-height: 340px; }
 .db-taken { max-height: 220px; overflow: auto; margin: 4px 0 8px; }
 .db-results { margin: 6px 0 10px; }
 .db-result { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }

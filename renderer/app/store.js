@@ -23,7 +23,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), databases, queries, preflights, dbSnapshots (database.js), correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -107,7 +107,7 @@ export const S = {
   meetings: { list: null, mics: [], now: null, starting: false, open: null, track: 'mix', convert: false, platform: '' }, // Audio page: meeting recordings (actions/meetings.js); now: the one under way
   transcripts: { setup: false, testing: false, tested: null, job: null, open: null }, // Audio page: speech to text (actions/transcripts.js); job: { id, done, step }, open: the transcript shown
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
-  database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other
+  database: { kind: 'database', id: null, limit: 200, runId: null, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -183,10 +183,11 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
+  for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];

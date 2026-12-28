@@ -1,12 +1,13 @@
-// Database page (S.page === 'database'; actions/database.js): connections, saved read-only queries, snapshots of
+// Database page (S.page === 'database'; actions/database.js): connections, Liquibase changelogs (views/changelog.js), saved read-only queries, snapshots of
 // their rows to compare, and the preflight checks that guard tasks. main/db.js runs the queries, main/dbsnapshots.js
 // keeps and compares snapshots, main/preflight.js judges the checks.
 import { esc } from '../../shared/html.js';
 import { S, currentPlace, viewOpen } from '../store.js';
 import { TLS_MODES, OPS, needsValue, hasPairs } from '../database.js';
 import { icon } from '../../shared/icons.js';
+import { changelogHtml } from './changelog.js';
 
-const LISTS = [['database', 'databases', 'Connections'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
+const LISTS = [['database', 'databases', 'Connections'], ['changelog', 'changelogs', 'Liquibase'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
 const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
 const pick = (list, value, none) => options([['', none], ...list.map((x) => [x.id, x.name])], value);
 const row = (label, id, control) => `<div class="spec-row"><label class="hint net-label" for="${id}">${label}</label>${control}</div>`;
@@ -178,15 +179,15 @@ export function databaseListHtml() {
   const sel = selectedDb(p);
   const list = ([kind, key, title]) => `<div class="section-title">${title}</div>
     ${p[key].map((x) => `<div class="sidebar-item${sel?.item === x ? ' active' : ''}" data-action="db-select" data-kind="${kind}" data-id="${esc(x.id)}"><span class="item-name">${esc(x.name)}</span></div>`).join('')}
-    <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>`;
+    <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', changelog: 'Changelog', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>`;
   return LISTS.map(list).join('');
 }
 
 export function databasePageHtml() {
   const p = currentPlace();
   const sel = selectedDb(p);
-  const body = !sel ? '<p class="hint">Add a Postgres connection, then save read-only queries, compare their rows before and after a job, and build checks that must pass before a task starts.</p>'
-    : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : sel.kind === 'snapshot' ? snapshotHtml(p, sel.item) : preflightHtml(p, sel.item);
+  const body = !sel ? '<p class="hint">Add a Postgres connection, then see which Liquibase changes have run, save read-only queries, compare their rows before and after a job, and build checks that must pass before a task starts.</p>'
+    : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : sel.kind === 'snapshot' ? snapshotHtml(p, sel.item) : sel.kind === 'changelog' ? changelogHtml(p, sel.item, { text, row, pick, identityLine, errorLine, busy }) : preflightHtml(p, sel.item);
   return `<div class="page-head"><h3>Database: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">${viewOpen('database') ? '' : `<div class="tasks-list">${databaseListHtml()}</div>`}<div class="tasks-main db-main">${body}</div></div>`;
 }

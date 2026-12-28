@@ -7,8 +7,11 @@
 // Project.dbSnapshots: [{ id, name, databaseId, queries: [{ id, queryId, otherId, keys, ignore }] }] (column names, comma
 //   separated; otherId: a second query whose rows are compared with the first's, '' = none);
 //   the snapshots themselves are files (main/dbsnapshots.js), never in db.json, exports or backups.
+// Project.changelogs: [{ id, name, databaseId, file, contexts, labels, table }] (Liquibase: the main changelog file, full path or
+//   relative to the code folder; contexts and labels as given to Liquibase; table: '' = databasechangelog in the connection's schema)
 // Task.preflight: the id of the check that must pass before the task starts ('' = none).
 import { uid } from './store.js';
+import { isAbsPath, joinPath } from '../shared/paths.js';
 
 export const DATABASE_FIELDS = ['host', 'port', 'database', 'schema', 'user', 'passwordCommand', 'tls', 'caFile'];
 export const TLS_MODES = [['verify', 'Encrypted, certificate checked'], ['no-verify', 'Encrypted, certificate not checked'], ['off', 'Not encrypted']];
@@ -21,6 +24,8 @@ export const newRule = (f = {}) => ({ id: uid(), name: '', queryId: '', column: 
 export const newPreflight = (f = {}) => ({ id: uid(), name: 'New preflight check', databaseId: '', rules: [], ...f });
 export const newSnapshotQuery = (f = {}) => ({ id: uid(), queryId: '', otherId: '', keys: '', ignore: '', ...f });
 export const newSnapshotSet = (f = {}) => ({ id: uid(), name: 'New snapshot set', databaseId: '', queries: [], ...f });
+export const CHANGELOG_FIELDS = ['file', 'contexts', 'labels', 'table'];
+export const newChangelog = (f = {}) => ({ id: uid(), name: 'New changelog', databaseId: '', file: '', contexts: '', labels: '', table: '', ...f });
 
 const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
 
@@ -28,6 +33,12 @@ const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
 export function connectionDef(p, id) {
   const d = byId(p.databases, id);
   return d && { ...d, cwd: p.codeFolder || undefined };
+}
+
+// What main/liquibase.js reads. → null when the changelog no longer exists
+export function changelogDef(p, id) {
+  const c = byId(p.changelogs, id), file = c?.file.trim();
+  return c && { id: c.id, file: file && p.codeFolder && !isAbsPath(file) && !file.startsWith('~') ? joinPath(p.codeFolder, file) : file, contexts: c.contexts, labels: c.labels, table: c.table.trim() };
 }
 
 // What main/preflight.js judges, each rule with its query's SQL. → null when the check no longer exists.
