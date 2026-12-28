@@ -1,3 +1,4 @@
+import { suggestButton, suggestHtml } from './suggest.js';
 import { $, esc } from '../../shared/html.js';
 import { prettyJson } from '../../shared/json.js';
 import { lineDiff, diffHtml, sortedJson } from '../../shared/diff.js';
@@ -153,8 +154,8 @@ export function responseHtml(res, assertions, slot, resTab = 'body') {
       ${slot == null && res.snapshotResult ? `<button class="link-btn ${res.snapshotResult.matches ? 'assert-pass' : 'assert-fail'}" data-action="restab" data-tab="snapshot" title="Compared with the saved snapshot">${res.snapshotResult.matches ? '✓ snapshot' : `✗ snapshot (${res.snapshotResult.diffs.length})`}</button>` : ''}
       <button class="btn-ghost small" data-action="copy-body"${slotAttr}>Copy</button>
       ${slot == null ? '<button class="btn-ghost small btn-menu" data-action="report-menu" title="Bug report: request, response, checks, timing, server logs and cURL, as Markdown or HTML">Report</button>' : ''}
-      ${claudeBtn(res.status >= 400 ? 'Why did this fail?' : 'Ask Claude', slotAttr)}</div>
-    ${chat}
+      ${claudeBtn(res.status >= 400 ? 'Why did this fail?' : 'Ask Claude', slotAttr)}${slot == null ? suggestButton(res) : ''}</div>
+    ${chat}${slot == null ? suggestHtml(res) : ''}
     ${(res.warnings || []).map((w) => `<div class="warn-text">⚠ ${esc(w)}</div>`).join('')}
     ${validationHtml(res.validation)}
     ${(res.scriptTests || []).map((t) => `<div class="${t.ok ? 'assert-pass' : 'assert-fail'}">${t.ok ? '✓' : '✗'} ${esc(t.name)}${t.error ? ` — ${esc(t.error)}` : ''}</div>`).join('')}
