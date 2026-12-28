@@ -6,7 +6,7 @@
 //         gathering, told: Set of section keys it was told, peek: [from, to] | null (lines shown below the answer),
 //         sheet: [[number, text]] (the server log of a response), ids: Map(line number → id in the open log group),
 //         res, reqId, envId (response) | placeId, group, seen: Set of the line ids it was told, question (logs) }
-import { DB, uid } from './store.js';
+import { DB, project, uid } from './store.js';
 
 export const chatOn = () => !!DB.settings.chat?.on;
 export const modelName = (id) => { const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id || ''); return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id || 'Claude'; };
@@ -30,3 +30,12 @@ export const logsKey = (placeId, group) => `logs:${placeId}:${group}`;
 
 // The Claude page: which chat is open, the earlier ones, and the setup.
 export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false };
+
+// The topics: every chat under the project it belongs to, latest first → [{ id: project id or '', name, folded, topics: [{ id, title, at, open }] }].
+// One whose project was deleted, or that never had one, is under "No project".
+export function topicGroups() {
+  const now = spotAt(claudePage.key), live = allSpots().filter((s) => s.talk.chat.items.length || s === now).map((s) => s.talk.chat), ids = new Set(live.map((c) => c.id));
+  const all = [...live, ...(claudePage.list || []).filter((c) => !ids.has(c.id))].sort((a, b) => b.at - a.at);
+  return [...DB.projects, { id: '', name: 'No project' }].map(({ id, name }) => ({ id, name, folded: DB.settings.layout.chatFolded.includes(id),
+    topics: all.filter((c) => (project(c.placeId)?.id || '') === id).map((c) => ({ id: c.id, title: c.title || 'New topic', at: c.at, open: c.id === now?.talk.chat.id })) }));
+}

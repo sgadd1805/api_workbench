@@ -297,7 +297,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   the chat page work without a project too.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
-- **Earlier chats** are on the Claude page: the last 50, on this computer, without passwords and tokens.
+- **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
+  **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
+  project. **No project** holds the rest. The last 500 are kept, on this computer, without passwords and tokens.
 
 ### Specs (OpenAPI / Swagger)
 - **Attaching specs:**

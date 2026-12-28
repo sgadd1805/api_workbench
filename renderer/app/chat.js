@@ -1,14 +1,14 @@
 // The Claude chat without its looks: one conversation, what Claude is told, and what it may ask the app to do. Asking Claude is
 // main/chat.js, which also removes the secrets; running what was allowed is `run`, given by the page.
 //
-// chat: { id, title, at, items: [Item], messages: [as Bedrock takes them], busy, writing: the answer so far, problem: { text, kind, sso } | null,
+// chat: { id, title, at, placeId: the project it is a topic of | null, items: [Item], messages: [as Bedrock takes them], busy, writing: the answer so far, problem: { text, kind, sso } | null,
 //         pending: [content block] | null (what Claude never answered: it goes along with the next try) }
 // Item: { who: 'you', text, unsent? } | { who: 'claude', text } | { who: 'note', text }
 //     | { who: 'tool', id, name, input, state: 'asked' | 'running' | 'done' | 'failed' | 'refused', summary? }
 import { normalizeProject, normalizeRequest, effectiveAuth, activeEnv, uid } from './store.js';
 
 const MAX_TITLE = 80;
-export const newChat = () => ({ id: uid(), title: '', at: Date.now(), items: [], messages: [], busy: false, writing: '', problem: null, pending: null });
+export const newChat = () => ({ id: uid(), title: '', at: Date.now(), placeId: null, items: [], messages: [], busy: false, writing: '', problem: null, pending: null });
 export const waiting = (chat) => chat.items.filter((x) => x.who === 'tool' && x.state === 'asked');
 const running = (chat) => chat.items.some((x) => x.who === 'tool' && x.state === 'running');
 
@@ -17,7 +17,7 @@ const running = (chat) => chat.items.some((x) => x.who === 'tool' && x.state ===
 export function createConversation({ call, run, settings, secrets = () => [], changed = () => {} }, chat = newChat()) {
   const results = new Map(); // tool call id → its tool_result, until every call of the answer has one
   const note = (text) => chat.items.push({ who: 'note', text });
-  const save = () => { if (chat.messages.length) call('save', { chat: { id: chat.id, title: chat.title, at: Date.now(), items: chat.items, messages: chat.messages }, secrets: secrets() }); };
+  const save = () => { if (chat.messages.length) call('save', { chat: { id: chat.id, title: chat.title, at: chat.at, placeId: chat.placeId, items: chat.items, messages: chat.messages }, secrets: secrets() }); };
 
   // What Claude said, as it can be sent back: a cut-off call can't be run, and an answer can't end in the middle of thinking.
   const keepable = (content, cut) => { const l = content.filter((b) => !(cut && b.type === 'tool_use')); while (l.length && /thinking/.test(l.at(-1).type)) l.pop(); return l; };
@@ -28,7 +28,7 @@ export function createConversation({ call, run, settings, secrets = () => [], ch
 
   async function turn(content) {
     chat.messages.push({ role: 'user', content });
-    Object.assign(chat, { busy: true, writing: '', problem: null, pending: null }); changed();
+    Object.assign(chat, { at: Date.now(), busy: true, writing: '', problem: null, pending: null }); changed();
     let r; try { r = await call('send', { id: chat.id, settings: settings(), messages: chat.messages, secrets: secrets() }); } catch (err) { r = { ok: false, error: String(err?.message || err), kind: '' }; }
     const partial = chat.writing.trim(); Object.assign(chat, { busy: false, writing: '' });
     if (!r.ok) {
@@ -59,7 +59,7 @@ export function createConversation({ call, run, settings, secrets = () => [], ch
   const call1 = (id) => waiting(chat).find((t) => t.id === id);
 
   return {
-    chat,
+    chat, save,
     // Takes a section of the context out of what goes along with every further question. Thinking is only valid in the conversation it was
     // part of, so it goes too.
     forget(title) {

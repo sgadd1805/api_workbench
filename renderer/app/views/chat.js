@@ -1,10 +1,11 @@
-// The Claude chat: the card on a response or a log, and the Claude page (S.page === 'claude') with the setup and earlier chats.
+// The Claude chat: the card on a response or a log, and the Claude page (S.page === 'claude') with the setup and
+// one topic. The topics, by project, are the sidebar's Claude view.
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { markdown } from '../../shared/markdown.js';
-import { DB } from '../store.js';
+import { DB, project, viewOpen } from '../store.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
-import { allSpots, claudePage, modelName, spotAt } from '../chats.js';
+import { claudePage, modelName, spotAt, topicGroups } from '../chats.js';
 import { btn, when } from './gitpage.js';
 
 const lineWord = (a, b) => (b && +b !== +a ? `lines ${a}-${b}` : `line ${a}`);
@@ -82,7 +83,7 @@ function sentHtml(s) {
     <div class="ai-row">${btn('chat-sent', 'Done', '', { cls: 'btn-primary', data: `data-chat="${id}"` })}${btn('chat-always', 'Always leave these out…', 'Opens Settings')}</div>`;
 }
 
-const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask something…' };
+const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic…' };
 // where: sets the fields of the same chat apart when it is on screen twice
 export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;
@@ -128,15 +129,21 @@ function setupHtml() {
     <div class="ai-row">${c.on ? `${btn('chat-setup-done', 'Done', '', { cls: 'btn-primary' })}${btn('chat-off', 'Turn off chat')}` : good ? btn('chat-on', 'Turn on chat', '', { cls: 'btn-primary' }) : ''}${btn('chat-check', st.steps ? 'Check again' : 'Check the connection', '', { cls: c.on || good ? 'btn-ghost' : 'btn-primary', off: st.checking })}</div>
     <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p></div>`;
 }
-const titleOf = (c) => c.title || 'New chat';
-function listHtml() {
-  const open = new Map(allSpots().filter((s) => s.talk.chat.items.length).map((s) => [s.talk.chat.id, s.talk.chat])), saved = (claudePage.list || []).filter((c) => !open.has(c.id)), mine = spotAt(claudePage.key)?.talk.chat.id;
-  const all = [...[...open.values()].map((c) => ({ id: c.id, title: c.title, at: c.at })), ...saved].sort((a, b) => b.at - a.at);
-  return `<div class="gl-narrow">${btn('chat-new', `${icon('plus')} New chat`)}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div>
-    <div class="gp-scroll" data-scroll="ai-list"><div class="side-list-title">Earlier chats</div>${all.map((c) => `<div class="ai-past${c.id === mine ? ' active' : ''}"><button class="gl-row" data-action="chat-open" data-id="${esc(c.id)}"><span class="grow"><span class="gl-title">${esc(titleOf(c))}</span><span class="hint">${esc(when(c.at))}</span></span></button>${btn('chat-delete', icon('trash'), 'Delete this chat', { data: `data-id="${esc(c.id)}"` })}</div>`).join('') || '<p class="hint gp-pad">None yet. Ask on a failed response, on a CloudWatch log, or here.</p>'}</div>`;
+const DAY = { month: 'short', day: 'numeric' }, sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const shortWhen = (at) => (sameDay(at, Date.now()) ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : new Date(at).toLocaleDateString([], new Date(at).getFullYear() === new Date().getFullYear() ? DAY : { ...DAY, year: 'numeric' }));
+// The sidebar's view: projects, and the topics of each.
+export function topicsHtml() {
+  if (!DB.settings.chat.on) return `<div class="empty small">Claude chat is off.</div><div class="ai-row ai-side-tools">${btn('chat-setup', 'Set up…')}</div>`;
+  return `<div class="ai-row ai-side-tools">${btn('chat-project-new', `${icon('plus')} New project`)}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div>
+    ${topicGroups().map((g) => `<section class="ai-group" aria-label="${esc(g.name)}"><div class="ai-group-head"><button class="ai-fold" data-action="chat-fold" data-place="${esc(g.id)}" aria-expanded="${!g.folded}">${icon(g.folded ? 'chevron-right' : 'chevron-down', { size: 12 })}<span>${esc(g.name)}</span></button>
+      ${g.folded && g.topics.length ? `<span class="hint">${g.topics.length}</span>` : ''}${btn('chat-new', icon('plus'), `New topic in ${esc(g.name)}`, { data: `data-place="${esc(g.id)}"` })}</div>
+      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(t.title)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}`;
 }
 export function claudePageHtml() {
   if (!DB.settings.chat.on || claudePage.setup) return setupHtml();
-  const s = spotAt(claudePage.key);
-  return `<div class="gp-wrap aws-page"><div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml()}</div><div class="gp-main">${s ? cardHtml(s, 'page') : ''}</div></div></div>`;
+  const s = spotAt(claudePage.key); if (!s) return '';
+  const c = s.talk.chat, data = { data: `data-chat="${c.id}"` }, name = esc(project(c.placeId)?.name || 'No project'), title = esc(c.title || 'New topic');
+  const head = viewOpen('claude') ? `<div class="ai-where"><div class="hint">${name}</div><h3>${title}</h3></div>`
+    : `<button class="btn-ghost small btn-menu ai-pick" data-action="chat-topics" title="Choose a topic"><span>${name} / ${title}</span></button>${btn('chat-new', `${icon('plus')} New topic`, '', { data: `data-place="${esc(project(c.placeId)?.id || '')}"` })}`;
+  return `<div class="gp-wrap ai-wrap"><header class="ai-head">${head}<span class="grow"></span>${c.items.length ? `${btn('chat-rename', 'Rename…', '', data)}${btn('chat-move', 'Move to…', 'Put this topic in another project', data)}${btn('chat-delete', 'Delete…', '', { data: `data-id="${c.id}"` })}` : ''}</header>${cardHtml(s, 'page')}</div>`;
 }
