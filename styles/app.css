@@ -942,6 +942,7 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .rv-note.rv-high { border-left-color: var(--error); } .rv-note.rv-medium { border-left-color: var(--warning); } .rv-note:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rv-level { margin-right: 4px; font-size: 11.5px; color: var(--text-muted); }
 .rv-fix { padding: 4px 0; border: 1px solid var(--border); border-radius: 4px; background: var(--term-bg); overflow: auto; }
+.bf-card { max-height: 65%; } .bf-card .ai-log { overflow: auto; } .bf-card .ai-row > .icon { color: var(--accent); } .bf-card .rv-fix { margin-top: 4px; } .bf-file { font-size: 12px; overflow-wrap: anywhere; text-align: left; }
 .rv-sent { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; } .rv-sent > * { flex: none; } .rv-sent h4 { margin: 0; } .rv-sent pre { max-height: 360px; margin: 0; padding: 8px 10px; overflow: auto; background: var(--term-bg); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Worktrees and other clones */
 .gp-branch:hover { background: var(--hover-3); }

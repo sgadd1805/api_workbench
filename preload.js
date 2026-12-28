@@ -175,6 +175,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   taskStop: (id) => inv('task-stop', id),
   taskRestart: (def) => inv('task-restart', def),
   mavenCommand: (opts) => inv('maven-command', opts),
+  buildFix: (op, opts) => inv('build-fix', { ...opts, op }), // main/buildfix.js
   taskStates: () => inv('task-states'),
   onTaskState: (cb) => { ipcRenderer.on('task-state', (_e, s) => cb(s)); },
   logsLines: (id, after) => inv('logs-lines', { id, after }),

@@ -20,6 +20,7 @@ import { rallyActions } from './rally.js';
 import { localHistoryActions } from './localhistory.js';
 import { branchActions } from './branches.js';
 import { reviewActions } from './review.js';
+import { buildFixActions } from './buildfix.js';
 import { fileActions } from './files.js';
 import { markdownActions } from './markdown.js';
 import { fileSearchActions } from './filesearch.js';
@@ -72,7 +73,7 @@ import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...reviewActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...reviewActions, ...buildFixActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
@@ -120,6 +121,7 @@ export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rall
 export { onGitlabInput, onGitlabChange, onGitlabKey } from './gitlab.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
 export { onReviewChange } from './review.js';
+export { onBuildFixChange } from './buildfix.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';

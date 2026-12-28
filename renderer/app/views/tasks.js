@@ -7,6 +7,7 @@ import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
+import { buildFixHtml } from './buildfix.js';
 import { logScanHtml } from './logscan.js';
 import { icon } from '../../shared/icons.js';
 import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RANK } from '../../shared/logview.js';
@@ -171,7 +172,7 @@ export function tasksPageHtml() {
       <select id="log-level">${['all', 'INFO', 'WARN', 'ERROR'].map((l) => `<option value="${l}" ${S.tasks.level === l ? 'selected' : ''}>${l === 'all' ? 'All levels' : l + '+'}</option>`).join('')}</select>
       <label class="hint"><input type="checkbox" id="log-follow" ${S.tasks.follow ? 'checked' : ''}/> Follow</label>
       <button class="btn-ghost small" data-action="log-clear">Clear</button></div>
-    <div id="log-view" class="log-view">${logEntriesHtml(logLines(sel.item.id), { filter: S.tasks.filter, minLevel: S.tasks.level })}</div>`;
+    <div id="log-view" class="log-view">${logEntriesHtml(logLines(sel.item.id), { filter: S.tasks.filter, minLevel: S.tasks.level })}</div>${sel.kind === 'task' ? buildFixHtml(sel.item.id, taskInfo(sel.item.id)) : ''}`;
   const popOut = sel ? `<button class="btn-ghost small" data-action="logs-pop-out" data-id="${esc(sel.item.id)}" title="Open these logs in their own window (one per task / source)">⧉ Pop out</button>` : '';
   return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">

@@ -24,10 +24,13 @@ export function reviewBarHtml(st) {
 }
 export const reviewFootHtml = (st) => (chatOn() && st.result?.files.length && !st.error ? `<div class="rv-foot">${lockHtml(reviewOf(st))}</div>` : '');
 
+const row = (type, sign, no, t) => `<div class="diff-row diff-${type}"><span class="diff-ln">${no}</span><span class="diff-sign">${sign}</span>${esc(t)}</div>`;
+// Lines from f.from on, and what Claude would put there: { from, before: [text], code: [text] }
+export const fixRowsHtml = (f) => `<div class="rv-fix gp-lines">${f.before.map((t, i) => row('del', '-', f.from + i, t)).join('')}${f.code.map((t, i) => row('add', '+', f.from + i, t)).join('')}</div>`;
 const LEVEL = { high: 'Will go wrong', medium: 'Can go wrong', low: 'Worth knowing' };
 function noteHtml(n, { where = false } = {}) {
-  const id = `data-id="${n.id}"`, f = n.fix, row = (type, sign, no, t) => `<div class="diff-row diff-${type}"><span class="diff-ln">${no}</span><span class="diff-sign">${sign}</span>${esc(t)}</div>`;
-  const fix = f && n.open ? `<div class="rv-fix gp-lines">${f.before.map((t, i) => row('del', '-', f.from + i, t)).join('')}${f.code.map((t, i) => row('add', '+', f.from + i, t)).join('')}</div>` : '';
+  const id = `data-id="${n.id}"`, f = n.fix;
+  const fix = f && n.open ? fixRowsHtml(f) : '';
   return `<section class="rv-note rv-${n.level}" data-note="${n.id}" tabindex="-1" aria-label="Claude's note: ${esc(n.title)}"><div><span class="rv-level">${LEVEL[n.level]}${where && n.line ? `, ${n.side === 'old' ? 'removed line' : 'line'} ${n.line}` : ''}</span> <b>${esc(n.title)}</b> ${esc(n.text)}</div>${fix}
     <div class="ai-row">${f ? btn('rv-fix', n.open ? 'Hide the fix' : 'Show a fix', '', { data: id }) : ''}${f && n.open ? btn('rv-copy', 'Copy the fix', 'Copy the new lines', { data: id }) : ''}${btn('rv-ask', 'Ask about this', 'Opens a topic in Claude chat', { data: id })}${btn('rv-dismiss', 'Dismiss', '', { data: id })}</div></section>`;
 }
@@ -48,15 +51,16 @@ export function noteCount(st, file) {
 }
 
 const HIDDEN = '[REDACTED]';
+// One thing Claude is given, with its tick. sub: how much of it; attr: the tick's data-…; off: it can't be changed
+export function sentBoxHtml({ title, sub, text, on, off = false, attr = '' }) {
+  const n = text.split(HIDDEN).length - 1, shown = esc(text).replaceAll(HIDDEN, '<span class="ai-hidden">hidden</span>');
+  return `<div class="ai-sent"><label><input type="checkbox" ${attr} ${on ? 'checked' : ''} ${off ? 'disabled' : ''}/><b>${esc(title)}</b><span class="grow"></span><span class="hint">${!on ? 'Left out' : n ? `${plural(n, 'value')} hidden` : 'Nothing hidden'}</span></label>
+      ${on ? `<details><summary class="hint">${esc(sub)}</summary><pre>${shown}</pre></details>` : ''}</div>`;
+}
 // What Claude is given, a file at a time
 export function reviewSentHtml(st) {
   const rv = reviewOf(st); if (rv.view !== 'sent' || !chatOn()) return '';
-  const shown = (t) => esc(t).replaceAll(HIDDEN, '<span class="ai-hidden">hidden</span>');
-  const box = (f) => {
-    const on = !rv.off.has(f.path), n = f.text.split(HIDDEN).length - 1;
-    return `<div class="ai-sent"><label><input type="checkbox" data-review-file="${esc(f.path)}" ${on ? 'checked' : ''} ${working(rv) ? 'disabled' : ''}/><b>${esc(f.path)}</b><span class="grow"></span><span class="hint">${!on ? 'Left out' : n ? `${plural(n, 'value')} hidden` : 'Nothing hidden'}</span></label>
-      ${on ? `<details><summary class="hint">${plural(f.lines, 'changed line')}, with some around them</summary><pre>${shown(f.text)}</pre></details>` : ''}</div>`;
-  };
+  const box = (f) => sentBoxHtml({ title: f.path, sub: `${plural(f.lines, 'changed line')}, with some around them`, text: f.text, on: !rv.off.has(f.path), off: working(rv), attr: `data-review-file="${esc(f.path)}"` });
   return `<div class="gp-scroll rv-sent" data-scroll="rv-sent"><h4>What Claude is sent</h4><p class="hint">The changed lines with ${plural(12, 'line')} around them, the files' names and the branches' names. Passwords, keys and tokens are taken out first. Untick a file to leave it out.</p>
     ${!rv.files ? `<p class="hint" role="status">${rv.problem ? esc(rv.problem.text) : 'Collecting…'}</p>` : rv.files.map(box).join('')}${rv.skipped.length ? `<p class="hint">Not sent: ${names(rv.skipped)}.</p>` : ''}</div>`;
 }
