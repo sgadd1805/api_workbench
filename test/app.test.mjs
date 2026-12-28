@@ -5,7 +5,7 @@ import { tokenize, parseCurl, toCurl } from '../renderer/app/curl.js';
 import { storeSetCookies, cookieHeader, typedCookies, putCookies } from '../renderer/shared/cookies.js';
 import { adoptCookies } from '../renderer/app/cookies.js';
 import { buildRequest, extractValues, b64utf8 } from '../renderer/app/http.js';
-import { normalizeDB, setRequestUrl, effectiveAuth, newReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../renderer/app/store.js';
+import { normalizeDB, setRequestUrl, effectiveAuth, newReq, AI_PROMPT_DEFAULTS, CHAT_DEFAULTS, LAYOUT_DEFAULTS } from '../renderer/app/store.js';
 import { assertionFailures } from '../renderer/app/assertions.js';
 
 test('tokenize: quoting rules', () => {
@@ -145,7 +145,7 @@ test('setRequestUrl: auto names follow the URL, custom names stay', () => {
 
 test('normalizeDB fills missing fields', () => {
   const db = normalizeDB({ projects: [{ id: 'p', requests: [{ id: 'r' }], folders: [{ id: 'f' }] }] });
-  assert.deepEqual(db.settings, { layout: LAYOUT_DEFAULTS, aiPrompt: AI_PROMPT_DEFAULTS, theme: 'dark', zoom: 1, audio: { device: '', baud: 100 } });
+  assert.deepEqual(db.settings, { layout: LAYOUT_DEFAULTS, chat: CHAT_DEFAULTS, aiPrompt: AI_PROMPT_DEFAULTS, theme: 'dark', zoom: 1, audio: { device: '', baud: 100 } });
   // The sidebar list that was chosen before there were sections stays open.
   assert.deepEqual(normalizeDB({ projects: [], settings: { sidebarMode: 'history' } }).settings.layout.sections, ['history']);
   // Saved prompt choices are kept; sections added later default to on.

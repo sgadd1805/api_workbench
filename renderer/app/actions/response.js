@@ -14,7 +14,6 @@ import { uid } from '../store.js';
 import { runsFor } from '../history.js';
 import { clearTimings } from '../timings.js';
 import { gitState } from '../git.js';
-import { cachedTokenValues } from '../tokens.js';
 import { notify } from '../../shared/notify.js';
 import { refreshViewers, stepMatch, bodyFileName } from '../views/viewer.js';
 
@@ -142,13 +141,6 @@ export const responseActions = {
     if (activeTab()?.response === res) renderResponsePanel();
   },
   'captured-gap'(d) { const tab = activeTab(); if (!tab) return; tab.capturedOpen = [...(tab.capturedOpen || []), d.gap]; renderResponsePanel(); },
-  async trace(d) {
-    const res = responseFor(d); if (!res) return;
-    notify('Gathering context for Claude…');
-    const context = await failureContext(res, d.slot == null ? S.req?.id : null);
-    const r = await window.electronAPI.claudeTrace({ requestData: res.requestData, responseData: res, context, secrets: cachedTokenValues() });
-    if (!r.ok) alert('Trace failed: ' + (r.error || ''));
-  },
 };
 
 // Server log lines for a response's correlation ids, cached on the response object.
@@ -164,9 +156,9 @@ export async function loadLogs(res, { force = false } = {}) {
   if (activeTab()?.response === res) renderResponsePanel();
 }
 
-// Everything known about an exchange, for "Why did this fail?" (main/claude.js tracePrompt). Sections
+// Everything known about an exchange, for the Claude chat (main/claude.js exchangeSections). Sections
 // turned off in Settings → Privacy (DB.settings.aiPrompt) aren't gathered at all.
-async function failureContext(res, reqId) {
+export async function failureContext(res, reqId) {
   const want = DB.settings.aiPrompt || {}, on = (k) => want[k] !== false;
   const loc = reqId && findReq(reqId);
   const ctx = { timing: res.timing || null, validation: res.validation || null, warnings: res.warnings || [] };

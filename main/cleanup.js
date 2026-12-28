@@ -29,6 +29,7 @@ function createCleanup({ dir, use }) {
     runs: { size: () => total(dir, ['job-runs', 'preflight-runs.json']), clear: () => use.runs.clearAll() },
     snapshots: { size: () => total(dir, ['db-snapshots']), clear: () => use.snapshots.clearAll(use.runs.snapshotsUsed()) },
     versions: { size: () => total(dir, ['local-history']), clear: () => use.versions().clear() },
+    chats: { size: () => listSize('chats.json'), clear: () => fs.promises.rm(path.join(dir, 'chats.json'), { force: true }) },
     recordings: { size: () => total(dir, ['recordings']), clear: () => use.recordings().clear() },
   };
   return {

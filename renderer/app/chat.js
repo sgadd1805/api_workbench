@@ -60,6 +60,15 @@ export function createConversation({ call, run, settings, secrets = () => [], ch
 
   return {
     chat,
+    // Takes a section of the context out of what goes along with every further question. Thinking is only valid in the conversation it was
+    // part of, so it goes too.
+    forget(title) {
+      const gone = new RegExp(`\\n?<section name="${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">\\n[\\s\\S]*?\\n</section>`, 'g');
+      const without = (content) => content.map((b) => (b.type === 'text' && b.text.startsWith('<context>') ? { ...b, text: b.text.replace(gone, '') } : b));
+      for (const m of chat.messages) m.content = m.role === 'user' ? without(m.content) : m.content.filter((b) => !/thinking/.test(b.type));
+      if (chat.pending) chat.pending = without(chat.pending);
+      save();
+    },
     // context: contextText() of what changed since the last question, or ''.
     async ask(text, context = '') {
       if (chat.busy || running(chat) || !text.trim()) return false;
@@ -91,10 +100,23 @@ export function contextText(sections, { titles = {}, instructions = '' } = {}) {
   const parts = sections.filter((s) => s.text).map((s) => `<section name="${titles[s.key] || s.key}">\n${inside(s.text)}\n</section>`);
   return [parts.length ? `<context>\n${parts.join('\n')}\n</context>` : '', instructions.trim() ? `The person's standing wishes for your answers: ${instructions.trim()}` : ''].filter(Boolean).join('\n\n');
 }
-// An answer without the next questions it suggests → { text, next: [at most 2] }
+// An answer without the lines that are shown elsewhere → { text, next: [at most 2 questions], notes: [[line number, text], at most 3] }
 export function answerParts(answer) {
-  const next = [], text = answer.split('\n').filter((l) => { const m = /^\s*>>\s+(.+)$/.exec(l); if (m) next.push(m[1].trim()); return !m; }).join('\n').trim();
-  return { text, next: next.slice(0, 2) };
+  const next = [], notes = [], text = answer.split('\n').filter((l) => {
+    const q = /^\s*>>\s+(.+)$/.exec(l), n = /^\s*@(\d{1,6})\s+(.+)$/.exec(l);
+    if (q) next.push(q[1].trim()); if (n) notes.push([+n[1], n[2].trim()]); return !q && !n;
+  }).join('\n').trim();
+  return { text, next: next.slice(0, 2), notes: notes.slice(0, 3) };
+}
+const CITED = /\[lines? (\d+)(?:\s*[-–]\s*(\d+))?\]/g;
+// Which lines the answers speak of → Map(line number → note, or '' for one that is only referred to)
+export function markedLines(chat) {
+  const out = new Map();
+  for (const x of chat.items) if (x.who === 'claude') {
+    for (const [, a, b] of x.text.matchAll(CITED)) for (let n = +a; n <= Math.min(+(b || a), +a + MOST); n++) if (!out.get(n)) out.set(n, '');
+    for (const [n, t] of answerParts(x.text).notes) out.set(n, t);
+  }
+  return out;
 }
 
 // ---- what Claude may ask for
@@ -143,16 +165,19 @@ export function logResult({ where, text, minutes, lines, first, more = false, no
   const shown = []; let chars = 0;
   for (const [at, t] of lines.slice(-MOST).reverse()) { const l = `${at == null ? '' : `${clock(at)} `}${t.replace(/\s*\n\s*/g, ' ⏎ ')}`; if ((chars += l.length) > MOST_CHARS && shown.length) break; shown.unshift(l.slice(0, 4000)); }
   const count = `${lines.length}${more ? ' or more' : ''} line${lines.length === 1 && !more ? '' : 's'}`;
-  return { count, next: first + shown.length, text: [`${count} in ${where}${text ? ` with "${text}"` : ''}, last ${minutes} minutes.`, ...(counts ? [`How many from each time on: ${counts}`] : []),
+  return { count, shown: shown.length, next: first + shown.length, text: [`${count} in ${where}${text ? ` with "${text}"` : ''}, last ${minutes} minutes.`, ...(counts ? [`How many from each time on: ${counts}`] : []),
     ...(shown.length < lines.length ? [`Only the latest ${shown.length} are shown.`] : []), ...shown.map((l, i) => `${first + i}| ${l}`)].join('\n') };
 }
-const numbered = (chat) => chat.messages.filter((m) => m.role === 'user').flatMap((m) => m.content.filter((b) => b.type === 'tool_result').map((b) => String(b.content)));
+// Lines of a server log from the context → the same, numbered. Headings ('# name') aren't lines.
+export function numberLines(text, first) { let n = first; const out = text.split('\n').map((l) => (l.startsWith('# ') || !l.trim() ? l : `${n++}| ${l}`)); return { text: out.join('\n'), next: n }; }
+// What holds numbered lines: results, and the context (never what the person typed).
+const numbered = (chat) => chat.messages.filter((m) => m.role === 'user').flatMap((m) => m.content.flatMap((b) => (b.type === 'tool_result' ? [String(b.content)] : b.type === 'text' && b.text.startsWith('<context>') ? [b.text] : [])));
 export const nextLine = (chat) => 1 + Math.max(0, ...numbered(chat).flatMap((t) => [...t.matchAll(/^(\d+)\| /gm)].map((m) => +m[1])));
 // The lines a citation means, as they were given to Claude → { where, lines: [text] } | null
 export function citedLines(chat, from, to = from) {
   for (const t of numbered(chat)) {
     const lines = [...t.matchAll(/^(\d+)\| (.*)$/gm)].filter((m) => +m[1] >= from && +m[1] <= to).map((m) => m[2]);
-    if (lines.length) return { where: / in (\S+?)(?: with "|, last )/.exec(t)?.[1] || '', lines };
+    if (lines.length) return { where: /^\d+(?: or more)? lines? in (.+?)(?: with "|, last )/m.exec(t)?.[1] || '', lines };
   }
   return null;
 }

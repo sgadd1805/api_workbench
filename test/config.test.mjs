@@ -103,7 +103,7 @@ test('apply covers every feature: token sources, log watch, actuator, network, s
   assert.deepEqual(res.accounts, [{ label: 'Admin', user: 'admin@example.com', env: 'local' }]);
   assert.equal(res.settings, true);
   assert.deepEqual([DB.settings.layout.sideOpen, DB.settings.otel.autoStart, DB.settings.aiPrompt.commitAuthors, DB.settings.aiPrompt.logs], [true, true, false, true]);
-  assert.equal(DB.settings.ai, undefined, 'AI assistance is never switched on by a file');
+  assert.equal(DB.settings.chat.on, false, 'Claude chat is never switched on by a file');
 });
 
 test('apply warnings: unknown token source, snapshot ignore without a body, passphrase never applied', () => {

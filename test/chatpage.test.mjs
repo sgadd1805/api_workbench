@@ -1,7 +1,7 @@
 // The Claude chat's conversation, without its looks (renderer/app/chat.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createConversation, newChat, waiting, contextText, answerParts, badInput, requestFor, responseResult, logResult, nextLine, citedLines } from '../renderer/app/chat.js';
+import { createConversation, newChat, waiting, contextText, answerParts, badInput, requestFor, responseResult, logResult, nextLine, citedLines, numberLines, markedLines } from '../renderer/app/chat.js';
 import { normalizeProject, normalizeRequest } from '../renderer/app/store.js';
 import { buildRequest } from '../renderer/app/http.js';
 
@@ -65,7 +65,17 @@ test('context can\'t be closed from inside', () => {
   assert.equal(t.match(/<\/context>/g).length, 1); assert.equal(t.match(/<section /g).length, 1); assert.match(t, /name="Server log"/); assert.match(t, /Be short$/);
   assert.equal(contextText([]), '');
 });
-test('next questions are taken out of the answer', () => assert.deepEqual(answerParts('Because.\n>> Is it up?\n>> Since when?\n>> Third'), { text: 'Because.', next: ['Is it up?', 'Since when?'] }));
+test('next questions are taken out of the answer', () => {
+  const answer = 'Because [lines 3-4].\n@4 It broke here\n>> Is it up?\n>> Since when?\n>> Third';
+  assert.deepEqual(answerParts(answer), { text: 'Because [lines 3-4].', next: ['Is it up?', 'Since when?'], notes: [[4, 'It broke here']] });
+  assert.deepEqual([...markedLines({ items: [{ who: 'claude', text: answer }, { who: 'you', text: '[line 9]' }] })], [[3, ''], [4, 'It broke here']]);
+});
+test('a server log in the context is numbered, and typed text isn\'t taken for it', () => {
+  const chat = newChat(), { text, next } = numberLines('# orders\nfirst\nsecond\n# payments\nthird', 1);
+  assert.equal(text, '# orders\n1| first\n2| second\n# payments\n3| third'); assert.equal(next, 4);
+  chat.messages.push({ role: 'user', content: [{ type: 'text', text: contextText([{ key: 'logs', text }]) }, { type: 'text', text: '99| hello' }] });
+  assert.equal(nextLine(chat), 4); assert.deepEqual(citedLines(chat, 2, 3).lines, ['second', 'third']);
+});
 
 test('what a tool may be asked', () => {
   const ok = { method: 'GET', url: 'https://a.test/x' };

@@ -40,6 +40,7 @@ import { timelineActions } from './timeline.js';
 import { fakesActions } from './fakes.js';
 import { awsActions } from './aws.js';
 import { cloudwatchActions } from './cloudwatch.js';
+import { chatActions } from './chat.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
 import { proxyActions } from './proxy.js';
@@ -71,7 +72,7 @@ export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...cookieActions,
+  ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -119,7 +120,8 @@ export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js'
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';
-export { applyAppearance, applyAiSetting, wireLayoutDrag, onSettingsInput, onSettingsChange, openSide, sendToTool, showShortcuts } from './layout.js';
+export { applyAiSetting, initChat, onChatInput, onChatChange, onChatKey } from './chat.js';
+export { applyAppearance, wireLayoutDrag, onSettingsInput, onSettingsChange, openSide, sendToTool, showShortcuts } from './layout.js';
 export { onRowInput } from './rows.js';
 export { pickSlot, onCompareChange } from './compare.js';
 export { onViewerInput, onSnapshotInput } from './response.js';

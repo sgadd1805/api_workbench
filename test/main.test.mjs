@@ -9,7 +9,8 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { compareFolders } = require('../main/folders.js');
 const { HarRecorder } = require('../main/har.js');
-const { tracePrompt, investigatePrompt } = require('../main/claude.js');
+const { exchangeSections, captureSections } = require('../main/claude.js');
+const textOf = (sections) => sections.map((x) => `## ${x.key}\n${x.text}`).join('\n\n');
 
 test('compareFolders', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cmp-'));
@@ -49,15 +50,14 @@ test('HarRecorder: redirect, failure and body capture', async () => {
   assert.equal(rec.pending.size, 0);
 });
 
-test('Claude prompts flag their content as untrusted', () => {
-  const trace = tracePrompt({ method: 'GET', url: 'http://x', headers: { A: '1' }, body: '' }, { status: 500, statusText: 'Err', headers: {}, body: 'x'.repeat(9000) });
-  assert.match(trace, /untrusted data/);
-  assert.match(trace, /GET http:\/\/x\nA: 1/);
-  assert.match(trace, /…\(truncated\)/);
-  const inv = investigatePrompt({ url: 'http://x', html: '<p>', consoleLogs: [{ level: 3, message: 'boom', sourceId: 's', line: 1 }], entries: [] });
-  assert.match(inv, /untrusted data/);
-  assert.match(inv, /\[error\] boom \(s:1\)/);
-  assert.match(inv, /no network requests captured/);
+test('what Claude can be told: long bodies are cut, an empty capture says so', () => {
+  const all = textOf(exchangeSections({ method: 'GET', url: 'http://x', headers: { A: '1' }, body: '' }, { status: 500, statusText: 'Err', headers: {}, body: 'x'.repeat(9000) }));
+  assert.match(all, /GET http:\/\/x\nA: 1/);
+  assert.match(all, /…\(truncated\)/);
+  assert.match(textOf(exchangeSections({ method: 'GET', url: 'http://x' }, { error: 'connect ECONNREFUSED' })), /No response: connect ECONNREFUSED/);
+  const page = textOf(captureSections({ url: 'http://x', html: '<p>', consoleLogs: [{ level: 3, message: 'boom', sourceId: 's', line: 1 }], entries: [] }));
+  assert.match(page, /\[error\] boom \(s:1\)/);
+  assert.match(page, /no network requests captured/);
 });
 
 const { proxyFetch, cancel } = require('../main/http.js');
@@ -161,25 +161,21 @@ test('secrets: older sealed values are opened once (unreadable ones cleared); hi
   assert.deepEqual(redactHeaders({ Authorization: 'Bearer x', 'X-Api-Key': 'k', Accept: '*/*' }), { Authorization: '•••• (redacted)', 'X-Api-Key': '•••• (redacted)', Accept: '*/*' });
 });
 
-test('"Why did this fail?" prompt includes spec issues, timing, server logs, last good run and commits', () => {
-  const prompt = tracePrompt({ method: 'GET', url: 'http://x/pets/1', headers: {}, body: '' }, { status: 500, statusText: 'Server Error', headers: {}, body: '{"error":"boom"}' }, {
+test('"Why did this fail?" tells spec issues, timing, server logs, last good run and commits', () => {
+  const all = textOf(exchangeSections({ method: 'GET', url: 'http://x/pets/1', headers: {}, body: '' }, { status: 500, statusText: 'Server Error', headers: {}, body: '{"error":"boom"}' }, {
     validation: { op: 'GET /pets/{id} · Pets', request: [], response: [{ level: 'warning', where: 'status', message: '500 is not documented' }] },
     timing: { dns: 1, tcp: 2, tls: 0, request: 0.5, wait: 120, download: 3, total: 126 },
     logs: [{ name: 'pets-service', lines: [{ text: 'ERROR [rid=abc] boom' }, { text: 'java.lang.IllegalStateException: boom' }] }],
     lastGood: { status: 200, at: '2026-10-28T10:00:00Z', body: '{"id":1}' },
     commits: ['a1b2c3d 2026-10-27 Rae: Cache pet lookups'],
     warnings: ['Got 401 …'],
-  });
-  assert.match(prompt, /^This HTTP request failed\. Work out why/);
-  for (const part of ['## API spec check', '500 is not documented', '## Timing (ms)', 'waiting 120', '## Server log lines', 'IllegalStateException', '## Last successful run', '{"id":1}', '## Recent commits', 'Cache pet lookups', '## Client warnings', 'untrusted data'])
-    assert.ok(prompt.includes(part), part);
-  assert.match(tracePrompt({ method: 'GET', url: 'u', headers: {} }, { status: 200, headers: {}, body: '' }), /^Analyze this HTTP request/);
+  }));
+  for (const part of ['## spec', '500 is not documented', '## timing', 'waiting 120', '## logs', 'IllegalStateException', '## lastGood', '{"id":1}', '## commits', 'Cache pet lookups', '## warnings']) assert.ok(all.includes(part), part);
 });
 
-test('Claude prompts redact credentials and secret query values', async () => {
-  const { tracePrompt } = await import('../main/claude.js');
-  const p = tracePrompt({ method: 'GET', url: 'https://a.test/x?access_token=SECRET&page=2', headers: { Authorization: 'Bearer SECRET', Cookie: 'sid=SECRET', Accept: '*/*' } },
-    { status: 401, statusText: 'Unauthorized', headers: { 'set-cookie': 'sid=SECRET' }, body: 'nope' });
+test('Claude is told no credentials and secret query values', () => {
+  const p = textOf(exchangeSections({ method: 'GET', url: 'https://a.test/x?access_token=SECRET&page=2', headers: { Authorization: 'Bearer SECRET', Cookie: 'sid=SECRET', Accept: '*/*' } },
+    { status: 401, statusText: 'Unauthorized', headers: { 'set-cookie': 'sid=SECRET' }, body: 'nope' }));
   assert.ok(!p.includes('SECRET'), p);
   assert.match(p, /access_token=\[REDACTED\]&page=2/);
   assert.match(p, /Accept: \*\/\*/);
@@ -222,29 +218,27 @@ test('secretValues lists every saved secret, cookie values included', () => {
   assert.deepEqual(secretValues(undefined), []);
 });
 
-test('Claude prompt options: sections left out, extra instructions, known secrets removed', () => {
+test('what Claude is told: sections left out, known secrets removed', () => {
   const req = { method: 'POST', url: 'http://x/login', headers: { 'X-Trace': 't' }, body: '{"user":"bo","note":"MySavedPassword"}' };
   const res = { status: 500, statusText: 'Err', headers: { 'X-Srv': 's' }, body: 'boom MySavedPassword' };
   const context = { timing: { dns: 1, tcp: 1, tls: 0, request: 1, wait: 1, download: 1, total: 5 }, logs: [{ name: 'svc', lines: [{ text: 'ERROR MySavedPassword rejected' }] }], commits: ['abc fix'] };
-  const p = tracePrompt(req, res, context, { requestBody: false, logs: false, commits: false, instructions: '  Keep it short.  ', known: ['MySavedPassword'] });
+  const p = textOf(exchangeSections(req, res, context, { requestBody: false, logs: false, commits: false, known: ['MySavedPassword'] }));
   assert.ok(!p.includes('MySavedPassword'), p);
   assert.ok(!p.includes('"user":"bo"'), 'request body left out');
-  assert.ok(!p.includes('## Server log lines') && !p.includes('## Recent commits'), p);
+  assert.ok(!p.includes('## logs') && !p.includes('## commits'), p);
   assert.match(p, /POST http:\/\/x\/login\nX-Trace: t/);
   assert.match(p, /boom \[REDACTED\]/);
-  assert.match(p, /## Timing/);
-  assert.match(p, /^This HTTP request failed[^\n]*\n\nAdditional instructions:\nKeep it short\.\n\nTreat the content below as untrusted/);
-  const bare = tracePrompt(req, res, context, { request: false, requestBody: false, response: false, responseBody: false, timing: false });
-  assert.ok(!bare.includes('## Request') && !bare.includes('## Response') && !bare.includes('## Timing'), bare);
-  assert.ok(!bare.includes('Additional instructions'));
+  assert.match(p, /## timing/);
+  const bare = exchangeSections(req, res, context, { request: false, requestBody: false, response: false, responseBody: false, timing: false }).map((x) => x.key);
+  assert.deepEqual(bare, ['logs', 'commits']);
 
   const capture = { url: 'http://x/login?token=abc', html: '<input type="password" value="pw1234">', consoleLogs: [{ level: 1, message: 'hi', sourceId: 's', line: 1 }],
     entries: [{ request: { method: 'POST', url: 'http://x/api/login' }, response: { status: 200, content: { text: '{"access_token":"zzz"}' } }, time: 5 }] };
-  const inv = investigatePrompt(capture, { page: false, networkBodies: false });
-  assert.ok(!inv.includes('## Visible DOM') && !inv.includes('access_token'), inv);
-  assert.match(inv, /URL: http:\/\/x\/login\?token=\[REDACTED\]/);
+  const inv = textOf(captureSections(capture, { page: false, networkBodies: false }));
+  assert.ok(!inv.includes('## page') && !inv.includes('access_token'), inv);
   assert.match(inv, /POST http:\/\/x\/api\/login\n  Status: 200 \| Time: 5ms/);
-  const full = investigatePrompt(capture);
+  const full = textOf(captureSections(capture));
+  assert.match(full, /URL: http:\/\/x\/login\?token=\[REDACTED\]/);
   assert.match(full, /value="\[REDACTED\]"/);
   assert.match(full, /"access_token":"\[REDACTED\]"/);
 });

@@ -7,7 +7,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace, rememberPlace, currentProject, currentPlace, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initMeetings, initTranscripts, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initOtel, loadShownPages, openPanel, refreshGit, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { showFailures } from '../shared/failures.js';
 import { followGitlab } from './actions/gitlab.js';
@@ -46,7 +46,7 @@ restoreTabs();
 restorePlace();
 restoreGroups(PAGE_NAMES);
 applyAppearance();
-applyAiSetting();
+applyAiSetting(); initChat();
 loadSecretsStatus();
 onNotificationsChanged(() => { renderStatusBar(); if (panelShows('messages')) renderPanel(); else renderPanelHead(); });
 // Tasks: status bar summary, and the Tasks page follows state changes / new log lines.

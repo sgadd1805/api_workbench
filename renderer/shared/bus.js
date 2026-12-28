@@ -3,6 +3,7 @@
 //   'import-capture'      toolbar → app: turn captured traffic into requests
 //   'open-capture'        toolbar → app: open one captured call (its index) as a request, with its response
 //   'capture-flow'        toolbar → app: save the chosen calls ([index]) as a flow with linked values
+//   'investigate'         toolbar → app: ask Claude about the login window's page and traffic
 //   'import-har'          app → toolbar: add a HAR file's calls to the Network list (Import menu, ⌘K)
 //   'open-accounts'       toolbar → app: show the accounts page
 //   'accounts-changed'    app → toolbar: re-render the Creds buttons

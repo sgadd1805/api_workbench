@@ -29,7 +29,7 @@ export function cachedToken(sourceId, p, now = Date.now()) {
   const hit = cache.get(keyFor(sourceId, p));
   return hit && (!hit.expiresAt || hit.expiresAt - EXPIRY_MARGIN_MS > now) ? hit : null;
 }
-// Every cached token (and refresh token), so "Ask Claude" can remove them from its prompt (main/claude.js).
+// Every cached token (and refresh token), so that they can be removed from what Claude is sent (main/claude.js knownSecrets).
 export const cachedTokenValues = () => [...cache.values()].flatMap((e) => [e.token, e.refreshToken]).filter((t) => typeof t === 'string' && t);
 export const forgetTokens = (sourceId) => {
   const mine = (k) => !sourceId || k.startsWith(sourceId + '|');
