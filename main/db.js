@@ -8,11 +8,13 @@
 //   3. starts BEGIN … READ ONLY and runs a query of its own first: Postgres then refuses SET TRANSACTION READ WRITE;
 //   4. sends each query with the extended protocol (pg-cursor), which refuses "COMMIT; UPDATE …" in one text;
 //   5. refuses a query that calls a function able to act outside the transaction (checkFunctions: dblink_exec,
-//      pg_terminate_backend, lo_export …), which Postgres itself allows in a read-only one;
+//      pg_terminate_backend, lo_export …), which Postgres itself allows in a read-only one, or one that can't be checked
+//      for that, because it puts its SQL together as it runs (EXECUTE) or is in another language;
 //   6. makes read-only the session's default too, so that even a transaction that got committed is followed by read-only ones;
 //   7. ends with ROLLBACK.
-// 3 is what Postgres enforces, whatever the SQL. 5 goes by the names in the query, its plan and the functions it calls, so
-// a function built to hide a call could get past it: a login with read-only rights is still the strongest guard.
+// 3 is what Postgres enforces, whatever the SQL. 5 goes by the names in the query, its plan and the functions it calls. It
+// doesn't see a function behind an operator, a cast or an aggregate that someone added to the database: a login with
+// read-only rights is still the strongest guard.
 // identity.canWrite tells the page when the login has more.
 //
 // Connection: { id, name, host, port, database, schema, user, password, passwordCommand, tls: 'verify' | 'no-verify' | 'off', caFile, cwd }
@@ -114,7 +116,8 @@ const HARMLESS = new RegExp(`^(${['random', 'random_normal', 'array_sample', 'ar
 const HARMLESS_ADDED = /^(gen_random_bytes|gen_random_uuid|gen_salt|uuid_generate_\w+|pg_stat_statements(_info)?)$/; // from extensions
 const FUNCTIONS = `SELECT p.proname, (l.lanname IN ('c', 'internal') OR NOT l.lanpltrusted) AND p.provolatile = 'v',
     CASE WHEN l.lanname IN ('sql', 'plpgsql') AND coalesce(to_jsonb(p)->>'prokind', 'f') IN ('f', 'w') THEN pg_get_functiondef(p.oid) END,
-    p.pronamespace = 'pg_catalog'::regnamespace
+    p.pronamespace = 'pg_catalog'::regnamespace,
+    l.lanname NOT IN ('c', 'internal', 'sql', 'plpgsql') OR (l.lanname = 'plpgsql' AND p.prosrc ~* '\\mexecute\\M')
   FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang WHERE p.proname = ANY($1)`;
 // Anything written like a call, also inside text and comments: SQL can be passed on as text.
 const calledIn = (text) => [...String(text).matchAll(/"((?:""|[^"])+)"\s*\(|([A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*)\s*\(/g)].map((m) => (m[1] ? m[1].replace(/""/g, '"') : m[2].toLowerCase()));
@@ -128,6 +131,8 @@ async function checkFunctions(client, text, values, seen) {
       const { rows } = await read(client, FUNCTIONS, [names], Infinity);
       const bad = rows.find(([name, outside, , builtIn]) => outside === 't' && !(builtIn === 't' ? HARMLESS : HARMLESS_ADDED).test(name));
       if (bad) throw new Error(`Not run: ${bad[0]}() can act outside the read-only transaction`);
+      const unchecked = rows.find((row) => row[4] === 't');
+      if (unchecked) throw new Error(`Not run: ${unchecked[0]}() can't be checked for changes to data, because it puts its SQL together as it runs or isn't written in SQL`);
       for (const n of names) seen.add(n);
       names = rows.flatMap(([, , body]) => (body ? calledIn(body) : [])); // functions it calls in turn
     }
