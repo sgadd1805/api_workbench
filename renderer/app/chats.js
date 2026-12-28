@@ -32,7 +32,7 @@ export const logsKey = (placeId, group) => `logs:${placeId}:${group}`;
 // The Claude page: which chat is open, the earlier ones, and the setup. sessions: Claude Code's, as main/sessions.js lists them (null: not
 // read yet); past: the one that is open instead of a chat, { id, project, title, …, items, earlier } (items null: being read);
 // find: what their list is narrowed to; every: more than the latest are shown.
-export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false, sessions: null, sessionsError: '', past: null, find: '', every: false };
+export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false, sessions: null, sessionsError: '', past: null, find: '', every: false, filled: null };
 
 // The topics: every chat under the project it belongs to, latest first → [{ id: project id or '', name, folded, topics: [{ id, title, at, open }] }].
 // One whose project was deleted, or that never had one, is under "No project".

@@ -2,12 +2,13 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-const sent = []; let answers = [], logs = { ok: true, lines: [], next: '' }, asked = [], saved = [];
+const sent = []; let answers = [], logs = { ok: true, lines: [], next: '' }, asked = [], saved = [], code = null;
 const api = {
   claudeSections: async ({ responseData }) => ({ ok: true, sections: [{ key: 'request', text: 'GET http://x.test/orders' }, { key: 'response', text: `HTTP ${responseData.status}` }, { key: 'logs', text: '# orders\nstarted\nERROR timed out after 10000 ms' }] }),
   claudeChat: async (op, args) => {
     if (op === 'clean') return { ok: true, texts: args.texts.map((t) => t.replaceAll('hunter2', '[REDACTED]')) };
     if (op === 'send') { sent.push(structuredClone(args)); const next = answers.shift(); return next.error ? { ok: false, ...next } : { ok: true, message: next, sent: args.messages.at(-1) }; }
+    if (op === 'claudeCode') return code;
     return { ok: true, chats: saved, models: [] };
   },
   aws: async (op, args) => { asked.push([op, args]); return op === 'events' ? logs : { ok: true }; },
@@ -109,4 +110,14 @@ test('topics: each chat belongs to a project, can be renamed and moved, and outl
   chatActions['chat-fold']({ place: other.id }); assert.doesNotMatch(topicsHtml(), /Time outs/); chatActions['chat-fold']({ place: other.id });
   chatActions['chat-move']({ chat: now().id }, { x: 0, y: 0 }); S.menu.items.find((i) => i.label === 'Shop').run(); assert.equal(now().placeId, p.id); assert.equal(names()[0][1].length, 2);
   deleteProject(p.id); assert.deepEqual(names().at(-1)[1].sort(), ['From before', 'Time outs', 'Why did this fail?']);
+});
+
+test('the setup is filled in from Claude Code\'s settings, and has to be checked and turned on again', async () => {
+  const c = DB.settings.chat, { claudePageHtml } = await import('../renderer/app/views/chat.js'), { claudePage } = await import('../renderer/app/chats.js'), before = sent.length;
+  Object.assign(c, { on: true, profile: 'old', region: 'us-east-1', address: '', model: 'claude-sonnet-5' }); await chatActions['chat-setup']();
+  code = { ok: true, file: '/home/me/.claude/settings.json', values: { profile: 'dev<b>', region: 'eu-west-1', address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }, left: ['Its model isn\'t one.'] }; await chatActions['chat-fill']();
+  assert.deepEqual([c.on, c.profile, c.region, c.model, claudePage.steps], [false, 'dev<b>', 'eu-west-1', 'claude-sonnet-5', null]);
+  const html = claudePageHtml(); assert.match(html, /Filled in the AWS profile, region and private address/); assert.match(html, /\.claude\/settings\.json, which stays as it is/); assert.match(html, /Its model isn&#39;t one|Its model isn't one/); assert.doesNotMatch(html, /dev<b>|Turn on chat</);
+  c.on = true; await chatActions['chat-fill'](); assert.equal(c.on, true, 'nothing changed, so it stays on');
+  code = { ok: false, error: 'There is no /home/me/.claude/settings.json' }; await chatActions['chat-fill'](); assert.match(claudePageHtml(), /There is no \/home\/me/); assert.equal(sent.length, before);
 });

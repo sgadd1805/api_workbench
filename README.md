@@ -293,6 +293,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   - the **private Bedrock address** from your AWS team: an interface endpoint (AWS PrivateLink) for Bedrock, such as
     `https://vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com`, that your office network or VPN leads to;
   - the **model**, then **Check the connection** and **Turn on chat**.
+- **Claude Code on Bedrock already?** *Fill in from Claude Code's settings* takes the AWS profile, region, private address and model from
+  `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`). Look at them, then check the connection as above. Keys and tokens in that file are not taken
+  over, the file isn't changed, and a company gateway's address can't be used.
 - **Never over the public internet:** before each question the app looks the address up, and sends nothing unless it is on a private
   network. With the VPN off it says so, and there is no other route it falls back on.
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
