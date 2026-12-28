@@ -14,6 +14,7 @@ import { showView } from './panel.js';
 import { startItem, stopItem } from './logwindows.js';
 import { openPreflightFor } from './database.js';
 import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
+import { pickMavenSettings } from './maven.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
 
 const p = () => currentPlace();
@@ -69,6 +70,11 @@ export const taskActions = {
       sel.item.command = f.command; if (sel.item.name === 'New task') sel.item.name = f.name;
       saveDB(); renderPage('tasks');
     } })), el);
+  },
+  async 'task-maven-browse'() {
+    const sel = selected(); if (sel?.kind !== 'task') return;
+    const path = await pickMavenSettings();
+    if (path) { sel.item.mavenSettings = path; S.tasks.editing = true; saveDB(); renderPage('tasks'); }
   },
   'task-start'() { const sel = selected(); if (sel?.kind === 'task') startTask(sel.item); },
   async 'task-stop'() { const sel = selected(); if (sel?.kind === 'task') { await api.taskStop(sel.item.id); renderPage('tasks'); } },

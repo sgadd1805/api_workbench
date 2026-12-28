@@ -17,6 +17,7 @@ import { openReq, withRequestProject } from './core.js';
 import { openPanel } from './panel.js';
 import { openFile } from './files.js';
 import { readDoc, requestOf, copyCurl, askAddress, showOperation } from './swagger.js';
+import { mavenActions } from './maven.js';
 import { runQuery } from './database.js';
 
 const C = S.commands, api = window.electronAPI;
@@ -173,6 +174,7 @@ export const commandActions = {
     openMenu([...(C.tab === 'endpoints' ? [{ label: 'Add an endpoint…', run: () => form(null) }, { sep: true }] : []),
       ...(C.tab === 'swagger' ? [{ label: 'Read from an address…', run: askDocs }, ...(p.docsUrl ? [{ label: 'Forget the address', hint: p.docsUrl, run: () => { delete p.docsUrl; saveDB(); renderCommandList(); } }] : []), { sep: true }] : []),
       ...(p.id === GENERAL ? [{ label: p.codeFolder ? 'Choose another folder…' : 'Choose a folder…', hint: p.codeFolder, run: chooseFolder }, ...(p.codeFolder ? [{ label: 'Forget the folder', run: () => { p.codeFolder = ''; saveDB(); renderAll(); loadCommands(); } }] : []), { sep: true }] : []),
+      ...(C.tab === 'commands' ? [{ label: 'Maven settings.xml…', hint: DB.settings.mavenSettings || 'Maven\'s own', run: mavenActions['maven-browse'] }, ...(DB.settings.mavenSettings ? [{ label: 'Use Maven\'s own settings.xml', run: mavenActions['maven-clear'] }] : []), { sep: true }] : []),
       { label: 'Look again', run: () => loadCommands() }, { label: 'Open all groups', disabled: !groups.length, run: () => { for (const k of groups) C.unfolded.add(k); for (const f of files) C.shut.delete(f); renderCommandList(); } },
       { label: 'Close all groups', disabled: !groups.some((k) => C.unfolded.has(k)), run: () => { for (const k of groups) C.unfolded.delete(k); renderCommandList(); } }, { sep: true },
       { label: `${DB.settings.commandsAll ? '✓ ' : ''}Show every project in this app`, run: showAll }], el);

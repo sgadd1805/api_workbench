@@ -360,7 +360,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (!tc.name) continue;
     let t = p.tasks.find((x) => x.name === tc.name);
     if (!t) { t = newTask({ name: tc.name }); p.tasks.push(t); count('tasks'); }
-    for (const k of ['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl']) if (tc[k] !== undefined) t[k] = tc[k];
+    for (const k of ['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl']) if (tc[k] !== undefined) t[k] = tc[k];
     if (tc.waitForReady !== undefined) t.waitForReady = !!tc.waitForReady;
     if (tc.preflight !== undefined) {
       const check = p.preflights.find((x) => x.name === tc.preflight);
@@ -442,7 +442,7 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
   for (const tc of cfg.tasks || []) {
     if (!tc.name) continue;
     const t = p?.tasks.find((x) => x.name === tc.name);
-    for (const k of ['command', 'cwd', 'javaHome', 'jvmOpts']) diff('Task', tc.name, k, t?.[k], tc[k]);
+    for (const k of ['command', 'cwd', 'javaHome', 'jvmOpts', 'mavenSettings']) diff('Task', tc.name, k, t?.[k], tc[k]);
     if (tc.env) diff('Task', tc.name, 'env', envText(t?.env), envText(rows(tc.env)));
   }
   // Where a connection goes and what prints its password; and anything that decides whether a guarded task may start.
@@ -654,7 +654,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);

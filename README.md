@@ -373,6 +373,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Tasks & logs** (its icon in the left bar, or **Tools → Tasks & logs** there): start local services
   (Maven / Gradle / `java -jar` detected) with profile, JVM options and environment variables.
+  - **Maven's settings.xml:** point to one in **Settings → Maven**, and every `mvn` / `./mvnw` in a task or in Project commands runs with it
+    (`-s`), with or without a project. A task can name another. A command with its own `-s` keeps it, and Maven run by a script is not changed.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and

@@ -1,7 +1,7 @@
 // Tasks page: local services under test and log sources, with a live log view. Also the log-line
 // renderer used by the response's Logs tab.
 import { $, esc } from '../../shared/html.js';
-import { S, currentPlace, GENERAL, viewOpen } from '../store.js';
+import { DB, S, currentPlace, GENERAL, viewOpen } from '../store.js';
 import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
 import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
@@ -42,6 +42,8 @@ function taskEditor(t) {
     ${field('profile', 'Spring profile', 'e.g. local → SPRING_PROFILES_ACTIVE')}
     ${field('jvmOpts', 'JVM options', '-Xmx1g -Dserver.port=8081 → JAVA_TOOL_OPTIONS')}
     ${field('javaHome', 'JAVA_HOME', 'JDK folder (empty = the one on PATH)')}
+    <div class="spec-row"><label class="hint net-label" for="task-mavenSettings">Maven settings</label><input type="text" id="task-mavenSettings" value="${esc(t.mavenSettings)}" placeholder="${esc(`settings.xml (empty = ${DB.settings.mavenSettings || 'Maven\'s own'})`)}" spellcheck="false" class="grow"/>
+      <button class="btn-ghost small" data-action="task-maven-browse">Browse…</button></div>
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     ${currentPlace().id === GENERAL ? '' : `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>`}

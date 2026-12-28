@@ -3,7 +3,8 @@
 // a built jar, or any command), with JDK, profile, JVM options and env vars; detect when they're
 // ready (a log line, or a health URL answering); their output goes to main/logs.js.
 //
-// Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass }
+// Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass,
+//   mavenSettings: the settings.xml its Maven calls run with (main/maven.js) }
 // With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
 // snapshots (the id of a set) is chosen; recording carries what those need.
 // preflight: the id of a check that must pass first; pass: { runId, confirm } from it (main/preflight.js).
@@ -17,6 +18,7 @@ const { shellCommand, listShells } = require('./terminal');
 const { broadcast } = require('./windows');
 const preflight = require('./preflight');
 const runs = require('./runs');
+const maven = require('./maven');
 const db = require('./db');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
@@ -66,18 +68,25 @@ function childEnv(def) {
 
 const PORT_LOG = /(?:Tomcat|Netty|Jetty|Undertow)[^\n]*?started on port[s]?[^\d]*(\d{2,5})|port\(s\)?:?\s*(\d{2,5})/i;
 
+// The command as it runs, → { shell, command } or { error }
+function commandOf(def) {
+  const shell = def.shell || listShells()[0]?.id;
+  try { return { shell, command: maven.withSettings(def.command || '', { settings: def.mavenSettings, shell, cwd: def.cwd }) }; } catch (err) { return { error: err.message }; }
+}
+
 // run: the recorded run it belongs to (launch below).
 function start(def, allowed = null, run = null) {
   if (running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
   const cwd = def.cwd || os.homedir();
   if (!fs.existsSync(cwd)) return { ok: false, error: `Folder not found: ${cwd}` };
+  const { shell, command, error } = commandOf(def);
+  if (error) return { ok: false, error };
   allowed ||= preflight.consume(def);
   if (!allowed.ok) return allowed;
-  const shell = def.shell || listShells()[0]?.id;
-  const [exe, args, extra] = shellCommand(shell, def.command);
+  const [exe, args, extra] = shellCommand(shell, command);
   logs.source(def.id, def.name);
   logs.tap(def.id, run ? run.add : null);
-  logs.addLine(logs.source(def.id), `▶ ${def.command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
+  logs.addLine(logs.source(def.id), `▶ ${command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
   let proc;
   try { proc = spawn(exe, args, { cwd, env: childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...extra }); }
@@ -158,6 +167,8 @@ async function restart(def) {
 async function launch(def, { again = false } = {}) {
   if (launching.has(def.id)) return { ok: false, error: `${def.name} is already starting` };
   if (!again && running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
+  const { error } = commandOf(def); // before a running one is stopped or a snapshot is taken
+  if (error) return { ok: false, error };
   const l = { snapshotId: crypto.randomUUID(), canceled: false };
   const canceled = () => { if (l.canceled) throw new Error('Canceled'); };
   let run = null;
@@ -199,6 +210,8 @@ function register(ipcMain) {
   ipcMain.handle('task-start', (_e, def) => launch(def));
   ipcMain.handle('task-stop', (_e, id) => stop(id));
   ipcMain.handle('task-restart', (_e, def) => launch(def, { again: true }));
+  // A command for the Terminal, which types it into a shell of its own.
+  ipcMain.handle('maven-command', (_e, { command, ...how }) => { try { return { ok: true, command: maven.withSettings(command, how) }; } catch (err) { return { ok: false, error: err.message }; } });
   ipcMain.handle('task-states', () => [...new Set([...running.keys(), ...launching.keys()])].map(stateOf));
   // Don't leave servers running after the app quits.
   require('electron').app.on('before-quit', stopAll);
