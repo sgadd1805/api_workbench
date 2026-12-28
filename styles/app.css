@@ -863,6 +863,10 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 /* Database page */
 .db-main { overflow: auto; }
 .db-new { margin: 4px 4px 12px; }
+.cp-page .cp-card { margin-block: 4px; } .cp-card .ai-log { overflow: visible; } .cp-card .cp-body { max-height: 420px; font-family: ui-monospace, Menlo, Consolas, monospace; } .cp-var { color: var(--success); }
+.cp-url { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--input-bg); } .cp-url code { overflow-wrap: anywhere; }
+.cp-checks { margin: 0; padding: 0; list-style: none; } .cp-checks li { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; } .cp-checks svg { flex: none; margin-top: 4px; } .cp-good svg { color: var(--success); } .cp-warn svg { color: var(--warning); } .cp-bad svg { color: var(--error); }
+.cp-start { padding-top: 24px; } .cp-start p { margin: 6px 0; }
 .ask-db { margin-bottom: 14px; } .ask-db .ask-card { margin: 10px 0; } .ask-db .ai-log { overflow: visible; } .ask-db .db-sql { margin: 0; } .ask-db .ai-card pre { max-height: 360px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .db-sql { width: 100%; resize: vertical; margin-bottom: 6px; }
 .db-main .spec-row select.db-short { flex: none; width: auto; }

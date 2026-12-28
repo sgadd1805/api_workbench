@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, onCommandKey, onZenKey, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onAskDbInput, onAskDbKey, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onCloudwatchInput, onCloudwatchChange, onChatInput, onChatChange, onChatKey, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVersionsInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onReviewChange, onBuildFixChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onAskDbInput, onAskDbKey, onComposeInput, onComposeKey, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onCloudwatchInput, onCloudwatchChange, onChatInput, onChatChange, onChatKey, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVersionsInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onReviewChange, onBuildFixChange, onBranchesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { appKey, inTerminal, onTerminalKey, selectShell } from './terminal.js';
@@ -88,6 +88,7 @@ function onInput(e) {
   if (S.page === 'fuzz' && onFuzzInput(el)) return;
   if (S.page === 'audio' && onAudioInput(el)) return;
   if (S.page === 'database' && (onAskDbInput(el) || onDatabaseInput(el))) return;
+  if (S.page === 'compose' && onComposeInput(el)) return;
   if (S.page === 'timeline' && onTimelineInput(el)) return;
   if (S.page === 'fakes' && onFakesInput(el)) return;
   if (S.page === 'aws' && onAwsInput(el)) return;
@@ -141,7 +142,7 @@ const typing = (el) => el.matches?.('input, textarea, select, [contenteditable]'
 function onKeydown(e) {
   if (e.key === 'Escape' && S.menu) { closeMenu(); return; }
   if (onZenKey(e)) return;
-  if (onChatKey(e) || onAskDbKey(e)) { e.preventDefault(); return; }
+  if (onChatKey(e) || onAskDbKey(e) || onComposeKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'api-search-input' && onSearchKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'tab-history-input' && onTabHistoryKey(e)) { e.preventDefault(); return; }
   if (e.target.id === 'file-find-input' && onFinderKey(e)) { e.preventDefault(); return; }

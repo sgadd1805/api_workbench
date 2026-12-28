@@ -110,6 +110,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
+  page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
   page('Claude Code sessions saved on this computer', act('open-claude'), 'history previous conversations resume transcript');
   page('Set up Claude chat (private Amazon Bedrock connection)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');

@@ -17,6 +17,7 @@ import { pushNotes } from './notes.js';
 import { openReq } from './core.js';
 import { runnerActions } from './runner.js';
 import { loadActions } from './load.js';
+import { composeActions } from './compose.js';
 import { cookieActions } from './cookies.js';
 import { fuzzActions } from './fuzz.js';
 import { AUTH_LABELS, authModalFields, authFromModal } from '../auth.js';
@@ -60,6 +61,7 @@ export function rowMenu(kind, id, pid) {
     const p = project(id); if (!p) return [];
     return [
       { label: 'New request', run: () => sidebarActions['new-request']({ id }) },
+      { label: 'Describe a request…', hint: 'Claude writes it', run: () => composeActions['compose-in']({ id }) },
       { label: 'New folder…', run: () => newFolder(p) },
       { label: 'Run collection…', run: () => runnerActions['open-runner']({ scope: `project|${id}` }) },
       { sep: true },
