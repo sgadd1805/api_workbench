@@ -2,10 +2,10 @@
 // The conversation itself is chat.js, where it is shown is chats.js, and how it looks is views/chat.js.
 import { on } from '../../shared/bus.js';
 import { notify } from '../../shared/notify.js';
-import { DB, S, saveDB, uid, findReq, project, general, currentPlace, activeTab, addNote, updateNote, GENERAL } from '../store.js';
+import { DB, S, saveDB, uid, findReq, project, general, currentPlace, currentProject, addProject, viewOpen, activeTab, addNote, updateNote, GENERAL } from '../store.js';
 import { showing } from '../groups.js';
 import { answerParts, citedLines, contextText, createConversation, logResult, newChat, nextLine, numberLines, requestFor, responseResult, waiting } from '../chat.js';
-import { TITLES, addSpot, allSpots, chatOn, claudePage, dropSpot, logsKey, responseKey, spotAt, spotOf } from '../chats.js';
+import { TITLES, addSpot, allSpots, chatOn, claudePage, dropSpot, logsKey, responseKey, spotAt, spotOf, topicGroups } from '../chats.js';
 import { awsState } from '../aws.js';
 import { send, newSendId } from '../http.js';
 import { historyEntry } from '../history.js';
@@ -13,16 +13,19 @@ import { logLines, sourceDef, SEARCHABLE } from '../tasks.js';
 import { cachedTokenValues } from '../tokens.js';
 import { openModal } from '../modal.js';
 import { cardInside, talkHtml } from '../views/chat.js';
+import { openMenu } from '../views/menu.js';
 import { keepingPlace } from '../views/keep.js';
-import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel } from '../views/index.js';
+import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel, renderSideView } from '../views/index.js';
 import { ask as askAws, rerender as rerenderAws } from './aws.js';
 import { failureContext, responseFor } from './response.js';
 import { openSide } from './layout.js';
+import { showView } from './panel.js';
 import { setPage } from './core.js';
 
 const api = () => window.electronAPI;
 const call = (op, args) => api().claudeChat(op, args);
-const drawPage = () => { const el = pageEl('claude'), draw = () => renderPage('claude'); if (el && showing('claude')) keepingPlace(el, draw); };
+const drawPage = () => { const el = pageEl('claude'), draw = () => renderPage('claude'); if (el && showing('claude')) keepingPlace(el, draw); else if (viewOpen('claude')) renderSideView(); };
+const listShown = () => showing('claude') || viewOpen('claude');
 
 // ---- drawing. While an answer is being written only its text is drawn again, so that what is typed or selected below stays.
 const queued = new Map(); // spot → whether all of it has to be drawn
@@ -59,17 +62,18 @@ function makeSpot(fields, chat = newChat()) {
     changed: () => { for (const t of waiting(chat)) if (t.name === 'send_request') t.signedIn ??= signedInFor(s, t.input); const writing = chat.busy && wasBusy && chat.writing; wasBusy = chat.busy; changed(s, !writing); } }, chat);
   s = addSpot({ ...fields, talk }); return s;
 }
-const placeOf = (s) => (s.placeId && s.placeId !== GENERAL && project(s.placeId)) || (s.reqId && findReq(s.reqId)?.p) || (s.kind === 'page' && currentPlace()) || general();
+const placeOf = (s) => (s.placeId && s.placeId !== GENERAL && project(s.placeId)) || (s.reqId && findReq(s.reqId)?.p) || (s.kind === 'page' && project(s.talk.chat.placeId)) || general();
 
 function spotForResponse(d) {
   const res = responseFor(d); if (!res) return null;
   const id = d.slot === 'history' ? S.history.id : S.proxy.selected, key = responseKey(res, d.slot, id), had = spotAt(key); if (had) return had;
   const reqId = d.slot == null ? S.req?.id : d.slot === 'history' ? historyEntry(id)?.reqId : null;
-  return makeSpot({ key, kind: 'response', res, reqId, envId: (reqId && findReq(reqId)?.p.activeEnv) || null });
+  const p = reqId ? findReq(reqId)?.p : null;
+  return makeSpot({ key, kind: 'response', res, reqId, envId: p?.activeEnv || null }, { ...newChat(), placeId: p?.id || null });
 }
 function spotForLogs() {
   const p = currentPlace(), o = awsState(p.id).logs.open; if (!o) return null;
-  return spotAt(logsKey(p.id, o.group)) || makeSpot({ key: logsKey(p.id, o.group), kind: 'logs', placeId: p.id, group: o.group, seen: new Set() });
+  return spotAt(logsKey(p.id, o.group)) || makeSpot({ key: logsKey(p.id, o.group), kind: 'logs', placeId: p.id, group: o.group, seen: new Set() }, { ...newChat(), placeId: p.id === GENERAL ? null : p.id });
 }
 
 // ---- what Claude is told
@@ -122,7 +126,7 @@ async function ask(s, text) {
     const context = contextText(say, { titles: TITLES, instructions: s.told.has('instructions') ? '' : DB.settings.aiPrompt?.instructions || '' });
     news?.told?.(); s.told.add('instructions'); for (const x of say) s.told.add(x.key);
     changed(s, true);
-    await s.talk.ask(text, context); claudePage.list = null; if (showing('claude')) loadList();
+    await s.talk.ask(text, context); if (listShown()) loadList();
   } catch (err) { s.draft = text; notify(`Claude wasn't asked. ${err.message}`, 'error', 8000); changed(s, true); }
   return null;
 }
@@ -177,7 +181,8 @@ async function loadSetup() {
 }
 function openSetup() { claudePage.setup = true; setPage('claude'); return loadSetup(); }
 const openPage = () => { setPage('claude'); if (!chatOn()) return loadSetup(); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
-function newPageChat(given) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }); claudePage.key = s.key; return s; }
+function newPageChat(given, placeId = currentProject()?.id || null) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; return s; }
+function front() { claudePage.setup = false; if (!showing('claude')) setPage('claude'); }
 async function check() {
   Object.assign(claudePage, { checking: true, steps: null }); drawPage();
   const r = await call('check', { settings: DB.settings.chat });
@@ -200,6 +205,10 @@ async function investigate() {
 }
 
 // ---- actions
+const store = (s) => { s.talk.save(); draw(s); return loadList(); };
+const unfold = (id = '') => { const l = DB.settings.layout; if (l.chatFolded.includes(id)) { l.chatFolded = l.chatFolded.filter((x) => x !== id); saveDB(); } };
+// Another project has other logs, so Claude is told those.
+function moveTo(s, placeId) { if (s.talk.chat.placeId === placeId) return; s.talk.chat.placeId = placeId; if (s.kind === 'page') { s.sections = null; s.told.delete('sources'); } }
 const spot = (fn) => (d, el) => { const s = spotOf(d.chat); return s ? fn(s, d, el) : null; };
 const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
 function show(s, question) {
@@ -209,6 +218,7 @@ function show(s, question) {
 }
 export const chatActions = {
   'open-claude': () => openPage(),
+  'claude-icon'() { const open = viewOpen('claude'); showView('claude', { toggle: true }); if (!open) return openPage(); if (showing('claude')) drawPage(); return null; },
   trace(d) {
     if (!chatOn()) return openSetup();
     const s = spotForResponse(d); return s && show(s, s.res.error || s.res.status >= 400 ? 'Why did this fail?' : '');
@@ -243,15 +253,37 @@ export const chatActions = {
     const n = addNote(p.id === GENERAL ? null : p.id); updateNote(n.id, { title: asked?.text.slice(0, 80) || 'Claude', body: answerParts(said.text).text.replace(/ ?\[lines? (\d+)(?:\s*[-–]\s*(\d+))?\]/g, quote) });
     S.notes.id = n.id; saveDB(); openSide('notes'); notify('Saved as a note');
   }),
-  'chat-new'() { const now = spotAt(claudePage.key); if (!now || now.kind !== 'page' || now.talk.chat.items.length) newPageChat(); drawPage(); focusBox(spotAt(claudePage.key)); },
+  'chat-new'(d) {
+    const now = spotAt(claudePage.key), placeId = d.place || null; unfold(d.place);
+    if (!now || now.kind !== 'page' || now.talk.chat.items.length) newPageChat(undefined, placeId); else moveTo(now, placeId);
+    front(); drawPage(); focusBox(spotAt(claudePage.key));
+  },
+  'chat-project-new'() {
+    openModal({ title: 'New project', ok: 'Create', hint: 'It is also a project in the rest of the app.', fields: [{ key: 'name', label: 'Name' }], onOk: ({ name }) => {
+      if (!name.trim()) return; const p = addProject(name.trim()); saveDB(); renderAll(); chatActions['chat-new']({ place: p.id });
+    } });
+  },
+  'chat-fold'(d) { const l = DB.settings.layout; l.chatFolded = l.chatFolded.includes(d.place) ? l.chatFolded.filter((id) => id !== d.place) : [...l.chatFolded, d.place]; saveDB(); renderSideView(); },
+  // Where the sidebar shows something else.
+  'chat-topics'(d, el) {
+    openMenu(topicGroups().filter((g) => g.topics.length).flatMap((g) => [{ head: g.name }, ...g.topics.map((t) => ({ label: t.title, hint: t.open ? '✓' : '', run: () => chatActions['chat-open']({ id: t.id }) }))]), el);
+  },
+  'chat-rename': spot((s) => {
+    const { chat } = s.talk;
+    openModal({ title: 'Rename this topic', ok: 'Rename', fields: [{ key: 'title', label: 'Name', value: chat.title }], onOk: ({ title }) => { if (!title.trim()) return null; chat.title = title.trim().slice(0, 80); return store(s); } });
+  }),
+  'chat-move': spot((s, d, el) => {
+    const at = project(s.talk.chat.placeId)?.id || '';
+    openMenu(topicGroups().map((g) => ({ label: g.name, hint: g.id === at ? '✓' : '', run: () => { moveTo(s, g.id || null); unfold(g.id); return store(s); } })), el);
+  }),
   async 'chat-open'(d) {
-    const open = allSpots().find((s) => s.talk.chat.id === d.id); if (open) { claudePage.key = open.key; return drawPage(); }
-    const r = await call('open', { id: d.id }); if (!r.ok || !r.chat) { notify('This chat is no longer there', 'error'); return loadList(); }
-    claudePage.key = makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat }).key; return drawPage();
+    const open = allSpots().find((s) => s.talk.chat.id === d.id); if (open) { claudePage.key = open.key; front(); return drawPage(); }
+    const r = await call('open', { id: d.id }); if (!r.ok || !r.chat) { notify('This topic is no longer there', 'error'); return loadList(); }
+    claudePage.key = makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat }).key; front(); return drawPage();
   },
   'chat-delete'(d) {
-    openModal({ title: 'Delete this chat?', ok: 'Delete', fields: [], onOk: async () => {
-      const s = spotOf(d.id); if (s) { s.talk.stop(); s.shown = false; draw(s); dropSpot(s.key); if (claudePage.key === s.key) newPageChat(); }
+    openModal({ title: 'Delete this topic?', ok: 'Delete', fields: [], onOk: async () => {
+      const s = spotOf(d.id); if (s) { s.talk.stop(); s.shown = false; draw(s); dropSpot(s.key); if (claudePage.key === s.key) newPageChat(undefined, s.talk.chat.placeId); }
       await call('remove', { id: d.id }); return loadList();
     } });
   },
@@ -296,4 +328,5 @@ export function onChatKey(e) {
 export function initChat() {
   api().onClaudeChat?.((e) => spotOf(e.id)?.talk.onEvent(e));
   on('investigate', investigate);
+  if (chatOn() && viewOpen('claude')) loadList();
 }

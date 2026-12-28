@@ -9,7 +9,7 @@ const { createBedrock, parseAddress, modelId, explain, fail, MODELS } = require(
 const { redactText } = require('./secrets');
 const { replaceFile } = require('./fsutil');
 
-const MAX_TOKENS = 16000, MAX_CHATS = 50;
+const MAX_TOKENS = 16000, MAX_CHATS = 500;
 
 const SYSTEM = `You are Claude, inside API Workbench, an app for building, sending and debugging API requests. You help one developer find out why a request failed and what their logs say.
 
@@ -47,7 +47,7 @@ function createChatStore(file) {
   const read = () => { try { const l = JSON.parse(fs.readFileSync(file, 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; } };
   const write = (list) => { fs.mkdirSync(path.dirname(file), { recursive: true }); replaceFile(file, JSON.stringify(list.slice(0, MAX_CHATS)), { mode: 0o600 }); };
   return {
-    list: () => read().map(({ id, title, at }) => ({ id, title, at })),
+    list: () => read().map(({ id, title, at, placeId = null }) => ({ id, title, at, placeId })),
     open: (id) => read().find((c) => c.id === id) || null,
     save: (chat) => write([chat, ...read().filter((c) => c.id !== chat.id)]),
     remove: (id) => write(read().filter((c) => c.id !== id)),

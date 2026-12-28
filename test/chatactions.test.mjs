@@ -2,20 +2,20 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-const sent = []; let answers = [], logs = { ok: true, lines: [], next: '' }, asked = [];
+const sent = []; let answers = [], logs = { ok: true, lines: [], next: '' }, asked = [], saved = [];
 const api = {
   claudeSections: async ({ responseData }) => ({ ok: true, sections: [{ key: 'request', text: 'GET http://x.test/orders' }, { key: 'response', text: `HTTP ${responseData.status}` }, { key: 'logs', text: '# orders\nstarted\nERROR timed out after 10000 ms' }] }),
   claudeChat: async (op, args) => {
     if (op === 'clean') return { ok: true, texts: args.texts.map((t) => t.replaceAll('hunter2', '[REDACTED]')) };
     if (op === 'send') { sent.push(structuredClone(args)); const next = answers.shift(); return next.error ? { ok: false, ...next } : { ok: true, message: next, sent: args.messages.at(-1) }; }
-    return { ok: true, chats: [], models: [] };
+    return { ok: true, chats: saved, models: [] };
   },
   aws: async (op, args) => { asked.push([op, args]); return op === 'events' ? logs : { ok: true }; },
 };
 globalThis.window = { electronAPI: new Proxy(api, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }), dispatchEvent() {}, addEventListener() {} };
 // The app redraws itself after each step; here that goes nowhere, and the tests ask the views for their HTML.
 const fakeEl = () => new Proxy(function el() {}, { get: (t, k) => (k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === Symbol.toPrimitive ? () => '' : ['querySelectorAll', 'getElementsByClassName'].includes(k) ? () => [] : k === 'contains' ? () => false : k in t && k !== 'name' && k !== 'length' ? t[k] : fakeEl()), set: () => true, apply: () => fakeEl() });
-globalThis.CustomEvent = class { constructor(type, x) { Object.assign(this, { type, ...x }); } };
+globalThis.Element = class {}; globalThis.CustomEvent = class { constructor(type, x) { Object.assign(this, { type, ...x }); } };
 globalThis.document = { getElementById: fakeEl, createElement: fakeEl, body: fakeEl(), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: fakeEl(), activeElement: fakeEl() };
 
 const { DB, S, normalizeDB, addProject, addRequest, activateTab, activeTab } = await import('../renderer/app/store.js');
@@ -30,7 +30,7 @@ const says = (text, ...tools) => ({ content: [{ type: 'text', text }, ...tools],
 const lastText = () => sent.at(-1).messages.at(-1).content.map((b) => b.text || b.content).join('\n---\n');
 let p;
 beforeEach(() => {
-  sent.length = 0; asked = []; answers = []; for (const s of allSpots()) dropSpot(s.key);
+  sent.length = 0; asked = []; answers = []; saved = []; for (const s of allSpots()) dropSpot(s.key);
   Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: {} }); normalizeDB(DB); DB.settings.chat.on = true;
   p = addProject('Shop'); S.projectId = p.id; const r = addRequest(p, null); r.url = 'http://x.test/orders'; activateTab(r.id);
   activeTab().response = { status: 504, statusText: 'Gateway Timeout', headers: {}, body: '{}', time: 10042, requestData: { method: 'GET', url: 'http://x.test/orders' } };
@@ -94,3 +94,19 @@ test('CloudWatch: the lines shown are given once, and those of the answer are ma
 });
 
 test('names of models', () => { assert.equal(modelName('eu.anthropic.claude-opus-4-8'), 'Claude Opus 4.8'); assert.equal(modelName('claude-sonnet-5'), 'Claude Sonnet 5'); assert.equal(modelName('anthropic.claude-haiku-4-5-20251001-v1:0'), 'Claude Haiku 4.5'); });
+
+test('topics: each chat belongs to a project, can be renamed and moved, and outlives its project', async () => {
+  const { claudePage, topicGroups } = await import('../renderer/app/chats.js'), { topicsHtml, claudePageHtml } = await import('../renderer/app/views/chat.js'), { deleteProject } = await import('../renderer/app/store.js');
+  const names = () => topicGroups().map((g) => [g.name, g.topics.map((t) => t.title)]), now = () => spotAt(claudePage.key).talk.chat;
+  saved = [{ id: 'old', title: 'From before', at: 1 }]; claudePage.key = null; const other = addProject('Pay <b>');
+  answers = [says('A slow service.')]; await chatActions.trace({});
+  assert.deepEqual(names(), [['Shop', ['Why did this fail?']], ['Pay <b>', []], ['No project', ['From before']]], 'an answer on a response is a topic of its project');
+  chatActions['chat-new']({ place: other.id }); assert.deepEqual(names()[1], ['Pay <b>', ['New topic']]);
+  chatActions['chat-new']({ place: '' }); assert.deepEqual(names().slice(1), [['Pay <b>', []], ['No project', ['New topic', 'From before']]], 'an empty topic isn\'t left behind');
+  chatActions['chat-new']({ place: other.id }); answers = [says('Check the pool.')]; const s = spotAt(claudePage.key); s.draft = 'Where to start?'; await chatActions['chat-send']({ chat: now().id });
+  chatActions['chat-rename']({ chat: now().id }); S.modal.onOk({ title: ' Time outs ' }); assert.deepEqual(names()[1][1], ['Time outs']);
+  assert.match(topicsHtml(), /Pay &lt;b&gt;[\s\S]*Time outs/); assert.match(claudePageHtml(), /Time outs/); assert.doesNotMatch(topicsHtml(), /<b>/);
+  chatActions['chat-fold']({ place: other.id }); assert.doesNotMatch(topicsHtml(), /Time outs/); chatActions['chat-fold']({ place: other.id });
+  chatActions['chat-move']({ chat: now().id }, { x: 0, y: 0 }); S.menu.items.find((i) => i.label === 'Shop').run(); assert.equal(now().placeId, p.id); assert.equal(names()[0][1].length, 2);
+  deleteProject(p.id); assert.deepEqual(names().at(-1)[1].sort(), ['From before', 'Time outs', 'Why did this fail?']);
+});
