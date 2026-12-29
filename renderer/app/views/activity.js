@@ -11,7 +11,7 @@ import { storiesSideHtml } from './stories.js';
 import { databaseListHtml } from './database.js';
 import { taskListHtml } from './tasks.js';
 import { pipelinesSideHtml } from './pipelines.js';
-import { fileTreeHtml } from './files.js';
+import { filesViewHtml } from './files.js';
 import { fileSearchHtml } from './filesearch.js';
 import { todosHtml } from './todos.js';
 import { commandsHtml } from './commands.js';
@@ -103,7 +103,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: fileTreeHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, stories: storiesSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, database: databaseListHtml, run: () => taskListHtml({ side: true }), pipelines: pipelinesSideHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, claude: topicsHtml, tools: toolsHtml };
+const HTML = { files: filesViewHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, stories: storiesSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, database: databaseListHtml, run: () => taskListHtml({ side: true }), pipelines: pipelinesSideHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, claude: topicsHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'], pipelines: ['open-tasks', 'Open the Tasks page'], swagger: ['open-swagger', 'Show the document'] };
 

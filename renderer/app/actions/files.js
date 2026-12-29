@@ -19,6 +19,7 @@ import { openDoc } from './swagger.js';
 import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
 import { places, lastEdit } from '../places.js';
 import { noteMoved } from '../tabhistory.js';
+import { noteRecent, recentMoved, forgetRecent, clearRecent } from '../recentfiles.js';
 import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 import { openVersions, versionsMoved } from './localhistory.js';
@@ -41,15 +42,10 @@ export function openFile(where, { at = null, once = false, focus = true, keep = 
   }
   if (!known && once) preview.path = path; else if (!once && !keep && preview.path === path) preview.path = null;
   S.file = path; S.page = 'file';
-  if (!once && !keep && !isUntitled(path)) noteRecent(path);
+  if (!isUntitled(path)) noteRecent(path);
   reveal(path);
   renderAll();
   arrive(doc);
-}
-// File → Open Recent
-function noteRecent(path) {
-  const list = DB.settings.recentFiles || []; if (list[0] === path) return;
-  DB.settings.recentFiles = [path, ...list.filter((p) => p !== path)].slice(0, 12); saveDB();
 }
 const keepTab = (path) => { if (preview.path === path) { preview.path = null; renderTabBar(); } };
 
@@ -356,6 +352,7 @@ function rename(rel, isDir) {
           if (under === path) continue;
           movedTab(path, under ? onePath(joinPath(next, under)) : next);
         }
+        recentMoved(from, next);
         const tree = treeOf(folderNow());
         if (isDir) for (const d of [...tree.open]) if (d === rel || d.startsWith(`${rel}/`)) { tree.open.delete(d); tree.kids.delete(d); tree.open.add(to + d.slice(rel.length)); }
         for (let i = to.indexOf('/'); i > 0; i = to.indexOf('/', i + 1)) tree.open.add(to.slice(0, i));
@@ -385,6 +382,7 @@ function trash(rel, isDir) {
   openModal({ title: `Delete ${baseName(rel)}?`, ok: 'Move to trash', cancel: true, fields: [], hint: `${isDir ? 'The folder and everything in it go' : 'It goes'} to the trash, where you can get ${isDir ? 'them' : 'it'} back.${unsaved.length ? ` Unsaved changes to ${unsaved.map(baseName).join(', ')} are lost.` : ''}`,
     onOk: () => done('trash', { path }, () => {
       for (const p of open) { const doc = openFiles.get(p); if (doc?.dirty) dropDraft(doc); closeKey(fileKey(p)); forget(p); }
+      forgetRecent(path);
       renderAll();
     }) });
 }
@@ -416,6 +414,10 @@ export const fileActions = {
   'ft-collapse'() { const tree = treeOf(folderNow()); tree.open = new Set(['']); tree.at = ''; drawTree(); },
   'ft-more'(_d, el) { rowMenu('', true, el); },
   'ft-find'() { openFinder(); },
+  'rf-toggle'() { const l = DB.settings.layout; l.recentOpen = !l.recentOpen; saveDB(); renderSideView(); },
+  'rf-open'(d) { openFile(d.file); },
+  'rf-forget'(d) { forgetRecent(d.file); renderSideView(); },
+  'rf-clear'() { clearRecent(); renderSideView(); },
   'open-files'() { showView('files'); },
   'file-save'() { saveFile(); },
   'file-save-as'() { saveAs(); },
