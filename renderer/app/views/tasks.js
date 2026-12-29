@@ -130,7 +130,8 @@ function runsInHtml(p, t, { long = false } = {}) {
 }
 
 // The page's list, or the sidebar's Tasks and logs view (activity.js).
-export function taskListHtml() {
+export function taskListHtml({ side = false } = {}) {
+  const pipelines = !side || DB.settings.layout.barHidden.includes('pipelines'); // in the sidebar they have a view of their own
   const p = currentPlace();
   const all = inList(p), sel = chosen(all);
   const row = ({ kind, item }) => {
@@ -141,8 +142,8 @@ export function taskListHtml() {
       <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${kind === 'task' && on ? runsInHtml(p, item) : ''}${port}${stateChip(state)}
       <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button></div>`;
   };
-  return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}${pipelineListHtml(p)}
-        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button><button class="btn-ghost small" data-action="pipeline-new" title="Scripts, tests, queries and log checks that run one after another">+ Pipeline</button></div>
+  return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}${pipelines ? pipelineListHtml(p) : ''}
+        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button>${pipelines ? '<button class="btn-ghost small" data-action="pipeline-new" title="Scripts, tests, queries and log checks that run one after another">+ Pipeline</button>' : ''}</div>
         ${p.id === GENERAL ? '<div class="hint pad-8">These belong to no project. Pick a project at the top to see its own.</div>' : `<div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`}`;
 }
 
@@ -178,7 +179,7 @@ export function tasksPageHtml() {
   const popOut = sel ? `<button class="btn-ghost small" data-action="logs-pop-out" data-id="${esc(sel.item.id)}" title="Open these logs in their own window (one per task / source)">⧉ Pop out</button>` : '';
   return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">
-      ${viewOpen('run') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
+      ${viewOpen('run') || viewOpen('pipelines') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
       <div class="tasks-main">${onPipeline(p) ? pipelineHtml(p) : sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${popOut}</div>
         ${sel.kind === 'task' ? taskEditor(sel.item) : sourceEditor(sel.item)}${viewTabs}${logs}` : '<p class="hint">Add a task to start a local service (e.g. a Spring Boot app), or a log source to follow and search logs on a server (SSH), in Kubernetes or Docker, or in a file.</p>'}</div></div>`;
 }

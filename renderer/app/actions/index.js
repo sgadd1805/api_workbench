@@ -72,7 +72,7 @@ import { focusGroup } from '../groups.js';
 import { openAccounts } from './accounts.js';
 import { menuActions, bindMenu } from './menubar.js';
 import { panelActions } from './panel.js';
-import { barActions } from './bar.js';
+import { barActions, bindBar } from './bar.js';
 import { transcriptActions } from './transcripts.js';
 import { voiceActions } from './voice.js';
 import { meetingActions } from './meetings.js';
@@ -97,6 +97,7 @@ export const ACTIONS = {
 };
 
 bindActions(ACTIONS);
+bindBar(ACTIONS);
 bindPages(ACTIONS);
 bindMenu(ACTIONS);
 bindSearchActions(ACTIONS);

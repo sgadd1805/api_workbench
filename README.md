@@ -335,6 +335,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
   project. **No project** holds the rest. The last 500 are kept, on this computer, without passwords and tokens.
+- **Topics in separate tabs:** a new topic leaves the one you had open in a tab of its own. *Open in its own tab* does the same for the topic you are
+  reading, and so does Ctrl- or ⌘-click, middle-click or right-click on one in the left bar. A plain click opens it in the Claude tab, or goes to its own tab.
+  - Several can be answered at once. A tab shows when Claude is writing, and a dot when there is a new answer or Claude asks for a yes.
+  - Drag a tab to the other side to see two topics beside each other. The tabs are there again after a restart; closing one keeps its topic.
 - **Claude Code sessions** saved on this computer are listed below the projects, also while the chat is off. Find one by title or folder, read what
   was said with the steps in between, and use *Copy resume command* to go on with it in a terminal. They are read from `~/.claude/projects` (or
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
@@ -418,7 +422,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
-- **Dashboard** (its icon in the left bar): what runs by itself, your pipelines, and panels of data, for each project and also without one.
+- **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.
     - Schedules run only while the app or VS Code is open and the computer is awake. A run missed meanwhile starts once at the next opening, or is skipped, as you choose.
@@ -589,8 +593,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 
 ### Workspace
 - **IDE layout:** everything opens as a tab, beside or behind your requests.
-  - The **icons on the left** choose what the sidebar shows: requests (projects, current work and history), source
-    control, database, tasks and logs, or tools. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
+  - The **icons on the left** choose what the sidebar shows. Each is a group of pages, such as Run for tasks and logs,
+    pipelines and project commands. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
     A number on an icon counts changed files or new flagged log lines.
   - **Menus:** File, Edit, Selection, View, Go, Run, Terminal and Help, with VS Code's names and shortcuts: at the top of
     the screen on macOS, in the window on Windows and Linux. What can't be used right now is grey. Help → Keyboard
@@ -638,6 +642,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Files** (its icon in the left bar): the project's code folder as a tree, with the files git ignores greyed and changed
   ones marked. Right-click to create, rename or move, delete (to the trash), search in a folder, open a terminal there or
   see a file's Git history. The tree follows the worktree or clone the project is in.
+  - **Recent files,** below the tree: the last 50 files you had open, newest first, from any folder and also without a project.
+    Click one to open it again. The list is still there after a restart; *File → Open Recent* has the first 12.
   - **Files open as tabs** beside requests and pages, on either side, in an editor with colours for the usual languages,
     find and replace (Ctrl/⌘+F), folding, several carets, word completion and undo. One click opens a file in a tab the
     next one reuses; double-click or edit it to keep the tab. Images are shown too.
@@ -741,8 +747,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     example. The page scrolls by itself like a file does.
   - **Open as request** makes a request in the project, or opens the one it already has. Nothing is sent until you press Send.
   - A document opened here stays out of the project until **⋯ → Add to** the project, which also checks its requests against it.
-- **Left bar:** drag an icon to move it, or right-click it to move or hide it. **Settings → Left bar** chooses which are shown. Hidden
-  ones still open with Ctrl/⌘+K.
+- **Left bar:** seven groups: Requests, Code, Run, Data, Work, Claude and More. A group's icon opens the page you were on last in it, and the
+  sidebar lists its pages by name.
+  - **Pin** a page you use a lot, with the pin on its row: it gets an icon of its own below the groups. Drag pinned icons to reorder them.
+  - Right-click a page to pin, hide or move it, or drag it within its group. **Settings → Left bar** chooses which pages are shown.
+    Hidden ones still open with Ctrl/⌘+K.
 - **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
   - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
     tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.
@@ -1105,6 +1114,7 @@ renderer/
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
+    recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services

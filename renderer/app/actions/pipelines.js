@@ -2,7 +2,7 @@
 // what each kind of step does. Scripts and tests run as a task does (main/pipelines.js, main/tasks.js), so Stop ends all they started.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid } from '../store.js';
+import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
 import { connectionDef, preflightDef, needsValue } from '../database.js';
@@ -20,6 +20,7 @@ import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown } from '../views/pipelines.js';
 import { KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { setPage } from './core.js';
+import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
 
 const api = () => window.electronAPI;
@@ -310,6 +311,11 @@ const move = (pl, i, to) => { if (to < 0 || to >= pl.steps.length || to === i) r
 const selected = (id) => { if (S.tasks.id !== id) Object.assign(P(), { open: new Set(), pick: null, earlier: null, list: null, tab: lastRun(id)?.state === 'running' ? 'run' : 'steps' }); S.tasks.id = id; };
 
 export const pipelineActions = {
+  // The left bar's: the list in the sidebar, and the pipeline chosen last or the first in the Tasks page.
+  'pipelines-toggle'() {
+    const open = viewOpen('pipelines'), list = currentPlace().pipelines; showView('pipelines', { toggle: true });
+    if (!open && list.length) pipelineActions['pipeline-select']({ id: (list.find((x) => x.id === S.tasks.id) || list[0]).id });
+  },
   'pipeline-select'(d) { selected(d.id); if (showing('tasks')) renderPage('tasks'); else setPage('tasks'); loadShells(); },
   'pipeline-new'() {
     const pl = newPipeline(); currentPlace().pipelines.push(pl); saveDB();

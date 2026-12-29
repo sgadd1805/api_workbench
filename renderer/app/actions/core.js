@@ -1,7 +1,7 @@
 // Navigation, tabs and sending, used by several action groups and by events.js.
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, findReq, activeTab, activateTab, tabFor, addRequest, addProject, project, currentProject } from '../store.js';
-import { closeKey, isReq, isFile, idOf, currentKey, showing, reqKey } from '../groups.js';
+import { closeKey, isReq, isFile, isChat, idOf, currentKey, showing, reqKey } from '../groups.js';
 import { recordHistory } from '../history.js';
 import { ensureProjectSpecs } from '../openapi/registry.js';
 import { attachValidation } from '../verify.js';
@@ -50,6 +50,7 @@ export const bindPages = (table) => { actions = table; };
 export function showTab(key) {
   if (isReq(key)) return openReq(idOf(key));
   if (isFile(key)) return openFile(idOf(key), { keep: true });
+  if (isChat(key)) return actions['chat-show']({ id: idOf(key) });
   const page = idOf(key);
   if (!loaded.has(page) && actions[PAGE_ACTION[page]]) { loaded.add(page); return actions[PAGE_ACTION[page]]({}); }
   return setPage(page);
