@@ -34,6 +34,9 @@ export const logsKey = (placeId, group) => `logs:${placeId}:${group}`;
 // find: what their list is narrowed to; every: more than the latest are shown.
 export const claudePage = { key: null, list: null, setup: false, profiles: null, files: '', models: [], steps: null, checking: false, other: false, sessions: null, sessionsError: '', past: null, find: '', every: false, filled: null };
 
+// Speaking instead of typing (actions/voice.js), in one chat at a time. chat: its id; state: 'starting' | 'listening' | 'writing'; since: when it began to listen
+export const voice = { chat: null, state: '', since: 0 };
+
 // The topics: every chat under the project it belongs to, latest first → [{ id: project id or '', name, folded, topics: [{ id, title, at, open }] }].
 // One whose project was deleted, or that never had one, is under "No project".
 export function topicGroups() {

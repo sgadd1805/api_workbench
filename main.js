@@ -82,6 +82,7 @@ for (const mod of [
   require('./main/mcp'),
   require('./main/audio'),
   require('./main/meetings'),
+  require('./main/dictate'),
   require('./main/update'),
 ]) mod.register(ipc);
 

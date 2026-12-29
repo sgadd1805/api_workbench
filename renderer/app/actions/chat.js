@@ -21,6 +21,7 @@ import { failureContext, responseFor } from './response.js';
 import { openSide } from './layout.js';
 import { showView } from './panel.js';
 import { setPage } from './core.js';
+import { onWhisperChange, onWhisperInput } from './transcripts.js';
 
 const api = () => window.electronAPI;
 const call = (op, args) => api().claudeChat(op, args);
@@ -34,7 +35,7 @@ function changed(s, all) {
   queued.set(s, all || queued.get(s) || false);
   if (!timer) timer = setTimeout(() => { timer = 0; const list = [...queued]; queued.clear(); for (const [x, whole] of list) if (whole) draw(x); else drawText(x); }, 80);
 }
-const cardsOf = (s) => [...document.querySelectorAll(`[data-chat-card="${s.talk.chat.id}"]`)];
+export const cardsOf = (s) => [...document.querySelectorAll(`[data-chat-card="${s.talk.chat.id}"]`)];
 const atEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 40;
 function drawText(s) {
   for (const card of cardsOf(s)) {
@@ -55,7 +56,7 @@ function draw(s) {
   if (claudePage.key === s.key) drawPage();
   for (const card of cardsOf(s)) if (ends.includes(card.dataset.where)) { const el = card.querySelector('[data-chat-log]'); if (el) el.scrollTop = el.scrollHeight; }
 }
-const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(card, () => { card.innerHTML = cardInside(s, card.dataset.where); }); };
+export const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(card, () => { card.innerHTML = cardInside(s, card.dataset.where); }); };
 
 // ---- a place to talk
 function makeSpot(fields, chat = newChat()) {
@@ -240,7 +241,7 @@ const unfold = (id = '') => { const l = DB.settings.layout; if (l.chatFolded.inc
 // Another project has other logs, so Claude is told those.
 function moveTo(s, placeId) { if (s.talk.chat.placeId === placeId) return; s.talk.chat.placeId = placeId; if (s.kind === 'page') { s.sections = null; s.told.delete('sources'); } }
 const spot = (fn) => (d, el) => { const s = spotOf(d.chat); return s ? fn(s, d, el) : null; };
-const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
+export const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
 function show(s, question) {
   s.shown = true;
   if (question && !s.talk.chat.items.length) return ask(s, question);
@@ -338,13 +339,15 @@ function setField(key, value) {
   c.on = false; claudePage.steps = null; claudePage.setup = true; applyAiSetting(); drawPage();
 }
 export function onChatInput(el) {
+  if (onWhisperInput(el)) return true;
   if (el.id === 'chat-find') { claudePage.find = el.value; const list = document.getElementById('chat-code-list'); if (list) list.innerHTML = codeListHtml(); return true; }
   if (el.dataset?.chatText) { const s = spotOf(el.dataset.chatText); if (s) s.draft = el.value; fit(el); return true; }
   if (FIELD[el.id] && el.tagName === 'INPUT') { setField(FIELD[el.id], el.value.trim()); return true; }
   return !!el.id?.startsWith('chat-');
 }
-const fit = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`; };
+export const fit = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`; };
 export function onChatChange(el) {
+  if (el.id?.startsWith('whisper-')) return onWhisperChange(el);
   if (el.dataset?.chatSection) {
     const s = spotOf(el.dataset.chat), k = el.dataset.chatSection; if (!s) return true;
     if (el.checked) s.off.delete(k); else { s.off.add(k); s.told.delete(k); s.talk.forget(TITLES[k] || k); if (k === 'lines') { s.seen = new Set(); s.ids.clear(); } }

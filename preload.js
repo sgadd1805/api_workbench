@@ -249,6 +249,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/meetings.js
   meeting: (op, args) => (/^[a-z]+$/.test(op) ? inv(`meeting-${op}`, args) : Promise.reject(new Error('Unknown'))),
   onMeetingProgress: (cb) => { ipcRenderer.on('meeting-progress', (_e, p) => cb(p)); },
+  // main/dictate.js
+  dictateStart: (args) => inv('dictate-start', args),
+  dictateHear: (args) => inv('dictate-hear', args),
+  dictateCancel: () => inv('dictate-cancel'),
+  dictateCheck: (args) => inv('dictate-check', args),
+  onDictate: (cb) => { ipcRenderer.on('dictate', (_e, x) => cb(x)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),

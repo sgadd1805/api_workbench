@@ -55,17 +55,25 @@ function findTool({ env = process.env, platform = process.platform, isFile } = {
 const LEVEL_RATE = 16000;
 const LEVELS = ['-ac', '1', '-ar', String(LEVEL_RATE), '-f', 's16le', '-flush_packets', '1', 'pipe:1'];
 
+// The microphone, as ffmpeg's input
+const inputOf = (platform, device) => ({
+  darwin: ['-f', 'avfoundation', '-i', `:${device || 'default'}`],
+  win32: ['-f', 'dshow', '-i', `audio=${device}`],
+}[platform] || ['-f', 'pulse', '-i', device || 'default']);
+
+// The command line that listens to `device` without a file: 16-bit mono at LEVEL_RATE on stdout (main/dictate.js). → { args, env }
+function listenArgs({ tool, platform, device = '', env = process.env }) {
+  if (tool === 'rec') return { args: ['-q', '-t', 'raw', '-e', 'signed-integer', '-b', '16', '-L', '-c', '1', '-r', String(LEVEL_RATE), '-'], env: { PULSE_LATENCY_MSEC: '80', ...env, ...(device && { AUDIODEV: device }) } };
+  return { args: ['-hide_banner', '-loglevel', 'error', '-nostats', ...inputOf(platform, device), ...LEVELS], env };
+}
+
 // The command line that records from `device` (empty: the system default) into `out`. → { args, env }
 // Mono at 48 kHz, and a WAV as 16-bit PCM: what Decode Audio Message reads (main/audiomodem.js).
 function recordArgs({ tool, platform, device = '', out, env = process.env }) {
   const wav = /\.wav$/i.test(out);
   // PulseAudio would otherwise hand sox its sound two seconds at a time, and the wave would stand still between.
   if (tool === 'rec') return { args: ['-q', '-c', '1', '-r', '48000', ...(wav ? ['-b', '16'] : []), out], env: { PULSE_LATENCY_MSEC: '80', ...env, ...(device && { AUDIODEV: device }) } };
-  const input = {
-    darwin: ['-f', 'avfoundation', '-i', `:${device || 'default'}`],
-    win32: ['-f', 'dshow', '-i', `audio=${device}`],
-  }[platform] || ['-f', 'pulse', '-i', device || 'default'];
-  return { args: ['-hide_banner', '-loglevel', 'error', '-nostats', '-y', ...input, ...LEVELS, '-ac', '1', '-ar', '48000', ...(wav ? ['-c:a', 'pcm_s16le'] : []), out], env };
+  return { args: ['-hide_banner', '-loglevel', 'error', '-nostats', '-y', ...inputOf(platform, device), ...LEVELS, '-ac', '1', '-ar', '48000', ...(wav ? ['-c:a', 'pcm_s16le'] : []), out], env };
 }
 
 // The audio devices in `ffmpeg -list_devices true -f dshow -i dummy`'s output, in either of its formats:
@@ -84,6 +92,22 @@ function parseDshowAudio(text) {
     if (audio && !names.includes(m[1])) names.push(m[1]);
   }
   return names;
+}
+
+// What records here, and from which microphone. → { tool: { name, file }, device } | { error, install? }
+async function findMicrophone({ device = '', platform = process.platform, env = process.env, findTool: find = findTool, execFile = nodeExecFile } = {}) {
+  const tool = find({ env, platform });
+  if (!tool) {
+    const tools = platform === 'win32' ? 'ffmpeg' : 'ffmpeg (or sox)'; // rec isn't used on Windows (findTool)
+    return { error: `Recording audio needs ${tools}, which wasn't found on your PATH. Install it, then try again.`, install: INSTALL[platform] || INSTALL.linux };
+  }
+  const named = String(device || '').trim(); if (tool.name !== 'ffmpeg' || platform !== 'win32' || named) return { tool, device: named };
+  // Windows: dshow has no "default" device, so the first microphone ffmpeg lists.
+  const first = await new Promise((resolve) => {
+    execFile(tool.file, ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], { windowsHide: true, timeout: 10000 },
+      (_err, stdout, stderr) => resolve(parseDshowAudio(`${stdout || ''}\n${stderr || ''}`)[0] || ''));
+  });
+  return first ? { tool, device: first } : { error: 'ffmpeg found no microphone to record from.' };
 }
 
 // Programs that play a WAV and exit when it ends, in the order tried. → [name, args(file)]
@@ -148,12 +172,6 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
     return response === 0 ? out : null;
   }
 
-  // Windows: dshow has no "default" device, so the first microphone ffmpeg lists. → its name, or ''
-  const firstDshowDevice = (ffmpeg) => new Promise((resolve) => {
-    execFile(ffmpeg, ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], { windowsHide: true, timeout: 10000 },
-      (_err, stdout, stderr) => resolve(parseDshowAudio(`${stdout || ''}\n${stderr || ''}`)[0] || ''));
-  });
-
   const player = () => (PLAYERS[platform] || PLAYERS.linux).map(([name, args]) => ({ name, args, file: findExe(name, { env, platform }) })).find((p) => p.file) || null;
 
   function status() {
@@ -169,16 +187,9 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
   // { device, defaultDir } → { ok, file, started } | { canceled } | { ok: false, error, install? }
   async function startRecording({ device = '', defaultDir = '' } = {}) {
     if (current) return { ok: false, error: 'Already recording' };
-    const tool = find({ env, platform });
-    if (!tool) {
-      const tools = platform === 'win32' ? 'ffmpeg' : 'ffmpeg (or sox)'; // rec isn't used on Windows (findTool)
-      return { ok: false, error: `Recording audio needs ${tools}, which wasn't found on your PATH. Install it, then try again.`, install: INSTALL[platform] || INSTALL.linux };
-    }
-    let dev = String(device || '').trim();
-    if (tool.name === 'ffmpeg' && platform === 'win32' && !dev) {
-      dev = await firstDshowDevice(tool.file);
-      if (!dev) return { ok: false, error: 'ffmpeg found no microphone to record from.' };
-    }
+    const found = await findMicrophone({ device, platform, env, findTool: find, execFile });
+    if (found.error) return { ok: false, ...found };
+    const { tool, device: dev } = found;
     const { filePath, canceled } = await dialog.showSaveDialog({ title: 'Record Audio', buttonLabel: 'Record',
       defaultPath: path.join(dirOr(defaultDir), `recording-${stamp()}.wav`), filters: [{ name: 'WAV audio', extensions: ['wav'] }] });
     if (canceled || !filePath) return { canceled: true };
@@ -366,4 +377,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { createAudio, findExecutable, findTool, recordArgs, parseDshowAudio, PLAYERS, INSTALL, register };
+module.exports = { createAudio, findExecutable, findTool, findMicrophone, recordArgs, listenArgs, parseDshowAudio, LEVEL_RATE, MIC_HINT, lastLine, sentence, PLAYERS, INSTALL, register };

@@ -101,7 +101,7 @@ function register(ipcMain) {
   const { capture, isAppPage } = require('./security');
   const { findExecutable } = require('./audio');
   const whisper = require('./whisper');
-  let awake = null, texts = null, checking = null;
+  let awake = null, texts = null;
   const meetings = recordings;
   const transcripts = (e) => (texts ||= createTranscripts({ meetings: meetings(), whisper, progress: (p) => { if (!e.sender.isDestroyed()) e.sender.send('meeting-progress', p); } }));
   const rest = () => { if (awake != null) powerSaveBlocker.stop(awake); awake = null; };
@@ -132,7 +132,6 @@ function register(ipcMain) {
   handle('meeting-textwrite', (args, e) => transcripts(e).write(args));
   handle('meeting-textend', ({ id }) => (texts?.end(id || texts.running()), {}));
   handle('meeting-textread', (args, e) => transcripts(e).read(args));
-  handle('meeting-whispercheck', async (settings) => { checking?.abort(); checking = new AbortController(); return whisper.check(settings, { signal: checking.signal }); });
   handle('meeting-export', async ({ id, track, name }) => {
     const from = meetings().fileOf(id, track), ffmpeg = findExecutable('ffmpeg');
     const { filePath, canceled } = await dialog.showSaveDialog({ title: 'Export recording', defaultPath: `${String(name).replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim() || 'recording'}.ogg`,
@@ -143,7 +142,7 @@ function register(ipcMain) {
     await convert(from, to, ffmpeg);
     return { file: to };
   });
-  app.on('before-quit', () => { if (made?.recording()) made.finish(); texts?.end(texts.running()); checking?.abort(); });
+  app.on('before-quit', () => { if (made?.recording()) made.finish(); texts?.end(texts.running()); });
 }
 
 module.exports = { createMeetings, recordings, convert, register };

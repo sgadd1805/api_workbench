@@ -4,8 +4,11 @@ import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { markdown } from '../../shared/markdown.js';
 import { DB, project, viewOpen } from '../store.js';
+import { clock } from './meetings.js';
+import { whisperHtml } from './transcripts.js';
+import { waveHtml } from '../wave.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
-import { claudePage, modelName, spotAt, topicGroups } from '../chats.js';
+import { claudePage, modelName, spotAt, topicGroups, voice } from '../chats.js';
 import { btn, when } from './gitpage.js';
 
 const lineWord = (a, b) => (b && +b !== +a ? `lines ${a}-${b}` : `line ${a}`);
@@ -85,11 +88,20 @@ function sentHtml(s) {
     <div class="ai-row">${btn('chat-sent', 'Done', '', { cls: 'btn-primary', data: `data-chat="${id}"` })}${btn('chat-always', 'Always leave these out…', 'Opens Settings')}</div>`;
 }
 
+// While the microphone listens for this chat, and while Whisper writes down what it heard
+function voiceHtml(id) {
+  if (voice.chat !== id) return '';
+  const data = `data-chat="${id}"`, cancel = btn('voice-cancel', 'Cancel', 'Forget what was said', { data });
+  if (voice.state === 'listening') return `<div class="ai-voice" role="group" aria-label="Listening"><span class="meet-dot"></span><span class="ai-voice-time mono">${clock((Date.now() - voice.since) / 1000)}</span>${waveHtml('voice', 'your microphone')}${cancel}${btn('voice-done', 'Done', 'Stop listening and write it down', { cls: 'btn-primary', data })}</div>`;
+  return `<div class="ai-voice"><span class="hint grow" role="status">${voice.state === 'writing' ? 'Whisper is writing it down…' : 'Turning on the microphone…'}</span>${cancel}</div>`;
+}
+
 const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic…' };
 // where: sets the fields of the same chat apart when it is on screen twice
 export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;
-  return `<div class="ai-box"><textarea id="chat-text-${where}-${id}" data-chat-text="${id}" rows="1" placeholder="${asked && s.kind !== 'page' ? 'Ask a follow-up…' : PLACEHOLDER[s.kind]}" aria-label="Message to Claude">${esc(s.draft)}</textarea>
+  return `${voiceHtml(id)}<div class="ai-box"><textarea id="chat-text-${where}-${id}" data-chat-text="${id}" rows="1" placeholder="${asked && s.kind !== 'page' ? 'Ask a follow-up…' : PLACEHOLDER[s.kind]}" aria-label="Message to Claude">${esc(s.draft)}</textarea>
+      <button class="ai-mic" data-action="voice-start" data-chat="${id}" title="Speak instead of typing" aria-label="Speak instead of typing" ${voice.chat ? 'disabled' : ''}>${icon('mic')}</button>
       ${c.busy ? `<button class="ai-send" data-action="chat-stop" data-chat="${id}" title="Stop" aria-label="Stop">${icon('stop')}</button>` : `<button class="ai-send" data-action="chat-send" data-chat="${id}" title="Send (Enter)" aria-label="Send">${icon('send')}</button>`}</div>
     <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? 'Private connection not available' : `Private AWS connection, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>`;
 }
@@ -136,7 +148,8 @@ function setupHtml() {
     ${field('chat-model', 'Model', `<select id="chat-model">${st.models.map((m) => `<option value="${esc(m.id)}" ${m.id === c.model && !other ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${other ? 'selected' : ''}>Another…</option></select>${other ? text('chat-model-id', known ? '' : c.model, 'class="mono" placeholder="Model id or inference profile" aria-label="Model id"') : ''}`)}
     ${st.steps || st.checking ? `<div class="ai-check"><b>Connection check</b>${(st.steps || []).map((x) => `<div class="ai-row ${x.ok ? '' : 'error-text'}">${icon(x.ok ? 'check' : 'warning')}<span>${esc(x.text)}</span></div>${x.kind === 'unreachable' ? '<p class="hint">Check that your VPN is connected.</p>' : ''}${x.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}`).join('')}${st.checking ? '<div class="hint" role="status">Checking…</div>' : ''}</div>` : ''}
     <div class="ai-row">${c.on ? `${btn('chat-setup-done', 'Done', '', { cls: 'btn-primary' })}${btn('chat-off', 'Turn off chat')}` : good ? btn('chat-on', 'Turn on chat', '', { cls: 'btn-primary' }) : ''}${btn('chat-check', st.steps ? 'Check again' : 'Check the connection', '', { cls: c.on || good ? 'btn-ghost' : 'btn-primary', off: st.checking })}</div>
-    <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p></div>`;
+    <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p>
+    <h3>Speak instead of typing</h3><p class="hint">The microphone button beside the message writes down what you say. Your own Whisper does it on this computer. What you say is kept in memory only, and no file is saved. You see the text before it is sent.</p>${whisperHtml({ memory: true })}</div>`;
 }
 const DAY = { month: 'short', day: 'numeric' }, sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const shortWhen = (at) => (sameDay(at, Date.now()) ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : new Date(at).toLocaleDateString([], new Date(at).getFullYear() === new Date().getFullYear() ? DAY : { ...DAY, year: 'numeric' }));
