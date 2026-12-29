@@ -17,16 +17,18 @@ async function go(name, exe, env) {
   await page.goto(`http://127.0.0.1:${port}/?tkn=trial&folder=${encodeURIComponent(work)}`);
   const row = page.locator('.monaco-list-row', { hasText: 'App.java' });
   await row.waitFor({ timeout: 40000 }); console.log('editor after ms', Date.now() - t);
-  await page.getByText('Yes, I trust the authors').click({ timeout: 4000 }).catch(() => {});
+  await wait(3000);
+  const dialog = page.locator('.monaco-dialog-box'); if (await dialog.count()) { console.log('dialog:', (await dialog.innerText()).replace(/\s+/g, ' ')); await dialog.locator('.monaco-button').first().click(); await wait(1500); }
   await row.dblclick();
-  const ok = await page.locator('.squiggly-error').first().waitFor({ timeout: 70000 }).then(() => true, () => false);
+  const ok = await page.locator('.squiggly-error').first().waitFor({ timeout: 50000 }).then(() => true, () => false);
   console.log('java plugin marks the error:', ok, 'after ms', Date.now() - t, JSON.stringify(hosts));
+  if (!ok) { console.log('PAGE', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500)); const fs = require('fs'); const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])); for (const f of walk(path.join(here, 'data')).filter((f) => /remoteexthost\.log$|client\.log|Java.*\.log$|\.metadata.\.log$/.test(f))) console.log('LOG', f, fs.readFileSync(f, 'utf8').slice(-2500)); }
   await page.screenshot({ path: `${name.replace(' ', '-')}.png` });
   await b.close(); p.kill(); console.log(out.slice(-600)); return ok;
 }
 (async () => {
   let ok = false, ok2 = false;
-  ok = await go('own node', path.join(server, 'node.exe'), process.env).catch((e) => { console.log(e.message); });
+  console.log(execFileSync(path.join(server, 'node.exe'), [main, ...common, '--install-extension', 'redhat.java', '--install-extension', 'PKief.material-icon-theme'], { encoding: 'utf8' }).slice(-200));
   ok2 = await go('electron node', require('electron'), { ...process.env, ELECTRON_RUN_AS_NODE: '1' }).catch((e) => { console.log(e.message); });
   console.log({ ok, ok2 }); process.exit(ok || ok2 ? 0 : 1);
 })();
