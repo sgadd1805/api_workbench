@@ -20,7 +20,7 @@ async function go(name, exe, env) {
   await wait(3000);
   await page.keyboard.press('F1'); await wait(800); await page.keyboard.type('Manage Workspace Trust', { delay: 20 }); await wait(1200); await page.keyboard.press('Enter'); await wait(1500);
   await page.locator('.workspace-trust-editor .monaco-button', { hasText: /^Trust$/ }).first().click({ timeout: 8000 }).then(() => console.log('trusted'), (e) => console.log('trust:', e.message.slice(0, 200)));
-  await wait(2500);
+  await wait(1500); await page.keyboard.press('Escape'); await wait(1000);
   await row.dblclick();
   const ok = await page.locator('.squiggly-error').first().waitFor({ timeout: 50000 }).then(() => true, () => false);
   console.log('java plugin marks the error:', ok, 'after ms', Date.now() - t, JSON.stringify(hosts));
