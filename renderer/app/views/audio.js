@@ -3,6 +3,7 @@
 import { esc } from '../../shared/html.js';
 import { DB, S } from '../store.js';
 import { icon } from '../../shared/icons.js';
+import { waveHtml } from '../wave.js';
 import { meetingsHtml } from './meetings.js';
 
 const BAUDS = [50, 100, 200, 400];
@@ -34,6 +35,7 @@ function recordHtml(a, st) {
         <input type="text" id="audio-device" class="grow" value="${esc(set.device)}" placeholder="System default" ${rec ? 'disabled' : ''}/></div>
       <div class="spec-row"><span class="net-label"></span><span class="hint">${deviceHint(st?.platform, st?.recorder)}</span></div>
       <div class="spec-row"><span class="net-label"></span>${control}</div>
+      ${rec?.wave ? `<div class="spec-row"><span class="net-label"></span>${waveHtml('file', 'the microphone')}</div>` : ''}
       ${last}
     </div>`;
 }

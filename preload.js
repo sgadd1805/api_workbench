@@ -253,6 +253,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),
   audioRecordStop: () => inv('audio-record-stop'),
+  onAudioRecordLevel: (cb) => { ipcRenderer.on('audio-record-level', (_e, l) => cb(l)); },
   onAudioRecordEnded: (cb) => { ipcRenderer.on('audio-record-ended', (_e, r) => cb(r)); },
   audioPlay: (opts) => inv('audio-play', opts),
   audioPlayStop: () => inv('audio-play-stop'),

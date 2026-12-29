@@ -809,7 +809,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   - **Record meeting** records your microphone and the computer's sound (the other people, from any meeting app) at the same
     time, each on its own track plus one with both. Nothing is captured until you press it. Tell people you are recording.
     - While it records, a red dot shows on the left bar's Audio icon, and the status bar (on every page) and the window's title
-      say so. The page shows both levels, Pause and Stop.
+      say so. The page shows a live sound wave of each, Pause and Stop.
     - The recordings are listed on the page: listen to everyone or one track, rename, export (`.ogg`; with ffmpeg also `.mp3`, `.m4a`
       and `.wav`), delete. An hour takes about 50 MB. If the app stops, everything but about the last second is kept.
     - They are plain files, readable only by your user, in `recordings/` in the app's data folder. They are never sent anywhere,
@@ -832,6 +832,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
     [ffmpeg](https://ffmpeg.org) from this computer, or sox's `rec` on macOS and Linux, so install one first
     (`brew install ffmpeg`, `sudo apt install ffmpeg`, `winget install ffmpeg`). The app's pages don't get the
     microphone for this.
+    - The page shows a live wave of the sound, so you see that the microphone hears you.
     - The status bar shows the time while it records, on any page; click it to stop. Stopping (or quitting) asks the recorder to
       finish the file, so it is complete.
     - The first recording makes macOS ask whether the app may use the microphone. If you said no, allow it in
@@ -1023,6 +1024,7 @@ main/
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
   yaml.js               Reading YAML: text that repeats its parts too many times is refused
+  soundlevel.js         How loud a recording is, for its wave
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed
