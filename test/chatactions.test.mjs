@@ -123,6 +123,21 @@ test('the setup is filled in from Claude Code\'s settings, and has to be checked
   code = { ok: false, error: 'There is no /home/me/.claude/settings.json' }; await chatActions['chat-fill'](); assert.match(claudePageHtml(), /There is no \/home\/me/); assert.equal(sent.length, before);
 });
 
+test('speaking: Whisper is chosen first, then what was said is added to the message, and nothing is sent', async () => {
+  const calls = []; let text = 'why is it slow'; { api.dictateStart = async () => { calls.push('start'); return { ok: true }; }; api.dictateHear = async (a) => { calls.push(a); return text === null ? { ok: false, error: 'no model' } : { ok: true, text }; }; api.dictateCancel = async () => { calls.push('cancel'); return { ok: true }; }; }
+  const { voiceActions, joined } = await import('../renderer/app/actions/voice.js'), { voice } = await import('../renderer/app/chats.js'), { claudePageHtml, footHtml } = await import('../renderer/app/views/chat.js');
+  await chatActions['chat-new']({}); const s = allSpots().find((x) => x.kind === 'page'), chat = s.talk.chat.id; s.draft = 'Tell me:';
+  assert.match(footHtml(s, 'page'), /data-action="voice-start"[^>]*title="Speak instead of typing"/);
+  await voiceActions['voice-start']({ chat }); assert.deepEqual(calls, []); assert.match(claudePageHtml(), /Speak instead of typing[\s\S]*id="whisper-setup" open[\s\S]*data-action="whisper-test" data-memory="1"/);
+  DB.settings.audio.whisper = { kind: 'server', url: '127.0.0.1:8080' };
+  await voiceActions['voice-start']({ chat }); assert.equal(voice.state, 'listening'); assert.match(footHtml(s, 'page'), /aria-label="Listening"[\s\S]*voice-cancel[\s\S]*voice-done[\s\S]*data-action="voice-start"[^>]*disabled/);
+  await voiceActions['voice-done'](); assert.equal(calls[1].settings.url, '127.0.0.1:8080'); assert.equal(calls[1].pcm, undefined);
+  assert.equal(s.draft, 'Tell me: why is it slow'); assert.equal(voice.chat, null); assert.equal(sent.length, 0);
+  await voiceActions['voice-start']({ chat }); voiceActions['voice-cancel'](); assert.equal(calls.at(-1), 'cancel'); assert.equal(voice.chat, null);
+  text = null; await voiceActions['voice-start']({ chat }); await voiceActions['voice-done'](); assert.equal(s.draft, 'Tell me: why is it slow'); assert.equal(voice.chat, null);
+  assert.deepEqual([...joined([Int16Array.of(1, 2), Int16Array.of(3)])], [1, 2, 3]);
+});
+
 test('without a private address every place says that it goes over the internet', async () => {
   const c = DB.settings.chat, { claudePageHtml } = await import('../renderer/app/views/chat.js'), { offlineHint, wayName } = await import('../renderer/app/chats.js');
   c.address = ''; assert.match(wayName(), /over the internet/); assert.match(offlineHint('unreachable'), /internet connection/); await chatActions['chat-setup'](); assert.match(claudePageHtml(), /Left empty, Claude is reached over the internet/);

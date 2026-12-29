@@ -71,13 +71,14 @@ import { menuActions, bindMenu } from './menubar.js';
 import { panelActions } from './panel.js';
 import { barActions } from './bar.js';
 import { transcriptActions } from './transcripts.js';
+import { voiceActions } from './voice.js';
 import { meetingActions } from './meetings.js';
 import { commandActions } from './commands.js';
 import { cookieActions } from './cookies.js';
 import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
-  ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
+  ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
@@ -104,6 +105,7 @@ export { initMenu, followMenu, onCommandKey, onZenKey } from './menubar.js';
 export { wireBar } from './bar.js';
 export { onCommandsInput, wireCommands, initCommands, followCommands } from './commands.js';
 export { initTranscripts } from './transcripts.js';
+export { initVoice } from './voice.js';
 export { initMeetings } from './meetings.js';
 export { onSwaggerInput, onSwaggerChange } from './swagger.js';
 export { onTodoInput, submitTodo } from './todos.js';

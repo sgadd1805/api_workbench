@@ -322,6 +322,12 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   changes: what is done, what can still go wrong, what is missing, each with the lines to look at. It takes the branch that names the ticket, or the one
   you choose; only commits count. The open points can go on your to-do list, and Claude can write a merge request description for you to copy. Without a
   project open, choose the one that has the code. Rally is only read.
+- **Speak instead of typing:** the microphone button beside the message listens until you press **Done** (ten minutes at most), and the
+  [Whisper you have installed](#speech-to-text) writes down what you said, in the language you spoke. The text goes into the message box, for you to
+  look at and send. Choose the Whisper under *Chat settings*; it is the same one the Audio page uses.
+  - No file is saved: the sound is only in memory, goes from there to your Whisper on this computer, and is then forgotten. Claude gets only the text you send.
+    One exception is yours to avoid: whisper.cpp's `whisper-server` makes a temporary file itself when it was started with `--convert`, which isn't needed here.
+  - It stops listening when you leave the chat or cover it, and writes down what was said until then. **Cancel** forgets it.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
@@ -822,7 +828,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
       started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
     - With speakers, the microphone also hears the others. A headset keeps the two tracks apart.
-  - **Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
+  - <a id="speech-to-text"></a>**Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
     - It can be [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with a model file, the Python `whisper` command
       (or one that takes the same options, or a `python` that has it), or a server running on this computer: whisper.cpp's
       `whisper-server`, or one that works like OpenAI's `/v1/audio/transcriptions`.
@@ -1027,6 +1033,7 @@ main/
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
+  dictate.js            Speaking to the Claude chat: listens and has Whisper write it down, in memory only
   yaml.js               Reading YAML: text that repeats its parts too many times is refused
   soundlevel.js         How loud a recording is, for its wave
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes

@@ -5,7 +5,8 @@
 //   - permission requests (camera, microphone, location, notifications, MIDI, USB …) are denied, except
 //     the clipboard for the app's own pages (Copy buttons); sites in the login window get none;
 //     (the Audio page's WAV recording runs ffmpeg / sox from the main process instead: main/audio.js); a meeting recording gets
-//     the microphone and the computer's sound, for the page and the moment Record was pressed in (capture; main/meetings.js);
+//     the microphone and the computer's sound, and speaking to the Claude chat the microphone, for the page and the moment the button was
+//     pressed in (capture; main/meetings.js);
 //   - <webview> can't be attached;
 //   - webPreferences for app windows: sandboxed, isolated, no Node, and no spellchecker off macOS
 //     (Chromium's would download dictionaries from Google; macOS uses the system's, offline). A session fetches one as soon
