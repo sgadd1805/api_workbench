@@ -43,7 +43,7 @@ const POINTS = [point('Only paid orders', 'done', { places: [{ file: 'Refund.jav
 const say = (points) => () => ({ ok: true, answer: { points } }), act = (n, d = {}) => storyCheckActions[n](d), jobs = () => calls.filter(([op]) => op === 'job').map(([, a]) => a), html = () => storyCheckHtml(rally.open);
 let p;
 beforeEach(async () => {
-  Object.assign(DB, normalizeDB({ projects: [] })); DB.settings.chat.on = true; DB.todos = []; p = addProject('Orders'); p.codeFolder = dir; S.projectId = p.id; S.page = 'rally'; calls.length = 0; answers = [];
+  Object.assign(DB, normalizeDB({ projects: [] })); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); DB.todos = []; p = addProject('Orders'); p.codeFolder = dir; S.projectId = p.id; S.page = 'rally'; calls.length = 0; answers = [];
   rally.folder = ''; rally.server = null; rally.open = { id: 'US1042', item: { ...ITEM }, error: '', code: null }; const ch = checkOf(dir, 'US1042'); Object.assign(ch, { id: '', state: 'idle', view: 'points', branch: '', key: '', files: null, skipped: [], points: [], read: null, added: null, merge: null, problem: null }); ch.off.clear();
   await readCode(rally.open);
 });
@@ -76,5 +76,5 @@ test('stopping, a failure, a branch without commits, no project, no chat', async
   answers = [() => ({ ok: false, kind: 'unreachable', error: 'No answer', unsent: true })]; await act('story-check'); assert.match(html(), /VPN is connected, then try again\. Nothing was sent/);
   run('branch', 'empty', 'main'); await readCode(rally.open); onStoryCheckChange({ id: 'story-branch', value: 'local\nempty', dataset: {} }); await act('story-check'); assert.match(html(), /empty has no changes to read/); assert.equal(jobs().length, 2); run('branch', '-D', 'empty');
   S.projectId = null; assert.match(html(), /wasn't checked/); const q = addProject('Other'); q.codeFolder = '/nowhere'; assert.match(html(), /Choose a project/); onStoryCheckChange({ id: 'story-project', value: dir, dataset: {} }); await readCode(rally.open); assert.match(html(), /story-branch/);
-  DB.settings.chat.on = false; assert.equal(html(), ''); DB.settings.chat.on = true; rally.open.item = { ...ITEM, text: '', criteria: '' }; assert.equal(html(), '');
+  DB.settings.chat.on = false; assert.equal(html(), ''); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); rally.open.item = { ...ITEM, text: '', criteria: '' }; assert.equal(html(), '');
 });

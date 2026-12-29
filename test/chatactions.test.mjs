@@ -67,6 +67,7 @@ test('a section that is unticked is not sent again', async () => {
 });
 
 test('no VPN: says that nothing was sent, and offers to try again', async () => {
+  DB.settings.chat.address = 'https://vpce-1-a.bedrock-runtime.eu-west-1.vpce.amazonaws.com';
   answers = [{ error: 'The private address doesn\'t answer', kind: 'unreachable', unsent: true }, says('Because.')]; await chatActions.trace({});
   const html = pane(); for (const t of ['Can\'t reach Claude privately', 'Nothing was sent, and the app won\'t use the public internet instead', 'Try again', 'Private connection not available', 'Not sent']) assert.ok(html.includes(t), t);
   await chatActions['chat-retry']({ chat: allSpots()[0].talk.chat.id }); assert.match(pane(), /Because\./); assert.match(JSON.stringify(sent.at(-1).messages), /HTTP 504/);
@@ -94,7 +95,7 @@ test('CloudWatch: the lines shown are given once, and those of the answer are ma
   assert.match(lastText(), /3\| [\d:]+ restarted/); assert.doesNotMatch(lastText(), /started\n.*ERROR/);
 });
 
-test('names of models', () => { assert.equal(modelName('eu.anthropic.claude-opus-4-8'), 'Claude Opus 4.8'); assert.equal(modelName('claude-sonnet-5'), 'Claude Sonnet 5'); assert.equal(modelName('anthropic.claude-haiku-4-5-20251001-v1:0'), 'Claude Haiku 4.5'); });
+test('names of models', () => { assert.equal(modelName('eu.anthropic.claude-opus-4-8'), 'Claude Opus 4.8'); assert.equal(modelName('claude-sonnet-5'), 'Claude Sonnet 5'); assert.equal(modelName('anthropic.claude-haiku-4-5-20251001-v1:0'), 'Claude Haiku 4.5'); assert.equal(modelName('arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc'), 'your inference profile abc'); });
 
 test('topics: each chat belongs to a project, can be renamed and moved, and outlives its project', async () => {
   const { claudePage, topicGroups } = await import('../renderer/app/chats.js'), { topicsHtml, claudePageHtml } = await import('../renderer/app/views/chat.js'), { deleteProject } = await import('../renderer/app/store.js');
@@ -120,4 +121,55 @@ test('the setup is filled in from Claude Code\'s settings, and has to be checked
   const html = claudePageHtml(); assert.match(html, /Filled in the AWS profile, region and private address/); assert.match(html, /\.claude\/settings\.json, which stays as it is/); assert.match(html, /Its model isn&#39;t one|Its model isn't one/); assert.doesNotMatch(html, /dev<b>|Turn on chat</);
   c.on = true; await chatActions['chat-fill'](); assert.equal(c.on, true, 'nothing changed, so it stays on');
   code = { ok: false, error: 'There is no /home/me/.claude/settings.json' }; await chatActions['chat-fill'](); assert.match(claudePageHtml(), /There is no \/home\/me/); assert.equal(sent.length, before);
+});
+
+test('speaking: Whisper is chosen first, then what was said is added to the message, and nothing is sent', async () => {
+  const calls = []; let text = 'why is it slow'; { api.dictateStart = async () => { calls.push('start'); return { ok: true }; }; api.dictateHear = async (a) => { calls.push(a); return text === null ? { ok: false, error: 'no model' } : { ok: true, text }; }; api.dictateCancel = async () => { calls.push('cancel'); return { ok: true }; }; }
+  const { voiceActions, joined } = await import('../renderer/app/actions/voice.js'), { voice } = await import('../renderer/app/chats.js'), { claudePageHtml, footHtml } = await import('../renderer/app/views/chat.js');
+  await chatActions['chat-new']({}); const s = allSpots().find((x) => x.kind === 'page'), chat = s.talk.chat.id; s.draft = 'Tell me:';
+  assert.match(footHtml(s, 'page'), /data-action="voice-start"[^>]*title="Speak instead of typing, or/);
+  voiceActions['voice-start']({ chat }, { x: 1, y: 1 }); assert.deepEqual(calls, []); assert.deepEqual(S.menu.items.map((x) => x.label), ['Set up Whisper, to speak…', 'Listen for an encoded message']); await S.menu.items[0].run(); assert.match(claudePageHtml(), /Speak instead of typing[\s\S]*id="whisper-setup" open[\s\S]*data-action="whisper-test" data-memory="1"/);
+  DB.settings.audio.whisper = { kind: 'server', url: '127.0.0.1:8080' };
+  await voiceActions['voice-start']({ chat }); assert.equal(voice.state, 'listening'); assert.match(footHtml(s, 'page'), /aria-label="Listening"[\s\S]*voice-cancel[\s\S]*voice-done[\s\S]*data-action="voice-start"[^>]*disabled/);
+  await voiceActions['voice-done'](); assert.equal(calls[1].settings.url, '127.0.0.1:8080'); assert.equal(calls[1].pcm, undefined);
+  assert.equal(s.draft, 'Tell me: why is it slow'); assert.equal(voice.chat, null); assert.equal(sent.length, 0);
+  await voiceActions['voice-start']({ chat }); voiceActions['voice-cancel'](); assert.equal(calls.at(-1), 'cancel'); assert.equal(voice.chat, null);
+  text = null; await voiceActions['voice-start']({ chat }); await voiceActions['voice-done'](); assert.equal(s.draft, 'Tell me: why is it slow'); assert.equal(voice.chat, null);
+  assert.deepEqual([...joined([Int16Array.of(1, 2), Int16Array.of(3)])], [1, 2, 3]);
+});
+
+test('without a private address every place says that it goes over the internet', async () => {
+  const c = DB.settings.chat, { claudePageHtml } = await import('../renderer/app/views/chat.js'), { offlineHint, wayName } = await import('../renderer/app/chats.js');
+  c.address = ''; assert.match(wayName(), /over the internet/); assert.match(offlineHint('unreachable'), /internet connection/); await chatActions['chat-setup'](); assert.match(claudePageHtml(), /Left empty, Claude is reached over the internet/);
+  c.address = 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com'; assert.equal(wayName(), 'Private AWS connection'); assert.match(offlineHint('unreachable'), /VPN is connected/);
+});
+
+test('topics in tabs of their own: beside each other, answered at the same time, and there again after a restart', async () => {
+  const { claudePage, topicGroups } = await import('../renderer/app/chats.js'), { topicTabHtml } = await import('../renderer/app/views/chat.js'), { closeTabs, showTab } = await import('../renderer/app/actions/core.js'), { restoreGroups } = await import('../renderer/app/groups.js'), { lastClosed } = await import('../renderer/app/tabhistory.js');
+  await import('../renderer/app/actions/index.js');
+  Object.assign(S, { groups: [], focus: 0, page: 'request' }); Object.assign(claudePage, { key: null, past: null, setup: false }); saved = [{ id: 'old', title: 'From before', at: 1 }, { id: 'old2', title: 'Another', at: 2 }];
+  const tabs = () => S.groups.flatMap((g) => g.tabs).filter((k) => !k.startsWith('r:')), say = (s, text) => chatActions['chat-next']({ chat: s.talk.chat.id, text }), marked = () => topicGroups().flatMap((g) => g.topics).filter((t) => t.open).map((t) => t.title);
+  await chatActions['open-claude'](); const a = spotAt(claudePage.key), A = `c:${a.talk.chat.id}`; answers = [says('A.')]; await say(a, 'First'); assert.deepEqual(tabs(), ['p:claude']);
+  // a new topic leaves the one that was open in a tab of its own
+  chatActions['chat-new']({}); const b = spotAt(claudePage.key), B = `c:${b.talk.chat.id}`; assert.deepEqual(tabs(), [A, 'p:claude']); assert.deepEqual([S.page, marked()], ['claude', ['New topic']]);
+  chatActions['chat-new']({}); assert.equal(spotAt(claudePage.key), b, 'an empty one is used again'); assert.equal(tabs().length, 2);
+  // two answers under way, each kept by its own topic; the one that isn't on screen says so
+  const waits = [], was = api.claudeChat; api.claudeChat = (op, args) => (op === 'send' ? new Promise((done) => waits.push(() => done({ ok: true, message: says(`To ${args.id}`), sent: args.messages.at(-1) }))) : was(op, args));
+  try {
+    const one = say(a, 'More'), two = say(b, 'Second'); while (waits.length < 2) await new Promise((r) => setTimeout(r)); assert.ok(a.talk.chat.busy && b.talk.chat.busy);
+    waits[1](); await two; assert.ok(a.talk.chat.busy); waits[0](); await one;
+  } finally { api.claudeChat = was; }
+  assert.equal(a.talk.chat.items.at(-1).text, `To ${a.talk.chat.id}`); assert.equal(b.talk.chat.items.at(-1).text, `To ${b.talk.chat.id}`); assert.equal(a.unseen, true);
+  // choosing a topic goes to its tab, and one without is shown in the Claude tab or, with Ctrl, in its own
+  await chatActions['chat-open']({ id: a.talk.chat.id }); assert.deepEqual([S.page, `c:${S.chat}`, marked()], ['chat', A, ['First']]); assert.match(topicTabHtml(a.talk.chat.id), /First/); assert.equal(a.unseen, false);
+  await chatActions['chat-tab']({ chat: b.talk.chat.id }); assert.deepEqual(tabs(), [A, B]);
+  api.claudeChat = (op, args) => (op === 'open' ? Promise.resolve({ ok: true, chat: args.id.startsWith('old') ? { id: args.id, title: args.id, items: [{ who: 'you', text: 'Hi' }], messages: [] } : null }) : was(op, args));
+  try {
+    await chatActions['chat-open']({ id: 'old' }); assert.deepEqual(tabs().toSorted(), [A, B, 'p:claude'].toSorted()); await chatActions['chat-open']({ id: 'old2' }, null, { ctrlKey: true }); assert.ok(tabs().includes('c:old2') && tabs().includes('p:claude'));
+    closeTabs(['c:old2']); assert.ok(!tabs().includes('c:old2')); assert.equal(lastClosed(), 'c:old2'); await showTab('c:old2'); assert.equal(S.page, 'chat');
+    // a restart: the topic is read again, and one that was deleted meanwhile has no tab
+    DB.settings.layout.groups = [{ tabs: ['c:gone', 'c:old'], active: 'c:old' }]; for (const s of allSpots()) dropSpot(s.key); Object.assign(S, { groups: [], page: 'request' }); claudePage.key = null; restoreGroups(['claude']);
+    await showTab('c:old'); assert.match(topicTabHtml('old'), /Hi/); await showTab('c:gone'); assert.ok(!tabs().includes('c:gone')); assert.ok(tabs().includes('c:old'));
+  } finally { api.claudeChat = was; }
+  chatActions['chat-delete']({ id: 'old' }); await S.modal.onOk({}); assert.ok(!tabs().includes('c:old'), 'a deleted topic has no tab');
 });

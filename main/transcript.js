@@ -18,6 +18,13 @@ const plain = (t) => t.replace(/[\\`*_[\]<>|~$]/g, '\\$&');
 // Whisper invents text in silence ("Thank you."), so what it hears where there's nothing is left out.
 const heard = (levels, s) => { const to = Math.max(s.end, s.start + 0.1); for (let i = Math.floor(s.start * 10); i < Math.ceil(to * 10); i++) if (levels[i] > QUIET) return true; return s.end === 0; };
 
+// How loud each tenth of a second of 16-bit sound is
+function levelsOf(pcm) {
+  const out = [];
+  for (let i = 0; i < pcm.length; i += WINDOW) { let sum = 0; const to = Math.min(pcm.length, i + WINDOW); for (let k = i; k < to; k++) sum += pcm[k] * pcm[k]; out.push(Math.sqrt(sum / (to - i))); }
+  return out;
+}
+
 // tracks: { me: [segments], others: […] } → what was said, in order; one person's sentences together, up to a minute
 function turns(tracks) {
   const all = Object.entries(tracks).flatMap(([who, list]) => list.map((s) => ({ who, ...s }))).sort((a, b) => a.start - b.start);
@@ -64,7 +71,7 @@ function createTranscripts({ meetings, whisper, progress = () => {} }) {
   }
   function sound({ id, track, n, pcm }) { // Int16Array
     const t = mine(id).tracks[track]; if (n !== t.next) throw new Error('A part is missing'); t.next++;
-    for (let i = 0; i < pcm.length; i += WINDOW) { let sum = 0; const to = Math.min(pcm.length, i + WINDOW); for (let k = i; k < to; k++) sum += pcm[k] * pcm[k]; t.levels.push(Math.sqrt(sum / (to - i))); }
+    for (const l of levelsOf(pcm)) t.levels.push(l);
     fs.appendFileSync(t.wav, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
     return {};
   }
@@ -85,4 +92,4 @@ function createTranscripts({ meetings, whisper, progress = () => {} }) {
   return { begin, part, sound, write, end, read, running: () => job?.id || null };
 }
 
-module.exports = { createTranscripts, markdown, turns, stamp, heard };
+module.exports = { createTranscripts, markdown, turns, stamp, heard, levelsOf, QUIET };

@@ -3,9 +3,9 @@
 import { on } from '../../shared/bus.js';
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, uid, findReq, project, general, currentPlace, currentProject, addProject, viewOpen, activeTab, addNote, updateNote, GENERAL } from '../store.js';
-import { showing } from '../groups.js';
+import { chatKey, chatTabs, closeKey, isOpen, pageKey, replaceKey, showing } from '../groups.js';
 import { answerParts, citedLines, contextText, createConversation, logResult, newChat, nextLine, numberLines, requestFor, responseResult, waiting } from '../chat.js';
-import { TITLES, addSpot, allSpots, chatOn, claudePage, dropSpot, logsKey, responseKey, spotAt, spotOf, topicGroups } from '../chats.js';
+import { TITLES, addSpot, allSpots, chatExists, chatOn, claudePage, dropSpot, logsKey, responseKey, spotAt, spotOf, topicGroups } from '../chats.js';
 import { awsState } from '../aws.js';
 import { send, newSendId } from '../http.js';
 import { historyEntry } from '../history.js';
@@ -15,17 +15,18 @@ import { openModal } from '../modal.js';
 import { answerHtml, cardInside, codeListHtml, talkHtml, writingOf } from '../views/chat.js';
 import { openMenu } from '../views/menu.js';
 import { keepingPlace } from '../views/keep.js';
-import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel, renderSideView } from '../views/index.js';
+import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel, renderSideView, renderTabBar } from '../views/index.js';
 import { ask as askAws, rerender as rerenderAws } from './aws.js';
 import { failureContext, responseFor } from './response.js';
 import { openSide } from './layout.js';
 import { showView } from './panel.js';
 import { setPage } from './core.js';
+import { onWhisperChange, onWhisperInput } from './transcripts.js';
 
 const api = () => window.electronAPI;
 const call = (op, args) => api().claudeChat(op, args);
 const drawPage = () => { const el = pageEl('claude'), draw = () => renderPage('claude'); if (el && showing('claude')) keepingPlace(el, draw); else if (viewOpen('claude')) renderSideView(); };
-const listShown = () => showing('claude') || viewOpen('claude');
+const listShown = () => showing('claude') || showing('chat') || viewOpen('claude');
 
 // ---- drawing. While an answer is being written only its text is drawn again, so that what is typed or selected below stays.
 const queued = new Map(); // spot → whether all of it has to be drawn
@@ -34,7 +35,7 @@ function changed(s, all) {
   queued.set(s, all || queued.get(s) || false);
   if (!timer) timer = setTimeout(() => { timer = 0; const list = [...queued]; queued.clear(); for (const [x, whole] of list) if (whole) draw(x); else drawText(x); }, 80);
 }
-const cardsOf = (s) => [...document.querySelectorAll(`[data-chat-card="${s.talk.chat.id}"]`)];
+export const cardsOf = (s) => [...document.querySelectorAll(`[data-chat-card="${s.talk.chat.id}"]`)];
 const atEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 40;
 function drawText(s) {
   for (const card of cardsOf(s)) {
@@ -53,15 +54,17 @@ function draw(s) {
   }
   if (s.kind === 'logs' && currentPlace().id === s.placeId) rerenderAws(awsState(s.placeId));
   if (claudePage.key === s.key) drawPage();
+  const own = chatKey(s.talk.chat.id), el = pageEl(own); if (el) keepingPlace(el, () => renderPage(own));
+  if (isOpen(own)) { if (viewOpen('claude')) renderSideView(); renderTabBar(); } else if (claudePage.key === s.key) renderTabBar();
   for (const card of cardsOf(s)) if (ends.includes(card.dataset.where)) { const el = card.querySelector('[data-chat-log]'); if (el) el.scrollTop = el.scrollHeight; }
 }
-const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(card, () => { card.innerHTML = cardInside(s, card.dataset.where); }); };
+export const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(card, () => { card.innerHTML = cardInside(s, card.dataset.where); }); };
 
 // ---- a place to talk
 function makeSpot(fields, chat = newChat()) {
   let s = null, wasBusy = false;
   const talk = createConversation({ call, run: (t) => run(s, t), settings: () => DB.settings.chat, secrets: cachedTokenValues,
-    changed: () => { for (const t of waiting(chat)) if (t.name === 'send_request') t.signedIn ??= signedInFor(s, t.input); const writing = chat.busy && wasBusy && chat.writing; wasBusy = chat.busy; changed(s, !writing); } }, chat);
+    changed: () => { for (const t of waiting(chat)) if (t.name === 'send_request') t.signedIn ??= signedInFor(s, t.input); const writing = chat.busy && wasBusy && chat.writing; if (wasBusy && !chat.busy && !cardsOf(s).length) s.unseen = true; wasBusy = chat.busy; changed(s, !writing); } }, chat);
   s = addSpot({ ...fields, talk }); return s;
 }
 const placeOf = (s) => (s.placeId && s.placeId !== GENERAL && project(s.placeId)) || (s.reqId && findReq(s.reqId)?.p) || (s.kind === 'page' && project(s.talk.chat.placeId)) || general();
@@ -134,7 +137,7 @@ async function ask(s, text) {
 }
 
 // ---- what Claude asked for and the person allowed
-const signIn = () => { const c = DB.settings.chat; return { project: 'claude-chat', source: 'profile', profile: c.profile, region: c.region || /\.([a-z]{2}(?:-[a-z]+)+-\d)\./.exec(c.address)?.[1] || '', filesDir: c.filesDir }; };
+const signIn = () => { const c = DB.settings.chat; return { project: 'claude-chat', source: 'profile', profile: c.profile, region: c.region || /\.([a-z]{2}(?:-[a-z]+)+-\d)\./.exec(c.address)?.[1] || '', filesDir: c.filesDir, caFile: c.caFile }; };
 // CloudWatch, as whoever is signed in on its page, else with the chat's own profile
 const cloudwatch = (s, op, args) => { const p = placeOf(s), st = awsState(p.id); return st.me?.ready ? askAws(p, st, op, args) : api().aws(op, { ...args, ...signIn() }); };
 const wrong = (error) => ({ text: error, summary: error, failed: true });
@@ -174,9 +177,16 @@ function base(s) {
 const signedInFor = (s, input) => { try { return requestFor(input, base(s)).signedIn; } catch { return false; } };
 
 // ---- the page
+// The saved topics. A tab whose topic isn't among them any more is closed.
+async function loadTopics() {
+  if (!chatOn() && !chatTabs().length) return;
+  const r = await call('list'); claudePage.list = r.ok ? r.chats : [];
+  const gone = r.ok ? chatTabs().filter((id) => !chatExists(id)) : []; for (const id of gone) closeKey(chatKey(id));
+  if (gone.length) renderAll(); else renderTabBar();
+}
 async function loadList() {
   await Promise.all([
-    chatOn() && call('list').then((r) => { claudePage.list = r.ok ? r.chats : []; }),
+    loadTopics(),
     api().claudeSessions('list').then((r) => { claudePage.sessions = r.sessions || []; claudePage.sessionsError = r.ok ? '' : r.error || 'Unknown error'; }),
   ]);
   drawPage();
@@ -198,7 +208,23 @@ async function loadSetup() {
 }
 export function openSetup() { claudePage.setup = true; claudePage.past = null; claudePage.filled = null; setPage('claude'); return loadSetup(); }
 const openPage = () => { setPage('claude'); if (!chatOn()) return Promise.all([loadSetup(), loadList()]); claudePage.key && spotAt(claudePage.key) || newPageChat(); drawPage(); return loadList(); };
-function newPageChat(given, placeId = currentProject()?.id || null) { const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; claudePage.past = null; return s; }
+// The topic gets a tab of its own: the Claude tab, if that shows it. The next topic then opens in a new Claude tab.
+function leavePage(s) {
+  if (claudePage.key !== s.key) return;
+  if (!claudePage.setup && !claudePage.past) replaceKey(pageKey('claude'), chatKey(s.talk.chat.id));
+  claudePage.key = null;
+}
+function openOwn(s) { leavePage(s); S.chat = s.talk.chat.id; setPage('chat'); focusBox(s); if (viewOpen('claude')) return loadList(); return null; }
+async function spotSaved(id) {
+  const had = spotOf(id); if (had) return had;
+  const r = await call('open', { id }); if (!r.ok || !r.chat) return null;
+  return spotOf(id) || makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat });
+}
+// A new topic, in the Claude tab. One that is open there stays open, in a tab of its own.
+function newPageChat(given, placeId = currentProject()?.id || null) {
+  const now = spotAt(claudePage.key); if (now?.talk.chat.items.length && isOpen(pageKey('claude'))) leavePage(now);
+  const s = makeSpot({ key: `page:${uid()}`, kind: 'page', given }, { ...newChat(), placeId }); claudePage.key = s.key; claudePage.past = null; return s;
+}
 // A new topic that knows something from another page. given: [{ key: one of TITLES, text }], without secrets.
 export function topicAbout({ title, placeId, given }) {
   if (!chatOn()) return openSetup();
@@ -206,7 +232,7 @@ export function topicAbout({ title, placeId, given }) {
 }
 function front() { claudePage.setup = false; claudePage.past = null; if (!showing('claude')) setPage('claude'); }
 // Fills in what Claude Code's settings.json has. The person looks at it, checks the connection and turns it on.
-const NAMES = { profile: 'AWS profile', region: 'region', address: 'private address', model: 'model' };
+const NAMES = { profile: 'AWS profile', region: 'region', address: 'private address', model: 'model', caFile: 'company certificate file' };
 async function fillIn() {
   const r = await call('claudeCode'); if (!r.ok) { claudePage.filled = { error: r.error }; return drawPage(); }
   const c = DB.settings.chat, keys = Object.keys(NAMES).filter((k) => r.values[k]), changed = keys.filter((k) => c[k] !== r.values[k]);
@@ -240,7 +266,7 @@ const unfold = (id = '') => { const l = DB.settings.layout; if (l.chatFolded.inc
 // Another project has other logs, so Claude is told those.
 function moveTo(s, placeId) { if (s.talk.chat.placeId === placeId) return; s.talk.chat.placeId = placeId; if (s.kind === 'page') { s.sections = null; s.told.delete('sources'); } }
 const spot = (fn) => (d, el) => { const s = spotOf(d.chat); return s ? fn(s, d, el) : null; };
-const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
+export const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
 function show(s, question) {
   s.shown = true;
   if (question && !s.talk.chat.items.length) return ask(s, question);
@@ -248,7 +274,7 @@ function show(s, question) {
 }
 export const chatActions = {
   'open-claude': () => openPage(),
-  'claude-icon'() { const open = viewOpen('claude'); showView('claude', { toggle: true }); if (!open) return openPage(); if (showing('claude')) drawPage(); return null; },
+  'claude-icon'() { const open = viewOpen('claude'); showView('claude', { toggle: true }); if (!open) return showing('chat') ? loadList() : openPage(); if (showing('claude')) drawPage(); return null; },
   trace(d) {
     if (!chatOn()) return openSetup();
     const s = spotForResponse(d); return s && show(s, s.res.error || s.res.status >= 400 ? 'Why did this fail?' : '');
@@ -262,7 +288,13 @@ export const chatActions = {
   'chat-retry': spot((s) => s.talk.retry()),
   'chat-sso': sso,
   'chat-close': spot((s) => { s.shown = false; draw(s); }),
-  'chat-tab': spot((s) => { claudePage.key = s.key; claudePage.past = null; claudePage.setup = false; setPage('claude'); return loadList(); }),
+  'chat-tab': spot(openOwn),
+  // A topic's own tab comes forward. After a restart its topic is read first.
+  async 'chat-show'({ id }) {
+    S.chat = id; setPage('chat'); if (spotOf(id)) return;
+    if (await spotSaved(id)) { const el = pageEl(chatKey(id)); if (el) renderPage(chatKey(id)); renderTabBar(); return; }
+    closeKey(chatKey(id)); renderAll(); notify('This topic is no longer there', 'error');
+  },
   'chat-sent': spot(async (s) => {
     s.view = s.view === 'sent' ? 'chat' : 'sent'; redrawCards(s); if (s.view !== 'sent') return;
     try { await gather(s); const news = s.kind === 'logs' && !s.told.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text); } catch (err) { s.sections ||= []; notify(err.message, 'error', 8000); }
@@ -306,14 +338,16 @@ export const chatActions = {
     const at = project(s.talk.chat.placeId)?.id || '';
     openMenu(topicGroups().map((g) => ({ label: g.name, hint: g.id === at ? '✓' : '', run: () => { moveTo(s, g.id || null); unfold(g.id); return store(s); } })), el);
   }),
-  async 'chat-open'(d) {
-    const open = allSpots().find((s) => s.talk.chat.id === d.id); if (open) { claudePage.key = open.key; front(); return drawPage(); }
-    const r = await call('open', { id: d.id }); if (!r.ok || !r.chat) { notify('This topic is no longer there', 'error'); return loadList(); }
-    claudePage.key = makeSpot({ key: `page:${uid()}`, kind: 'page', told: new Set(['instructions']) }, { ...newChat(), ...r.chat }).key; front(); return drawPage();
+  // In the Claude tab, or in its own: where it has one, and with Ctrl or ⌘.
+  async 'chat-open'(d, _el, e) {
+    const s = await spotSaved(d.id); if (!s) { notify('This topic is no longer there', 'error'); return loadList(); }
+    if (d.own || e?.ctrlKey || e?.metaKey || isOpen(chatKey(d.id))) return openOwn(s);
+    claudePage.key = s.key; front(); return drawPage();
   },
   'chat-delete'(d) {
     openModal({ title: 'Delete this topic?', ok: 'Delete', fields: [], onOk: async () => {
       const s = spotOf(d.id); if (s) { s.talk.stop(); s.shown = false; draw(s); dropSpot(s.key); if (claudePage.key === s.key) newPageChat(undefined, s.talk.chat.placeId); }
+      if (isOpen(chatKey(d.id))) { closeKey(chatKey(d.id)); renderAll(); }
       await call('remove', { id: d.id }); return loadList();
     } });
   },
@@ -330,7 +364,7 @@ export const chatActions = {
 };
 
 // ---- typing
-const FIELD = { 'chat-profile': 'profile', 'chat-region': 'region', 'chat-address': 'address', 'chat-model-id': 'model', 'chat-filesDir': 'filesDir' };
+const FIELD = { 'chat-profile': 'profile', 'chat-region': 'region', 'chat-address': 'address', 'chat-model-id': 'model', 'chat-filesDir': 'filesDir', 'chat-caFile': 'caFile' };
 // A changed connection has to be checked again before anything is sent over it.
 function setField(key, value) {
   const c = DB.settings.chat; if (c[key] === value) return; c[key] = value; saveDB();
@@ -338,13 +372,15 @@ function setField(key, value) {
   c.on = false; claudePage.steps = null; claudePage.setup = true; applyAiSetting(); drawPage();
 }
 export function onChatInput(el) {
+  if (onWhisperInput(el)) return true;
   if (el.id === 'chat-find') { claudePage.find = el.value; const list = document.getElementById('chat-code-list'); if (list) list.innerHTML = codeListHtml(); return true; }
   if (el.dataset?.chatText) { const s = spotOf(el.dataset.chatText); if (s) s.draft = el.value; fit(el); return true; }
   if (FIELD[el.id] && el.tagName === 'INPUT') { setField(FIELD[el.id], el.value.trim()); return true; }
   return !!el.id?.startsWith('chat-');
 }
-const fit = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`; };
+export const fit = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`; };
 export function onChatChange(el) {
+  if (el.id?.startsWith('whisper-')) return onWhisperChange(el);
   if (el.dataset?.chatSection) {
     const s = spotOf(el.dataset.chat), k = el.dataset.chatSection; if (!s) return true;
     if (el.checked) s.off.delete(k); else { s.off.add(k); s.told.delete(k); s.talk.forget(TITLES[k] || k); if (k === 'lines') { s.seen = new Set(); s.ids.clear(); } }
@@ -364,5 +400,11 @@ export function onChatKey(e) {
 export function initChat() {
   api().onClaudeChat?.((e) => spotOf(e.id)?.talk.onEvent(e));
   on('investigate', investigate);
-  if (viewOpen('claude')) loadList();
+  if (viewOpen('claude')) loadList(); else if (chatTabs().length) loadTopics();
+  const topicAt = (e) => e.target.closest?.('[data-action="chat-open"]')?.dataset.id;
+  document.addEventListener('auxclick', (e) => { const id = e.button === 1 && topicAt(e); if (id) { e.preventDefault(); chatActions['chat-open']({ id, own: true }); } });
+  document.addEventListener('contextmenu', (e) => {
+    const id = topicAt(e); if (!id) return;
+    e.preventDefault(); openMenu([{ label: 'Open', run: () => chatActions['chat-open']({ id }) }, { label: 'Open in its own tab', run: () => chatActions['chat-open']({ id, own: true }) }], { x: e.clientX, y: e.clientY });
+  });
 }

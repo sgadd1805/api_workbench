@@ -3,6 +3,7 @@ import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S } from '../store.js';
 import { elapsed } from '../meeting.js';
+import { waveHtml } from '../wave.js';
 import { transcriptHtml, whisperHtml } from './transcripts.js';
 
 export const clock = (seconds) => { const s = Math.max(0, Math.floor(seconds)), h = Math.floor(s / 3600); return `${h ? `${h}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -20,7 +21,7 @@ export const noSound = (platform) => ({
 function recordHtml() {
   const m = S.meetings, now = m.now, set = DB.settings.audio;
   if (now) {
-    const row = (track, label) => (now.tracks.includes(track) || now.lost?.[track] ? `<div class="meet-level"><span class="net-label hint">${label}</span>${now.lost?.[track] ? `<span class="warn-text">${esc(now.lost[track])}</span>` : `<span class="meet-meter"><i id="meet-level-${track}"></i></span><span class="hint" id="meet-heard-${track}">${now.heard[track] ? '' : 'Nothing heard yet'}</span>`}</div>` : '');
+    const row = (track, label) => (now.tracks.includes(track) || now.lost?.[track] ? `<div class="meet-level"><span class="net-label hint">${label}</span>${now.lost?.[track] ? `<span class="warn-text">${esc(now.lost[track])}</span>` : `${waveHtml(track, label)}<span class="hint" id="meet-heard-${track}">${now.heard[track] ? '' : 'Nothing heard yet'}</span>`}</div>` : '');
     return `<div class="meet-now${now.paused ? ' paused' : ''}" role="status"><div class="row gap-6 wrap"><span class="meet-dot"></span><b>${now.stopping ? 'Saving…' : now.paused ? 'Paused' : 'Recording'}</b> <span id="meet-time">${clock(elapsed())}</span><span class="grow"></span>
         <button class="btn-ghost small" data-action="meet-pause" ${now.stopping ? 'disabled' : ''}>${icon(now.paused ? 'play' : 'pause')} ${now.paused ? 'Go on' : 'Pause'}</button>
         <button class="btn-primary danger small" data-action="meet-stop" ${now.stopping ? 'disabled' : ''}>${icon('stop')} Stop</button></div>

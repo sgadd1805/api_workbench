@@ -15,7 +15,7 @@ import { joinPath, relPath, isAbsPath } from '../shared/paths.js';
 
 export const BACKUP_FORMAT = 'api-workbench-backup';
 // UI and window state that belongs to this computer's session, not to a backup.
-const SESSION_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'logWindows', 'notesWindow', 'termTabs', 'termActive', 'termHistory', 'apiDocs'];
+const SESSION_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'recentFiles', 'logWindows', 'notesWindow', 'termTabs', 'termActive', 'termHistory', 'apiDocs'];
 const SECRET_FIELD = /(secret|password|passwd|token|api[-_]?key|assertion)/i;
 const isVarRef = (s) => !s || /^\s*\{\{[^}]+\}\}\s*$/.test(s);
 
@@ -31,7 +31,7 @@ function stripSourceSecrets(t) {
 }
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
-const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs'];
+const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines'];
 export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || !!g.aws?.logGroups?.length || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
@@ -165,7 +165,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     p.id = uid();
     const envIds = new Map(p.envs.map((e) => [e.id, (e.id = uid())]));
     p.activeEnv = envIds.get(p.activeEnv) ?? p.envs[0]?.id ?? null;
-    for (const f of p.folders) f.id = uid();
+    const folderIds = new Map(p.folders.map((f) => [f.id, (f.id = uid())]));
     const specIds = new Map(p.specs.map((s) => [s.id, (s.id = uid())]));
     for (const [oldSpec, newSpec] of specIds) if (b.specs?.[oldSpec]) specDocs.push({ id: newSpec, doc: b.specs[oldSpec] });
     const fixAuth = (a) => { if (a?.type === 'token') a.sourceId = sourceMap.get(a.sourceId) || a.sourceId; };
@@ -193,15 +193,21 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     }
     // A check or snapshot set that isn't there stays named, so its task stays blocked. Recorded runs are filed under
     // their task's id, like snapshots.
-    const kept = new Set(); // two tasks can have one name
+    const taskIds = new Map(), kept = new Set(); // two tasks can have one name
     for (const t of p.tasks) {
       const same = old && old.tasks.find((x) => x.name === t.name && !kept.has(x.id));
       if (same) kept.add(same.id);
-      t.id = same?.id || uid();
+      const was = t.id; t.id = same?.id || uid(); taskIds.set(was, t.id);
       if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight;
       if (t.snapshots) t.snapshots = setIds.get(t.snapshots) || t.snapshots;
     }
-    for (const s of p.logSources) s.id = uid();
+    const logIds = new Map([...taskIds, ...fresh(p.logSources)]);
+    // Earlier runs of a pipeline are filed under its id too.
+    for (const x of p.pipelines) {
+      x.id = (old && old.pipelines.find((y) => y.name === x.name)?.id) || uid();
+      const stepIds = fresh(x.steps), ids = { folder: folderIds, databaseId: dbIds, queryId: queryIds, sourceId: logIds, taskId: taskIds, until: stepIds };
+      for (const s of x.steps) for (const [k, map] of Object.entries(ids)) if (s[k]) s[k] = map.get(s[k]) || s[k];
+    }
     delete p.configHash;
     relinkFiles(p, moved, root);
 

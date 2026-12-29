@@ -1,0 +1,152 @@
+// A pipeline on the Tasks page: its steps with their settings, the last run, and earlier ones (actions/pipelines.js).
+import { esc } from '../../shared/html.js';
+import { icon } from '../../shared/icons.js';
+import { S, currentPlace, GENERAL } from '../store.js';
+import { OPS, needsValue } from '../database.js';
+import { showing } from '../groups.js';
+import { KINDS, STATE_WORDS, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
+import { logEntriesHtml } from '../../shared/logview.js';
+import { keepingPlace } from './keep.js';
+
+const P = () => S.pipelines;
+const MARK = { waiting: '○', running: '●', watching: '●', passed: '✓', failed: '✗', stopped: '■', skipped: '–', interrupted: '■' };
+const CLASS = { running: 'going', watching: 'going', passed: 'ready', failed: 'failed' };
+const chip = (state, text) => `<span class="task-state ${CLASS[state] || 'stopped'}">${MARK[state]} ${esc(text)}</span>`;
+
+// ---- in the list
+const listChip = (pl) => {
+  const r = lastRun(pl.id); if (!r) return chip('waiting', 'not run');
+  const at = r.steps.findIndex((s) => s.state === 'running');
+  return r.state === 'running' ? chip('running', at < 0 ? 'running' : `step ${at + 1} of ${r.steps.length}`) : chip(r.state, STATE_WORDS[r.state]);
+};
+const rowButton = (pl) => { const on = lastRun(pl.id)?.state === 'running'; return `<button class="row-btn" data-action="${on ? 'pipeline-stop' : 'pipeline-run'}" data-id="${esc(pl.id)}" title="${on ? 'Stop' : 'Run'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button>`; };
+const rowEnd = (pl) => `<span class="pl-chip" data-pl-chip="${esc(pl.id)}">${listChip(pl)}${rowButton(pl)}</span>`;
+const rowsHtml = (p) => p.pipelines.map((pl) => `<div class="sidebar-item${S.tasks.id === pl.id ? ' active' : ''}" data-action="pipeline-select" data-id="${esc(pl.id)}"><span class="item-name" data-pl-name="${esc(pl.id)}" title="${esc(pl.name)}">${esc(pl.name)}</span>${rowEnd(pl)}</div>`).join('');
+export const pipelineListHtml = (p) => (!p.pipelines.length ? '' : `<h4 class="section-title pl-list-title">Pipelines</h4>${rowsHtml(p)}`);
+// The sidebar's Pipelines view (activity.js)
+export const pipelinesSideHtml = () => `${rowsHtml(currentPlace()) || '<p class="hint pad-8">No pipelines yet. A pipeline runs scripts, tests, queries and log checks one after another.</p>'}
+  <div class="list-buttons"><button class="btn-ghost small" data-action="pipeline-new">+ Pipeline</button></div>`;
+// Only the words of the rows that are on screen: a run says something often, and a redraw would take a click with it.
+export function refreshChips() {
+  for (const el of document.querySelectorAll('[data-pl-chip]')) {
+    const pl = currentPlace().pipelines.find((x) => x.id === el.dataset.plChip), html = pl && rowEnd(pl).replace(/^<span[^>]*>|<\/span>$/g, '');
+    if (html && el.dataset.now !== html) { el.dataset.now = html; el.innerHTML = html; }
+  }
+}
+
+// ---- its steps
+function settings(p, s, steps) {
+  const id = (key) => `pls-${esc(s.id)}-${key}`;
+  const row = (key, label, html) => `<div class="spec-row"><label class="hint net-label" ${key ? `for="${id(key)}"` : ''}>${label}</label>${html}</div>`;
+  const input = (key, ph, cls = 'grow') => `<input type="text" id="${id(key)}" value="${esc(s[key])}" placeholder="${esc(ph)}" spellcheck="false" class="${cls}"/>`;
+  const field = (key, label, ph, more = '', cls) => row(key, label, input(key, ph, cls) + more);
+  const options = (list, now) => list.map(([v, l]) => `<option value="${esc(v)}" ${v === now ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const select = (key, list, cls = '') => `<select id="${id(key)}" class="${cls}">${options(list, s[key])}</select>`;
+  // A list to choose from: with a first line while nothing is chosen, or when what was chosen is gone
+  const choose = (key, list, none) => select(key, [...(s[key] && !list.some((x) => x.id === s[key]) ? [[s[key], '(deleted: choose another)']] : []), ['', none], ...list.map((x) => [x.id, x.name])]);
+  const button = (action, label, title = '') => `<button class="btn-ghost small" data-action="${action}" data-id="${esc(s.id)}" ${title ? `title="${esc(title)}"` : ''}>${label}</button>`;
+  const radio = (key, v, label) => `<label class="mr-10"><input type="radio" name="${id(key)}" data-field="${id(key)}" value="${v}" ${s[key] === v ? 'checked' : ''}/> ${label}</label>`;
+  const check = (key, label) => `<label class="mr-10"><input type="checkbox" id="${id(key)}" ${s[key] ? 'checked' : ''}/> ${label}</label>`;
+  const cwd = () => field('cwd', 'Folder', p.id === GENERAL && !p.codeFolder ? 'full path (empty = your home folder)' : 'relative to the code folder, or absolute (empty = code folder)');
+  const later = steps.slice(steps.indexOf(s) + 1);
+  const body = {
+    script: () => {
+      const shells = P().shells;
+      return `${field('file', 'Script', p.codeFolder ? 'scripts/load-data.sh  (relative to the code folder, or a full path)' : 'full path of a .sh file', button('pl-browse', 'Browse…'), 'grow mono')}
+        ${field('args', 'Arguments', '--count 50 {{orderDate}}', '', 'grow mono')}${cwd()}
+        ${row('shell', 'Run with', shells && !shells.length ? '<span class="warn-text">Git Bash wasn\'t found. It runs .sh files on Windows and comes with Git for Windows.</span>' : select('shell', [['', shells ? `${shells[0].label} (found on this computer)` : 'bash'], ...(shells || []).slice(1).map((x) => [x.id, x.label])]))}
+        <p class="hint pl-note">Passes when it ends with exit code 0.</p>`;
+    },
+    tests: () => `${field('command', 'Command', './mvnw test', button('pl-detect', 'Detect…', 'Suggest a command from the folder'), 'grow mono')}${cwd()}<p class="hint pl-note">Passes when the command ends with exit code 0.</p>`,
+    requests: () => `${row('folder', 'Requests', choose('folder', p.folders, 'All requests of the project'))}<p class="hint pl-note">Sent in order with the active environment. Passes when every request passes its own tests, or answers below 400 when it has none.</p>`,
+    db: () => `${row('queryId', 'Query', choose('queryId', p.queries, 'Choose a saved query') + (p.queries.some((q) => q.id === s.queryId) ? `<button class="btn-ghost small" data-action="db-select" data-kind="query" data-id="${esc(s.queryId)}">Open query</button>` : `<button class="btn-ghost small" data-action="db-new" data-kind="query">New query</button>`))}
+      ${row('databaseId', 'Database', choose('databaseId', p.databases, `The query's own${(() => { const d = p.databases.find((x) => x.id === p.queries.find((q) => q.id === s.queryId)?.databaseId); return d ? `: ${d.name}` : ''; })()}`))}
+      ${row('op', 'Passes when', `${select('op', OPS.map(([v, l]) => [v, v === 'show' ? 'it runs (show its rows)' : v === 'noRows' ? 'it finds no rows' : `the value ${l}`]), 'pl-short')}${needsValue(s.op) ? `${input('value', s.op === 'oneOf' ? 'A, B' : '0', 'pl-short')}<label class="hint" for="${id('column')}">in column</label>${input('column', 'the first one', 'grow')}` : ''}`)}
+      <p class="hint pl-note">The database is only read, never changed.</p>`,
+    logs: () => `${row('sourceId', 'Log', choose('sourceId', [...p.tasks.map((t) => ({ id: t.id, name: `${t.name} (task)` })), ...p.logSources], 'Choose a task or a log source'))}
+      <div class="spec-row wrap"><span class="hint net-label">What to do</span>${radio('mode', 'watch', 'Fail if a line has an error while later steps run')}${radio('mode', 'wait', 'Wait for a line, then go on')}</div>
+      ${s.mode === 'watch' ? `<div class="spec-row"><span class="hint net-label">Lines</span>${check('levels', 'ERROR and FATAL')}<label class="hint" for="${id('patterns')}">and lines with</label>${input('patterns', 'Timeout, /payment .* failed/i', 'grow mono')}</div>
+        ${row('until', 'Until', select('until', [['', 'The end of the pipeline'], ...later.map((x) => [x.id, `Step ${steps.indexOf(x) + 1}, ${stepName(p, x)}, is over`])]))}`
+        : `${field('text', 'Line with', 'Export finished, or /Export \\w+ finished/', '', 'grow mono')}${row('since', 'Look at', select('since', [['run', 'Lines since the pipeline started'], ['step', 'Only lines since this step started']]))}`}`,
+    task: () => `${row('taskId', 'Task', choose('taskId', p.tasks, 'Choose a task'))}
+      ${row('wait', 'Go on when', select('wait', [['ready', 'it is ready (a service)'], ['end', 'it has ended with exit code 0 (a job)']]))}
+      ${s.wait === 'ready' ? `<div class="spec-row"><span class="net-label"></span>${check('stopAfter', 'Stop it when the pipeline ends, if this step started it')}</div>` : ''}`,
+  }[s.kind]();
+  return `<div class="pl-settings">${field('name', 'Name', stepName(p, s))}${body}
+    ${row('onFail', 'If it fails', select('onFail', [['stop', 'Stop the pipeline'], ['go', 'Go on, and count the run as failed']]))}
+    ${isWatch(s) ? '' : `<div class="spec-row"><label class="hint net-label" for="${id('timeoutSec')}">Time limit</label><input type="number" min="0" id="${id('timeoutSec')}" value="${esc(s.timeoutSec)}" class="pl-short"/><span class="hint">seconds (0 = none)</span></div>`}</div>`;
+}
+
+function stepsHtml(p, pl) {
+  const live = (s) => pl.steps.filter((x) => !x.off || x === s || x.id === s.until);
+  return `<div class="pl-steps">${pl.steps.map((s, i) => {
+    const open = P().open.has(s.id), problem = s.off ? '' : stepProblem(p, s, live(s));
+    return `<section class="pl-step${open ? ' open' : ''}${s.off ? ' off' : ''}" data-step="${esc(s.id)}"><div class="pl-head">
+      <span class="pl-grip" draggable="true" data-id="${esc(s.id)}" title="Drag to change the order" aria-hidden="true">⋮⋮</span><button class="pl-toggle" data-action="pl-open" data-id="${esc(s.id)}" aria-expanded="${open}">
+      <span class="pl-n">${i + 1}</span>${icon(KINDS[s.kind].icon, { size: 15 })}<span class="pl-kind">${KINDS[s.kind].label}</span><b class="pl-step-name">${esc(stepName(p, s))}</b><span class="pl-what">${esc(stepWhat(p, s))}</span></button>
+      ${problem ? `<span class="warn-text pl-problem" title="${esc(problem)}">⚠ ${esc(problem)}</span>` : ''}<span class="pl-pill">${s.off ? 'off' : `if it fails: ${s.onFail === 'go' ? 'go on' : 'stop'}`}</span>
+      <button class="row-btn" data-action="pl-menu" data-id="${esc(s.id)}" title="More" aria-label="More for step ${i + 1}">${icon('more', { size: 14 })}</button></div>${open ? settings(p, s, pl.steps) : ''}</section>`;
+  }).join('')}</div>
+    <div class="spec-row mt-8"><button class="btn-ghost small" data-action="pl-add">+ Step</button><span class="hint">${pl.steps.length > 1 ? 'Drag steps to change their order.' : pl.steps.length ? '' : 'Steps run one after another. Each can stop the pipeline when it fails.'}</span></div>`;
+}
+
+// ---- a run
+export const runShown = () => P().earlier || lastRun(S.tasks.id);
+// The step whose output shows: the one picked, else the one that failed, else the one running or the last that did something
+function pickOf(r) {
+  if (P().pick != null && r.steps[P().pick]) return P().pick;
+  const failed = r.steps.findIndex((s) => s.state === 'failed'), now = r.steps.findIndex((s) => s.state === 'running');
+  return now >= 0 ? now : failed >= 0 ? failed : Math.max(0, r.steps.findLastIndex((s) => s.state !== 'skipped' && s.state !== 'waiting'));
+}
+function resultText(s) {
+  if (s.state === 'running') { const sec = Math.floor((Date.now() - s.startedAt) / 1000); return `running, ${sec} s`; }
+  if (s.state === 'watching') return 'watching, no errors';
+  return ['passed', 'failed'].includes(s.state) && s.message ? s.message : STATE_WORDS[s.state];
+}
+const runStepsHtml = (r) => `<div class="pl-steps">${r.steps.map((s, i) => `<button class="pl-step pl-ran${i === pickOf(r) ? ' picked' : ''}" data-action="pipeline-pick" data-i="${i}" aria-pressed="${i === pickOf(r)}">
+  <span class="pl-n">${i + 1}</span>${icon(KINDS[s.kind].icon, { size: 15 })}<span class="pl-kind">${KINDS[s.kind].label}</span><b class="pl-step-name">${esc(s.name)}</b><span class="pl-what">${esc(s.what || '')}</span>
+  ${s.ms != null && s.state !== 'skipped' ? `<span class="hint pl-ms">${duration(s.ms)}</span>` : ''}<span class="pl-result" title="${esc(resultText(s))}">${chip(s.state, resultText(s))}</span></button>`).join('')}</div>`;
+
+function outHtml(r) {
+  const s = r.steps[pickOf(r)]; if (!s) return '';
+  const t = s.table, cell = (v) => (v === null ? '<span class="hint">NULL</span>' : esc(v));
+  const said = s.message && s.state !== 'skipped' && s.message !== STATE_WORDS[s.state] ? `<div class="pl-said${s.state === 'failed' ? ' failed' : ''}">${esc(s.message)}</div>` : '';
+  const rows = t?.columns ? `<div class="pl-table"><table class="run-table"><thead><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((x) => `<tr>${x.map((v) => `<td class="mono">${cell(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${t.more ? '<p class="hint">Only the first rows are shown.</p>' : ''}</div>` : '';
+  const log = t ? `<pre class="log-view small">${esc(t.sql)}</pre>${rows}` : s.lines?.length || ['running', 'watching'].includes(s.state) ? `<div class="log-view" data-scroll="pl-log">${logEntriesHtml(s.lines || [])}</div>` : '<p class="hint">This step has no output.</p>';
+  const p = currentPlace(), set = selectedPipeline()?.steps.find((x) => x.id === s.id), own = set && (set.kind === 'logs' ? set.sourceId : set.kind === 'task' && set.taskId);
+  const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>` : '';
+  return `<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${log}`;
+}
+const runInfo = (r) => `started ${new Date(r.startedAt).toLocaleString()}, ${r.endedAt ? `took ${duration(r.endedAt - r.startedAt)}` : r.state === 'running' ? duration(Date.now() - r.startedAt) : 'and was cut short'}`;
+
+// What a running pipeline changes on screen, a few times a second. The log keeps its place, or follows when it is at its end.
+export function refreshRun() {
+  const box = document.getElementById('pl-run'), r = runShown(); if (!box || !r || !showing('tasks')) return;
+  const end = (el) => !el || el.scrollHeight - el.scrollTop - el.clientHeight < 30, was = end(box.querySelector('[data-scroll]'));
+  const put = (id, html) => { const el = document.getElementById(id); if (el && el.dataset.now !== html) { el.dataset.now = html; el.innerHTML = html; } };
+  put('pl-info', esc(runInfo(r)));
+  keepingPlace(box, () => { put('pl-run-steps', runStepsHtml(r)); put('pl-out', outHtml(r)); });
+  const log = box.querySelector('[data-scroll]'); if (log && was) log.scrollTop = log.scrollHeight;
+}
+const runHtml = (r, note) => (!r ? `<p class="hint pad-8">${note}</p>` : `<div id="pl-run"><div id="pl-run-steps">${runStepsHtml(r)}</div><div id="pl-out">${outHtml(r)}</div></div>`);
+
+function earlierHtml(pl) {
+  const l = P().list; if (l?.for !== pl.id) return '<p class="hint pad-8">Reading…</p>';
+  if (!l.runs.length) return '<p class="hint pad-8">No runs yet.</p>';
+  return `<table class="run-table"><thead><tr><th>Started</th><th>Took</th><th>Result</th></tr></thead><tbody>${l.runs.map((r) => `<tr><td><button class="link-btn" data-action="pipeline-earlier-open" data-id="${esc(r.id)}">${esc(new Date(r.startedAt).toLocaleString())}</button></td>
+    <td>${r.endedAt ? duration(r.endedAt - r.startedAt) : ''}</td><td>${chip(r.state, r.state === 'failed' && r.failed ? `failed at step ${r.failed} of ${r.count}` : STATE_WORDS[r.state])}</td></tr>`).join('')}</tbody></table>
+    <p class="hint mt-8">The last 30 runs are kept on this computer, without the rows of database steps. Known secrets are removed.</p>`;
+}
+
+export function pipelineHtml(p) {
+  const pl = selectedPipeline(), r = lastRun(pl.id), on = r?.state === 'running', { tab, earlier } = P(), shown = tab === 'run' ? r : tab === 'earlier' ? earlier : null;
+  const button = (action, label, cls = 'btn-ghost', more = '') => `<button class="${cls} small" data-action="${action}" ${more}>${label}</button>`;
+  const failedAt = !on && tab === 'run' && r ? r.steps.findIndex((s) => s.state === 'failed') : -1, still = failedAt >= 0 && pl.steps[failedAt]?.id === r.steps[failedAt].id;
+  const buttons = on ? button('pipeline-stop', `${icon('stop')} Stop`) : `${button('pipeline-run', `${icon('play')} ${tab === 'run' && r ? 'Run again' : 'Run'}`, 'btn-primary', pl.steps.length ? '' : 'disabled')}
+    ${still && failedAt > 0 ? button('pipeline-run', `Run from step ${failedAt + 1}`, 'btn-ghost', `data-from="${failedAt}"`) : button('pipeline-run-from', 'Run from step…', 'btn-ghost', pl.steps.length ? '' : 'disabled')}`;
+  const right = tab === 'steps' ? `${button('pipeline-duplicate', 'Duplicate')}${button('pipeline-delete', 'Delete')}` : shown ? `<span class="hint" id="pl-info">${esc(runInfo(shown))}</span>${shown.state === 'running' ? '' : button('pipeline-report', 'Save report…')}` : '';
+  const body = tab === 'steps' ? `<div class="spec-row"><label class="hint net-label" for="pl-name">Name</label><input type="text" id="pl-name" value="${esc(pl.name)}" class="grow" spellcheck="false"/></div>${stepsHtml(p, pl)}`
+    : tab === 'run' ? runHtml(r, 'It hasn\'t run since the app started. Earlier runs has the ones before.') : earlier ? `<div class="spec-row">${button('pipeline-earlier-close', '← All runs')}${chip(earlier.state, STATE_WORDS[earlier.state])}</div>${runHtml(earlier)}` : earlierHtml(pl);
+  return `<div class="spec-row"><b data-pl-name="${esc(pl.id)}">${esc(pl.name)}</b> ${buttons}<span class="grow"></span>${right}</div>
+    <div class="tabs log-view-tabs">${[['steps', 'Steps'], ['run', 'Last run'], ['earlier', 'Earlier runs']].map(([k, l]) => `<button class="tab${tab === k ? ' active' : ''}" data-action="pipeline-tab" data-tab="${k}">${l}</button>`).join('')}</div>${body}`;
+}

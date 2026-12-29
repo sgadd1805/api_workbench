@@ -115,7 +115,7 @@ is a complete example that uses every section.
 | Notes | `notes[]` | |
 | OpenTelemetry receiver | `settings.otel` | |
 | Intercepting proxy | `settings.proxy` | Allowing other devices; the local CA |
-| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt` | Setting up Claude chat: AWS profile, private address, model |
+| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt` | Setting up Claude chat: AWS profile, region, private address if there is one, model |
 | MCP server (Claude Code, Claude Desktop …) | — | Switching it on, its token, allowing changes |
 | Theme, zoom, layout, editor wrap | `settings` | |
 | Collection runner, load test, mock server, compare | Nothing to save: chosen when you run them | |
@@ -393,6 +393,33 @@ or a backup.
 | `ssh` | `ssh: { host, user, port, identityFile, paths }`. Uses your ssh keys, agent and `~/.ssh/config`, never a password. `paths` is comma separated, e.g. `/var/log/app/*.log`. |
 | `kubernetes` | `kubernetes: { context, namespace, target, selector, container }`. `target` is e.g. `deployment/orders`; `selector` is e.g. `app=orders`. |
 | `docker` | `docker: { container }`. |
+
+### `pipelines[]`
+
+Steps that run one after another from **Tasks & logs**. A step that fails stops the pipeline, unless its `onFail` is `"go"`:
+
+```json
+"pipelines": [{ "name": "Check the export", "steps": [
+  { "type": "logs", "name": "No errors", "log": "orders-service" },
+  { "type": "script", "file": "scripts/load-orders.sh", "args": "--count 50" },
+  { "type": "tests", "command": "./mvnw test -Dtest=ExportTest", "onFail": "go" },
+  { "type": "logs", "mode": "wait", "log": "orders.log", "text": "Export finished", "timeoutSec": 120 },
+  { "type": "db", "query": "Orders not exported", "op": "atMost", "value": 0 },
+  { "type": "requests", "folder": "Orders" }
+] }]
+```
+
+| `type` | Fields |
+|---|---|
+| `script` | `file` (a `.sh` file, relative to the code folder), `args`, `cwd`, `shell`. On Windows it runs in Git Bash. Passes with exit code 0. |
+| `tests` | `command`, `cwd`. Passes with exit code 0. `./mvnw` and `./gradlew` work on Windows too, as in `tasks[]`. |
+| `requests` | `folder`: a folder of requests; without it, the whole project. |
+| `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
+| `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
+| `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
+
+Every step can have `name`, `onFail`, `timeoutSec` (0 for no limit) and `off`. `{{variables}}` in `args` and `command` come from the
+active environment. The values are handed over as data, so nothing in them is run. Applying a file lists changed steps for review first.
 
 ### `notes[]`
 

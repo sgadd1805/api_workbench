@@ -3,7 +3,7 @@
 // DB shape:
 //   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null, tabHistory: [{ key, at, closed? }] (tabhistory.js),
 //                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
-//                 chat: CHAT_DEFAULTS (Claude chat on, and its private connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
+//                 chat: CHAT_DEFAULTS (Claude chat on, and its connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
 //                          whisper: { kind: 'cpp' | 'python' | 'server', program, model, url, language } (actions/transcripts.js) },
@@ -24,7 +24,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -56,15 +56,15 @@ export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', key
 // client_secret fields) or 'basic' (an Authorization header). params: [Row], extra parameters for the sign-in page (audience, prompt …).
 export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', scope: '', redirectUri: 'http://localhost:8976/callback', clientAuth: 'body', params: [] };
 export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
-// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
+// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists; recentOpen: the Files view's recent files;
 // projectId: the project in front, null = none (rememberPlace);
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 // Claude chat (actions/chat.js, main/chat.js): the AWS profile and region it signs in with (filesDir: their folder, '' = ~/.aws), the private
-// Bedrock address and the model. on: only once a check of all that has passed.
-export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '' };
+// Bedrock address ('' = Amazon's public one), the model, and a company's own certificate file where it inspects web traffic. on: only once a check of all that has passed.
+export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '', caFile: '' };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
-  barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
-  barOrder: null, barHidden: [], projectId: undefined, // the left bar's icons (bar.js)
+  barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
+  barOrder: null, barHidden: [], barPins: [], barLast: {}, projectId: undefined, // the left bar's pages (bar.js); barLast: group → its page opened last
   chatFolded: [] }; // the projects whose Claude topics are hidden (id, or '' for no project)
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
@@ -95,6 +95,7 @@ export const S = {
   tasks: { id: null, filter: '', level: 'all', follow: true, editing: false, view: 'live',
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
   runs: { for: null, list: null, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
+  pipelines: { tab: 'steps', open: new Set(), pick: null, shells: null, list: null, earlier: null }, // Tasks page, a pipeline (actions/pipelines.js): open: the steps whose settings show; pick: the step of a run whose output shows; list: its earlier runs ({ for, runs }); earlier: the one opened
   scan: { for: '', busy: false, error: '', result: null, open: [], rows: null, editing: false }, // Tasks page: the errors in a live log or a recorded run by cause, and the rows of a record they name (actions/logscan.js)
   timeline: { recordId: '', runId: '', runs: null, busy: false, dbRunId: null, result: null, open: [], editing: false }, // Record timeline page (actions/timeline.js): the record asked for, the recorded run whose log is read ('' = live logs), and what was found ({ for: project id, recordId, events, problems })
   load: { reqId: null, total: 100, concurrency: 10, durationSec: 0, running: false, runId: null, done: 0, target: null, stats: null },
@@ -115,6 +116,7 @@ export const S = {
     replay: { kind: 'header', name: '', value: '', remove: false, envId: '', running: false, result: null, open: [] } }, // "Send again with one change" (replay.js)
   search: { open: false, query: '', results: [], selected: 0 }, // API search palette (search.js)
   envId: null,          // environment open on the envs page
+  chat: null,           // the Claude topic in front, with page 'chat' (groups.js)
   accounts: null,       // accounts page draft (loaded from main)
   modal: null,
   menu: null, // open dropdown/context menu: { items, x, y } (views/menu.js)
@@ -186,7 +188,7 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) x.steps ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];

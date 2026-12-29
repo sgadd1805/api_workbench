@@ -1,13 +1,17 @@
 // The Claude chat: the card on a response or a log, and the Claude page (S.page === 'claude') with the setup and
-// one topic. The topics, by project, are the sidebar's Claude view.
+// one topic, and a topic in a tab of its own (S.page === 'chat', S.chat). The topics, by project, are the sidebar's Claude view.
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { markdown } from '../../shared/markdown.js';
 import { DB, project, viewOpen } from '../store.js';
+import { clock } from './meetings.js';
+import { whisperHtml } from './transcripts.js';
+import { waveHtml } from '../wave.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
-import { claudePage, modelName, spotAt, topicGroups } from '../chats.js';
+import { claudePage, modelName, spotAt, spotOf, topicGroups, isPrivateWay, offlineHint, wayName, voice } from '../chats.js';
 import { btn, when } from './gitpage.js';
 
+const mac = globalThis.navigator?.platform?.startsWith('Mac');
 const lineWord = (a, b) => (b && +b !== +a ? `lines ${a}-${b}` : `line ${a}`);
 const badLine = (l) => /\b(ERROR|FATAL|SEVERE)\b/.test(l);
 // Claude's words are untrusted: they may repeat what a stranger wrote. So no links, and no pictures.
@@ -47,9 +51,9 @@ function toolHtml(t, s) {
 const PRIVATE = new Set(['address', 'public', 'unreachable', 'certificate']);
 function problemHtml(c, id) {
   const p = c.problem, mine = PRIVATE.has(p.kind), unsent = c.items.some((x) => x.unsent);
-  return `<section class="ai-problem" role="alert"><div class="ai-row">${icon('warning')}<b>${mine ? 'Can\'t reach Claude privately' : p.kind === 'signIn' ? 'Not signed in to AWS' : 'Claude couldn\'t answer'}</b></div>
-    <div>${esc(p.text)}${/[.!?]$/.test(p.text) ? '' : '.'}${p.kind === 'unreachable' ? ' Check that your VPN is connected, then try again.' : ''}</div>
-    ${unsent ? `<div>Nothing was sent${mine ? ', and the app won\'t use the public internet instead' : ''}.</div>` : ''}
+  return `<section class="ai-problem" role="alert"><div class="ai-row">${icon('warning')}<b>${mine ? `Can't reach Claude${isPrivateWay() ? ' privately' : ''}` : p.kind === 'signIn' ? 'Not signed in to AWS' : 'Claude couldn\'t answer'}</b></div>
+    <div>${esc(p.text)}${/[.!?]$/.test(p.text) ? '' : '.'}${offlineHint(p.kind)}</div>
+    ${unsent ? `<div>Nothing was sent${mine && isPrivateWay() ? ', and the app won\'t use the public internet instead' : ''}.</div>` : ''}
     <div class="ai-row">${p.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary', data: `data-chat="${id}"` }) : ''}${c.pending ? btn('chat-retry', 'Try again', '', { cls: p.sso ? 'btn-ghost' : 'btn-primary', data: `data-chat="${id}"` }) : ''}${btn('chat-setup', 'Chat settings')}</div></section>`;
 }
 function peekHtml(s) {
@@ -85,13 +89,22 @@ function sentHtml(s) {
     <div class="ai-row">${btn('chat-sent', 'Done', '', { cls: 'btn-primary', data: `data-chat="${id}"` })}${btn('chat-always', 'Always leave these out…', 'Opens Settings')}</div>`;
 }
 
+// While the microphone listens for this chat, and while Whisper writes down what it heard
+function voiceHtml(id) {
+  if (voice.chat !== id) return '';
+  const data = `data-chat="${id}"`, cancel = btn('voice-cancel', 'Cancel', 'Forget what was said', { data });
+  if (voice.state === 'listening') return `<div class="ai-voice" role="group" aria-label="Listening"><span class="meet-dot"></span><span class="ai-voice-time mono">${clock((Date.now() - voice.since) / 1000)}</span>${waveHtml('voice', 'your microphone')}${cancel}${btn('voice-done', 'Done', 'Stop listening and write it down', { cls: 'btn-primary', data })}</div>`;
+  return `<div class="ai-voice"><span class="hint grow" role="status">${voice.state === 'writing' ? 'Writing it down…' : 'Turning on the microphone…'}</span>${cancel}</div>`;
+}
+
 const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic…' };
 // where: sets the fields of the same chat apart when it is on screen twice
 export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;
-  return `<div class="ai-box"><textarea id="chat-text-${where}-${id}" data-chat-text="${id}" rows="1" placeholder="${asked && s.kind !== 'page' ? 'Ask a follow-up…' : PLACEHOLDER[s.kind]}" aria-label="Message to Claude">${esc(s.draft)}</textarea>
+  return `${voiceHtml(id)}<div class="ai-box"><textarea id="chat-text-${where}-${id}" data-chat-text="${id}" rows="1" placeholder="${asked && s.kind !== 'page' ? 'Ask a follow-up…' : PLACEHOLDER[s.kind]}" aria-label="Message to Claude">${esc(s.draft)}</textarea>
+      <button class="ai-mic" data-action="voice-start" data-chat="${id}" title="Speak instead of typing, or play an encoded message" aria-label="Speak instead of typing" ${voice.chat ? 'disabled' : ''}>${icon('mic')}</button>
       ${c.busy ? `<button class="ai-send" data-action="chat-stop" data-chat="${id}" title="Stop" aria-label="Stop">${icon('stop')}</button>` : `<button class="ai-send" data-action="chat-send" data-chat="${id}" title="Send (Enter)" aria-label="Send">${icon('send')}</button>`}</div>
-    <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? 'Private connection not available' : `Private AWS connection, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>`;
+    <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? `${isPrivateWay() ? 'Private connection' : 'Amazon Bedrock'} not available` : `${wayName()}, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>`;
 }
 const insideHtml = (s, where) => (s.view === 'sent' ? `<div class="ai-log" data-scroll="ai-sent-${s.talk.chat.id}">${sentHtml(s)}</div>`
   : `<div class="ai-log" role="log" data-scroll="ai-${where}-${s.talk.chat.id}" data-chat-log="${s.talk.chat.id}">${talkHtml(s, { first: where === 'page' })}</div><div class="ai-foot">${footHtml(s, where)}</div>`);
@@ -132,11 +145,13 @@ function setupHtml() {
     ${field('chat-profile', 'AWS profile', list.length ? `<select id="chat-profile"><option value="">Choose…</option>${[...new Set([...list.map((p) => p.name), ...(c.profile ? [c.profile] : [])])].map((n) => `<option ${n === c.profile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : text('chat-profile', c.profile), st.profiles && !list.length ? `No AWS profiles were found in ${esc(st.files)}. Your AWS team can tell you how to add one.` : '')}
     ${(st.profiles && !list.length) || c.filesDir ? field('chat-filesDir', 'Folder with your AWS config and credentials files', text('chat-filesDir', c.filesDir), 'Leave it empty for the usual place.') : ''}
     ${field('chat-region', 'Region', text('chat-region', c.region, 'placeholder="such as us-east-1"'))}
-    ${field('chat-address', 'Private Bedrock address', text('chat-address', c.address, 'class="mono" placeholder="https://vpce-….bedrock-runtime.us-east-1.vpce.amazonaws.com"'), 'Your AWS team can give you this: the address of a PrivateLink endpoint for Bedrock. The app won\'t connect to a public address.')}
+    ${field('chat-address', 'Private Bedrock address, if your company has one', text('chat-address', c.address, 'class="mono"'), '<b>Left empty, Claude is reached over the internet</b>, at Amazon\'s public address for the region. The requests, code and logs you ask about go there encrypted, to Bedrock in your AWS account and not to Anthropic. With an AWS PrivateLink address here, the app uses only that and never the internet.')}
+    ${field('chat-caFile', 'Company certificate file, if needed', text('chat-caFile', c.caFile, 'class="mono"'), 'Only where your company inspects web traffic with a certificate of its own. The full path of a PEM file.')}
     ${field('chat-model', 'Model', `<select id="chat-model">${st.models.map((m) => `<option value="${esc(m.id)}" ${m.id === c.model && !other ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${other ? 'selected' : ''}>Another…</option></select>${other ? text('chat-model-id', known ? '' : c.model, 'class="mono" placeholder="Model id or inference profile" aria-label="Model id"') : ''}`)}
-    ${st.steps || st.checking ? `<div class="ai-check"><b>Connection check</b>${(st.steps || []).map((x) => `<div class="ai-row ${x.ok ? '' : 'error-text'}">${icon(x.ok ? 'check' : 'warning')}<span>${esc(x.text)}</span></div>${x.kind === 'unreachable' ? '<p class="hint">Check that your VPN is connected.</p>' : ''}${x.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}`).join('')}${st.checking ? '<div class="hint" role="status">Checking…</div>' : ''}</div>` : ''}
+    ${st.steps || st.checking ? `<div class="ai-check"><b>Connection check</b>${(st.steps || []).map((x) => `<div class="ai-row ${x.ok ? '' : 'error-text'}">${icon(x.ok ? 'check' : 'warning')}<span>${esc(x.text)}</span></div>${x.kind === 'unreachable' ? `<p class="hint">${offlineHint(x.kind)}</p>` : ''}${x.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}`).join('')}${st.checking ? '<div class="hint" role="status">Checking…</div>' : ''}</div>` : ''}
     <div class="ai-row">${c.on ? `${btn('chat-setup-done', 'Done', '', { cls: 'btn-primary' })}${btn('chat-off', 'Turn off chat')}` : good ? btn('chat-on', 'Turn on chat', '', { cls: 'btn-primary' }) : ''}${btn('chat-check', st.steps ? 'Check again' : 'Check the connection', '', { cls: c.on || good ? 'btn-ghost' : 'btn-primary', off: st.checking })}</div>
-    <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p></div>`;
+    <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p>
+    <h3>Speak instead of typing</h3><p class="hint">The microphone button beside the message writes down what you say. Your own Whisper does it on this computer. What you say is kept in memory only, and no file is saved. You see the text before it is sent. It also decodes a message played as tones by <i>Play text as sound</i>, which takes no Whisper.</p>${whisperHtml({ memory: true })}</div>`;
 }
 const DAY = { month: 'short', day: 'numeric' }, sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const shortWhen = (at) => (sameDay(at, Date.now()) ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : new Date(at).toLocaleDateString([], new Date(at).getFullYear() === new Date().getFullYear() ? DAY : { ...DAY, year: 'numeric' }));
@@ -146,7 +161,7 @@ export function topicsHtml() {
   return `<div class="ai-row ai-side-tools">${btn('chat-project-new', `${icon('plus')} New project`)}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div>
     ${topicGroups().map((g) => `<section class="ai-group" aria-label="${esc(g.name)}"><div class="ai-group-head"><button class="ai-fold" data-action="chat-fold" data-place="${esc(g.id)}" aria-expanded="${!g.folded}">${icon(g.folded ? 'chevron-right' : 'chevron-down', { size: 12 })}<span>${esc(g.name)}</span></button>
       ${g.folded && g.topics.length ? `<span class="hint">${g.topics.length}</span>` : ''}${btn('chat-new', icon('plus'), `New topic in ${esc(g.name)}`, { data: `data-place="${esc(g.id)}"` })}</div>
-      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(t.title)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}${codeHtml()}`;
+      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(`${t.title}\n${mac ? '⌘' : 'Ctrl+'}click or middle-click: in its own tab`)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}${codeHtml()}`;
 }
 
 // ---- below the topics: the sessions of Claude Code that are saved on this computer
@@ -186,9 +201,14 @@ export function pastHtml(p) {
 export function claudePageHtml() {
   if (claudePage.past) return `<div class="gp-wrap ai-wrap">${pastHtml(claudePage.past)}</div>`;
   if (!DB.settings.chat.on || claudePage.setup) return setupHtml();
-  const s = spotAt(claudePage.key); if (!s) return '';
+  const s = spotAt(claudePage.key); return s ? topicHtml(s, btn('chat-tab', 'Open in its own tab', 'Keeps this tab for this topic. The next one you open gets another tab.', { data: `data-chat="${s.talk.chat.id}"` })) : '';
+}
+// A topic in a tab of its own
+export function topicTabHtml(id) { const s = spotOf(id); return s ? topicHtml(s) : '<p class="hint" role="status">Opening…</p>'; }
+function topicHtml(s, own = '') {
+  s.unseen = false;
   const c = s.talk.chat, data = { data: `data-chat="${c.id}"` }, name = esc(project(c.placeId)?.name || 'No project'), title = esc(c.title || 'New topic');
   const head = viewOpen('claude') ? `<div class="ai-where"><div class="hint">${name}</div><h3>${title}</h3></div>`
     : `<button class="btn-ghost small btn-menu ai-pick" data-action="chat-topics" title="Choose a topic"><span>${name} / ${title}</span></button>${btn('chat-new', `${icon('plus')} New topic`, '', { data: `data-place="${esc(project(c.placeId)?.id || '')}"` })}`;
-  return `<div class="gp-wrap ai-wrap"><header class="ai-head">${head}<span class="grow"></span>${c.items.length ? `${btn('chat-rename', 'Rename…', '', data)}${btn('chat-move', 'Move to…', 'Put this topic in another project', data)}${btn('chat-delete', 'Delete…', '', { data: `data-id="${c.id}"` })}` : ''}</header>${cardHtml(s, 'page')}</div>`;
+  return `<div class="gp-wrap ai-wrap"><header class="ai-head">${head}<span class="grow"></span>${c.items.length ? `${own}${btn('chat-rename', 'Rename…', '', data)}${btn('chat-move', 'Move to…', 'Put this topic in another project', data)}${btn('chat-delete', 'Delete…', '', { data: `data-id="${c.id}"` })}` : ''}</header>${cardHtml(s, 'page')}</div>`;
 }

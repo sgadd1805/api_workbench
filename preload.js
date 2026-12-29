@@ -179,6 +179,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   mavenCommand: (opts) => inv('maven-command', opts),
   buildFix: (op, opts) => inv('build-fix', { ...opts, op }), // main/buildfix.js
   taskStates: () => inv('task-states'),
+  // main/pipelines.js
+  pipelineShells: () => inv('pipeline-shells'),
+  pipelineStepStart: (def) => inv('pipeline-step-start', def),
+  pipelineRunSave: (run) => inv('pipeline-run-save', run),
+  pipelineRunList: (opts) => inv('pipeline-run-list', opts),
+  pipelineRunOpen: (opts) => inv('pipeline-run-open', opts),
+  pipelineRunDelete: (opts) => inv('pipeline-run-delete', opts),
   onTaskState: (cb) => { ipcRenderer.on('task-state', (_e, s) => cb(s)); },
   logsLines: (id, after) => inv('logs-lines', { id, after }),
   logsScan: (opts) => inv('logs-scan', opts),
@@ -249,10 +256,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/meetings.js
   meeting: (op, args) => (/^[a-z]+$/.test(op) ? inv(`meeting-${op}`, args) : Promise.reject(new Error('Unknown'))),
   onMeetingProgress: (cb) => { ipcRenderer.on('meeting-progress', (_e, p) => cb(p)); },
+  // main/dictate.js
+  dictateStart: (args) => inv('dictate-start', args),
+  dictateHear: (args) => inv('dictate-hear', args),
+  dictateCancel: () => inv('dictate-cancel'),
+  dictateCheck: (args) => inv('dictate-check', args),
+  onDictate: (cb) => { ipcRenderer.on('dictate', (_e, x) => cb(x)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
   audioRecordStart: (opts) => inv('audio-record-start', opts),
   audioRecordStop: () => inv('audio-record-stop'),
+  onAudioRecordLevel: (cb) => { ipcRenderer.on('audio-record-level', (_e, l) => cb(l)); },
   onAudioRecordEnded: (cb) => { ipcRenderer.on('audio-record-ended', (_e, r) => cb(r)); },
   audioPlay: (opts) => inv('audio-play', opts),
   audioPlayStop: () => inv('audio-play-stop'),

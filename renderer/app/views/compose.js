@@ -3,7 +3,7 @@ import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { STATUS_TEXT } from '../../shared/statustext.js';
 import { DB, currentPlace, activeEnv } from '../store.js';
-import { chatOn, modelName } from '../chats.js';
+import { chatOn, modelName, offlineHint, wayName } from '../chats.js';
 import { aroundText, composeOf, specMetas, specText, specsHere } from '../compose.js';
 import { responseFor } from '../openapi/validate.js';
 import { specAnalysis, specLoadError } from '../openapi/registry.js';
@@ -38,11 +38,11 @@ export function composePageHtml() {
   let body;
   if (c.view === 'sent') body = card(`<h4>What Claude is sent</h4><p class="hint">Your question, the request before it, and this. If the request doesn't fit the spec, what is wrong with it too. Known credentials are taken out before sending. The values of variables aren't sent.</p><pre>${esc(`${specText(specs, c.draft || c.question) || 'There is no API spec here.'}\n\n${aroundText(p, specs)}`)}</pre>`);
   else if (on) body = card(`${head(c.asking)}<div class="hint" role="status">Claude is writing the request…</div>`);
-  else if (c.state === 'failed') body = card(`<div class="ai-row">${icon('warning', { size: 16 })}<b>Claude didn't write a request</b></div><div>${esc(c.problem.text)}${/[.!?]$/.test(c.problem.text) ? '' : '.'}${c.problem.kind === 'unreachable' ? ' Check that your VPN is connected, then try again.' : ''}${c.problem.unsent ? ' Nothing was sent.' : ''}</div><div class="ai-row">${btn('compose-send', 'Try again', '', { cls: 'btn-primary' })}${btn('chat-setup', 'Chat settings')}</div>`);
+  else if (c.state === 'failed') body = card(`<div class="ai-row">${icon('warning', { size: 16 })}<b>Claude didn't write a request</b></div><div>${esc(c.problem.text)}${/[.!?]$/.test(c.problem.text) ? '' : '.'}${offlineHint(c.problem.kind)}${c.problem.unsent ? ' Nothing was sent.' : ''}</div><div class="ai-row">${btn('compose-send', 'Try again', '', { cls: 'btn-primary' })}${btn('chat-setup', 'Chat settings')}</div>`);
   else if (c.state === 'done') body = card(`${head(c.question)}<div>${esc(c.text || (c.made ? '' : 'Claude found no request for that.'))}</div>${c.made ? madeHtml(c) : ''}`);
   else body = `<div class="cp-start"><h3>Describe a request</h3><p>For example: <i>create an order for customer 88 with two items</i>.</p><p class="hint">${specs.length ? `Claude writes it from ${specs.length > 1 ? `the ${specs.length} API specs here` : 'the API spec here'}.` : `There is no API spec here yet, so Claude goes by your words and the project's other requests. <button class="link-btn" data-action="open-specs">Add a spec</button>`}</p></div>`;
   return `<div class="gp-wrap ai-wrap cp-page"><div class="ai-card ai-page"><div class="ai-log">${broken.map((m) => `<p class="warn-text">${esc(m.name || 'A spec')} couldn't be read: ${esc(specLoadError(m.id))}</p>`).join('')}${body}</div>
     <div class="ai-foot"><div class="ai-box"><textarea id="compose-text" rows="1" placeholder="${c.made ? 'Describe another request, or change this one…' : 'Describe a request…'}" aria-label="Describe a request" ${on ? 'disabled' : ''}>${esc(c.draft)}</textarea>
       ${on ? `<button class="ai-send" data-action="compose-stop" title="Stop" aria-label="Stop">${icon('stop')}</button>` : `<button class="ai-send" data-action="compose-send" title="Ask (Enter)" aria-label="Ask">${icon('send')}</button>`}</div>
-      <div class="ai-lock">${icon('lock')}<span>Private AWS connection, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span><button class="link-btn" data-action="compose-sent">${c.view === 'sent' ? 'Back' : 'See what\'s sent'}</button></div></div></div></div>`;
+      <div class="ai-lock">${icon('lock')}<span>${wayName()}, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span><button class="link-btn" data-action="compose-sent">${c.view === 'sent' ? 'Back' : 'See what\'s sent'}</button></div></div></div></div>`;
 }

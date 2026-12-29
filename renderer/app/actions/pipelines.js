@@ -1,0 +1,417 @@
+// Pipelines on the Tasks page (pipelines.js has their shape and runs the steps in order; views/pipelines.js draws them): editing them, and
+// what each kind of step does. Scripts and tests run as a task does (main/pipelines.js, main/tasks.js), so Stop ends all they started.
+import { $ } from '../../shared/html.js';
+import { notify } from '../../shared/notify.js';
+import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid, viewOpen } from '../store.js';
+import { showing } from '../groups.js';
+import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
+import { connectionDef, preflightDef, needsValue } from '../database.js';
+import { activeVars } from '../vars.js';
+import { patternOf } from '../logwatch.js';
+import { runCollection } from '../runner.js';
+import { send, newSendId, cancelSend } from '../http.js';
+import { attachValidation } from '../verify.js';
+import { recordHistory } from '../history.js';
+import { undoable } from '../undo.js';
+import { openModal } from '../modal.js';
+import { renderPage } from '../views/index.js';
+import { openMenu } from '../views/menu.js';
+import { refreshRun, refreshChips, runShown } from '../views/pipelines.js';
+import { KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch } from '../pipelines.js';
+import { setPage } from './core.js';
+import { showView } from './panel.js';
+import { signInForRun } from './tokens.js';
+
+const api = () => window.electronAPI;
+const P = () => S.pipelines;
+const isAbs = (f) => /^([/\\]|[A-Za-z]:|~([/\\]|$))/.test(f);
+const inCode = (p, path) => (!path || isAbs(path) || !p.codeFolder ? path || p.codeFolder || '' : `${p.codeFolder.replace(/[/\\]$/, '')}/${path}`);
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+const running = () => [...runs.values()].find((r) => r.run.state === 'running') || null;
+
+// ---- what the steps do
+
+const SETTLE = 250;    // the page gets log lines in batches, a moment after they were written
+const KEPT_LINES = 1000;
+
+// Resolves once ready() gives something, asked at every change of a task or a log; null when the signal ends it first.
+function until(ready, signal) {
+  return new Promise((resolve) => {
+    let off = () => {};
+    const over = (x) => { off(); clearInterval(timer); signal.removeEventListener('abort', gone); resolve(x); };
+    const gone = () => over(null), look = () => { const x = ready(); if (x) over(x); };
+    const timer = setInterval(look, 1000);
+    off = onTasksChanged(look); signal.addEventListener('abort', gone);
+    if (signal.aborted) gone(); else look();
+  });
+}
+const linesAfter = (id, n) => logLines(id).filter((l) => l.n > n);
+
+// → exec for startRun(), with prepare() and cleanup() around it. p: the project (or none's); steps: those that will run
+function executor(p, steps) {
+  const marks = new Map(), problems = new Map(), missing = new Set(), started = [], toStop = new Set(); // marks: log id → the last line before the run
+  const sources = [...new Set(steps.filter((s) => s.kind === 'logs' && !s.off).map((s) => s.sourceId))];
+  const source = (id) => p.logSources.find((x) => x.id === id);
+  const nameOf = (id) => (source(id) || p.tasks.find((t) => t.id === id))?.name || 'the log';
+  const markNow = async (id) => (await api().logsLines(id, 0)).at(-1)?.n || 0;
+
+  // Runs a program and waits for its end. → { info, lines }
+  async function program(def, rec, signal) {
+    const id = `step-${uid()}`;
+    let over = null;
+    const ended = new Promise((r) => { over = r; });
+    const off = onTasksChanged((what) => {
+      if (what.log === id) { rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
+      if (what.task === id && ['stopped', 'failed'].includes(taskState(id))) over();
+    });
+    const halt = () => api().taskStop(id);
+    try {
+      const r = await api().pipelineStepStart({ ...def, id, name: rec.name, cwd: inCode(p, def.cwd), base: p.codeFolder || '', vars: activeVars(p) });
+      if (!r.ok) return { error: r.error };
+      if (signal.aborted) halt(); else signal.addEventListener('abort', halt);
+      await ended; await wait(SETTLE);
+      return { info: taskInfo(id), lines: logLines(id).slice(-KEPT_LINES) };
+    } finally {
+      off(); signal.removeEventListener('abort', halt);
+      api().logsClear(id); logLines(id).length = 0;
+    }
+  }
+  const exited = (info) => (info.exitCode == null ? 'It was ended or couldn\'t be started' : `Exit code ${info.exitCode}`);
+
+  const RUN = {
+    async script(s, rec, signal) {
+      const r = await program({ kind: 'script', file: s.file, args: s.args, cwd: s.cwd, shell: s.shell }, rec, signal);
+      if (r.error) return { ok: false, message: r.error };
+      const ok = r.info.exitCode === 0, crlf = !ok && r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text));
+      return { ok, lines: r.lines, message: ok ? '' : `${exited(r.info)}${crlf ? '. The script has Windows line endings (CRLF): save it with LF' : ''}` };
+    },
+    async tests(s, rec, signal) {
+      const r = await program({ kind: 'tests', command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
+      if (r.error) return { ok: false, message: r.error };
+      const ok = r.info.exitCode === 0, n = testCounts(r.lines), tests = (k) => `${k} test${k === 1 ? '' : 's'}`;
+      return { ok, lines: r.lines, message: ok ? (n ? `${tests(n.total)} passed` : '') : n?.failed ? `${n.failed} of ${tests(n.total)} failed` : exited(r.info) };
+    },
+    async requests(s, rec, signal) {
+      const list = s.folder ? folder(p, s.folder)?.requests || [] : allRequests(p), locs = list.map((r) => findReq(r.id)).filter(Boolean);
+      if (!locs.length) return { ok: false, message: 'There are no requests in it' };
+      if (!(await signInForRun(locs))) return { ok: false, message: 'The sign-in for these requests didn\'t finish' };
+      let sending = null; const halt = () => { if (sending) cancelSend(sending); };
+      signal.addEventListener('abort', halt);
+      const lines = [], add = (text, level = '', cont = false) => lines.push({ n: lines.length + 1, at: Date.now(), text, level, cont });
+      const results = await runCollection(locs, async (loc, vars) => {
+        const res = await attachValidation(loc, await send(loc, sending = newSendId(), { vars }));
+        sending = null; recordHistory(loc, res, { envId: loc.p.activeEnv });
+        return res;
+      }, { shouldStop: () => signal.aborted }, (r) => {
+        add(`${r.passed ? '✓' : '✗'} ${r.method} ${r.name}  ${r.status ?? 'no answer'}  ${r.time} ms`, r.passed ? '' : 'ERROR');
+        for (const f of r.failures) add(`    ${f}`, 'ERROR', true);
+        rec.lines = lines; refreshSoon();
+      });
+      signal.removeEventListener('abort', halt);
+      if (signal.aborted) return { ok: false, lines, message: 'Stopped' };
+      const bad = results.filter((r) => !r.passed).length, all = `${results.length} request${results.length === 1 ? '' : 's'}`;
+      return { ok: !bad, lines, message: bad ? `${bad} of ${all} failed` : `${all} passed` };
+    },
+    // Judged as a rule of a preflight check is (main/preflight.js); main/db.js only reads.
+    async db(s, _rec, signal) {
+      const q = p.queries.find((x) => x.id === s.queryId), connection = q && connectionDef(p, s.databaseId || q.databaseId);
+      if (!connection) return { ok: false, message: 'Its query or its connection was deleted' };
+      const id = uid(), halt = () => api().dbCancel(id);
+      signal.addEventListener('abort', halt);
+      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql: q.sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
+      signal.removeEventListener('abort', halt);
+      const x = r.rules?.[0]; if (!x) return { ok: false, message: r.error || 'The query couldn\'t be run' };
+      const ok = x.status === 'pass' || x.status === 'show', col = s.column || 'The value', judged = x.status !== 'error' && needsValue(s.op);
+      const message = !judged ? x.found : ok ? `${col} is ${x.found.replace(/ \(.*\)$/, '')}` : `${col} is ${x.found.replace(/ \(.*\)$/, '')}, but should be ${{ atMost: 'at most ', atLeast: 'at least ', oneOf: 'one of ' }[s.op] || ''}${s.value}`;
+      return { ok, message, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
+    },
+    async logs(s, rec, signal) {
+      if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
+      let test; try { test = patternOf(s.text.trim()); } catch (err) { return { ok: false, message: err.message }; }
+      const from = s.since === 'step' ? logLines(s.sourceId).at(-1)?.n || marks.get(s.sourceId) || 0 : marks.get(s.sourceId) || 0, src = source(s.sourceId);
+      let seen = from, late = 0;
+      const found = await until(() => {
+        const lines = linesAfter(s.sourceId, seen), hit = lines.find((l) => test.test(l.text));
+        if (lines.length) { seen = lines.at(-1).n; rec.lines = linesAfter(s.sourceId, from).slice(-KEPT_LINES); refreshSoon(); }
+        if (hit) return { hit };
+        // Its last lines can come a moment after its end
+        if (src ? src.running : !['stopped', 'failed'].includes(taskState(s.sourceId))) { late = 0; return null; }
+        late ||= Date.now(); return Date.now() - late > 900 ? { ended: true } : null;
+      }, signal);
+      const lines = linesAfter(s.sourceId, from).slice(-KEPT_LINES);
+      if (found?.hit) return { ok: true, lines, message: 'Found' };
+      if (found?.ended) return { ok: false, lines, message: src ? `${src.name} is no longer followed, and the line hadn't come` : `${nameOf(s.sourceId)} isn't running, and the line hadn't come` };
+      return { ok: false, lines, message: missing.has(s.sourceId) && !lines.length ? `File not found: ${src?.path}` : signal.reason === 'time' ? 'The line didn\'t come' : 'Stopped' };
+    },
+    async task(s, rec, signal) {
+      const t = p.tasks.find((x) => x.id === s.taskId); if (!t) return { ok: false, message: 'Its task was deleted' };
+      const up = ['starting', 'ready'].includes(taskState(t.id));
+      if (up && s.wait === 'end') return { ok: false, message: `${t.name} is already running` };
+      const from = await markNow(t.id), lines = () => linesAfter(t.id, from).slice(-KEPT_LINES);
+      const off = onTasksChanged((what) => { if (what.log === t.id) { rec.lines = lines(); refreshSoon(); } });
+      const halt = () => { if (!up) api().taskStop(t.id); };
+      try {
+        if (!up) {
+          let def = startDef(p, t);
+          if (t.preflight) { // checked as Start does; one that asks for a person's confirmation doesn't pass here
+            const f = p.preflights.find((x) => x.id === t.preflight); if (!f) return { ok: false, message: `${t.name}'s preflight check was deleted` };
+            const r = await api().preflightRun({ id: uid(), connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p), task: taskDef(p, t) });
+            if (r.outcome !== 'pass') return { ok: false, message: `The preflight check "${f.name}" didn't pass${r.error ? `: ${r.error}` : `: ${r.rules.filter((x) => !['pass', 'show'].includes(x.status)).map((x) => `${x.name}: ${x.found}`).join('; ')}`}` };
+            def = { ...def, pass: { runId: r.runId, confirm: '' } };
+          }
+          if (signal.aborted) return { ok: false, message: 'Stopped' };
+          const r = await api().taskStart(def); if (!r.ok) return { ok: false, message: r.error };
+          if (s.stopAfter) toStop.add(t.id);
+          await until(() => taskInfo(t.id).startedAt === r.startedAt, signal); // the page knows of this start, not of an earlier one's end
+        }
+        if (signal.aborted) halt(); else signal.addEventListener('abort', halt);
+        if (s.wait !== 'end') {
+          const state = await until(() => (taskState(t.id) === 'starting' ? '' : taskState(t.id)), signal);
+          await wait(SETTLE);
+          const info = taskInfo(t.id);
+          return state === 'ready' ? { ok: true, lines: lines(), message: up ? 'It was already running' : 'Ready' } : { ok: false, lines: lines(), message: state ? `It ended before it was ready. ${exited(info)}` : 'It wasn\'t ready' };
+        }
+        const info = await until(() => (['stopped', 'failed'].includes(taskState(t.id)) ? taskInfo(t.id) : null), signal);
+        await wait(SETTLE);
+        return info ? { ok: info.exitCode === 0, lines: lines(), message: info.exitCode === 0 ? '' : exited(info) } : { ok: false, lines: lines(), message: 'Stopped' };
+      } finally { off(); signal.removeEventListener('abort', halt); }
+    },
+  };
+
+  return {
+    // The logs that steps look at are followed from the start, so that a line written by an earlier step isn't missed.
+    async prepare() {
+      const followed = new Set(await api().logsRunning());
+      await Promise.all(sources.map(async (id) => {
+        const src = source(id);
+        if (src && !followed.has(id)) {
+          const r = await api().logsSourceStart({ ...sourceDef(p, src), fresh: true });
+          if (!r.ok) { problems.set(id, r.error); return; }
+          started.push(id); src.running = true;
+          if (r.missing) missing.add(id);
+          // A server's lines begin once it is connected (main/serverlogs.js FOLLOWING).
+          const joined = () => logLines(id).findLast((l) => l.text === '[following]');
+          for (let k = 0; src.type === 'ssh' && k < 60 && src.running && !joined(); k++) await wait(250);
+        } else if (src) src.running = true;
+        marks.set(id, await markNow(id));
+      }));
+      if (started.length) saveDB();
+    },
+    async cleanup() {
+      for (const id of started) { await api().logsSourceStop(id); const src = source(id); if (src) src.running = false; }
+      if (started.length) saveDB();
+      for (const id of toStop) await api().taskStop(id);
+    },
+    settle: () => wait(SETTLE * 2),
+    run: (s, rec, signal) => RUN[s.kind](s, rec, signal),
+    async watch(s, rec, signal) {
+      if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
+      const tests = s.patterns.split(',').map((x) => x.trim()).filter(Boolean).map(patternOf), src = source(s.sourceId), name = nameOf(s.sourceId);
+      if (!src && ['stopped', 'failed'].includes(taskState(s.sourceId))) return { ok: false, message: `${name} isn't running, so there is nothing to watch. Start it first, or put a Start a task step before this one` };
+      const from = logLines(s.sourceId).at(-1)?.n || marks.get(s.sourceId) || 0; let seen = from;
+      const lines = () => linesAfter(s.sourceId, from).slice(-KEPT_LINES);
+      const bad = await until(() => {
+        const fresh = linesAfter(s.sourceId, seen);
+        if (fresh.length) { seen = fresh.at(-1).n; rec.lines = lines(); refreshSoon(); }
+        const hit = fresh.find((l) => (s.levels && !l.cont && /^(ERROR|FATAL)$/.test(l.level)) || tests.some((t) => t.test(l.text)));
+        if (hit) return hit.text.trim().slice(0, 300);
+        if (src && !src.running) return `${name} is no longer followed`;
+        return !src && taskState(s.sourceId) === 'failed' ? `${name} ended. ${exited(taskInfo(s.sourceId))}` : '';
+      }, signal);
+      if (bad) { await wait(SETTLE); return { ok: false, lines: lines(), message: bad }; }
+      if (missing.has(s.sourceId) && !lines().length) return { ok: false, message: `File not found: ${src?.path}` };
+      return { ok: true, lines: lines(), message: signal.reason === 'over' ? 'No errors' : '' };
+    },
+  };
+}
+
+// ---- running one
+
+let refreshTimer = 0;
+const refreshSoon = () => { refreshTimer ||= setTimeout(() => { refreshTimer = 0; refreshRun(); }, 200); };
+let clock = 0; // the running step's seconds
+
+const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
+
+export async function runPipeline(p, pl, { from = 0 } = {}) {
+  const other = running(); if (other) return notify(`${other.run.name} is still running. One pipeline runs at a time.`, 'error', 7000);
+  const steps = structuredClone(pl.steps);
+  const covers = (s, i) => i >= from || (isWatch(s) && (!s.until || steps.findIndex((x) => x.id === s.until) >= from));
+  const wanted = steps.filter((s, i) => !s.off && covers(s, i));
+  if (!wanted.length) return notify('Add a step first', 'error');
+  for (const s of wanted) {
+    const why = stepProblem(p, s, steps.filter((x) => !x.off || x.id === s.until)); if (!why) continue;
+    P().open.add(s.id); P().tab = 'steps'; renderPage('tasks');
+    return notify(`Step ${steps.indexOf(s) + 1}, ${stepName(p, s)}: ${why}`, 'error', 8000);
+  }
+  const exec = executor(p, wanted);
+  let ready = null;
+  const first = (fn) => async (...a) => { await (ready ||= exec.prepare()); return fn(...a); };
+  const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle },
+    changed: () => { refreshChips(); refreshSoon(); } });
+  runs.set(pl.id, r);
+  Object.assign(P(), { tab: 'run', pick: null, earlier: null });
+  clearInterval(clock); clock = setInterval(refreshSoon, 1000);
+  renderPage('tasks');
+  saved(r.run);
+  try { await r.done; } finally { clearInterval(clock); await exec.cleanup(); }
+  const bad = r.run.steps.findIndex((s) => s.state === 'failed'), took = duration(r.run.endedAt - r.run.startedAt);
+  await saved(r.run);
+  if (P().list?.for === pl.id) loadEarlier(pl.id);
+  renderPage('tasks');
+  if (r.run.state === 'stopped') return notify(`${pl.name}: stopped`);
+  notify(bad < 0 ? `${pl.name}: passed in ${took}` : `${pl.name}: step ${bad + 1}, ${r.run.steps[bad].name}, failed`, bad < 0 ? 'info' : 'error', 8000,
+    showing('tasks') && S.tasks.id === pl.id ? undefined : { label: 'Show', run: () => { choosePlace(p); S.tasks.id = pl.id; P().tab = 'run'; setPage('tasks'); } });
+}
+
+// Programs of a run that a reload of the page cut short have nobody waiting for them.
+export async function initPipelines() {
+  for (const t of await api().taskStates()) if (/^step-/.test(t.id) && ['starting', 'ready'].includes(t.state)) api().taskStop(t.id);
+}
+
+async function loadEarlier(id) {
+  const r = await api().pipelineRunList({ pipelineId: id });
+  if (!r.ok) return notify(r.error, 'error');
+  const now = lastRun(id);
+  P().list = { for: id, runs: r.runs.map((x) => (x.state === 'running' && !(now?.id === x.id && now.state === 'running') ? { ...x, state: 'interrupted' } : x)) };
+  if (P().tab === 'earlier') renderPage('tasks');
+}
+
+async function loadShells() {
+  if (P().shells) return;
+  const r = await api().pipelineShells(); if (!r.ok) return;
+  P().shells = r.shells || []; renderPage('tasks');
+}
+
+// ---- buttons and fields
+
+const changed = () => { saveDB(); renderPage('tasks'); };
+const stepAt = (d) => { const pl = selectedPipeline(), i = pl ? pl.steps.findIndex((s) => s.id === d.id) : -1; return i < 0 ? null : { pl, i, s: pl.steps[i] }; };
+const move = (pl, i, to) => { if (to < 0 || to >= pl.steps.length || to === i) return; pl.steps.splice(to, 0, ...pl.steps.splice(i, 1)); changed(); };
+const selected = (id) => { if (S.tasks.id !== id) Object.assign(P(), { open: new Set(), pick: null, earlier: null, list: null, tab: lastRun(id)?.state === 'running' ? 'run' : 'steps' }); S.tasks.id = id; };
+
+export const pipelineActions = {
+  // The left bar's: the list in the sidebar, and the pipeline chosen last or the first in the Tasks page.
+  'pipelines-toggle'() {
+    const open = viewOpen('pipelines'), list = currentPlace().pipelines; showView('pipelines', { toggle: true });
+    if (!open && list.length) pipelineActions['pipeline-select']({ id: (list.find((x) => x.id === S.tasks.id) || list[0]).id });
+  },
+  'pipeline-select'(d) { selected(d.id); if (showing('tasks')) renderPage('tasks'); else setPage('tasks'); loadShells(); },
+  'pipeline-new'() {
+    const pl = newPipeline(); currentPlace().pipelines.push(pl); saveDB();
+    pipelineActions['pipeline-select']({ id: pl.id }); $('pl-name')?.select();
+  },
+  // From the list, Run goes by the row and leaves what's open as it is, unless something in it isn't filled in yet.
+  'pipeline-run'(d) {
+    const id = d.id || S.tasks.id, p = places().find((x) => x.pipelines.some((y) => y.id === id)); if (!p) return;
+    choosePlace(p); selected(id); if (!showing('tasks')) setPage('tasks');
+    return runPipeline(p, p.pipelines.find((x) => x.id === id), { from: +d.from || 0 });
+  },
+  'pipeline-stop'(d) { runs.get(d.id || S.tasks.id)?.stop(); },
+  'pipeline-run-from'(_d, el) {
+    const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
+    openMenu(pl.steps.map((s, i) => ({ label: `${i + 1}. ${stepName(p, s)}`, hint: KINDS[s.kind].label, disabled: s.off, run: () => runPipeline(p, pl, { from: i }) })), el);
+  },
+  'pipeline-duplicate'() {
+    const pl = selectedPipeline(); if (!pl) return;
+    const ids = new Map(pl.steps.map((s) => [s.id, uid()]));
+    const copy = newPipeline({ name: `${pl.name} copy`, steps: structuredClone(pl.steps).map((s) => ({ ...s, id: ids.get(s.id), ...(s.until && { until: ids.get(s.until) || '' }) })) });
+    currentPlace().pipelines.push(copy); saveDB(); pipelineActions['pipeline-select']({ id: copy.id }); $('pl-name')?.select();
+  },
+  'pipeline-delete'() {
+    const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
+    if (lastRun(pl.id)?.state === 'running') return notify('Stop it first', 'error');
+    openModal({ title: `Delete pipeline "${pl.name}"?`, ok: 'Delete', cancel: true, hint: 'Its earlier runs are deleted too. The scripts, queries and tasks it uses stay.', fields: [], async onOk() {
+      const r = await api().pipelineRunDelete({ pipelineId: pl.id }); if (!r.ok) return notify(r.error, 'error');
+      runs.delete(pl.id); p.pipelines = p.pipelines.filter((x) => x !== pl); S.tasks.id = null; changed();
+    } });
+  },
+  'pipeline-tab'(d) { Object.assign(P(), { tab: d.tab, earlier: null, pick: null }); renderPage('tasks'); if (d.tab === 'earlier') loadEarlier(S.tasks.id); },
+  'pipeline-pick'(d) { P().pick = +d.i; renderPage('tasks'); },
+  async 'pipeline-earlier-open'(d) {
+    const pipelineId = S.tasks.id, r = await api().pipelineRunOpen({ pipelineId, id: d.id });
+    if (!r.ok) return notify(r.error, 'error'); if (S.tasks.id !== pipelineId) return;
+    Object.assign(P(), { earlier: { ...r.run, state: r.run.state === 'running' ? 'interrupted' : r.run.state }, pick: null }); renderPage('tasks');
+  },
+  'pipeline-earlier-close'() { Object.assign(P(), { earlier: null, pick: null }); renderPage('tasks'); },
+  async 'pipeline-report'() {
+    const r = runShown(); if (!r) return;
+    const res = await api().saveTextFile(`${r.name.replace(/[^\w.-]+/g, '_')}-run.md`, reportOf(r));
+    if (res.ok) notify('Saved ' + res.filePath); else if (!res.canceled) notify(res.error, 'error');
+  },
+
+  // ---- its steps
+  'pl-add'(_d, el) {
+    const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
+    const only = (list) => (list.length === 1 ? list[0].id : '');
+    openMenu(Object.entries(KINDS).filter(([k]) => k !== 'requests' || p.id !== GENERAL).map(([kind, k]) => ({ label: k.label, hint: k.hint, run: () => {
+      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
+      pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    } })), el);
+  },
+  'pl-open'(d) { const o = P().open; if (o.has(d.id)) o.delete(d.id); else o.add(d.id); renderPage('tasks'); },
+  'pl-menu'(d, el) {
+    const at = stepAt(d); if (!at) return;
+    const { pl, i, s } = at, p = currentPlace();
+    openMenu([
+      { label: 'Run from here', disabled: s.off, run: () => runPipeline(p, pl, { from: i }) }, { sep: true },
+      { label: 'Move up', disabled: !i, run: () => move(pl, i, i - 1) }, { label: 'Move down', disabled: i === pl.steps.length - 1, run: () => move(pl, i, i + 1) },
+      { label: 'Duplicate', run: () => { pl.steps.splice(i + 1, 0, { ...structuredClone(s), id: uid() }); changed(); } },
+      { label: s.off ? 'Turn on' : 'Turn off', hint: s.off ? '' : 'skipped when it runs', run: () => { s.off = !s.off; changed(); } }, { sep: true },
+      { label: 'Delete step', danger: true, run: () => undoable(`Deleted step ${stepName(p, s)}`, () => { pl.steps.splice(i, 1); }) },
+    ], el);
+  },
+  async 'pl-browse'(d) {
+    const at = stepAt(d), p = currentPlace(); if (!at) return;
+    const path = await api().pickFile({ title: 'Script', filters: [{ name: 'Shell scripts', extensions: ['sh', 'bash'] }, { name: 'All files', extensions: ['*'] }] }); if (!path) return;
+    const base = p.codeFolder.replace(/[/\\]$/, ''), inside = base && path.startsWith(base) && /[/\\]/.test(path[base.length]);
+    at.s.file = inside ? path.slice(base.length + 1).replace(/\\/g, '/') : path; changed();
+  },
+  async 'pl-detect'(d, el) {
+    const at = stepAt(d), p = currentPlace(); if (!at) return;
+    const dir = inCode(p, at.s.cwd); if (!dir) return notify('Set the project\'s code folder or the step\'s folder first', 'error', 7000);
+    const cmds = [...new Set((await api().taskDetect(dir)).map((f) => /^(\S*(?:mvn|gradle)\S*) /.exec(f.command)?.[1]).filter(Boolean))].map((tool) => `${tool} test`);
+    if (!cmds.length) return notify(`No Maven or Gradle build found in ${dir}. Type the command that runs your tests.`, 'error', 7000);
+    openMenu(cmds.map((c) => ({ label: c, run: () => { at.s.command = c; changed(); } })), el);
+  },
+};
+
+const FIELD = /^pls-([a-z\d]+)-(\w+)$/;
+const NUMBERS = new Set(['timeoutSec']);
+// Text as it is typed: only the step's heading follows, so the caret stays.
+export function onPipelineInput(el) {
+  const pl = selectedPipeline(); if (!pl || !el.id) return false;
+  if (el.id === 'pl-name') { pl.name = el.value; saveDB(); for (const x of document.querySelectorAll(`[data-pl-name="${pl.id}"]`)) x.textContent = el.value; return true; }
+  const m = FIELD.exec(el.id), s = m && pl.steps.find((x) => x.id === m[1]);
+  if (!s || !(m[2] in s) || el.matches('select, [type=checkbox], [type=radio]')) return false;
+  s[m[2]] = NUMBERS.has(m[2]) ? Math.max(0, Math.round(+el.value) || 0) : el.value; saveDB();
+  const p = currentPlace(), head = document.querySelector(`[data-step="${s.id}"]`);
+  if (head) { head.querySelector('.pl-step-name').textContent = stepName(p, s); head.querySelector('.pl-what').textContent = stepWhat(p, s); }
+  return true;
+}
+export function onPipelineChange(el) {
+  const pl = selectedPipeline(), m = pl && FIELD.exec(el.dataset?.field || el.id || ''), s = m && pl.steps.find((x) => x.id === m[1]);
+  if (!s || !(m[2] in s) || !el.matches('select, [type=checkbox], [type=radio]')) return false;
+  s[m[2]] = el.type === 'checkbox' ? el.checked : el.value; changed();
+  return true;
+}
+
+// Dragging a step by its handle
+export function wirePipelines() {
+  let dragged = null;
+  const over = (e) => (dragged ? e.target.closest?.('.pl-step') : null), clear = () => { for (const x of document.querySelectorAll('.pl-step.drop-before, .pl-step.drop-after')) x.classList.remove('drop-before', 'drop-after'); };
+  const below = (el, e) => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+  document.addEventListener('dragstart', (e) => { const g = e.target.closest?.('.pl-grip'); if (!g) return; dragged = g.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); });
+  document.addEventListener('dragover', (e) => { const el = over(e); if (!el) return; e.preventDefault(); clear(); el.classList.add(below(el, e) ? 'drop-after' : 'drop-before'); });
+  document.addEventListener('dragend', () => { dragged = null; clear(); });
+  document.addEventListener('drop', (e) => {
+    const el = over(e); if (!el) return;
+    e.preventDefault(); clear();
+    const pl = selectedPipeline(), i = pl ? pl.steps.findIndex((s) => s.id === dragged) : -1; dragged = null; if (i < 0) return;
+    const at = pl.steps.findIndex((s) => s.id === el.dataset.step) + (below(el, e) ? 1 : 0);
+    move(pl, i, at > i ? at - 1 : at);
+  });
+}
+
+export const openPipeline = (p, id) => { choosePlace(p); pipelineActions['pipeline-select']({ id }); };

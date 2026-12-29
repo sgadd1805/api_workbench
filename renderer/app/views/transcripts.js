@@ -8,7 +8,8 @@ export const whisperSet = () => ({ kind: 'cpp', program: '', model: '', url: '',
 export const whisperReady = (w = whisperSet()) => (w.kind === 'server' ? !!w.url.trim() : w.kind === 'python' || !!w.model.trim());
 const KINDS = { cpp: 'whisper.cpp (whisper-cli)', python: 'Python command (whisper)', server: 'A server on this computer' };
 
-export function whisperHtml() {
+// memory: for speaking to Claude (actions/voice.js), which gives Whisper the sound without a file: the test does so too
+export function whisperHtml({ memory = false } = {}) {
   const w = whisperSet(), t = S.transcripts;
   const field = (key, label, placeholder, pick, hint) => `<div class="spec-row"><label class="hint net-label" for="whisper-${key}">${label}</label><input type="text" id="whisper-${key}" class="grow" value="${esc(w[key])}" placeholder="${esc(placeholder)}" spellcheck="false"/>
     ${pick ? `<button class="btn-ghost small" data-action="whisper-pick" data-key="${key}">Choose…</button>` : ''}</div>${hint ? `<div class="spec-row"><span class="net-label"></span><span class="hint">${hint}</span></div>` : ''}`;
@@ -23,7 +24,7 @@ export function whisperHtml() {
       <div class="spec-row"><label class="hint net-label" for="whisper-kind">Whisper</label><select id="whisper-kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === w.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${fields[w.kind]()}
       ${field('language', 'Language', 'Found by Whisper', false, 'A code such as <code>en</code>. Naming it gives better text when there are long silences.')}
-      <div class="spec-row"><span class="net-label"></span><button class="btn-ghost small" data-action="whisper-test" ${t.testing ? 'disabled' : ''}>${t.testing ? 'Testing…' : 'Test'}</button>
+      <div class="spec-row"><span class="net-label"></span><button class="btn-ghost small" data-action="whisper-test" ${memory ? 'data-memory="1" ' : ''}${t.testing ? 'disabled' : ''}>${t.testing ? 'Testing…' : 'Test'}</button>
         <span id="whisper-result" role="status" class="${t.tested ? (t.tested.ok ? 'assert-pass' : 'warn-text') : 'hint'}">${esc(t.tested?.text || 'Loads the model and lets it listen to two seconds of a tone.')}</span></div>
     </div></details>`;
 }

@@ -64,6 +64,7 @@ for (const mod of [
   require('./main/runs'),
   require('./main/timeline'),
   require('./main/tasks'),
+  require('./main/pipelines'),
   require('./main/load'),
   require('./main/mock'),
   require('./main/proxy'),
@@ -82,6 +83,7 @@ for (const mod of [
   require('./main/mcp'),
   require('./main/audio'),
   require('./main/meetings'),
+  require('./main/dictate'),
   require('./main/update'),
 ]) mod.register(ipc);
 

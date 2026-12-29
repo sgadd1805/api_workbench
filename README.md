@@ -286,18 +286,22 @@ Choose the protocol in the method dropdown.
   timing, changed headers, body diff).
 
 ### Claude chat
-Claude runs on Amazon Bedrock in your company's own AWS account, reached over a private address only. It is off until you set it up.
+Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthropic. It is off until you set it up.
 - **Set it up:** open **Claude chat** in the left bar (or ⌘K → *Set up Claude chat*) and fill in:
   - an **AWS profile** from `~/.aws`, single sign-on included, whose role may use the model (`bedrock:InvokeModelWithResponseStream` and
     `bedrock:InvokeModel`, or `bedrock-mantle:CreateInference` for a `bedrock-mantle` address);
-  - the **private Bedrock address** from your AWS team: an interface endpoint (AWS PrivateLink) for Bedrock, such as
-    `https://vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com`, that your office network or VPN leads to;
+  - the **region**, such as `us-east-1`;
+  - a **private Bedrock address**, if your AWS team has one: an interface endpoint (AWS PrivateLink) for Bedrock, such as
+    `https://vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com`, that your office network or VPN leads to.
+    Left empty, the app uses Amazon's public address for the region;
+  - a **company certificate file** (PEM), only where your company inspects web traffic with a certificate of its own;
   - the **model**, then **Check the connection** and **Turn on chat**.
-- **Claude Code on Bedrock already?** *Fill in from Claude Code's settings* takes the AWS profile, region, private address and model from
-  `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`). Look at them, then check the connection as above. Keys and tokens in that file are not taken
+- **Claude Code on Bedrock already?** *Fill in from Claude Code's settings* takes the AWS profile, region, private address, model and company
+  certificate file (`NODE_EXTRA_CA_CERTS`) from `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`). Look at them, then check the connection as above. Keys and tokens in that file are not taken
   over, the file isn't changed, and a company gateway's address can't be used.
-- **Never over the public internet:** before each question the app looks the address up, and sends nothing unless it is on a private
-  network. With the VPN off it says so, and there is no other route it falls back on.
+- **Where it goes:** without a private address, what you ask about goes over the internet, encrypted, to Bedrock in your AWS account. The
+  setup and the line under each question say so. With a private address it never does: before each question the app looks the address up,
+  and sends nothing unless it is on a private network. With the VPN off it says so, and there is no other route it falls back on.
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
 - **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
   the chat page work without a project too.
@@ -318,11 +322,23 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   changes: what is done, what can still go wrong, what is missing, each with the lines to look at. It takes the branch that names the ticket, or the one
   you choose; only commits count. The open points can go on your to-do list, and Claude can write a merge request description for you to copy. Without a
   project open, choose the one that has the code. Rally is only read.
+- **Speak instead of typing:** the microphone button beside the message listens until you press **Done** (ten minutes at most), and the
+  [Whisper you have installed](#speech-to-text) writes down what you said, in the language you spoke. The text goes into the message box, for you to
+  look at and send. Choose the Whisper under *Chat settings*; it is the same one the Audio page uses.
+  - No file is saved: the sound is only in memory, goes from there to your Whisper on this computer, and is then forgotten. Claude gets only the text you send.
+    One exception is yours to avoid: whisper.cpp's `whisper-server` makes a temporary file itself when it was started with `--convert`, which isn't needed here.
+  - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
+    button, play the message, press **Done**: the decoded text, verified by its SHA-256, goes into the message box. This takes no Whisper.
+  - It stops listening when you leave the chat or cover it, and writes down what was said until then. **Cancel** forgets it.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
   project. **No project** holds the rest. The last 500 are kept, on this computer, without passwords and tokens.
+- **Topics in separate tabs:** a new topic leaves the one you had open in a tab of its own. *Open in its own tab* does the same for the topic you are
+  reading, and so does Ctrl- or ⌘-click, middle-click or right-click on one in the left bar. A plain click opens it in the Claude tab, or goes to its own tab.
+  - Several can be answered at once. A tab shows when Claude is writing, and a dot when there is a new answer or Claude asks for a yes.
+  - Drag a tab to the other side to see two topics beside each other. The tabs are there again after a restart; closing one keeps its topic.
 - **Claude Code sessions** saved on this computer are listed below the projects, also while the chat is off. Find one by title or folder, read what
   was said with the steps in between, and use *Copy resume command* to go on with it in a terminal. They are read from `~/.claude/projects` (or
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
@@ -415,6 +431,13 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
+  - **Pipelines** (*+ Pipeline*): steps you put in the order you like, run with one button. Each step can stop the pipeline when it fails.
+    - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
+    - **Tests:** Maven, Gradle or any test command. **Requests:** a folder of requests with their own tests.
+    - **Database query:** a saved query, and what its result should be. The database is only read.
+    - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
+    - **Start a task:** a service, until it is ready, or a job, until it has ended.
+    - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
       password. Follow runs `tail -F`. Search runs `grep` on the server, including rotated `.gz` files.
@@ -560,8 +583,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
 
 ### Workspace
 - **IDE layout:** everything opens as a tab, beside or behind your requests.
-  - The **icons on the left** choose what the sidebar shows: requests (projects, current work and history), source
-    control, database, tasks and logs, or tools. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
+  - The **icons on the left** choose what the sidebar shows. Each is a group of pages, such as Run for tasks and logs,
+    pipelines and project commands. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
     A number on an icon counts changed files or new flagged log lines.
   - **Menus:** File, Edit, Selection, View, Go, Run, Terminal and Help, with VS Code's names and shortcuts: at the top of
     the screen on macOS, in the window on Windows and Linux. What can't be used right now is grey. Help → Keyboard
@@ -609,6 +632,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
 - **Files** (its icon in the left bar): the project's code folder as a tree, with the files git ignores greyed and changed
   ones marked. Right-click to create, rename or move, delete (to the trash), search in a folder, open a terminal there or
   see a file's Git history. The tree follows the worktree or clone the project is in.
+  - **Recent files,** below the tree: the last 50 files you had open, newest first, from any folder and also without a project.
+    Click one to open it again. The list is still there after a restart; *File → Open Recent* has the first 12.
   - **Files open as tabs** beside requests and pages, on either side, in an editor with colours for the usual languages,
     find and replace (Ctrl/⌘+F), folding, several carets, word completion and undo. One click opens a file in a tab the
     next one reuses; double-click or edit it to keep the tab. Images are shown too.
@@ -712,8 +737,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
     example. The page scrolls by itself like a file does.
   - **Open as request** makes a request in the project, or opens the one it already has. Nothing is sent until you press Send.
   - A document opened here stays out of the project until **⋯ → Add to** the project, which also checks its requests against it.
-- **Left bar:** drag an icon to move it, or right-click it to move or hide it. **Settings → Left bar** chooses which are shown. Hidden
-  ones still open with Ctrl/⌘+K.
+- **Left bar:** seven groups: Requests, Code, Run, Data, Work, Claude and More. A group's icon opens the page you were on last in it, and the
+  sidebar lists its pages by name.
+  - **Pin** a page you use a lot, with the pin on its row: it gets an icon of its own below the groups. Drag pinned icons to reorder them.
+  - Right-click a page to pin, hide or move it, or drag it within its group. **Settings → Left bar** chooses which pages are shown.
+    Hidden ones still open with Ctrl/⌘+K.
 - **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
   - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
     tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.
@@ -809,7 +837,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   - **Record meeting** records your microphone and the computer's sound (the other people, from any meeting app) at the same
     time, each on its own track plus one with both. Nothing is captured until you press it. Tell people you are recording.
     - While it records, a red dot shows on the left bar's Audio icon, and the status bar (on every page) and the window's title
-      say so. The page shows both levels, Pause and Stop.
+      say so. The page shows a live sound wave of each, Pause and Stop.
     - The recordings are listed on the page: listen to everyone or one track, rename, export (`.ogg`; with ffmpeg also `.mp3`, `.m4a`
       and `.wav`), delete. An hour takes about 50 MB. If the app stops, everything but about the last second is kept.
     - They are plain files, readable only by your user, in `recordings/` in the app's data folder. They are never sent anywhere,
@@ -818,7 +846,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
       System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
       started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
     - With speakers, the microphone also hears the others. A headset keeps the two tracks apart.
-  - **Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
+  - <a id="speech-to-text"></a>**Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
     - It can be [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with a model file, the Python `whisper` command
       (or one that takes the same options, or a `python` that has it), or a server running on this computer: whisper.cpp's
       `whisper-server`, or one that works like OpenAI's `/v1/audio/transcriptions`.
@@ -832,6 +860,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
     [ffmpeg](https://ffmpeg.org) from this computer, or sox's `rec` on macOS and Linux, so install one first
     (`brew install ffmpeg`, `sudo apt install ffmpeg`, `winget install ffmpeg`). The app's pages don't get the
     microphone for this.
+    - The page shows a live wave of the sound, so you see that the microphone hears you.
     - The status bar shows the time while it records, on any page; click it to stop. Stopping (or quitting) asks the recorder to
       finish the file, so it is complete.
     - The first recording makes macOS ask whether the app may use the microphone. If you said no, allow it in
@@ -961,6 +990,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
+| `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
@@ -1022,11 +1052,13 @@ main/
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
+  dictate.js            Speaking to the Claude chat: listens and has Whisper write it down, in memory only
   yaml.js               Reading YAML: text that repeats its parts too many times is refused
+  soundlevel.js         How loud a recording is, for its wave
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed
-  bedrock.js, chat.js   Claude chat: the private connection to Amazon Bedrock; one question and its answer, tools, earlier chats
+  bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
@@ -1071,6 +1103,7 @@ renderer/
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
+    recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services

@@ -8,12 +8,14 @@
 //     microphone.
 //   - Text as sound is main/audiomodem.js (audiomodem.py's format), played by the system's player or saved as a
 //     WAV; decoding a WAV runs in a worker thread (main/audio-decode-worker.js).
-// When a recording ends (stopped, or failed on its own) the main window gets 'audio-record-ended'.
+// When a recording ends (stopped, or failed on its own) the main window gets 'audio-record-ended'; while one is made,
+// 'audio-record-level' with how loud it is (main/soundlevel.js).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn: nodeSpawn, execFile: nodeExecFile } = require('child_process');
 const { Worker } = require('worker_threads');
+const { levelReader, tailLevels } = require('./soundlevel');
 const { encodeMessage, writeWav, buildMessage, SR, BAUDS } = require('./audiomodem');
 
 const STOP_GRACE_MS = 5000;
@@ -49,16 +51,29 @@ function findTool({ env = process.env, platform = process.platform, isFile } = {
   return rec ? { name: 'rec', file: rec } : null;
 }
 
+// ffmpeg's second output, for the wave: the same sound as plain samples on stdout, sent on as soon as they are there
+const LEVEL_RATE = 16000;
+const LEVELS = ['-ac', '1', '-ar', String(LEVEL_RATE), '-f', 's16le', '-flush_packets', '1', 'pipe:1'];
+
+// The microphone, as ffmpeg's input
+const inputOf = (platform, device) => ({
+  darwin: ['-f', 'avfoundation', '-i', `:${device || 'default'}`],
+  win32: ['-f', 'dshow', '-i', `audio=${device}`],
+}[platform] || ['-f', 'pulse', '-i', device || 'default']);
+
+// The command line that listens to `device` without a file: 16-bit mono at LEVEL_RATE on stdout (main/dictate.js). → { args, env }
+function listenArgs({ tool, platform, device = '', env = process.env }) {
+  if (tool === 'rec') return { args: ['-q', '-t', 'raw', '-e', 'signed-integer', '-b', '16', '-L', '-c', '1', '-r', String(LEVEL_RATE), '-'], env: { PULSE_LATENCY_MSEC: '80', ...env, ...(device && { AUDIODEV: device }) } };
+  return { args: ['-hide_banner', '-loglevel', 'error', '-nostats', ...inputOf(platform, device), ...LEVELS], env };
+}
+
 // The command line that records from `device` (empty: the system default) into `out`. → { args, env }
 // Mono at 48 kHz, and a WAV as 16-bit PCM: what Decode Audio Message reads (main/audiomodem.js).
 function recordArgs({ tool, platform, device = '', out, env = process.env }) {
   const wav = /\.wav$/i.test(out);
-  if (tool === 'rec') return { args: ['-q', '-c', '1', '-r', '48000', ...(wav ? ['-b', '16'] : []), out], env: device ? { ...env, AUDIODEV: device } : env };
-  const input = {
-    darwin: ['-f', 'avfoundation', '-i', `:${device || 'default'}`],
-    win32: ['-f', 'dshow', '-i', `audio=${device}`],
-  }[platform] || ['-f', 'pulse', '-i', device || 'default'];
-  return { args: ['-hide_banner', '-loglevel', 'error', '-nostats', '-y', ...input, '-ac', '1', '-ar', '48000', ...(wav ? ['-c:a', 'pcm_s16le'] : []), out], env };
+  // PulseAudio would otherwise hand sox its sound two seconds at a time, and the wave would stand still between.
+  if (tool === 'rec') return { args: ['-q', '-c', '1', '-r', '48000', ...(wav ? ['-b', '16'] : []), out], env: { PULSE_LATENCY_MSEC: '80', ...env, ...(device && { AUDIODEV: device }) } };
+  return { args: ['-hide_banner', '-loglevel', 'error', '-nostats', '-y', ...inputOf(platform, device), ...LEVELS, '-ac', '1', '-ar', '48000', ...(wav ? ['-c:a', 'pcm_s16le'] : []), out], env };
 }
 
 // The audio devices in `ffmpeg -list_devices true -f dshow -i dummy`'s output, in either of its formats:
@@ -77,6 +92,22 @@ function parseDshowAudio(text) {
     if (audio && !names.includes(m[1])) names.push(m[1]);
   }
   return names;
+}
+
+// What records here, and from which microphone. → { tool: { name, file }, device } | { error, install? }
+async function findMicrophone({ device = '', platform = process.platform, env = process.env, findTool: find = findTool, execFile = nodeExecFile } = {}) {
+  const tool = find({ env, platform });
+  if (!tool) {
+    const tools = platform === 'win32' ? 'ffmpeg' : 'ffmpeg (or sox)'; // rec isn't used on Windows (findTool)
+    return { error: `Recording audio needs ${tools}, which wasn't found on your PATH. Install it, then try again.`, install: INSTALL[platform] || INSTALL.linux };
+  }
+  const named = String(device || '').trim(); if (tool.name !== 'ffmpeg' || platform !== 'win32' || named) return { tool, device: named };
+  // Windows: dshow has no "default" device, so the first microphone ffmpeg lists.
+  const first = await new Promise((resolve) => {
+    execFile(tool.file, ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], { windowsHide: true, timeout: 10000 },
+      (_err, stdout, stderr) => resolve(parseDshowAudio(`${stdout || ''}\n${stderr || ''}`)[0] || ''));
+  });
+  return first ? { tool, device: first } : { error: 'ffmpeg found no microphone to record from.' };
 }
 
 // Programs that play a WAV and exit when it ends, in the order tried. → [name, args(file)]
@@ -122,10 +153,10 @@ function decodeInWorker(wav, baud) {
   return { promise, cancel };
 }
 
-// options: { dialog, shell (Electron's), onEnded(result) (a recording ended) } and, for tests,
+// options: { dialog, shell (Electron's), onEnded(result) (a recording ended), onLevel(0 … 1) (how loud it is) } and, for tests,
 //          { spawn, execFile, platform, env, findTool, findExecutable, decode(wav, baud) }
 function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile, platform = process.platform, env = process.env,
-  findTool: find = findTool, findExecutable: findExe = findExecutable, decode = decodeInWorker, onEnded = () => {} }) {
+  findTool: find = findTool, findExecutable: findExe = findExecutable, decode = decodeInWorker, onEnded = () => {}, onLevel = () => {} }) {
   let current = null; // the recording under way
   let playing = null; // { child, folder } while a message plays: one at a time, as two at once decode as neither
   let decoding = null; // { cancel }
@@ -140,12 +171,6 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
     const { response } = await dialog.showMessageBox({ type: 'warning', message: `${path.basename(out)} already exists. Replace it?`, buttons: ['Replace', 'Cancel'], defaultId: 1, cancelId: 1 });
     return response === 0 ? out : null;
   }
-
-  // Windows: dshow has no "default" device, so the first microphone ffmpeg lists. → its name, or ''
-  const firstDshowDevice = (ffmpeg) => new Promise((resolve) => {
-    execFile(ffmpeg, ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], { windowsHide: true, timeout: 10000 },
-      (_err, stdout, stderr) => resolve(parseDshowAudio(`${stdout || ''}\n${stderr || ''}`)[0] || ''));
-  });
 
   const player = () => (PLAYERS[platform] || PLAYERS.linux).map(([name, args]) => ({ name, args, file: findExe(name, { env, platform }) })).find((p) => p.file) || null;
 
@@ -162,16 +187,9 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
   // { device, defaultDir } → { ok, file, started } | { canceled } | { ok: false, error, install? }
   async function startRecording({ device = '', defaultDir = '' } = {}) {
     if (current) return { ok: false, error: 'Already recording' };
-    const tool = find({ env, platform });
-    if (!tool) {
-      const tools = platform === 'win32' ? 'ffmpeg' : 'ffmpeg (or sox)'; // rec isn't used on Windows (findTool)
-      return { ok: false, error: `Recording audio needs ${tools}, which wasn't found on your PATH. Install it, then try again.`, install: INSTALL[platform] || INSTALL.linux };
-    }
-    let dev = String(device || '').trim();
-    if (tool.name === 'ffmpeg' && platform === 'win32' && !dev) {
-      dev = await firstDshowDevice(tool.file);
-      if (!dev) return { ok: false, error: 'ffmpeg found no microphone to record from.' };
-    }
+    const found = await findMicrophone({ device, platform, env, findTool: find, execFile });
+    if (found.error) return { ok: false, ...found };
+    const { tool, device: dev } = found;
     const { filePath, canceled } = await dialog.showSaveDialog({ title: 'Record Audio', buttonLabel: 'Record',
       defaultPath: path.join(dirOr(defaultDir), `recording-${stamp()}.wav`), filters: [{ name: 'WAV audio', extensions: ['wav'] }] });
     if (canceled || !filePath) return { canceled: true };
@@ -185,13 +203,16 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
     rec.done = new Promise((resolve) => { rec.resolve = resolve; });
     current = rec;
     try {
-      rec.child = spawn(tool.file, args, { env: childEnv, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+      rec.child = spawn(tool.file, args, { env: childEnv, stdio: ['pipe', tool.name === 'ffmpeg' ? 'pipe' : 'ignore', 'pipe'], windowsHide: true });
     } catch (err) { rec.quiet = true; finish(rec, err); return { ok: false, error: (await rec.done).error }; } // the result says it: no 'audio-record-ended' too
     rec.child.stderr?.on('data', (d) => { rec.stderr = (rec.stderr + d).slice(-4000); });
+    const wave = tool.name === 'ffmpeg' || /\.wav$/i.test(out), level = (l) => { if (!rec.stopping) onLevel(l); };
+    if (tool.name === 'ffmpeg') rec.child.stdout?.on('data', levelReader(LEVEL_RATE, level));
+    else if (wave) rec.untail = tailLevels(out, 48000, level);
     rec.child.stdin?.on('error', () => {}); // the tool may already have gone when q is written
     rec.child.on('error', (err) => finish(rec, err));
     rec.child.on('exit', (code, signal) => finish(rec, null, code, signal));
-    return { ok: true, file: out, started: rec.started, tool: tool.name };
+    return { ok: true, file: out, started: rec.started, tool: tool.name, wave };
   }
 
   // → the finished recording: { ok, file, seconds } | { ok: false, error }; { ok: false } when none is under way.
@@ -211,6 +232,7 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
     if (rec.finished) return;
     rec.finished = true;
     clearTimeout(rec.killTimer);
+    rec.untail?.();
     if (current === rec) current = null;
     let result;
     if (rec.stopping && !err && fileSize(rec.file) > 44) { // more than a WAV header
@@ -333,7 +355,8 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
 function register(ipcMain) {
   const { app, dialog, shell } = require('electron');
   const { windows, alive } = require('./windows');
-  const audio = createAudio({ dialog, shell, onEnded: (r) => alive(windows.main)?.webContents.send('audio-record-ended', r) });
+  const audio = createAudio({ dialog, shell, onEnded: (r) => alive(windows.main)?.webContents.send('audio-record-ended', r),
+    onLevel: (l) => alive(windows.main)?.webContents.send('audio-record-level', l) });
   ipcMain.handle('audio-status', () => audio.status());
   ipcMain.handle('audio-record-start', (_e, opts) => audio.startRecording(opts));
   ipcMain.handle('audio-record-stop', () => audio.stopRecording());
@@ -354,4 +377,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { createAudio, findExecutable, findTool, recordArgs, parseDshowAudio, PLAYERS, INSTALL, register };
+module.exports = { createAudio, decodeInWorker, utf8, findExecutable, findTool, findMicrophone, recordArgs, listenArgs, parseDshowAudio, LEVEL_RATE, MIC_HINT, lastLine, sentence, PLAYERS, INSTALL, register };

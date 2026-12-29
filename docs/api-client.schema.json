@@ -1027,6 +1027,187 @@
         }
       }
     },
+    "pipelines": {
+      "type": "array",
+      "description": "Steps that run one after another from Tasks & logs: scripts, tests, requests, database queries, log checks and tasks.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "script",
+                    "tests",
+                    "requests",
+                    "db",
+                    "logs",
+                    "task"
+                  ],
+                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. logs: watch a log, or wait for a line. task: start a task."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "onFail": {
+                  "enum": [
+                    "stop",
+                    "go"
+                  ],
+                  "description": "stop (default) ends the pipeline; go runs the next steps, and the run still counts as failed."
+                },
+                "timeoutSec": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, waiting for a log line 120, task 180."
+                },
+                "off": {
+                  "type": "boolean",
+                  "description": "Skip this step."
+                },
+                "file": {
+                  "type": "string",
+                  "description": "script: the .sh file, relative to the code folder."
+                },
+                "args": {
+                  "type": "string",
+                  "description": "script: its arguments, as typed in a shell. {{variables}} of the active environment are passed as one value each."
+                },
+                "shell": {
+                  "enum": [
+                    "",
+                    "bash",
+                    "zsh",
+                    "sh",
+                    "gitbash"
+                  ],
+                  "description": "script: what runs it. Default: bash, or Git Bash on Windows."
+                },
+                "command": {
+                  "type": "string",
+                  "description": "tests: e.g. ./mvnw test"
+                },
+                "cwd": {
+                  "type": "string",
+                  "description": "script and tests: working folder, relative to the code folder."
+                },
+                "folder": {
+                  "type": "string",
+                  "description": "requests: name of the folder; without it, every request of the project."
+                },
+                "query": {
+                  "type": "string",
+                  "description": "db: name of a query in queries[]."
+                },
+                "database": {
+                  "type": "string",
+                  "description": "db: name of a connection in databases[]; without it, the query's own."
+                },
+                "column": {
+                  "type": "string",
+                  "description": "db: the column to check (default: the first)."
+                },
+                "op": {
+                  "enum": [
+                    "equals",
+                    "oneOf",
+                    "atMost",
+                    "atLeast",
+                    "noRows",
+                    "show"
+                  ],
+                  "description": "db: how the result is checked, as in a preflight rule (default atMost)."
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ],
+                  "description": "db: what to compare with."
+                },
+                "log": {
+                  "type": "string",
+                  "description": "logs: name of a task or a log source."
+                },
+                "mode": {
+                  "enum": [
+                    "watch",
+                    "wait"
+                  ],
+                  "description": "logs: watch (default) fails when a line matches while later steps run; wait goes on once a line matches."
+                },
+                "levels": {
+                  "type": "boolean",
+                  "description": "logs, watch: ERROR and FATAL lines count (default true)."
+                },
+                "patterns": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "logs, watch: more lines that count, as text or /regex/flags."
+                },
+                "until": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "description": "logs, watch: the last step it covers, by its number (from 1) or name. Default: the last one."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "logs, wait: the text or /regex/flags to wait for."
+                },
+                "since": {
+                  "enum": [
+                    "run",
+                    "step"
+                  ],
+                  "description": "logs, wait: count lines since the pipeline started (run, default) or only since this step did."
+                },
+                "task": {
+                  "type": "string",
+                  "description": "task: name of a task in tasks[]."
+                },
+                "wait": {
+                  "enum": [
+                    "ready",
+                    "end"
+                  ],
+                  "description": "task: go on once it is ready (default) or once it has ended with exit code 0."
+                },
+                "stopAfter": {
+                  "type": "boolean",
+                  "description": "task: stop it when the pipeline ends, if this step started it."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "notes": {
       "type": "array",
       "description": "Markdown notes (side panel → Notes), matched by title. Project notes unless global.",

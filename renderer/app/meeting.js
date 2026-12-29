@@ -10,19 +10,22 @@ async function call(name, args) { const r = await api().meeting(name, args); if 
 
 const MIC_ERRORS = { NotFoundError: 'No microphone was found.', NotAllowedError: 'The system doesn\'t let this app use the microphone.', NotReadableError: 'The microphone is in use by something that doesn\'t share it.' };
 
+// The chosen microphone, once main/meetings.js has let the page have it ('arm'). raw: without the clean-up for speech
+export function openMicrophone(micId = '', { raw = false } = {}) {
+  const audio = { echoCancellation: !raw, noiseSuppression: !raw, autoGainControl: !raw, ...(micId && { deviceId: { exact: micId } }) };
+  return navigator.mediaDevices.getUserMedia({ audio }).catch((err) => {
+    if (err.name === 'OverconstrainedError') throw new Error('The chosen microphone isn\'t connected. Choose another.');
+    throw new Error(MIC_ERRORS[err.name] || `The microphone could not be used: ${err.message}`);
+  });
+}
+
 // { mic, micId, computer, title } → { id, started, tracks }. on: { level({ me, others }), lost(track, why), failed(error) }
 export async function record({ mic = true, micId = '', computer = true, title = '' }, on) {
   if (live) throw new Error('Already recording');
   const m = live = { on, streams: {}, encoders: {}, packets: {}, pausedFor: 0, pausedAt: 0 };
   try {
     await call('arm', { mic, computer });
-    if (mic) {
-      const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(micId && { deviceId: { exact: micId } }) };
-      m.streams.me = await navigator.mediaDevices.getUserMedia({ audio }).catch((err) => {
-        if (err.name === 'OverconstrainedError') throw new Error('The chosen microphone isn\'t connected. Choose another.');
-        throw new Error(MIC_ERRORS[err.name] || `The microphone could not be used: ${err.message}`);
-      });
-    }
+    if (mic) m.streams.me = await openMicrophone(micId);
     if (computer) {
       try {
         const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: loud });

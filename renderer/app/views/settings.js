@@ -79,7 +79,7 @@ export function settingsPageHtml() {
         <label class="mr-12"><input type="checkbox" id="set-side" ${l.sideOpen ? 'checked' : ''}/> Side panel (Spec / Git / Tools)</label>
         <label><input type="checkbox" id="set-session" ${l.session ? 'checked' : ''}/> Session toolbar (Login / Creds / Capture)</label></div>
       <div class="spec-row"><span class="w-110 hint">Status bar</span><label><input type="checkbox" id="set-perf" ${perfInBar() ? 'checked' : ''}/> Show processor, memory, disk and network</label></div>
-      <div class="spec-row"><span class="w-110 hint">Left bar</span><button class="btn-ghost small" data-action="bar-icons">Choose icons…</button><span class="hint">Drag an icon to move it, or right-click it.</span></div>
+      <div class="spec-row"><span class="w-110 hint">Left bar</span><button class="btn-ghost small" data-action="bar-icons">Choose pages…</button><span class="hint">Right-click a page in its group to pin, hide or move it.</span></div>
       <h4 class="section-title">Maven</h4>
       <div class="spec-row"><label class="w-110 hint" for="set-maven">settings.xml</label><input type="text" id="set-maven" class="grow mono" value="${esc(s.mavenSettings)}" placeholder="Maven's own: ~/.m2/settings.xml" spellcheck="false"/>
         <button class="btn-ghost small" data-action="maven-browse">Browse…</button>${s.mavenSettings ? '<button class="btn-ghost small" data-action="maven-clear">Clear</button>' : ''}</div>
@@ -91,8 +91,8 @@ export function settingsPageHtml() {
       <h4 class="section-title">Privacy</h4>
       ${encryptionHtml(s)}
       <div class="spec-row"><span class="w-110 hint">Claude chat</span><span>${s.chat.on ? 'On' : 'Off'}</span><button class="btn-ghost small" data-action="chat-setup">${s.chat.on ? 'Connection…' : 'Set up…'}</button></div>
-      <p class="hint">Off until you set it up. Claude then runs on Amazon Bedrock in your company's AWS account, over a private address only:
-        nothing goes over the public internet or to Anthropic. It gets what you ask about, with credentials removed.
+      <p class="hint">Off until you set it up. Claude then runs on Amazon Bedrock in your company's AWS account, not at Anthropic:
+        ${s.chat.address ? 'only over the private address you filled in, never over the internet' : 'over the internet, unless you fill in a private address'}. It gets what you ask about, with credentials removed.
         The app contacts no service you haven't pointed it at, and there is no telemetry. It asks GitHub for new versions
         only when you press Check now, or by itself if you turn that on under Updates.</p>
       ${s.chat.on ? `<h4 class="section-title">What Claude is sent</h4>${aiPromptHtml(s.aiPrompt || {})}` : ''}

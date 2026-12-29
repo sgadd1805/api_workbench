@@ -8,6 +8,7 @@ import { showing } from '../groups.js';
 import { renderPage } from '../views/index.js';
 import { renderStatusBar } from '../views/layout.js';
 import { clock } from '../views/audio.js';
+import { addToWave, clearWave } from '../wave.js';
 import { setPage } from './core.js';
 import { loadMeetings, onMeetingChange } from './meetings.js';
 import { onWhisperInput } from './transcripts.js';
@@ -46,6 +47,7 @@ function wire() {
   if (wired) return;
   wired = true;
   api().onAudioRecordEnded(recordingEnded);
+  api().onAudioRecordLevel((level) => addToWave('file', level));
 }
 
 // Every call's result: { canceled } does nothing; { ok: false, error, install? } is shown.
@@ -73,9 +75,10 @@ export const audioActions = {
     wire();
     const a = A();
     if (a.recording) return;
+    clearWave('file');
     const r = await api().audioRecordStart({ device: DB.settings.audio.device, defaultDir: defaultDir() });
     if (failed(r)) { await refreshStatus(); rerender(); return; }
-    a.recording = { file: r.file, started: r.started, stopping: false };
+    a.recording = { file: r.file, started: r.started, stopping: false, wave: r.wave };
     a.last = null;
     clearInterval(timer);
     timer = setInterval(tick, 1000);

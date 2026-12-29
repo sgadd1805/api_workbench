@@ -32,7 +32,7 @@ const act = (n) => askDbActions[n]({}), jobs = () => calls.filter(([op]) => op =
 const GOOD = 'SELECT c.name, count(*) AS failed\nFROM payments p JOIN customers c ON c.id = p.customer_id\nWHERE p.status = \'FAILED\' GROUP BY c.name';
 let d;
 beforeEach(() => {
-  Object.assign(DB, normalizeDB({ projects: [] })); DB.settings.chat.on = true; const p = addProject('P'); S.projectId = p.id; S.page = 'database';
+  Object.assign(DB, normalizeDB({ projects: [] })); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); const p = addProject('P'); S.projectId = p.id; S.page = 'database';
   d = newDatabase({ ...connection, id: `d${Math.random()}` }); p.databases.push(d); Object.assign(S.database, { kind: 'database', id: d.id, result: null, runId: null, settings: false }); calls.length = 0; answers = [];
 });
 const ask = (q) => { onAskDbInput({ id: 'ask-text', value: q }); return act('ask-send'); };

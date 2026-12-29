@@ -2,12 +2,12 @@
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB } from '../store.js';
-import { chatOn, modelName } from '../chats.js';
+import { chatOn, modelName, offlineHint, wayName } from '../chats.js';
 import { NEXT, changedFiles, fixOf, given, working } from '../buildfix.js';
 import { btn, plural } from './gitpage.js';
 import { fixRowsHtml, sentBoxHtml } from './review.js';
 
-const lockHtml = (fx) => `<div class="ai-lock">${icon('lock')}<span>Private AWS connection, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span><button class="link-btn" data-action="bf-sent">${fx.view === 'sent' ? 'Back' : 'See what\'s sent'}</button></div>`;
+const lockHtml = (fx) => `<div class="ai-lock">${icon('lock')}<span>${wayName()}, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span><button class="link-btn" data-action="bf-sent">${fx.view === 'sent' ? 'Back' : 'See what\'s sent'}</button></div>`;
 const ended = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
 function sentHtml(fx) {
@@ -42,7 +42,7 @@ export function buildFixHtml(taskId, info) {
   const fx = fixOf(taskId, info); if (info.state !== 'failed' && !fx.applied) return '';
   const card = ({ title, body, bad }) => `<section class="ai-card bf-card" aria-label="Claude on this failure"><div class="ai-log" data-scroll="bf-${esc(taskId)}">${fx.view === 'sent' ? sentHtml(fx) : `<div class="ai-row">${icon(bad ? 'warning' : 'chat', { size: 16 })}<b${working(fx) ? ' role="status"' : ''}>${title}</b></div>${body}`}</div><div class="ai-foot">${lockHtml(fx)}</div></section>`;
   if (working(fx)) return card({ title: fx.state === 'reading' ? 'Collecting the output and the files it names…' : `Claude is reading the output${given(fx).length ? ` and ${plural(given(fx).length, 'file')}` : ''}…`, body: `<div class="ai-row"><span class="hint">This can take a minute or two.</span>${btn('bf-stop', 'Stop')}</div>` });
-  if (fx.state === 'failed') return card({ bad: true, title: 'Claude couldn\'t look at this', body: `<div>${esc(ended(fx.problem.text))}${fx.problem.kind === 'unreachable' ? ' Check that your VPN is connected, then try again.' : ''}${fx.problem.unsent ? ' Nothing was sent.' : ''}</div><div class="ai-row">${btn('bf-start', 'Try again', '', { cls: 'btn-primary' })}${btn('chat-setup', 'Chat settings')}</div>` });
+  if (fx.state === 'failed') return card({ bad: true, title: 'Claude couldn\'t look at this', body: `<div>${esc(ended(fx.problem.text))}${offlineHint(fx.problem.kind)}${fx.problem.unsent ? ' Nothing was sent.' : ''}</div><div class="ai-row">${btn('bf-start', 'Try again', '', { cls: 'btn-primary' })}${btn('chat-setup', 'Chat settings')}</div>` });
   if (fx.state === 'done') return card(doneHtml(fx, info));
   return card({ title: 'Why did this fail?', body: `<div class="ai-row"><span class="hint grow">Claude reads the output and the files it names, and suggests a change when it can.</span>${btn('bf-start', 'Find out', '', { cls: 'btn-primary' })}</div>` });
 }

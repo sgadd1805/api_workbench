@@ -71,7 +71,7 @@ let st;
 const job = () => calls.filter(([op]) => op === 'job'), html = () => branchesPageHtml();
 beforeEach(async () => {
   calls.length = 0; result = structuredClone(RESULT); patches = [{ text: OTHER }, { text: PATCH }]; answer = async () => ({ ok: true, answer: { summary: 'Card numbers are logged', notes: [note(), note({ file: 'app.yml', line: 2, level: 'medium', title: 'A password in the file.', fix: null })] } });
-  Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: {} }); normalizeDB(DB); DB.settings.chat.on = true;
+  Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: {} }); normalizeDB(DB); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' });
   gitPage('/r').overview = { files: [], local: [] };
   const p = addProject('Shop'); p.codeFolder = '/r'; S.projectId = p.id; st = branchState('/r'); Object.assign(st, { reviews: undefined, diff: null, result: null, a: null, b: null, split: false }); await loadBranches();
 });

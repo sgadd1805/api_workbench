@@ -2,7 +2,7 @@
 // Items: { kind: 'setting' | 'page', group, title, state?, keywords, run, keepOpen? }
 //   state: what the setting is now ('on' / 'off', '120%', 'current') — shown at the right
 //   keepOpen: toggles leave the palette open and refresh, so several can be flipped in a row
-import { DB, S, saveDB, currentProject, findReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../store.js';
+import { DB, S, saveDB, currentProject, currentPlace, findReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../store.js';
 import { renderAll } from '../views/index.js';
 import { AI_SECTIONS } from '../views/settings.js';
 import { applyAppearance, openSide, sendToTool, setEncryption } from './layout.js';
@@ -97,7 +97,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Swagger viewer', act('open-swagger'), 'openapi api documentation docs read browse operations schemas');
   page('Open a Swagger or OpenAPI file…', act('swagger-file'), 'openapi yaml json documentation');
   page('Open a Swagger or OpenAPI address…', act('swagger-url'), 'openapi url api-docs documentation');
-  page('Choose the icons in the left bar…', act('bar-icons'), 'activity sidebar hide show reorder');
+  page('Choose the pages in the left bar…', act('bar-icons'), 'activity sidebar icons groups hide show pin reorder');
   page('Collection runner', act('open-runner'), 'run tests junit');
   page('Load test', act('open-load'), 'performance');
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');
@@ -112,7 +112,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
   page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
   page('Claude Code sessions saved on this computer', act('open-claude'), 'history previous conversations resume transcript');
-  page('Set up Claude chat (private Amazon Bedrock connection)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
+  page('Set up Claude chat (Amazon Bedrock)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');
@@ -133,6 +133,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Project commands', act('open-view', { view: 'commands' }), 'vscode commands.json run shell build test sql endpoints services');
   page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
+  for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), 'task steps scripts tests query logs', 'Pipelines');
+  page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
