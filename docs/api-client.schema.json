@@ -781,7 +781,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The main changelog file (XML, YAML, JSON or formatted SQL), relative to the code folder. Its includes are read too."
+            "description": "The main changelog file (XML, YAML, JSON, formatted SQL or Groovy), relative to the code folder. Its includes are read too."
           },
           "contexts": {
             "type": [

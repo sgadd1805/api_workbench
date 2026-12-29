@@ -397,10 +397,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
   read, their keys and the labels of their enum types. It never gets rows. Postgres checks the query before you see it, and
   when it refuses it, its message goes back to Claude once. **See what's sent** shows the list.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
-  Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON and formatted SQL changelogs with
+  Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
+  Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A

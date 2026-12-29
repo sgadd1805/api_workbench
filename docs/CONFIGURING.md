@@ -362,7 +362,7 @@ A Liquibase changelog shows which of its changesets have run on a database and w
 
 | `changelogs[]` | Meaning |
 |---|---|
-| `file` | The main changelog, relative to the code folder. XML, YAML, JSON and formatted SQL are read, with their includes. |
+| `file` | The main changelog, relative to the code folder. XML, YAML, JSON, formatted SQL and Groovy are read, with their includes. A Groovy file is read without running it: changes its code makes, such as in a loop, aren't listed, and a note says on which lines. |
 | `contexts`, `labels` | The contexts and label filter Liquibase is given (for Spring Boot, `spring.liquibase.contexts` and `label-filter`). They decide what shows as skipped. |
 | `table` | Only when it isn't `databasechangelog` in the connection's schema, e.g. `liquibase.databasechangelog`. |
 
