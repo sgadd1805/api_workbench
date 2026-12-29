@@ -65,6 +65,7 @@ for (const mod of [
   require('./main/timeline'),
   require('./main/tasks'),
   require('./main/pipelines'),
+  require('./main/schedules'),
   require('./main/load'),
   require('./main/mock'),
   require('./main/proxy'),

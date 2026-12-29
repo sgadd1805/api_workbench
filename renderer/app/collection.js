@@ -24,8 +24,10 @@ export function stripSecrets(p) {
   if (p.aws?.proxy?.includes('@')) p.aws.proxy = ''; // a name and password in its address
   return p;
 }
+// Whoever imports a project decides themselves what runs by itself on their computer.
+export const schedulesOff = (p) => { for (const x of p.schedules || []) x.on = false; };
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; if (copy.aws) copy.aws.filesDir = '';
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); if (copy.aws) copy.aws.filesDir = '';
   return includeSecrets ? copy : stripSecrets(copy);
 };
 
@@ -98,7 +100,9 @@ function reId(p) {
   p.id = uid();
   const envIds = new Map(p.envs.map((e) => [e.id, (e.id = uid())]));
   p.activeEnv = envIds.get(p.activeEnv) ?? p.envs[0]?.id ?? null;
-  for (const f of p.folders) f.id = uid();
+  schedulesOff(p); for (const x of p.schedules) { x.id = uid(); x.envId = envIds.get(x.envId) || ''; }
+  const folderIds = new Map(p.folders.map((f) => [f.id, (f.id = uid())]));
+  for (const x of p.dashboard) if (x.folder) x.folder = folderIds.get(x.folder) || x.folder;
   for (const r of [...p.requests, ...p.folders.flatMap((f) => f.requests)]) r.id = uid();
   renewFakeIds(p);
   return p;

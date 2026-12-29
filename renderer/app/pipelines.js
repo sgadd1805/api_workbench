@@ -147,6 +147,9 @@ export function testCounts(lines) {
 }
 
 export const runs = new Map(); // pipeline id → what startRun gave: the last run of each since the app started
+const runListeners = new Set();
+export const onRunChanged = (fn) => runListeners.add(fn);
+export const runChanged = () => { for (const fn of runListeners) fn(); };
 export const lastRun = (id) => runs.get(id)?.run || null;
 export const selectedPipeline = () => currentPlace().pipelines.find((x) => x.id === S.tasks.id) || null;
 

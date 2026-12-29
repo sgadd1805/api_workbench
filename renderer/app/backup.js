@@ -9,8 +9,9 @@
 // Without secrets, auth tokens and passwords, secret variables, cookie jars, certificate passphrases,
 // secret-looking token source fields and account passwords are blanked (the shape stays complete).
 import { DB, uid, GENERAL, general, normalizeProject, normalizeDB, allRequests, pruneFeatures, findReq } from './store.js';
-import { stripSecrets } from './collection.js';
+import { stripSecrets, schedulesOff } from './collection.js';
 import { renewFakeIds } from './fakes.js';
+import { BUILT_IN } from './dashboard.js';
 import { joinPath, relPath, isAbsPath } from '../shared/paths.js';
 
 export const BACKUP_FORMAT = 'api-workbench-backup';
@@ -31,7 +32,7 @@ function stripSourceSecrets(t) {
 }
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
-const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines'];
+const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines', 'schedules'];
 export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || !!g.aws?.logGroups?.length || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
@@ -203,11 +204,19 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     }
     const logIds = new Map([...taskIds, ...fresh(p.logSources)]);
     // Earlier runs of a pipeline are filed under its id too.
+    const pipelinesWere = p.pipelines.map((x) => [x.id, x]);
     for (const x of p.pipelines) {
       x.id = (old && old.pipelines.find((y) => y.name === x.name)?.id) || uid();
       const stepIds = fresh(x.steps), ids = { folder: folderIds, databaseId: dbIds, queryId: queryIds, sourceId: logIds, taskId: taskIds, until: stepIds };
       for (const s of x.steps) for (const [k, map] of Object.entries(ids)) if (s[k]) s[k] = map.get(s[k]) || s[k];
     }
+    // Restored schedules are off: the ones they came from may still be running, here or on another computer.
+    const pipelineIds = new Map(), moveId = (x, k, map) => { if (x[k]) x[k] = map.get(x[k]) || x[k]; };
+    for (const [was, x] of pipelinesWere) pipelineIds.set(was, x.id);
+    fresh(p.schedules); schedulesOff(p);
+    for (const x of p.schedules) { moveId(x, 'targetId', x.kind === 'task' ? taskIds : pipelineIds); moveId(x, 'envId', envIds); }
+    for (const x of p.dashboard) { if (!BUILT_IN[x.id]) x.id = uid(); moveId(x, 'queryId', queryIds); moveId(x, 'folder', folderIds); moveId(x, 'sourceId', logIds); moveId(x, 'taskId', taskIds); }
+    count('schedules (off until you turn them on)', p.schedules.length);
     delete p.configHash;
     relinkFiles(p, moved, root);
 
