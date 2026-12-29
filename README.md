@@ -716,7 +716,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     Microsoft allows its own store only in its own products, so some plugins aren't there, such as Pylance and GitHub Copilot.
   - **A plugin is a program that runs as you.** It can use the network and read your files, including this app's data. VS Code asks
     before it installs the first plugin of a publisher, and before it lets plugins loose on a folder ("Do you trust the authors?").
-  - The editor sends no telemetry, looks for no updates, and contacts the store only when you look for plugins. Plugins can go online by themselves.
+  - The editor sends no telemetry, looks for no updates, and contacts the store only when you look for plugins (a plugin's description there can load pictures from other
+    sites). Plugins can go online by themselves.
   - It opens the project's code folder, or the last folder without a project; **Open folder…** opens another. **Open in VS Code** in a file's
     menu opens that file there. The app's light or dark theme is used until you choose one in VS Code.
   - It stops when you close its tab or press **Stop**. Settings → VS Code page → **Remove…** deletes the editor, its plugins and their data.

@@ -25,7 +25,7 @@ function introHtml(s) {
       <li><b>The editor</b> is VSCodium, the open source version of VS Code without Microsoft's additions. Turning this on downloads it from GitHub (${mb(s.bytes)}, about 330 MB on disk).</li>
       <li><b>Plugins</b> come from the Open VSX store, or from a .vsix file. Microsoft allows the plugins of its own store only in its own products, so a few aren't there, such as Pylance and GitHub Copilot.</li>
       <li><b>A plugin is a program that runs as you.</b> It can use the network, and read your files, including this app's data. Install only plugins you trust.</li>
-      <li><b>The editor itself</b> sends no telemetry and doesn't look for updates. It contacts the store when you open its Extensions view.</li>
+      <li><b>The editor itself</b> sends no telemetry and doesn't look for updates. It contacts the store when you open its Extensions view; a plugin's description there can load pictures from other sites.</li>
     </ul>${problem(s)}
     <div><button class="btn-primary" data-action="vscode-install">Download and turn on</button></div>`;
 }
