@@ -1,11 +1,11 @@
 'use strict';
-// The Claude chat (renderer/app/chat.js). One question is one request to Claude on Bedrock over the private connection of
+// The Claude chat (renderer/app/chat.js). One question is one request to Claude on Bedrock over the connection of
 // main/bedrock.js; the page runs what Claude asks for, after the person allowed it, and comes back with the result.
 // Everything the person's side says is cleaned of secrets here, right before it is sent, whatever the page did before.
 // Must not require Electron at load time (tests run it in plain Node).
 const path = require('path');
 const fs = require('fs');
-const { createBedrock, parseAddress, modelId, explain, fail, MODELS } = require('./bedrock');
+const { createBedrock, parseAddress, standardAddress, modelId, isPrivate, explain, fail, MODELS } = require('./bedrock');
 const { redactText } = require('./secrets');
 const { replaceFile } = require('./fsutil');
 const { JOBS } = require('./aijobs');
@@ -61,26 +61,26 @@ function createChatStore(file) {
 function createChat({ aws, known, store, bedrock = createBedrock() }) {
   const running = new Map(); // id → the answer that is being written
   const target = (settings) => {
-    const s = settings || {}, at = parseAddress(s.address), region = String(s.region || '').trim();
+    const s = settings || {}, region = String(s.region || '').trim(), caFile = String(s.caFile || '').trim(), at = String(s.address || '').trim() ? parseAddress(s.address) : standardAddress(region);
     if (region && region !== at.region) throw fail('address', `This address is in ${at.region}, not in ${region}`);
-    return { ...at, model: modelId(s.model, at), signIn: { source: 'profile', profile: s.profile, region: at.region, filesDir: s.filesDir || '' } };
+    return { ...at, caFile, model: modelId(s.model, at), signIn: { source: 'profile', profile: s.profile, region: at.region, filesDir: s.filesDir || '', caFile } };
   };
   const keys = async (t, opts) => { try { return await aws.credentials(t.signIn, opts); } catch (err) { throw fail('signIn', err.message, { sso: !!err.sso }); } };
   const system = [{ type: 'text', text: SYSTEM }];
 
-  // One request to Claude, over the private connection only. what: the rest of the request → { message, cleaned: the messages as they were sent }
+  // One request to Claude, over the connection that was set up only. what: the rest of the request → { message, cleaned: the messages as they were sent }
   async function asked({ id, settings, messages, secrets }, what, onText = () => {}) {
     if (!settings?.on) throw fail('off', 'Claude chat is off. Set it up first.', { unsent: true });
     let t; const stop = new AbortController(); running.set(id, stop);
     try {
       const cleaned = cleanMessages(messages, await known(secrets || []));
       let client;
-      try { t = target(settings); const creds = await keys(t); await bedrock.reach(t.host); if (stop.signal.aborted) throw fail('stopped', 'Stopped'); client = bedrock.client(t, creds); } catch (err) { err.unsent = true; throw err; }
+      try { t = target(settings); const creds = await keys(t); await bedrock.reach(t); if (stop.signal.aborted) throw fail('stopped', 'Stopped'); client = bedrock.client(t, creds); } catch (err) { err.unsent = true; throw err; }
       const stream = client.messages.stream({ model: t.model, thinking: { type: 'adaptive' }, ...what, messages: withCache(cleaned) }, { signal: stop.signal });
       stream.on('text', onText);
       return { message: await stream.finalMessage(), cleaned };
     } catch (err) {
-      const e = explain(err, t || {}); e.unsent = !!err.unsent || e.kind === 'public' || e.kind === 'unreachable';
+      const e = explain(err, t || {}); e.unsent = !!err.unsent || e.kind === 'public' || e.kind === 'unreachable' || e.kind === 'certificate';
       if (e.expired) await keys(t, { again: true }).catch((x) => { e.message = x.message; e.sso = x.sso; }); // the next try has new ones, or says how to get them
       throw e;
     } finally { running.delete(id); }
@@ -94,7 +94,10 @@ function createChat({ aws, known, store, bedrock = createBedrock() }) {
     async check({ settings }) {
       const steps = [], step = async (id, fn) => { try { steps.push({ id, ok: true, text: await fn() }); return true; } catch (err) { const e = explain(err, t || {}); steps.push({ id, ok: false, text: e.message, kind: e.kind, sso: !!e.sso }); return false; } };
       let t = null, creds = null;
-      if (!await step('address', async () => { t = target(settings); return `Address is on your private network (${await bedrock.reach(t.host)})`; })) return { steps };
+      if (!await step('address', async () => {
+        t = target(settings); const { address, inspector } = await bedrock.reach(t);
+        return `${t.open ? `Connected to ${t.host} (${address}). What you ask Claude goes there encrypted, ${isPrivate(address) ? 'over your private network' : 'over the internet'}.` : `Address is on your private network (${address})`}${inspector ? `${t.open ? '' : '.'} Your company can read it on the way: ${inspector} opens this connection.` : ''}`;
+      })) return { steps };
       if (!await step('signIn', async () => {
         creds = await keys(t, { again: true });
         const { who } = await aws('signIn', { ...t.signIn, project: 'claude-chat' }).catch((err) => { if (err.signIn || err.expired) throw fail('signIn', err.message, { sso: !!err.sso }); return { who: null }; }); // the question itself may be blocked

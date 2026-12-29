@@ -114,7 +114,7 @@ test('the form of the answer is strict', () => { const s = JOBS.fix.schema; asse
 const act = (n, d = {}) => buildFixActions[n](d), jobs = () => calls.filter(([op]) => op === 'job'), html = (t) => buildFixHtml(t.id, taskInfo(t.id));
 const GOOD = { title: 'One test failed, and the code is right', text: 'It compares <b> with equals.', edits: [{ file: `${TPKG}/RefundServiceTest.java`, from: 3, to: 3, code: '    assertEquals(0, new BigDecimal("25.00").compareTo(refund.amount()));' }], test: { type: 'RefundServiceTest', method: 'refundsFullAmount' } };
 function failedTask({ project = true, on = true, more = {} } = {}) {
-  Object.assign(DB, normalizeDB({ projects: [] })); DB.settings.chat.on = on; S.projectId = null;
+  Object.assign(DB, normalizeDB({ projects: [] })); Object.assign(DB.settings.chat, { on, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); S.projectId = null;
   const p = project ? addProject('P') : null; if (p) { p.codeFolder = dir; S.projectId = p.id; }
   const t = newTask({ name: 'verify', command: './mvnw clean verify', ...(project ? {} : { cwd: dir }), ...more }); (p || general()).tasks.push(t);
   S.page = 'tasks'; S.tasks.id = t.id; S.tasks.view = 'live'; fail(t); answer = () => ({ ok: true, answer: GOOD }); return t;

@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 const forge = createRequire(import.meta.url)('node-forge');
 
-export const HOST = 'vpce-0made0up.bedrock-runtime.eu-west-1.vpce.amazonaws.com', MANTLE = 'bedrock-mantle.eu-west-1.api.aws';
+export const HOST = 'vpce-0made0up.bedrock-runtime.eu-west-1.vpce.amazonaws.com', MANTLE = 'bedrock-mantle.eu-west-1.api.aws', OPEN = 'bedrock-runtime.eu-west-1.amazonaws.com';
 
 function certificate(names) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
@@ -41,7 +41,7 @@ function eventsOf({ content, stop_reason }, model) {
 
 // answers: what comes next, in order: say(…), askFor(…), { status, message }, or a function of the request → one of these. slow: ms between the parts.
 export async function startBedrock({ port = 0, slow = 0 } = {}) {
-  const pair = certificate([HOST, MANTLE]), calls = [], answers = [], state = { slow };
+  const pair = certificate([HOST, MANTLE, OPEN]), calls = [], answers = [], state = { slow };
   const server = https.createServer(pair, (req, res) => {
     const parts = []; req.on('data', (d) => parts.push(d)); req.on('end', async () => {
       const body = JSON.parse(Buffer.concat(parts).toString() || '{}'), runtime = req.url.startsWith('/model/');

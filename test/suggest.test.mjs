@@ -30,7 +30,7 @@ const act = (n, d = {}) => suggestActions[n](d), jobs = () => calls.filter(([op]
 const responseOf = (x = {}) => ({ status: 200, statusText: 'OK', headers: { 'content-type': 'application/json' }, body: JSON.stringify(BODY), time: 84, requestData: { method: 'GET', url: 'http://localhost/orders/1042', headers: {}, body: '' }, ...x });
 let p, r, res;
 beforeEach(() => {
-  Object.assign(DB, normalizeDB({ projects: [] })); DB.settings.chat.on = true; p = addProject('P'); S.projectId = p.id; S.page = 'request'; r = addRequest(p, null, newReq({ url: 'http://localhost/orders/1042', assertions: ['status < 300'] }));
+  Object.assign(DB, normalizeDB({ projects: [] })); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); p = addProject('P'); S.projectId = p.id; S.page = 'request'; r = addRequest(p, null, newReq({ url: 'http://localhost/orders/1042', assertions: ['status < 300'] }));
   cacheSpec('s', { openapi: '3.0.0', info: { title: 'Orders' }, paths: { '/orders/{id}': { get: { summary: 'Order by id', responses: { 200: { description: 'ok' }, 404: { description: 'none' } } } }, '/other': { get: { summary: 'OTHER', responses: {} } } } }); p.specs = [{ id: 's', name: 'orders' }];
   S.req = r; res = responseOf(); S.tabs = [{ ...newTab(r.id), response: res }]; calls.length = 0; answers = [];
 });

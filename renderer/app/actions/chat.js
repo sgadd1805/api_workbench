@@ -135,7 +135,7 @@ async function ask(s, text) {
 }
 
 // ---- what Claude asked for and the person allowed
-const signIn = () => { const c = DB.settings.chat; return { project: 'claude-chat', source: 'profile', profile: c.profile, region: c.region || /\.([a-z]{2}(?:-[a-z]+)+-\d)\./.exec(c.address)?.[1] || '', filesDir: c.filesDir }; };
+const signIn = () => { const c = DB.settings.chat; return { project: 'claude-chat', source: 'profile', profile: c.profile, region: c.region || /\.([a-z]{2}(?:-[a-z]+)+-\d)\./.exec(c.address)?.[1] || '', filesDir: c.filesDir, caFile: c.caFile }; };
 // CloudWatch, as whoever is signed in on its page, else with the chat's own profile
 const cloudwatch = (s, op, args) => { const p = placeOf(s), st = awsState(p.id); return st.me?.ready ? askAws(p, st, op, args) : api().aws(op, { ...args, ...signIn() }); };
 const wrong = (error) => ({ text: error, summary: error, failed: true });
@@ -207,7 +207,7 @@ export function topicAbout({ title, placeId, given }) {
 }
 function front() { claudePage.setup = false; claudePage.past = null; if (!showing('claude')) setPage('claude'); }
 // Fills in what Claude Code's settings.json has. The person looks at it, checks the connection and turns it on.
-const NAMES = { profile: 'AWS profile', region: 'region', address: 'private address', model: 'model' };
+const NAMES = { profile: 'AWS profile', region: 'region', address: 'private address', model: 'model', caFile: 'company certificate file' };
 async function fillIn() {
   const r = await call('claudeCode'); if (!r.ok) { claudePage.filled = { error: r.error }; return drawPage(); }
   const c = DB.settings.chat, keys = Object.keys(NAMES).filter((k) => r.values[k]), changed = keys.filter((k) => c[k] !== r.values[k]);
@@ -331,7 +331,7 @@ export const chatActions = {
 };
 
 // ---- typing
-const FIELD = { 'chat-profile': 'profile', 'chat-region': 'region', 'chat-address': 'address', 'chat-model-id': 'model', 'chat-filesDir': 'filesDir' };
+const FIELD = { 'chat-profile': 'profile', 'chat-region': 'region', 'chat-address': 'address', 'chat-model-id': 'model', 'chat-filesDir': 'filesDir', 'chat-caFile': 'caFile' };
 // A changed connection has to be checked again before anything is sent over it.
 function setField(key, value) {
   const c = DB.settings.chat; if (c[key] === value) return; c[key] = value; saveDB();

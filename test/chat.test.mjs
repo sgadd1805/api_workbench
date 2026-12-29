@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { startBedrock, say, askFor, HOST, MANTLE } from './fixtures/bedrock.mjs';
 const require = createRequire(import.meta.url);
-const { createBedrock, parseAddress, isPrivate, modelId } = require('../main/bedrock.js');
+const { createBedrock, parseAddress, standardAddress, isPrivate, modelId } = require('../main/bedrock.js');
 const { createChat, createChatStore, TOOLS } = require('../main/chat.js');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-'));
@@ -94,7 +94,7 @@ test('an address that isn\'t private is refused, and nothing is sent', async () 
 
 test('it is looked up again for each request, and only the address that was checked is used', async () => {
   const b = createBedrock({ lookup: async () => resolved, allow: (a) => a === '127.0.0.1', port: cloud.port, ca: cloud.ca }), t = parseAddress(HOST), client = b.client(t, { key: 'k', secret: 's' });
-  await b.reach(HOST); resolved = [{ address: '52.94.1.1', family: 4 }];
+  await b.reach({ host: HOST }); resolved = [{ address: '52.94.1.1', family: 4 }];
   await assert.rejects(client.messages.create({ model: 'm', max_tokens: 16, messages: [user('Hi')] }), (err) => err.cause?.kind === 'public');
   assert.equal(cloud.calls.length, 0);
 });
@@ -122,7 +122,7 @@ test('without the VPN: no address, or no answer', async () => {
 
 test('something else that answers there is noticed by its certificate', async () => {
   const b = createBedrock({ lookup: async () => resolved, allow: () => true, port: cloud.port });
-  await assert.rejects(b.reach(HOST), { kind: 'certificate' });
+  await assert.rejects(b.reach({ host: HOST }), { kind: 'certificate' });
 });
 
 test('off until it is set up, and a region that doesn\'t fit', async () => {
@@ -159,4 +159,29 @@ test('earlier chats are kept without secrets', async () => {
   assert.equal((await chat('open', { id: 'c1' })).chat.items[0].text, '[REDACTED]?');
   await chat('remove', { id: 'c1' }); assert.equal((await chat('list')).chats.length, 1);
   await chat('clear'); assert.equal((await chat('list')).chats.length, 0);
+});
+
+test('without a private address: Amazon\'s own for the region, wherever it leads', async () => {
+  assert.deepEqual(standardAddress('us-east-1'), { host: 'bedrock-runtime.us-east-1.amazonaws.com', api: 'runtime', region: 'us-east-1', open: true });
+  assert.equal(standardAddress('cn-north-1').host, 'bedrock-runtime.cn-north-1.amazonaws.com.cn'); for (const bad of ['', 'evil.test/', 'us-east-1.evil.test#', 'x']) assert.throws(() => standardAddress(bad), { kind: 'address' }, bad);
+  const looked = [], b = createBedrock({ lookup: async (h) => { looked.push(h); return [{ address: '::1', family: 6 }, { address: '127.0.0.1', family: 4 }]; }, allow: () => false, port: cloud.port, ca: cloud.ca });
+  const c = createChat({ aws, bedrock: b, known: async () => [], store: createChatStore(path.join(root, 'y.json')) }), open = { ...settings, address: '', region: 'eu-west-1' };
+  cloud.answers.push(say('Hello.')); const { steps } = await c('check', { settings: open }); assert.deepEqual(steps.map((x) => x.ok), [true, true, true], JSON.stringify(steps)); assert.match(steps[0].text, /bedrock-runtime\.eu-west-1\.amazonaws\.com \(127\.0\.0\.1\).*over the internet/);
+  const r = await c('send', { id: 'o', settings: open, messages: [user('Hi')] }); assert.equal(r.message?.content[0].text, 'Hello.', r.error);
+  assert.deepEqual([...new Set(looked)], ['bedrock-runtime.eu-west-1.amazonaws.com']); assert.equal(cloud.calls.at(-1).host, looked[0]);
+  const arn = 'arn:aws:bedrock:eu-west-1:123456789012:application-inference-profile/abc'; cloud.answers.push(say('Hello.')); assert.equal((await c('send', { id: 'o', settings: { ...open, model: arn }, messages: [user('Hi')] })).ok, true); assert.ok(decodeURIComponent(cloud.calls.at(-1).path).includes(arn));
+});
+
+test('a private address that leads to a public one never falls back on it', async () => {
+  resolved = [{ address: '52.94.1.1', family: 4 }]; const r = await chat('send', { id: 'a', settings, messages: [user('Why?')] });
+  assert.deepEqual([r.kind, r.unsent, cloud.calls.length], ['public', true, 0]); assert.match(r.error, /leave the private address empty/);
+});
+
+test('a company that inspects web traffic: refused until its certificate is given, and then said', async () => {
+  const file = path.join(root, 'company.pem'), b = createBedrock({ lookup: async () => resolved, allow: () => true, port: cloud.port }), c = createChat({ aws, bedrock: b, known: async () => [], store: createChatStore(path.join(root, 'z.json')) });
+  const open = { ...settings, address: '' }; let r = await c('send', { id: 'a', settings: open, messages: [user('Hi')] }); assert.deepEqual([r.kind, r.unsent], ['certificate', true]); assert.match(r.error, /fill in its certificate file/);
+  assert.match((await c('check', { settings: { ...open, caFile: file } })).steps[0].text, /not found/);
+  fs.writeFileSync(file, cloud.ca); const { steps } = await c('check', { settings: { ...open, caFile: file } });
+  assert.match(steps[0].text, /Your company can read it on the way: made up opens/); assert.equal(signIns.at(-1)[0].caFile, file);
+  cloud.answers.push(say('Hello.')); r = await c('send', { id: 'a', settings: { ...open, caFile: file }, messages: [user('Hi')] }); assert.equal(r.ok, true, r.error);
 });

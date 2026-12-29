@@ -286,18 +286,22 @@ Choose the protocol in the method dropdown.
   timing, changed headers, body diff).
 
 ### Claude chat
-Claude runs on Amazon Bedrock in your company's own AWS account, reached over a private address only. It is off until you set it up.
+Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthropic. It is off until you set it up.
 - **Set it up:** open **Claude chat** in the left bar (or ⌘K → *Set up Claude chat*) and fill in:
   - an **AWS profile** from `~/.aws`, single sign-on included, whose role may use the model (`bedrock:InvokeModelWithResponseStream` and
     `bedrock:InvokeModel`, or `bedrock-mantle:CreateInference` for a `bedrock-mantle` address);
-  - the **private Bedrock address** from your AWS team: an interface endpoint (AWS PrivateLink) for Bedrock, such as
-    `https://vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com`, that your office network or VPN leads to;
+  - the **region**, such as `us-east-1`;
+  - a **private Bedrock address**, if your AWS team has one: an interface endpoint (AWS PrivateLink) for Bedrock, such as
+    `https://vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com`, that your office network or VPN leads to.
+    Left empty, the app uses Amazon's public address for the region;
+  - a **company certificate file** (PEM), only where your company inspects web traffic with a certificate of its own;
   - the **model**, then **Check the connection** and **Turn on chat**.
-- **Claude Code on Bedrock already?** *Fill in from Claude Code's settings* takes the AWS profile, region, private address and model from
-  `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`). Look at them, then check the connection as above. Keys and tokens in that file are not taken
+- **Claude Code on Bedrock already?** *Fill in from Claude Code's settings* takes the AWS profile, region, private address, model and company
+  certificate file (`NODE_EXTRA_CA_CERTS`) from `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`). Look at them, then check the connection as above. Keys and tokens in that file are not taken
   over, the file isn't changed, and a company gateway's address can't be used.
-- **Never over the public internet:** before each question the app looks the address up, and sends nothing unless it is on a private
-  network. With the VPN off it says so, and there is no other route it falls back on.
+- **Where it goes:** without a private address, what you ask about goes over the internet, encrypted, to Bedrock in your AWS account. The
+  setup and the line under each question say so. With a private address it never does: before each question the app looks the address up,
+  and sends nothing unless it is on a private network. With the VPN off it says so, and there is no other route it falls back on.
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
 - **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
   the chat page work without a project too.
@@ -1035,7 +1039,7 @@ main/
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   claude.js             What Claude can be told about a response or the login page, secrets removed
-  bedrock.js, chat.js   Claude chat: the private connection to Amazon Bedrock; one question and its answer, tools, earlier chats
+  bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)

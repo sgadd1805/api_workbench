@@ -28,7 +28,7 @@ test('every option on the Settings page has a palette entry', () => {
   setup();
   const titles = settingItems({}, quiet).map((i) => i.title);
   for (const t of ['Theme: System', 'Theme: Dark', 'Theme: Light', 'Zoom in', 'Zoom out', 'Reset zoom', 'Request and response side by side', 'Request above response (stacked)',
-    'Side panel', 'Session toolbar', 'Wrap long lines in editors', 'Set up Claude chat (private Amazon Bedrock connection)', 'Edit extra instructions for Claude…']) assert.ok(titles.includes(t), t);
+    'Side panel', 'Session toolbar', 'Wrap long lines in editors', 'Set up Claude chat (Amazon Bedrock)', 'Edit extra instructions for Claude…']) assert.ok(titles.includes(t), t);
   const aiToggles = titles.filter((t) => t.startsWith('Send to Claude: '));
   assert.equal(aiToggles.length, Object.keys(AI_PROMPT_DEFAULTS).filter((k) => k !== 'instructions').length);
 });

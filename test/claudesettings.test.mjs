@@ -17,7 +17,8 @@ test('takes the profile, region, address and model, and nothing else', () => {
 test('a gateway, a key, no address: left out, and said', () => {
   const r = from({ AWS_ACCESS_KEY_ID: 'AKIASECRET', AWS_SECRET_ACCESS_KEY: 'SECRET', AWS_REGION: 'us-east-1', ANTHROPIC_BEDROCK_BASE_URL: 'https://me:SECRET@gateway.example.com/bedrock' });
   assert.deepEqual(r.values, { region: 'us-east-1' }); assert.match(r.left.join(' '), /signs in with a key.*company gateway/); assert.doesNotMatch(JSON.stringify(r), /SECRET|gateway\.example/);
-  assert.match(from({ AWS_PROFILE: 'dev' }).left.join(), /no private Bedrock address/);
+  assert.match(from({ AWS_PROFILE: 'dev' }).left.join(), /no private Bedrock address. Leave that empty/);
+  assert.equal(from({ AWS_PROFILE: 'dev', AWS_REGION: 'us-east-1', ANTHROPIC_MODEL: 'us.anthropic.claude-opus-4-8' }).values.model, 'claude-opus-4-8', 'known without an address too');
   assert.deepEqual(setupFrom({ model: 'opus', env: {} }), { values: {}, left: [] }); for (const odd of [null, [], 'x', { env: 'x' }, { env: { AWS_PROFILE: { a: 1 }, AWS_REGION: 'a\nb' } }]) assert.deepEqual(setupFrom(odd).values, {});
 });
 test('the model as Claude Code finds it', () => {
@@ -36,4 +37,9 @@ test('the file: where it is, missing, broken without quoting it, and never writt
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-cs-')), file = path.join(dir, 'settings.json');
   assert.throws(() => readSetup(file), /There is no/); fs.writeFileSync(file, '{"env": SECRET}'); assert.throws(() => readSetup(file), (e) => /isn't valid JSON/.test(e.message) && !/SECRET/.test(e.message));
   const text = '\uFEFF{"env":{"AWS_PROFILE":"dev"}}'; fs.writeFileSync(file, text); assert.equal(readSetup(file).values.profile, 'dev'); assert.equal(fs.readFileSync(file, 'utf8'), text); fs.rmSync(dir, { recursive: true });
+});
+test('the company\'s certificate file: from the settings, else from the app\'s own environment, and only a full path', () => {
+  const at = path.resolve('/certs/ca.pem'), env = { CLAUDE_CODE_USE_BEDROCK: '1' };
+  assert.equal(from({ NODE_EXTRA_CA_CERTS: at }).values.caFile, at); assert.equal(setupFrom({ env }, { NODE_EXTRA_CA_CERTS: at }).values.caFile, at);
+  assert.equal(from({ NODE_EXTRA_CA_CERTS: 'ca.pem' }).values.caFile, undefined); assert.equal(setupFrom({ env: {} }, { NODE_EXTRA_CA_CERTS: at }).values.caFile, undefined);
 });

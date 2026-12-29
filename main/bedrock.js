@@ -1,13 +1,15 @@
 'use strict';
-// Claude on Amazon Bedrock, reached only through a private address: an interface endpoint (AWS PrivateLink) that the company
-// network or its VPN leads to. Every request looks the address up again, is refused unless all it resolves to is private, and
-// goes to exactly the address that was checked. Nothing here uses a proxy, follows a redirect or has another address to fall back on.
+// Claude on Amazon Bedrock, reached in one of two ways, whichever the person set up. With a private address (an interface endpoint of
+// AWS PrivateLink, that the company network or its VPN leads to) every request looks the address up again, is refused unless all it
+// resolves to is private, and goes to exactly the address that was checked. Without one it goes to Amazon's standard address for the
+// region (open: true), which is usually public. Nothing here uses a proxy, follows a redirect or changes from one way to the other.
 // Must not require Electron at load time (tests run it in plain Node).
 const dns = require('dns');
 const http = require('http');
 const net = require('net');
 const tls = require('tls');
 const { Readable } = require('stream');
+const { tlsOptions } = require('./network');
 
 const CONNECT_MS = 8000;
 const fail = (kind, message, more = {}) => Object.assign(new Error(message), { kind, ...more });
@@ -24,6 +26,12 @@ function parseAddress(text) {
   const m = NAME.exec(url.hostname);
   if (!m || url.port || url.username || url.password) throw fail('address', 'This is not a Bedrock address. It looks like vpce-….bedrock-runtime.eu-west-1.vpce.amazonaws.com');
   return { host: url.hostname, api: m[1], region: m[2] };
+}
+
+// Amazon's own address for a region → as parseAddress()
+function standardAddress(region) {
+  if (!region) throw fail('address', 'Fill in the region, such as us-east-1');
+  try { return { ...parseAddress(`bedrock-runtime.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`), open: true }; } catch { throw fail('address', `${region} is not a region. It looks like us-east-1`); }
 }
 
 // Private networks, and the shared range that some VPNs hand out. Loopback isn't among them: what listens there could send it on anywhere.
@@ -55,37 +63,44 @@ function modelId(model, { api, region }) {
 
 // lookup, allow, port and ca are for tests, which have no private network.
 function createBedrock({ lookup = dns.promises.lookup, allow = isPrivate, port = 443, ca, connectMs = CONNECT_MS } = {}) {
-  // → { address, family }, once every address the name has is known to be private
-  async function resolve(host) {
+  // → { address, family }, once every address the name has is known to be private, unless the way is open
+  async function resolve({ host, open }) {
     let all; try { all = await lookup(host, { all: true }); } catch { throw fail('unreachable', `There is no address for ${host} on this network`); }
     if (!all.length) throw fail('unreachable', `There is no address for ${host} on this network`);
-    const open = all.find((a) => !allow(a.address));
-    if (open) throw fail('public', `${host} leads to ${open.address}, which is not on a private network`, { address: open.address });
+    if (open) return all.find((a) => a.family === 4) || all[0];
+    const other = all.find((a) => !allow(a.address));
+    if (other) throw fail('public', `${host} leads to ${other.address}, which is not on a private network. To use Amazon's public address, leave the private address empty in the setup.`, { address: other.address });
     return all[0];
   }
 
-  // An encrypted connection to the host at one of its private addresses, and to nowhere else → { socket, address }. It is made here, not by
+  // An encrypted connection to the host at one of the addresses above, and to nowhere else → { socket, address }. It is made here, not by
   // https.request(): in VS Code that one is replaced, and goes through whatever proxy is set.
-  async function open(host) {
-    const at = await resolve(host);
+  // to: { host, open, caFile: a company's own certificate, trusted next to the usual ones }
+  async function connect(to) {
+    const { host, caFile } = to, at = await resolve(to); let trust = {};
+    if (caFile) try { trust = { ca: [...tlsOptions({ caFile }).ca, ...(ca ? [ca] : [])] }; tls.createSecureContext(trust); } catch (err) { throw fail('certificate', /not found/.test(err.message) ? err.message : `The certificate file ${caFile} couldn't be used: it has to be a PEM file`); }
     const socket = await new Promise((done, stop) => {
-      const s = tls.connect({ host: at.address, port, servername: host, ca, rejectUnauthorized: true, ALPNProtocols: ['http/1.1'] });
+      const s = tls.connect({ host: at.address, port, servername: host, ca, ...trust, rejectUnauthorized: true, ALPNProtocols: ['http/1.1'] });
       const end = (err) => { clearTimeout(timer); s.off('error', failed).on('error', () => {}); if (err) { s.destroy(); stop(err); } else done(s); };
-      const failed = (err) => end(/CERT|SELF_SIGNED|ALTNAME|UNABLE_TO/.test(err.code || '') ? fail('certificate', `${at.address} answered, but not with Amazon's certificate (${err.code})`) : fail('unreachable', `${at.address} didn't answer`));
+      const failed = (err) => end(/CERT|SELF_SIGNED|ALTNAME|UNABLE_TO/.test(err.code || '') ? fail('certificate', `${at.address} answered, but not with a certificate this app trusts (${err.code}). ${caFile ? 'The company certificate file in the setup doesn\'t fit it' : 'If your company inspects web traffic, fill in its certificate file in the setup'}`) : fail('unreachable', `${at.address} didn't answer`));
       const timer = setTimeout(() => end(fail('unreachable', `${at.address} didn't answer`)), connectMs);
       s.once('secureConnect', () => end()); s.on('error', failed);
     });
     return { socket, address: at.address };
   }
 
-  // Connects without asking anything, so that a VPN that is off is known before there is something to send. → the address
-  async function reach(host) { const { socket, address } = await open(host); socket.destroy(); return address; }
+  // Connects without asking anything, so that a VPN that is off is known before there is something to send.
+  // → { address, inspector: who else can read it, when it only connects thanks to the company's certificate }
+  async function reach(to) {
+    const { socket, address } = await connect(to), by = to.caFile ? socket.getPeerCertificate().issuer || {} : {}, name = [by.O || by.CN || ''].flat()[0]; socket.destroy();
+    return { address, inspector: name && !/^Amazon\b/.test(name) ? name : '' };
+  }
 
   // fetch() for the SDK, for this one host.
-  const fetchFrom = (host) => async (input, init = {}) => {
-    const url = new URL(input); if (url.protocol !== 'https:' || url.hostname !== host || url.port) throw fail('public', `Refused to connect to ${url.host}`);
+  const fetchFrom = (to) => async (input, init = {}) => {
+    const { host } = to, url = new URL(input); if (url.protocol !== 'https:' || url.hostname !== host || url.port) throw fail('public', `Refused to connect to ${url.host}`);
     init.signal?.throwIfAborted();
-    const { socket } = await open(host);
+    const { socket } = await connect(to);
     return new Promise((done, stop) => {
       const req = new http.ClientRequest({
         createConnection: () => socket, path: url.pathname + url.search, method: init.method || 'GET', headers: { ...Object.fromEntries(new Headers(init.headers)), host, connection: 'close' }, signal: init.signal || undefined,
@@ -100,9 +115,10 @@ function createBedrock({ lookup = dns.promises.lookup, allow = isPrivate, port =
   };
 
   // creds: { key, secret, token }. All of them are given, so the SDK looks for none itself, in the environment or elsewhere.
-  function client({ host, api, region }, creds) {
+  function client(to, creds) {
+    const { host, api, region } = to;
     const { AnthropicBedrock, AnthropicBedrockMantle } = require('@anthropic-ai/bedrock-sdk');
-    const shared = { awsRegion: region, awsAccessKey: creds.key, awsSessionToken: creds.token || null, apiKey: null, fetch: fetchFrom(host), maxRetries: 2 };
+    const shared = { awsRegion: region, awsAccessKey: creds.key, awsSessionToken: creds.token || null, apiKey: null, fetch: fetchFrom(to), maxRetries: 2 };
     return api === 'mantle' ? new AnthropicBedrockMantle({ ...shared, awsSecretAccessKey: creds.secret, baseURL: `https://${host}/anthropic` })
       : new AnthropicBedrock({ ...shared, awsSecretKey: creds.secret, baseURL: `https://${host}` });
   }
@@ -121,7 +137,7 @@ function explain(err, { model, api }) {
   if (err.status === 400 && /too long|too many tokens|context/i.test(said)) return fail('long', 'This chat has become too long for the model. Start a new one.');
   if (err.status === 429 || err.status === 529) return fail('busy', 'Bedrock is busy or your account\'s limit is reached. Try again in a moment.');
   if (err.status) return fail('aws', `Bedrock answered ${err.status}: ${said}`);
-  return fail('dropped', 'The private connection was lost before the answer was complete');
+  return fail('dropped', 'The connection was lost before the answer was complete');
 }
 
-module.exports = { createBedrock, parseAddress, isPrivate, modelId, explain, fail, MODELS };
+module.exports = { createBedrock, parseAddress, standardAddress, isPrivate, modelId, explain, fail, MODELS };
