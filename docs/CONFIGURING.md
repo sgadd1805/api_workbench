@@ -115,7 +115,7 @@ is a complete example that uses every section.
 | Notes | `notes[]` | |
 | OpenTelemetry receiver | `settings.otel` | |
 | Intercepting proxy | `settings.proxy` | Allowing other devices; the local CA |
-| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt` | Setting up Claude chat: AWS profile, private address, model |
+| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt` | Setting up Claude chat: AWS profile, region, private address if there is one, model |
 | MCP server (Claude Code, Claude Desktop …) | — | Switching it on, its token, allowing changes |
 | Theme, zoom, layout, editor wrap | `settings` | |
 | Collection runner, load test, mock server, compare | Nothing to save: chosen when you run them | |

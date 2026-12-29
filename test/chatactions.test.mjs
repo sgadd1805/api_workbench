@@ -67,6 +67,7 @@ test('a section that is unticked is not sent again', async () => {
 });
 
 test('no VPN: says that nothing was sent, and offers to try again', async () => {
+  DB.settings.chat.address = 'https://vpce-1-a.bedrock-runtime.eu-west-1.vpce.amazonaws.com';
   answers = [{ error: 'The private address doesn\'t answer', kind: 'unreachable', unsent: true }, says('Because.')]; await chatActions.trace({});
   const html = pane(); for (const t of ['Can\'t reach Claude privately', 'Nothing was sent, and the app won\'t use the public internet instead', 'Try again', 'Private connection not available', 'Not sent']) assert.ok(html.includes(t), t);
   await chatActions['chat-retry']({ chat: allSpots()[0].talk.chat.id }); assert.match(pane(), /Because\./); assert.match(JSON.stringify(sent.at(-1).messages), /HTTP 504/);
@@ -94,7 +95,7 @@ test('CloudWatch: the lines shown are given once, and those of the answer are ma
   assert.match(lastText(), /3\| [\d:]+ restarted/); assert.doesNotMatch(lastText(), /started\n.*ERROR/);
 });
 
-test('names of models', () => { assert.equal(modelName('eu.anthropic.claude-opus-4-8'), 'Claude Opus 4.8'); assert.equal(modelName('claude-sonnet-5'), 'Claude Sonnet 5'); assert.equal(modelName('anthropic.claude-haiku-4-5-20251001-v1:0'), 'Claude Haiku 4.5'); });
+test('names of models', () => { assert.equal(modelName('eu.anthropic.claude-opus-4-8'), 'Claude Opus 4.8'); assert.equal(modelName('claude-sonnet-5'), 'Claude Sonnet 5'); assert.equal(modelName('anthropic.claude-haiku-4-5-20251001-v1:0'), 'Claude Haiku 4.5'); assert.equal(modelName('arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc'), 'your inference profile abc'); });
 
 test('topics: each chat belongs to a project, can be renamed and moved, and outlives its project', async () => {
   const { claudePage, topicGroups } = await import('../renderer/app/chats.js'), { topicsHtml, claudePageHtml } = await import('../renderer/app/views/chat.js'), { deleteProject } = await import('../renderer/app/store.js');
@@ -120,4 +121,10 @@ test('the setup is filled in from Claude Code\'s settings, and has to be checked
   const html = claudePageHtml(); assert.match(html, /Filled in the AWS profile, region and private address/); assert.match(html, /\.claude\/settings\.json, which stays as it is/); assert.match(html, /Its model isn&#39;t one|Its model isn't one/); assert.doesNotMatch(html, /dev<b>|Turn on chat</);
   c.on = true; await chatActions['chat-fill'](); assert.equal(c.on, true, 'nothing changed, so it stays on');
   code = { ok: false, error: 'There is no /home/me/.claude/settings.json' }; await chatActions['chat-fill'](); assert.match(claudePageHtml(), /There is no \/home\/me/); assert.equal(sent.length, before);
+});
+
+test('without a private address every place says that it goes over the internet', async () => {
+  const c = DB.settings.chat, { claudePageHtml } = await import('../renderer/app/views/chat.js'), { offlineHint, wayName } = await import('../renderer/app/chats.js');
+  c.address = ''; assert.match(wayName(), /over the internet/); assert.match(offlineHint('unreachable'), /internet connection/); await chatActions['chat-setup'](); assert.match(claudePageHtml(), /Left empty, Claude is reached over the internet/);
+  c.address = 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com'; assert.equal(wayName(), 'Private AWS connection'); assert.match(offlineHint('unreachable'), /VPN is connected/);
 });

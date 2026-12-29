@@ -12,8 +12,9 @@ const fileOf = (env = process.env, home = os.homedir()) => path.join(path.dirnam
 const isOn = (v) => /^(1|true|yes|on)$/i.test(v);
 const FAMILY = { opus: 'OPUS', opusplan: 'OPUS', best: 'OPUS', default: 'OPUS', sonnet: 'SONNET', haiku: 'HAIKU', fable: 'FABLE' };
 
-// settings: the file's content → { values: { profile, region, address, model }, only those it has, left: [why something wasn't taken] }
-function setupFrom(settings) {
+// settings: the file's content → { values: { profile, region, address, model, caFile }, only those it has, left: [why something wasn't taken] }
+// own: this app's own environment, which Claude Code would have too
+function setupFrom(settings, own = {}) {
   const env = settings?.env && typeof settings.env === 'object' ? settings.env : {}, values = {}, left = [];
   const plain = (v) => { const s = ['string', 'number', 'boolean'].includes(typeof v) ? String(v).trim() : ''; return s.length <= 300 && !/[\r\n\0]/.test(s) ? s : ''; }, get = (name) => plain(env[name]);
   const mantle = isOn(get('CLAUDE_CODE_USE_MANTLE')), runtimeUrl = get('ANTHROPIC_BEDROCK_BASE_URL'), mantleUrl = get('ANTHROPIC_BEDROCK_MANTLE_BASE_URL');
@@ -25,8 +26,11 @@ function setupFrom(settings) {
 
   let at = null;
   if (url) try { at = parseAddress(url); values.address = `https://${at.host}`; } catch { left.push('Its address isn\'t one of Bedrock\'s own, such as a company gateway. The app can\'t use that.'); }
-  else if (bedrock) left.push('It has no private Bedrock address. Your AWS team can give you one.');
+  else if (bedrock) left.push('It has no private Bedrock address. Leave that empty to use Amazon\'s public one.');
   const region = at?.region || get('AWS_REGION') || get('AWS_DEFAULT_REGION'); if (/^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(region)) values.region = region;
+  at ||= values.region ? { api: mantle && !isOn(get('CLAUDE_CODE_USE_BEDROCK')) ? 'mantle' : 'runtime', region: values.region } : null;
+  // The company's own certificate, where it inspects web traffic
+  const ca = get('NODE_EXTRA_CA_CERTS') || plain(own.NODE_EXTRA_CA_CERTS); if (bedrock && path.isAbsolute(ca)) values.caFile = ca;
 
   // The model as Claude Code finds it: a name like "opus" stands for the one that is pinned for it, and one can be mapped to a profile.
   if (bedrock) {
@@ -46,7 +50,7 @@ function setupFrom(settings) {
 function readSetup(file = fileOf()) {
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch (err) { throw new Error(err.code === 'ENOENT' ? `There is no ${file}` : `${file} couldn't be read (${err.code || 'unknown'})`); }
   let settings; try { settings = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(`${file} isn't valid JSON`); }
-  return { file, ...setupFrom(settings) };
+  return { file, ...setupFrom(settings, process.env) };
 }
 
 module.exports = { setupFrom, readSetup, fileOf };

@@ -3,7 +3,7 @@
 // DB shape:
 //   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null, tabHistory: [{ key, at, closed? }] (tabhistory.js),
 //                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
-//                 chat: CHAT_DEFAULTS (Claude chat on, and its private connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
+//                 chat: CHAT_DEFAULTS (Claude chat on, and its connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
 //                          whisper: { kind: 'cpp' | 'python' | 'server', program, model, url, language } (actions/transcripts.js) },
@@ -60,8 +60,8 @@ export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o })
 // projectId: the project in front, null = none (rememberPlace);
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 // Claude chat (actions/chat.js, main/chat.js): the AWS profile and region it signs in with (filesDir: their folder, '' = ~/.aws), the private
-// Bedrock address and the model. on: only once a check of all that has passed.
-export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '' };
+// Bedrock address ('' = Amazon's public one), the model, and a company's own certificate file where it inspects web traffic. on: only once a check of all that has passed.
+export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '', caFile: '' };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
   barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
   barOrder: null, barHidden: [], projectId: undefined, // the left bar's icons (bar.js)

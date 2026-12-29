@@ -112,7 +112,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
   page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
   page('Claude Code sessions saved on this computer', act('open-claude'), 'history previous conversations resume transcript');
-  page('Set up Claude chat (private Amazon Bedrock connection)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
+  page('Set up Claude chat (Amazon Bedrock)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
   page('Open a file by name…', act('file-find'), 'files quick open go to find');
   page('Search in files', act('file-search'), 'text find grep content');
