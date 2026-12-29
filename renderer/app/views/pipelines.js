@@ -21,7 +21,11 @@ const listChip = (pl) => {
 };
 const rowButton = (pl) => { const on = lastRun(pl.id)?.state === 'running'; return `<button class="row-btn" data-action="${on ? 'pipeline-stop' : 'pipeline-run'}" data-id="${esc(pl.id)}" title="${on ? 'Stop' : 'Run'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button>`; };
 const rowEnd = (pl) => `<span class="pl-chip" data-pl-chip="${esc(pl.id)}">${listChip(pl)}${rowButton(pl)}</span>`;
-export const pipelineListHtml = (p) => (!p.pipelines.length ? '' : `<h4 class="section-title pl-list-title">Pipelines</h4>${p.pipelines.map((pl) => `<div class="sidebar-item${S.tasks.id === pl.id ? ' active' : ''}" data-action="pipeline-select" data-id="${esc(pl.id)}"><span class="item-name" data-pl-name="${esc(pl.id)}" title="${esc(pl.name)}">${esc(pl.name)}</span>${rowEnd(pl)}</div>`).join('')}`);
+const rowsHtml = (p) => p.pipelines.map((pl) => `<div class="sidebar-item${S.tasks.id === pl.id ? ' active' : ''}" data-action="pipeline-select" data-id="${esc(pl.id)}"><span class="item-name" data-pl-name="${esc(pl.id)}" title="${esc(pl.name)}">${esc(pl.name)}</span>${rowEnd(pl)}</div>`).join('');
+export const pipelineListHtml = (p) => (!p.pipelines.length ? '' : `<h4 class="section-title pl-list-title">Pipelines</h4>${rowsHtml(p)}`);
+// The sidebar's Pipelines view (activity.js)
+export const pipelinesSideHtml = () => `${rowsHtml(currentPlace()) || '<p class="hint pad-8">No pipelines yet. A pipeline runs scripts, tests, queries and log checks one after another.</p>'}
+  <div class="list-buttons"><button class="btn-ghost small" data-action="pipeline-new">+ Pipeline</button></div>`;
 // Only the words of the rows that are on screen: a run says something often, and a redraw would take a click with it.
 export function refreshChips() {
   for (const el of document.querySelectorAll('[data-pl-chip]')) {

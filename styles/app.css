@@ -66,14 +66,26 @@ body.main-page { display: flex; flex-direction: column; }
   border-bottom: 1px solid var(--border); flex-shrink: 0; min-height: 40px;
 }
 /* Icon bar and sidebar views (renderer/app/views/activity.js) */
-.activity-bar { display: flex; flex-direction: column; width: 46px; flex-shrink: 0; background: var(--bar-bg); border-right: 1px solid var(--border); }
-.activity { position: relative; display: flex; align-items: center; justify-content: center; height: 44px; background: none; border: 0; border-left: 2px solid transparent; border-right: 2px solid transparent; color: var(--text-muted); cursor: pointer; }
+.activity-bar { display: flex; flex-direction: column; width: 64px; flex-shrink: 0; background: var(--bar-bg); border-right: 1px solid var(--border); }
+.activity { position: relative; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; height: 52px; padding: 0; font: inherit; background: none; border: 0; border-left: 2px solid transparent; border-right: 2px solid transparent; color: var(--text-muted); cursor: pointer; }
 .activity:hover, .activity.active { color: var(--text); }
 .activity.active { border-left-color: var(--accent); }
 .activity-icons { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; }
 .activity-bar .activity { flex: none; }
 .activity.drop-above { box-shadow: inset 0 2px var(--accent); } .activity.drop-below { box-shadow: inset 0 -2px var(--accent); }
-.activity-badge { position: absolute; top: 5px; right: 3px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; }
+.activity-name { max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 12px; }
+.activity-sep { flex: none; height: 1px; margin: 6px 14px; background: var(--border); }
+/* The pages of the open group, above the sidebar's view */
+.page-list { flex: none; max-height: 50%; overflow: auto; padding: 0 6px 8px; border-bottom: 1px solid var(--border); }
+.page-list-head { padding: 10px 6px 6px; font-weight: 600; }
+.page-row { display: flex; align-items: center; border-radius: 4px; color: var(--text-muted); }
+.page-row:hover { background: var(--hover-1); color: var(--text); } .page-row.active { background: var(--active-bg); color: var(--text); }
+.page-row.drop-above { box-shadow: inset 0 2px var(--accent); } .page-row.drop-below { box-shadow: inset 0 -2px var(--accent); }
+.page-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.page-open .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .page-open :is(.activity-badge, .activity-dot) { position: static; box-shadow: none; }
+.page-pin { margin-right: 4px; opacity: 0; } .page-row:hover .page-pin, .page-pin:focus-visible, .page-pin.on { opacity: 1; }
+.page-pin.on { color: var(--accent); } .page-pin.on path { fill: currentColor; }
+.activity-badge { position: absolute; top: 3px; right: 8px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; }
 .side-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .side-view-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .side-view-head .grow { flex: 1; }
@@ -1261,7 +1273,7 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 
 /* ---- Meeting recordings (views/meetings.js) */
 .meet-dot, .activity-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; }
-.activity-dot { position: absolute; top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--bar-bg); }
+.activity-dot { position: absolute; top: 5px; right: 14px; box-shadow: 0 0 0 2px var(--bar-bg); }
 .btn-primary .meet-dot { background: #fff; margin-right: 3px; } .meet-status { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
 .meet-now { padding: 10px 12px; margin-bottom: 10px; border: 1px solid #e5484d; border-radius: 6px; background: color-mix(in srgb, #e5484d 9%, transparent); } .meet-now .row { align-items: center; } .meet-now .grow { flex: 1; }
 .meet-now:not(.paused) .meet-dot, .meet-status .meet-dot { animation: meet 1.6s ease-in-out infinite; } @keyframes meet { 50% { opacity: .35; } } @media (prefers-reduced-motion: reduce) { .meet-dot { animation: none !important; } }

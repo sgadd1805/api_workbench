@@ -17,13 +17,14 @@ import { loadCommands } from './commands.js';
 import { searchAgain } from './filesearch.js';
 import { checkConfig } from './config.js';
 import { pushNotes } from './notes.js';
+import { groupOf } from '../bar.js';
 
 const L = () => DB.settings.layout;
 
 // ---- sidebar views
 export function showView(view, { toggle = false } = {}) {
   const same = L().barOpen && L().view === view;
-  Object.assign(L(), { barOpen: !(same && toggle), view }); saveDB();
+  Object.assign(L(), { barOpen: !(same && toggle), view, barLast: { ...L().barLast, [groupOf(view).id]: view } }); saveDB();
   // The page a view belongs to gives up its own copy of the lists, or takes it back.
   renderActivityBar(); renderSidebar(); renderPage(); renderTopbar();
   if (!L().barOpen) return;

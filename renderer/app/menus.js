@@ -27,7 +27,7 @@ export function menus({ projects = [], recent = [], tasks = [], views = [] } = {
         c('clear-recent', 'Clear Recently Opened Files', 'recent-clear', { when: 'recent' })] }, SEP,
       c('save', 'Save', 'file-save', { key: 'Mod+S', own: true, when: 'writable' }), c('save-as', 'Save As…', 'file-save-as', { key: 'Mod+Shift+S', when: 'writable' }),
       c('save-all', 'Save All', 'file-save-all', { key: [null, 'Alt+Mod+S'], when: 'anyDirty' }), c('auto-save', 'Auto Save', 'auto-save', { on: 'autoSave' }), SEP,
-      { label: 'Preferences', items: [c('settings', 'Settings…', 'open-settings', { key: 'Mod+,', listed: false }), c('shortcuts', 'Keyboard Shortcuts', 'shortcuts', { listed: false }), c('bar', 'Icons in the Left Bar…', 'bar-icons', { listed: false }),
+      { label: 'Preferences', items: [c('settings', 'Settings…', 'open-settings', { key: 'Mod+,', listed: false }), c('shortcuts', 'Keyboard Shortcuts', 'shortcuts', { listed: false }), c('bar', 'Pages in the Left Bar…', 'bar-icons', { listed: false }),
         { label: 'Theme', items: [['system', 'As the System'], ['dark', 'Dark'], ['light', 'Light']].map(([v, label]) => c(`theme-${v}`, label, ['theme-set', { theme: v }], { on: `theme-${v}`, listed: false })) }] }, SEP,
       c('revert', 'Revert File', 'file-revert', { when: 'dirty' }), c('close-tab', 'Close Tab', 'tab-close', { key: 'Mod+W', own: true, when: 'tab' }), c('close-window', 'Close Window', ['window-do', { what: 'close' }], { key: 'Mod+Shift+W' }), { ...SEP, not: 'mac' },
       c('quit', 'Exit', ['window-do', { what: 'quit' }], { not: 'mac' }),
