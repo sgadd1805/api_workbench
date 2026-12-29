@@ -54,4 +54,5 @@ export function movePaths(p, from, to) {
   for (const s of p.specs || []) if (s.source?.type === 'file') set(s.source, 'location');
   for (const t of p.tasks || []) set(t, 'cwd');
   for (const s of p.logSources || []) if (s.type === 'file') set(s, 'path');
+  for (const s of (p.pipelines || []).flatMap((x) => x.steps)) { set(s, 'cwd'); set(s, 'file'); }
 }

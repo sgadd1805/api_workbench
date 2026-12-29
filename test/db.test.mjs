@@ -1,6 +1,7 @@
 // main/db.js: what counts as a query, bound variables, and that nothing sent through it can change the database.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { createRequire } from 'node:module';
 import { startPostgres } from './fixtures/postgres.mjs';
 
@@ -53,6 +54,15 @@ test('a wrong schema or database, or a missing schema, runs nothing', async () =
   const none = await db.runQuery({ connection: { ...connection, schema: '' }, sql: 'select 1' });
   assert.match(none.error, /needs a schema/);
   if (pg.engine === 'server') assert.match((await db.runQuery({ connection: { ...connection, database: 'nope' }, sql: 'select 1' })).error, /does not exist/);
+});
+
+// PGlite takes any password, so a stand-in asks for one here.
+test('a server that asks for a password, when there is none, is an error and not a wait', async () => {
+  const msg = (type, body) => { const b = Buffer.alloc(5); b.write(type); b.writeInt32BE(body.length + 4, 1); return Buffer.concat([b, body]); }, auth = (n, rest) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return msg('R', Buffer.concat([b, Buffer.from(rest)])); };
+  const server = net.createServer((s) => { let n = 0; s.on('error', () => {}); s.on('data', () => { if (++n === 1) s.write(auth(10, 'SCRAM-SHA-256\0\0')); else if (n === 2) s.write(auth(11, 'r=x,s=c2FsdA==,i=4096')); }); });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  const r = await db.runQuery({ connection: { ...connection, port: String(server.address().port), password: '' }, sql: 'select 1' }); server.close();
+  assert.equal(r.error, 'The database asks for a password, and this connection has none');
 });
 
 test('a SQL error is reported, never returned as rows', async () => {

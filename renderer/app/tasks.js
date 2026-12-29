@@ -22,7 +22,7 @@ export const taskInfo = (id) => states.get(id) || { state: 'stopped' };
 export const logLines = (id) => lines.get(id) || [];
 // Emptied where they are: a view may hold a list.
 export function forgetLines() { for (const [id, list] of lines) { list.length = 0; changed({ log: id }); } }
-export const onTasksChanged = (fn) => listeners.add(fn);
+export const onTasksChanged = (fn) => { listeners.add(fn); return () => listeners.delete(fn); }; // → stops it
 const changed = (what) => { for (const fn of listeners) fn(what); };
 
 export function initTasks() {
