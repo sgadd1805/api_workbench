@@ -1,5 +1,5 @@
-// The editor area's layout: one or two groups side by side, each with its own strip of tabs. A tab is a request, a page or
-// a file; every tab is open once, in one group. S.page, S.req and S.file (with S.page 'file') stay the source of truth for what the focused group shows:
+// The editor area's layout: one or two groups side by side, each with its own strip of tabs. A tab is a request, a page,
+// a file or a Claude topic; every tab is open once, in one group. S.page, S.req, S.file (with S.page 'file') and S.chat (with 'chat') stay the source of truth for what the focused group shows:
 // the rest of the app sets those, and syncGroups() (called by renderAll) finds or adds the tab and brings its group forward.
 import { DB, S, saveDB, tabFor, activateTab, closeTab } from './store.js';
 
@@ -7,16 +7,18 @@ export const MAX_GROUPS = 2;
 export const reqKey = (id) => 'r:' + id;
 export const pageKey = (name) => 'p:' + name;
 export const fileKey = (path) => 'f:' + path;
+export const chatKey = (id) => 'c:' + id;
 export const isFile = (key) => !!key?.startsWith('f:');
+export const isChat = (key) => !!key?.startsWith('c:');
 export const isReq = (key) => !!key?.startsWith('r:');
 export const idOf = (key) => key.slice(2);
 
 const group = () => ({ tabs: [], active: null });
-export const currentKey = () => (S.page === 'file' ? fileKey(S.file) : S.page !== 'request' ? pageKey(S.page) : S.req ? reqKey(S.req.id) : null);
+export const currentKey = () => (S.page === 'file' ? fileKey(S.file) : S.page === 'chat' ? chatKey(S.chat) : S.page !== 'request' ? pageKey(S.page) : S.req ? reqKey(S.req.id) : null);
 const groupWith = (key) => S.groups.findIndex((g) => g.tabs.includes(key));
 
-// Is this page ('request' = any request, 'file' = any file) on screen, in either group?
-export const showing = (page) => (S.groups.length ? S.groups.some((g) => (page === 'request' ? isReq(g.active) : page === 'file' ? isFile(g.active) : g.active === pageKey(page))) : S.page === page);
+// Is this page ('request' = any request, 'file' = any file, 'chat' = any topic in a tab of its own) on screen, in either group?
+export const showing = (page) => (S.groups.length ? S.groups.some((g) => (page === 'request' ? isReq(g.active) : page === 'file' ? isFile(g.active) : page === 'chat' ? isChat(g.active) : g.active === pageKey(page))) : S.page === page);
 // The group the live request editor is in (S.req's), or -1. The other group shows a still copy if it's on a request too.
 export const liveGroup = () => (S.req ? S.groups.findIndex((g) => g.active === reqKey(S.req.id)) : -1);
 
@@ -25,7 +27,7 @@ function insert(g, key, at = g.active ? g.tabs.indexOf(g.active) + 1 : g.tabs.le
 // Makes a tab the current one.
 function adopt(key) {
   if (!key) { S.page = 'request'; return; }
-  if (isReq(key)) { activateTab(idOf(key)); S.page = 'request'; } else if (isFile(key)) { S.file = idOf(key); S.page = 'file'; } else S.page = idOf(key);
+  if (isReq(key)) { activateTab(idOf(key)); S.page = 'request'; } else if (isFile(key)) { S.file = idOf(key); S.page = 'file'; } else if (isChat(key)) { S.chat = idOf(key); S.page = 'chat'; } else S.page = idOf(key);
 }
 
 export function syncGroups() {
@@ -81,6 +83,8 @@ export function replaceKey(old, key) {
   if (g.active === old) g.active = key;
   if (currentKey() === old) adopt(key);
 }
+export const isOpen = (key) => S.groups.some((g) => g.tabs.includes(key));
+export const chatTabs = () => S.groups.flatMap((g) => g.tabs).filter(isChat).map(idOf);
 export const fileTabs = () => S.groups.flatMap((g) => g.tabs).filter(isFile).map(idOf);
 export function closePage(name) { closeKey(pageKey(name)); if (S.page === name) S.page = 'request'; }
 
@@ -109,7 +113,7 @@ function remember() {
 // After restoreTabs(). pages: the page names this version knows.
 export function restoreGroups(pages) {
   const { groups, focus } = DB.settings.layout, seen = new Set();
-  const known = (k) => typeof k === 'string' && !seen.has(k) && (isReq(k) ? !!tabFor(idOf(k)) : isFile(k) ? k.length > 2 : pages.includes(idOf(k))) && !!seen.add(k);
+  const known = (k) => typeof k === 'string' && !seen.has(k) && (isReq(k) ? !!tabFor(idOf(k)) : isFile(k) || isChat(k) ? k.length > 2 : pages.includes(idOf(k))) && !!seen.add(k);
   S.groups = (Array.isArray(groups) ? groups : []).slice(0, MAX_GROUPS).map((g) => ({ tabs: (g?.tabs || []).filter(known), active: g?.active })).filter((g) => g.tabs.length);
   for (const g of S.groups) if (!g.tabs.includes(g.active)) g.active = g.tabs[0];
   S.focus = S.groups[focus] ? focus : 0;

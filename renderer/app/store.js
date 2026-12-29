@@ -115,6 +115,7 @@ export const S = {
     replay: { kind: 'header', name: '', value: '', remove: false, envId: '', running: false, result: null, open: [] } }, // "Send again with one change" (replay.js)
   search: { open: false, query: '', results: [], selected: 0 }, // API search palette (search.js)
   envId: null,          // environment open on the envs page
+  chat: null,           // the Claude topic in front, with page 'chat' (groups.js)
   accounts: null,       // accounts page draft (loaded from main)
   modal: null,
   menu: null, // open dropdown/context menu: { items, x, y } (views/menu.js)
