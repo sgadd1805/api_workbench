@@ -2,7 +2,7 @@
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, currentProject } from '../store.js';
-import { chatOn, modelName } from '../chats.js';
+import { chatOn, modelName, offlineHint, wayName } from '../chats.js';
 import { rally, codeFolderFor, codeFolders } from '../rally.js';
 import { branchKey, checkOf, chosen, hasWords, isDone, openPoints, sidesFor, staleBy, working } from '../storycheck.js';
 import { filesLeftOut, sentBoxHtml } from './review.js';
@@ -10,7 +10,7 @@ import { btn, plural } from './gitpage.js';
 
 const SIGN = { done: ['✓', 'Done'], risk: ['⚠', 'Done, with a risk'], missing: ['✕', 'Not found'], unclear: ['?', 'Unclear'] };
 const option = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
-const said = (p) => `${esc(p.text)}${/[.!?]$/.test(p.text) ? '' : '.'}${p.kind === 'unreachable' ? ' Check that your VPN is connected, then try again.' : ''}${p.unsent ? ' Nothing was sent.' : ''}`;
+const said = (p) => `${esc(p.text)}${/[.!?]$/.test(p.text) ? '' : '.'}${offlineHint(p.kind)}${p.unsent ? ' Nothing was sent.' : ''}`;
 const nameOf = (path) => path.split('/').pop();
 
 const pointHtml = (p, i) => `<li class="sc-point sc-${p.state}"><span class="sc-sign" role="img" aria-label="${SIGN[p.state][1]}" title="${SIGN[p.state][1]}">${SIGN[p.state][0]}</span><div><div>${esc(p.title)}</div><div class="hint">${esc(p.text)}</div>${p.places.length ? `<div class="sc-places">${p.places.map((x, n) => `<button class="link-btn" data-action="story-open" data-i="${i}" data-n="${n}" title="Open ${esc(x.file)}">${esc(nameOf(x.file))}${x.line ? `:${x.line}` : ''}</button>`).join('')}</div>` : ''}</div></li>`;
@@ -40,7 +40,7 @@ export function storyCheckHtml(o) {
   const card = (inner, foot = '') => `<section class="ai-card sc-card" aria-label="Check against your branch"><div class="ai-log">${where}${inner}</div>${foot}</section>`;
   if (!folder) return card('<div class="hint">Claude can compare this ticket with your branch. Choose the project that has the code.</div>');
   const ch = checkOf(folder, o.id), sides = o.refs && sidesFor(o.refs, o.id), at = sides && chosen(ch, sides);
-  const foot = `<div class="ai-foot"><div class="ai-lock">${icon('lock')}<span>Private AWS connection, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span>${at || ch.read ? `<button class="link-btn" data-action="story-sent">${ch.view === 'sent' ? 'Back' : 'See what\'s sent'}</button>` : ''}</div></div>`;
+  const foot = `<div class="ai-foot"><div class="ai-lock">${icon('lock')}<span>${wayName()}, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span>${at || ch.read ? `<button class="link-btn" data-action="story-sent">${ch.view === 'sent' ? 'Back' : 'See what\'s sent'}</button>` : ''}</div></div>`;
   if (ch.view === 'sent') return card(`<b>What Claude is sent</b>${sentHtml(ch)}`, foot);
   if (ch.state === 'reading' || ch.state === 'asking') return card(`<div class="ai-row"><span class="grow" role="status">${ch.state === 'reading' ? 'Reading your branch…' : 'Claude is comparing the ticket with your branch…'}</span>${btn('story-stop', 'Stop')}</div>`, foot);
   if (!o.refs) return o.code?.error ? '' : card('<div class="hint" role="status">Reading your branches…</div>', foot);

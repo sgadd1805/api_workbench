@@ -36,7 +36,7 @@ const GOOD = { body: json('{"customerId":88,"items":[{"sku":"BK-1","quantity":1}
 const ask = (q) => { onComposeInput({ id: 'compose-text', value: q }); return act('compose-send'); };
 let p;
 beforeEach(() => {
-  Object.assign(DB, normalizeDB({ projects: [] })); DB.settings.chat.on = true; p = addProject('P'); S.projectId = p.id; S.page = 'compose'; S.tabs = [];
+  Object.assign(DB, normalizeDB({ projects: [] })); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); p = addProject('P'); S.projectId = p.id; S.page = 'compose'; S.tabs = [];
   const id = uid(); stored = { [id]: DOC }; p.specs.push({ id, name: 'orders.yaml' });
   const env = { id: 'e', name: 'dev', vars: [{ k: 'baseUrl', v: 'http://localhost:8080/api/v2', on: true }, { k: 'expiredCardToken', v: 'tok_SECRETVALUE', on: true, secret: true }] }; p.envs.push(env); p.activeEnv = 'e'; calls.length = 0; answers = [];
 });

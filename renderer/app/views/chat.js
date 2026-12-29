@@ -5,7 +5,7 @@ import { icon } from '../../shared/icons.js';
 import { markdown } from '../../shared/markdown.js';
 import { DB, project, viewOpen } from '../store.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
-import { claudePage, modelName, spotAt, topicGroups } from '../chats.js';
+import { claudePage, modelName, spotAt, topicGroups, isPrivateWay, offlineHint, wayName } from '../chats.js';
 import { btn, when } from './gitpage.js';
 
 const lineWord = (a, b) => (b && +b !== +a ? `lines ${a}-${b}` : `line ${a}`);
@@ -47,9 +47,9 @@ function toolHtml(t, s) {
 const PRIVATE = new Set(['address', 'public', 'unreachable', 'certificate']);
 function problemHtml(c, id) {
   const p = c.problem, mine = PRIVATE.has(p.kind), unsent = c.items.some((x) => x.unsent);
-  return `<section class="ai-problem" role="alert"><div class="ai-row">${icon('warning')}<b>${mine ? 'Can\'t reach Claude privately' : p.kind === 'signIn' ? 'Not signed in to AWS' : 'Claude couldn\'t answer'}</b></div>
-    <div>${esc(p.text)}${/[.!?]$/.test(p.text) ? '' : '.'}${p.kind === 'unreachable' ? ' Check that your VPN is connected, then try again.' : ''}</div>
-    ${unsent ? `<div>Nothing was sent${mine ? ', and the app won\'t use the public internet instead' : ''}.</div>` : ''}
+  return `<section class="ai-problem" role="alert"><div class="ai-row">${icon('warning')}<b>${mine ? `Can't reach Claude${isPrivateWay() ? ' privately' : ''}` : p.kind === 'signIn' ? 'Not signed in to AWS' : 'Claude couldn\'t answer'}</b></div>
+    <div>${esc(p.text)}${/[.!?]$/.test(p.text) ? '' : '.'}${offlineHint(p.kind)}</div>
+    ${unsent ? `<div>Nothing was sent${mine && isPrivateWay() ? ', and the app won\'t use the public internet instead' : ''}.</div>` : ''}
     <div class="ai-row">${p.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary', data: `data-chat="${id}"` }) : ''}${c.pending ? btn('chat-retry', 'Try again', '', { cls: p.sso ? 'btn-ghost' : 'btn-primary', data: `data-chat="${id}"` }) : ''}${btn('chat-setup', 'Chat settings')}</div></section>`;
 }
 function peekHtml(s) {
@@ -91,7 +91,7 @@ export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;
   return `<div class="ai-box"><textarea id="chat-text-${where}-${id}" data-chat-text="${id}" rows="1" placeholder="${asked && s.kind !== 'page' ? 'Ask a follow-up…' : PLACEHOLDER[s.kind]}" aria-label="Message to Claude">${esc(s.draft)}</textarea>
       ${c.busy ? `<button class="ai-send" data-action="chat-stop" data-chat="${id}" title="Stop" aria-label="Stop">${icon('stop')}</button>` : `<button class="ai-send" data-action="chat-send" data-chat="${id}" title="Send (Enter)" aria-label="Send">${icon('send')}</button>`}</div>
-    <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? 'Private connection not available' : `Private AWS connection, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>`;
+    <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? `${isPrivateWay() ? 'Private connection' : 'Amazon Bedrock'} not available` : `${wayName()}, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>`;
 }
 const insideHtml = (s, where) => (s.view === 'sent' ? `<div class="ai-log" data-scroll="ai-sent-${s.talk.chat.id}">${sentHtml(s)}</div>`
   : `<div class="ai-log" role="log" data-scroll="ai-${where}-${s.talk.chat.id}" data-chat-log="${s.talk.chat.id}">${talkHtml(s, { first: where === 'page' })}</div><div class="ai-foot">${footHtml(s, where)}</div>`);
@@ -132,9 +132,10 @@ function setupHtml() {
     ${field('chat-profile', 'AWS profile', list.length ? `<select id="chat-profile"><option value="">Choose…</option>${[...new Set([...list.map((p) => p.name), ...(c.profile ? [c.profile] : [])])].map((n) => `<option ${n === c.profile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : text('chat-profile', c.profile), st.profiles && !list.length ? `No AWS profiles were found in ${esc(st.files)}. Your AWS team can tell you how to add one.` : '')}
     ${(st.profiles && !list.length) || c.filesDir ? field('chat-filesDir', 'Folder with your AWS config and credentials files', text('chat-filesDir', c.filesDir), 'Leave it empty for the usual place.') : ''}
     ${field('chat-region', 'Region', text('chat-region', c.region, 'placeholder="such as us-east-1"'))}
-    ${field('chat-address', 'Private Bedrock address', text('chat-address', c.address, 'class="mono" placeholder="https://vpce-….bedrock-runtime.us-east-1.vpce.amazonaws.com"'), 'Your AWS team can give you this: the address of a PrivateLink endpoint for Bedrock. The app won\'t connect to a public address.')}
+    ${field('chat-address', 'Private Bedrock address, if your company has one', text('chat-address', c.address, 'class="mono"'), '<b>Left empty, Claude is reached over the internet</b>, at Amazon\'s public address for the region. The requests, code and logs you ask about go there encrypted, to Bedrock in your AWS account and not to Anthropic. With an AWS PrivateLink address here, the app uses only that and never the internet.')}
+    ${field('chat-caFile', 'Company certificate file, if needed', text('chat-caFile', c.caFile, 'class="mono"'), 'Only where your company inspects web traffic with a certificate of its own. The full path of a PEM file.')}
     ${field('chat-model', 'Model', `<select id="chat-model">${st.models.map((m) => `<option value="${esc(m.id)}" ${m.id === c.model && !other ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}<option value="" ${other ? 'selected' : ''}>Another…</option></select>${other ? text('chat-model-id', known ? '' : c.model, 'class="mono" placeholder="Model id or inference profile" aria-label="Model id"') : ''}`)}
-    ${st.steps || st.checking ? `<div class="ai-check"><b>Connection check</b>${(st.steps || []).map((x) => `<div class="ai-row ${x.ok ? '' : 'error-text'}">${icon(x.ok ? 'check' : 'warning')}<span>${esc(x.text)}</span></div>${x.kind === 'unreachable' ? '<p class="hint">Check that your VPN is connected.</p>' : ''}${x.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}`).join('')}${st.checking ? '<div class="hint" role="status">Checking…</div>' : ''}</div>` : ''}
+    ${st.steps || st.checking ? `<div class="ai-check"><b>Connection check</b>${(st.steps || []).map((x) => `<div class="ai-row ${x.ok ? '' : 'error-text'}">${icon(x.ok ? 'check' : 'warning')}<span>${esc(x.text)}</span></div>${x.kind === 'unreachable' ? `<p class="hint">${offlineHint(x.kind)}</p>` : ''}${x.sso ? btn('chat-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}`).join('')}${st.checking ? '<div class="hint" role="status">Checking…</div>' : ''}</div>` : ''}
     <div class="ai-row">${c.on ? `${btn('chat-setup-done', 'Done', '', { cls: 'btn-primary' })}${btn('chat-off', 'Turn off chat')}` : good ? btn('chat-on', 'Turn on chat', '', { cls: 'btn-primary' }) : ''}${btn('chat-check', st.steps ? 'Check again' : 'Check the connection', '', { cls: c.on || good ? 'btn-ghost' : 'btn-primary', off: st.checking })}</div>
     <p class="hint">The check asks the model for one word. Nothing about your requests is sent.</p></div>`;
 }

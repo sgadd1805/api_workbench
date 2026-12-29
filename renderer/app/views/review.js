@@ -2,13 +2,13 @@
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB } from '../store.js';
-import { chatOn, modelName } from '../chats.js';
+import { chatOn, modelName, offlineHint, wayName } from '../chats.js';
 import { given, notesIn, outdated, placeOf, reviewOf, working, worthReading } from '../review.js';
 import { btn, plural } from './gitpage.js';
 
 const WHY = { generated: 'generated', 'too much': 'more than fits in one question', 'not text': 'not text' };
 export const filesLeftOut = (list) => `${list.slice(0, 3).map((f) => `${esc(f.path.split('/').pop())} (${WHY[f.why]})`).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
-const lockHtml = (rv) => `<div class="ai-lock">${icon('lock')}<span>Private AWS connection, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span><button class="link-btn" data-action="rv-sent">${rv.view === 'sent' ? 'Back to the changes' : 'See what\'s sent'}</button></div>`;
+const lockHtml = (rv) => `<div class="ai-lock">${icon('lock')}<span>${wayName()}, ${esc(modelName(DB.settings.chat.model))}</span><span class="grow"></span><button class="link-btn" data-action="rv-sent">${rv.view === 'sent' ? 'Back to the changes' : 'See what\'s sent'}</button></div>`;
 
 export function reviewBarHtml(st) {
   if (!chatOn() || !st.result?.files.length || st.error) return '';
@@ -16,7 +16,7 @@ export function reviewBarHtml(st) {
   const strip = (title, sub, buttons, cls = '') => `<section class="rv-bar${cls}" aria-label="Claude's review"${working(rv) ? ' role="status"' : ''}>${icon(rv.state === 'failed' ? 'warning' : 'chat', { size: 18 })}<div class="grow"><b>${title}</b><div class="hint">${sub}</div></div><div class="ai-row">${buttons}</div></section>`;
   if (working(rv)) return strip(rv.state === 'reading' ? 'Collecting the changes…' : `Claude is reading ${plural(given(rv).length, 'file')}…`, 'This can take a few minutes. You can go on reading the changes.', btn('rv-stop', 'Stop'));
   const start = (label, cls = 'btn-primary') => btn('rv-start', label, '', { cls, off: !count || (!!rv.files && !given(rv).length) });
-  if (rv.state === 'failed') return strip('Claude didn\'t review these changes', `${esc(rv.problem.text)}${/[.!?]$/.test(rv.problem.text) ? '' : '.'}${rv.problem.kind === 'unreachable' ? ' Check that your VPN is connected, then try again.' : ''}${rv.problem.unsent ? ' Nothing was sent.' : ''}`, `${start('Try again')}${btn('chat-setup', 'Chat settings')}`, ' rv-failed');
+  if (rv.state === 'failed') return strip('Claude didn\'t review these changes', `${esc(rv.problem.text)}${/[.!?]$/.test(rv.problem.text) ? '' : '.'}${offlineHint(rv.problem.kind)}${rv.problem.unsent ? ' Nothing was sent.' : ''}`, `${start('Try again')}${btn('chat-setup', 'Chat settings')}`, ' rv-failed');
   if (rv.state !== 'done') return strip('Review these changes with Claude', count ? `It reads the ${plural(count, 'changed file')} and puts notes beside the lines to look at.` : 'Only generated files changed, so there is nothing to review.', start('Review changes'));
   const old = outdated(rv, st.result), title = n ? `${plural(n, 'thing')} to look at before you merge` : rv.dismissed ? 'No notes left' : 'Claude found nothing to fix';
   return strip(title, `${esc(rv.summary)}${rv.summary && !/[.!?]$/.test(rv.summary) ? '.' : ''} Claude read ${plural(rv.read.files, 'file')}, ${plural(rv.read.lines, 'changed line')}.${rv.skipped.length ? ` Not read: ${filesLeftOut(rv.skipped)}.` : ''}${old ? ' <span class="warn-text">The branches have changed since.</span>' : ''}`,
