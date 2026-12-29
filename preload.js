@@ -179,6 +179,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   mavenCommand: (opts) => inv('maven-command', opts),
   buildFix: (op, opts) => inv('build-fix', { ...opts, op }), // main/buildfix.js
   taskStates: () => inv('task-states'),
+  // main/pipelines.js
+  pipelineShells: () => inv('pipeline-shells'),
+  pipelineStepStart: (def) => inv('pipeline-step-start', def),
+  pipelineRunSave: (run) => inv('pipeline-run-save', run),
+  pipelineRunList: (opts) => inv('pipeline-run-list', opts),
+  pipelineRunOpen: (opts) => inv('pipeline-run-open', opts),
+  pipelineRunDelete: (opts) => inv('pipeline-run-delete', opts),
   onTaskState: (cb) => { ipcRenderer.on('task-state', (_e, s) => cb(s)); },
   logsLines: (id, after) => inv('logs-lines', { id, after }),
   logsScan: (opts) => inv('logs-scan', opts),

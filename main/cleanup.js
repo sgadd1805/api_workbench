@@ -16,7 +16,7 @@ async function sizeOf(at) {
 }
 const total = async (dir, names) => { const all = { bytes: 0, files: 0 }; for (const n of names) { const x = await sizeOf(path.join(dir, n)); all.bytes += x.bytes; all.files += x.files; } return all; };
 
-// use: what does the deleting: { pages(), logs, traces, runs, snapshots, history, meetings }
+// use: what does the deleting: { pages(), logs, traces, runs, pipelines, snapshots, history, meetings }
 function createCleanup({ dir, use }) {
   const listSize = async (name) => { const x = await sizeOf(path.join(dir, name)); return x.bytes > 2 ? x : { bytes: 0, files: 0 }; }; // [] and {} are empty
   const kinds = {
@@ -26,7 +26,7 @@ function createCleanup({ dir, use }) {
     traces: { size: async () => use.traces.held(), clear: () => use.traces.clearAll() },
     history: { size: () => listSize('history.json') }, // these two are cleared by the page, which holds them too
     timings: { size: () => listSize('timings.json') },
-    runs: { size: () => total(dir, ['job-runs', 'preflight-runs.json']), clear: () => use.runs.clearAll() },
+    runs: { size: () => total(dir, ['job-runs', 'preflight-runs.json', 'pipeline-runs']), clear: () => { use.runs.clearAll(); use.pipelines?.clearAll(); } },
     snapshots: { size: () => total(dir, ['db-snapshots']), clear: () => use.snapshots.clearAll(use.runs.snapshotsUsed()) },
     versions: { size: () => total(dir, ['local-history']), clear: () => use.versions().clear() },
     reads: { size: () => total(dir, ['story-reads']), clear: () => use.stories().clear() },
@@ -50,7 +50,7 @@ function register(ipcMain) {
   let made = null;
   const cleanup = () => (made ||= createCleanup({ dir: app.getPath('userData'), use: {
     pages: async () => { await session.defaultSession.clearCache(); await session.defaultSession.clearCodeCaches({}); },
-    logs: require('./logs'), traces: require('./otel'), runs: require('./runs'), snapshots: require('./dbsnapshots'),
+    logs: require('./logs'), traces: require('./otel'), runs: require('./runs'), pipelines: require('./pipelines'), snapshots: require('./dbsnapshots'),
     versions: require('./localhistory').localHistory, stories: require('./stories').stories, recordings: require('./meetings').recordings,
   } }));
   const guard = (fn) => async (_e, args) => { try { return { ok: true, ...await fn(args || {}) }; } catch (err) { return { ok: false, error: err.message }; } };

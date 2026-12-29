@@ -425,6 +425,13 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
+  - **Pipelines** (*+ Pipeline*): steps you put in the order you like, run with one button. Each step can stop the pipeline when it fails.
+    - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
+    - **Tests:** Maven, Gradle or any test command. **Requests:** a folder of requests with their own tests.
+    - **Database query:** a saved query, and what its result should be. The database is only read.
+    - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
+    - **Start a task:** a service, until it is ready, or a job, until it has ended.
+    - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
       password. Follow runs `tail -F`. Search runs `grep` on the server, including rotated `.gz` files.
@@ -972,6 +979,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
+| `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |

@@ -24,7 +24,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -95,6 +95,7 @@ export const S = {
   tasks: { id: null, filter: '', level: 'all', follow: true, editing: false, view: 'live',
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
   runs: { for: null, list: null, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
+  pipelines: { tab: 'steps', open: new Set(), pick: null, shells: null, list: null, earlier: null }, // Tasks page, a pipeline (actions/pipelines.js): open: the steps whose settings show; pick: the step of a run whose output shows; list: its earlier runs ({ for, runs }); earlier: the one opened
   scan: { for: '', busy: false, error: '', result: null, open: [], rows: null, editing: false }, // Tasks page: the errors in a live log or a recorded run by cause, and the rows of a record they name (actions/logscan.js)
   timeline: { recordId: '', runId: '', runs: null, busy: false, dbRunId: null, result: null, open: [], editing: false }, // Record timeline page (actions/timeline.js): the record asked for, the recorded run whose log is read ('' = live logs), and what was found ({ for: project id, recordId, events, problems })
   load: { reqId: null, total: 100, concurrency: 10, durationSec: 0, running: false, runId: null, done: 0, target: null, stats: null },
@@ -186,7 +187,7 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) x.steps ||= []; p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];

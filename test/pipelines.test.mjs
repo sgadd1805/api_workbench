@@ -1,0 +1,196 @@
+// Pipelines: the order the steps run in (renderer/app/pipelines.js), the command lines of scripts and tests and the kept runs
+// (main/pipelines.js), api-client.json, backups, and the page.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import schema from '../docs/api-client.schema.json' with { type: 'json' };
+
+const require = createRequire(import.meta.url), win = process.platform === 'win32';
+const main = require('../main/pipelines.js'), { listShells } = require('../main/terminal.js'), tasks = require('../main/tasks.js'), logs = require('../main/logs.js');
+const noop = () => {};
+globalThis.window = { electronAPI: new Proxy({ storageSet: noop }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }) };
+globalThis.navigator ||= { platform: 'MacIntel' };
+const { DB, S, normalizeDB, addProject, addFolder, addRequest, newReq } = await import('../renderer/app/store.js');
+const { newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
+const { applyConfig, exportConfig, riskyChanges } = await import('../renderer/app/config.js');
+const { buildBackup, restoreBackup } = await import('../renderer/app/backup.js');
+const { validateSchema } = await import('../renderer/app/openapi/schema.js');
+const { tasksPageHtml } = await import('../renderer/app/views/tasks.js');
+const fresh = () => { Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } }); normalizeDB(DB); };
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pipe-'));
+
+// ---- the order
+const describe = (s) => ({ name: s.name, what: '' });
+const script = (name, f = {}) => newStep('script', { name, file: 'x.sh', ...f });
+const watch = (name, f = {}) => newStep('logs', { name, sourceId: 'l', ...f });
+// Steps named in `bad` fail. A watch fails when `watchFails` resolves.
+const go = (steps, { bad = [], from = 0, run, watched } = {}) => {
+  const order = [];
+  const r = startRun({ pipelineId: 'p', name: 'P', steps, from, describe, exec: {
+    run: run || (async (s) => { order.push(s.name); return bad.includes(s.name) ? { ok: false, message: 'no' } : { ok: true }; }),
+    watch: watched || ((s, _r, signal) => new Promise((res) => { order.push(s.name); signal.addEventListener('abort', () => { order.push(`${s.name}:${signal.reason}`); res({ ok: true }); }); })),
+  } });
+  return { ...r, order };
+};
+const states = (run) => run.steps.map((s) => s.state).join(' ');
+
+test('steps run in order; one that fails stops the rest, or not', async () => {
+  let r = go([script('a'), script('b'), script('c')]); let run = await r.done;
+  assert.deepEqual([run.state, states(run), r.order], ['passed', 'passed passed passed', ['a', 'b', 'c']]);
+  run = await go([script('a'), script('b'), script('c')], { bad: ['b'] }).done;
+  assert.deepEqual([run.state, states(run), run.steps[1].message], ['failed', 'passed failed skipped', 'no']);
+  run = await go([script('a', { onFail: 'go' }), script('off', { off: true }), script('c')], { bad: ['a'] }).done;
+  assert.deepEqual([run.state, states(run)], ['failed', 'failed skipped passed'], 'the run still counts as failed');
+  run = await go([script('a')], { run: async () => { throw new Error('boom'); } }).done;
+  assert.deepEqual([run.state, run.steps[0].message], ['failed', 'boom']);
+});
+
+test('a watch covers the steps after it, up to its last one, and ends the run when it fails', async () => {
+  const b = script('b'), steps = [watch('w', { until: b.id }), script('a'), b, script('c')];
+  const r = go(steps), run = await r.done;
+  assert.deepEqual([states(run), r.order], ['passed passed passed passed', ['w', 'a', 'b', 'w:over', 'c']]);
+  // The step that runs when a watched line comes is ended
+  const failing = (steps2) => go(steps2, { watched: async () => { await new Promise((x) => { setTimeout(x, 20); }); return { ok: false, message: 'ERROR x' }; },
+    run: (s, _r, signal) => new Promise((res) => { const t = setTimeout(() => res({ ok: true }), 200); signal.addEventListener('abort', () => { clearTimeout(t); res({ ok: false }); }); }) }).done;
+  let bad = await failing([watch('w'), script('a'), script('b')]);
+  assert.deepEqual([bad.state, states(bad), bad.steps[1].message], ['failed', 'failed stopped skipped', 'Stopped, as another step failed']);
+  bad = await failing([watch('w', { onFail: 'go' }), script('a')]);
+  assert.deepEqual([bad.state, states(bad)], ['failed', 'failed passed']);
+});
+
+test('run from a step, stop, and the time limit', async () => {
+  const a = script('a'), r = go([watch('whole'), watch('early', { until: a.id }), a, script('b')], { from: 3 }), run = await r.done;
+  assert.deepEqual([states(run), r.order], ['passed skipped skipped passed', ['whole', 'b', 'whole:over']], 'a watch over the rest still watches');
+  const slow = (_s, _r, signal) => new Promise((res) => { signal.addEventListener('abort', () => res({ ok: false, message: 'Stopped' })); });
+  const s = go([script('a'), script('b')], { run: slow }); setTimeout(() => s.stop(), 20); const stopped = await s.done;
+  assert.deepEqual([stopped.state, states(stopped)], ['stopped', 'stopped skipped']);
+  const late = await go([script('a', { timeoutSec: 0.05 }), script('b')], { run: slow }).done;
+  assert.deepEqual([late.state, states(late), late.steps[0].message], ['failed', 'failed skipped', 'It took longer than its limit of 0.05 s']);
+});
+
+// ---- scripts
+const SHELLS = [{ id: 'bash', label: 'bash' }], WIN = [{ id: 'powershell', label: 'PowerShell' }, { id: 'cmd', label: 'Command Prompt' }];
+test('which shell runs a script', () => {
+  assert.deepEqual(main.scriptShells([{ id: 'zsh', label: 'zsh' }, ...SHELLS]).map((s) => s.id), ['bash', 'zsh']);
+  assert.deepEqual(main.scriptShells([...WIN, { id: 'gitbash', label: 'Git Bash' }]), [{ id: 'gitbash', label: 'Git Bash' }]);
+  const dir = temp(), file = path.join(dir, 'a b.sh'); fs.writeFileSync(file, '');
+  assert.throws(() => main.commandOf({ kind: 'script', file, base: dir }, WIN), /needs Git Bash/);
+  assert.throws(() => main.commandOf({ kind: 'script', file: 'none.sh', base: dir }, SHELLS), /Script not found/);
+  assert.throws(() => main.commandOf({ kind: 'script', file: '.', base: dir }, SHELLS), /Not a file/);
+  const c = main.commandOf({ kind: 'script', file: 'a b.sh', base: dir, args: '--n 5' }, [...WIN, { id: 'gitbash', label: 'Git Bash' }]);
+  assert.deepEqual([c.command, c.shell, c.cwd], [`bash '${file.replace(/\\/g, '/')}' --n 5`, 'gitbash', dir]);
+});
+
+test('{{variables}} are data: nothing in a value is run', { skip: win }, () => {
+  const dir = temp(), file = path.join(dir, 'args.sh'), hurt = path.join(dir, 'hurt');
+  fs.writeFileSync(file, 'for a in "$@"; do printf "<%s>" "$a"; done\n');
+  const v = `a "b" 'c' $(touch ${hurt}) \`touch ${hurt}\`; touch ${hurt}`;
+  const c = main.commandOf({ kind: 'script', file, args: 'x {{v}} "in {{v}}" \'one {{v}}\' p{{v}}', vars: { v } }, SHELLS);
+  const out = execFileSync('bash', ['-c', c.command], { env: { ...process.env, ...Object.fromEntries(c.env.map((e) => [e.k, e.v])) } }).toString();
+  assert.equal(out, `<x><${v}><in ${v}><one ${v}><p${v}>`); assert.equal(fs.existsSync(hurt), false);
+  assert.ok(!c.command.includes('touch'), 'the value is not in the command line');
+  assert.throws(() => main.fillIn('{{none}}', {}, 'bash'), /no value/);
+  assert.equal(main.fillIn('mvnw test -Dx={{v}}', { v: 'a-1' }, 'cmd').text, 'mvnw test -Dx=a-1');
+  for (const bad of ['a&calc', '%PATH%', 'a"b', '$(x)', 'a\nb']) assert.throws(() => main.fillIn('x {{v}}', { v: bad }, 'cmd'), /could take as a command/);
+});
+
+const ended = async (id) => { const end = Date.now() + 20000; while (!['stopped', 'failed'].includes(tasks.stateOf(id).state)) { assert.ok(Date.now() < end, 'it never ended'); await new Promise((r) => { setTimeout(r, 50); }); } await new Promise((r) => { setTimeout(r, 200); }); return tasks.stateOf(id); };
+test('a script runs with its arguments, and its exit code is known', { skip: !main.scriptShells(listShells()).length }, async () => {
+  const dir = temp(); fs.mkdirSync(path.join(dir, 'my scripts'));
+  fs.writeFileSync(path.join(dir, 'my scripts', 'load.sh'), 'echo "got $1 and $2 in $(basename "$PWD")"\nexit "$3"\n');
+  await main.start({ id: 'step-1', name: 'Load', kind: 'script', file: 'my scripts/load.sh', base: dir, args: '{{date}} "two words" 3', vars: { date: '2026-12-29 & x' } });
+  const s = await ended('step-1');
+  assert.equal(s.exitCode, 3); assert.ok(logs.linesSince('step-1', 0).some((l) => l.text === `got 2026-12-29 & x and two words in ${path.basename(dir)}`), JSON.stringify(logs.linesSince('step-1', 0)));
+});
+
+test('earlier runs: without secrets, sealed, and only the last ones', async () => {
+  const dir = temp(), sealed = { ready: async () => {}, active: () => true, encrypt: async (s) => Buffer.from(s).toString('base64'), decrypt: async (s) => Buffer.from(s, 'base64').toString() };
+  main.setStore({ dir, vault: sealed, secrets: async () => ['s3cr3t-value'] });
+  const steps = [{ id: 's', kind: 'script', name: 'Load', state: 'failed', message: 'said s3cr3t-value', ms: 5, lines: [{ n: 1, level: '', text: 'key s3cr3t-value' }, { text: '-----BEGIN PRIVATE KEY-----' }, { text: 'MIIabc' }, { text: '-----END PRIVATE KEY-----' }, { text: 'after' }] }];
+  for (let i = 0; i < main.KEEP + 3; i++) await main.save({ id: `r${i}`, pipelineId: 'pl', name: 'P', startedAt: i, endedAt: i + 1, state: 'failed', steps });
+  const l = main.list('pl');
+  assert.deepEqual([l.length, l[0].id, l[0].failed, l[0].count, l[0].body], [main.KEEP, `r${main.KEEP + 2}`, 1, 1, undefined]);
+  assert.ok(!fs.readFileSync(path.join(dir, 'pl', `${l[0].id}.json`), 'utf8').includes('Load'), 'sealed');
+  const r = await main.open('pl', l[0].id), text = JSON.stringify(r);
+  assert.ok(!text.includes('s3cr3t-value') && !text.includes('MIIabc')); assert.equal(r.steps[0].lines.at(-1).text, 'after');
+  await assert.rejects(main.open('../x', 'a'), /Bad run id/); await assert.rejects(main.open('pl', 'zz'), /missing or damaged/);
+  main.remove('pl'); assert.deepEqual(main.list('pl'), []);
+});
+
+test('how many tests ran', () => {
+  const of = (s) => testCounts(s.split('\n').map((text) => ({ text })));
+  assert.deepEqual(of('[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.1 s - in A\n[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0\n[ERROR] Tests run: 9, Failures: 1, Errors: 1, Skipped: 0'), { total: 12, failed: 2 });
+  assert.deepEqual(of('12 tests completed, 2 failed'), { total: 12, failed: 2 });
+  assert.deepEqual(of('Test Suites: 1 passed, 1 total\nTests:       1 failed, 4 passed, 5 total'), { total: 5, failed: 1 });
+  assert.deepEqual(of('      Tests  4 passed (4)'), { total: 4, failed: 0 });
+  assert.deepEqual(of('===== 1 failed, 7 passed in 0.12s ====='), { total: 8, failed: 1 });
+  assert.deepEqual(of('# pass 6\n# fail 0'), { total: 6, failed: 0 });
+  assert.equal(of('BUILD SUCCESS'), null);
+  assert.deepEqual([duration(1234), duration(72000), duration(null)], ['1.2 s', '1 min 12 s', '']);
+});
+
+// ---- settings
+const FILE = { version: 1, project: { name: 'Shop' }, folders: [{ name: 'Orders', requests: [{ name: 'List', url: 'http://h' }] }],
+  databases: [{ name: 'test db', host: 'h', database: 'd', user: 'u' }], queries: [{ name: 'Not exported', database: 'test db', sql: 'SELECT 1' }],
+  tasks: [{ name: 'orders-service', command: './mvnw spring-boot:run' }], logSources: [{ name: 'app.log', type: 'file', path: 'logs/app.log' }],
+  pipelines: [{ name: 'Check', steps: [
+    { type: 'logs', name: 'No errors', log: 'orders-service', patterns: ['Timeout', '/x \\d/'], until: 3 },
+    { type: 'script', file: 'scripts/load.sh', args: '--count 5' }, { type: 'tests', command: './mvnw test', onFail: 'go' },
+    { type: 'logs', mode: 'wait', log: 'app.log', text: 'Export finished', timeoutSec: 60 },
+    { type: 'db', query: 'Not exported', op: 'atMost', value: 0 }, { type: 'requests', folder: 'Orders' }, { type: 'task', task: 'orders-service', stopAfter: true }] }] };
+
+test('api-client.json: read, reviewed, and written back', () => {
+  assert.deepEqual(validateSchema(schema, FILE, { root: schema }), []);
+  assert.equal(validateSchema(schema, { ...FILE, pipelines: [{ name: 'x', steps: [{ type: 'shell' }] }] }, { root: schema }).length, 1);
+  fresh();
+  const before = riskyChanges(FILE, { codeFolder: '/w' }).filter((c) => c.kind === 'Pipeline' || /Pipeline/.test(JSON.stringify(c)));
+  assert.equal(before.length, 1); assert.match(JSON.stringify(before), /load\.sh/);
+  const { project: p, warnings } = applyConfig(FILE, { codeFolder: '/w' }), pl = p.pipelines[0], [w, , t, l, d, r, k] = pl.steps;
+  assert.deepEqual(warnings.filter((x) => /ipeline/.test(x)), []);
+  assert.deepEqual([w.sourceId, w.patterns, w.until, l.sourceId, d.queryId, d.value, r.folder, k.taskId, k.stopAfter], [p.tasks[0].id, 'Timeout, /x \\d/', t.id, p.logSources[0].id, p.queries[0].id, '0', p.folders[0].id, p.tasks[0].id, true]);
+  assert.deepEqual(exportConfig(p).config.pipelines, [{ name: 'Check', steps: [{ ...FILE.pipelines[0].steps[0], patterns: 'Timeout, /x \\d/' }, ...FILE.pipelines[0].steps.slice(1, 4), { type: 'db', query: 'Not exported', value: '0' }, ...FILE.pipelines[0].steps.slice(5)] }]);
+  assert.ok(!riskyChanges(FILE, { codeFolder: '/w', project: p }).some((c) => /Pipeline/.test(JSON.stringify(c))), 'the same file again changes nothing');
+  const { id } = pl; applyConfig({ ...FILE, pipelines: [{ name: 'Check', steps: [{ type: 'db', query: 'gone' }] }] }, { project: p });
+  assert.deepEqual([p.pipelines.length, pl.id, pl.steps.length], [1, id, 1]); assert.match(stepProblem(p, pl.steps[0]), /deleted/);
+});
+
+test('a backup restores a pipeline that points at the restored things', () => {
+  fresh(); applyConfig(FILE, { codeFolder: '/w' });
+  const b = JSON.parse(JSON.stringify(buildBackup({ specs: {}, accounts: [], files: {}, now: 0 }))), was = DB.projects[0].pipelines[0].id;
+  const what = { projects: b.data.projects.map((x) => x.id) };
+  for (const mode of ['copy', 'replace']) {
+    restoreBackup(structuredClone(b), what, { mode, replace: mode === 'replace' });
+    for (const p of DB.projects) { const pl = p.pipelines[0]; assert.deepEqual(pl.steps.map((s) => stepProblem(p, s, pl.steps)), ['', '', '', '', '', '', ''], mode); }
+  }
+  assert.ok(DB.projects.some((p) => p.pipelines[0].id === was));
+});
+
+// ---- the page
+test('what a step does and what it still needs, in words', () => {
+  fresh(); const { project: p } = applyConfig(FILE, { codeFolder: '/w' }), { steps } = p.pipelines[0];
+  assert.equal(stepName(p, steps[1]), 'load.sh'); assert.equal(stepWhat(p, steps[1]), 'scripts/load.sh --count 5');
+  assert.equal(stepWhat(p, steps[0]), 'errors, Timeout, /x \\d/ in orders-service, while the next steps run');
+  assert.equal(stepWhat(p, steps[5]), 'folder Orders, 1 request'); assert.match(stepWhat(p, steps[4]), /first column .* 0$/);
+  for (const k of ['script', 'tests', 'db', 'logs', 'task']) assert.ok(stepProblem(p, newStep(k)), k);
+  assert.match(stepProblem(p, steps[0], [steps[0]]), /Put a step after it/);
+});
+
+test('the page: steps, a failed run and its report, with names escaped, also without a project', () => {
+  fresh(); const p = addProject('Shop'); S.projectId = p.id; addRequest(p, addFolder(p, 'F'), newReq({ name: 'x' }));
+  const pl = newPipeline({ name: 'My <b>', steps: Object.keys({ script: 1, tests: 1, requests: 1, db: 1, logs: 1, task: 1 }).map((k) => newStep(k, { name: `<i>${k}` })) });
+  p.pipelines.push(pl); S.tasks.id = pl.id; S.pipelines.open = new Set(pl.steps.map((s) => s.id));
+  let html = tasksPageHtml();
+  assert.ok(!/<b>"|My <b>|<i>/.test(html)); assert.match(html, /My &lt;b&gt;/);
+  for (const s of pl.steps) assert.ok(html.includes(`id="pls-${s.id}-name"`), s.kind);
+  assert.match(html, /only read, never changed/); assert.match(html, /Choose the script/);
+  const run = { id: 'r', pipelineId: pl.id, name: pl.name, startedAt: 1000, endedAt: 3000, state: 'failed', steps: pl.steps.map((s, i) => ({ id: s.id, kind: s.kind, name: s.name, what: '', state: i < 3 ? 'passed' : i === 3 ? 'failed' : 'skipped', message: i === 3 ? 'gave <3>' : '', startedAt: 1000, ms: 9, lines: [], table: i === 3 ? { sql: 'SELECT <1>', connection: 'test', columns: ['a<'], rows: [['<v>'], [null]] } : null })) };
+  runs.set(pl.id, { run }); S.pipelines.tab = 'run';
+  html = tasksPageHtml();
+  assert.match(html, /Run from step 4/); assert.match(html, /gave &lt;3&gt;/); assert.match(html, /SELECT &lt;1&gt;/); assert.match(html, /&lt;v&gt;/); assert.match(html, /NULL/);
+  assert.match(reportOf(run), /\| 4 \| <i>db \| Database query \| failed \| 0\.0 s \| gave <3> \|/);
+  S.projectId = null; S.tasks.id = null; assert.match(tasksPageHtml(), /data-action="pipeline-new"/);
+});

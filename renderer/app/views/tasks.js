@@ -7,6 +7,7 @@ import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
+import { pipelineHtml, pipelineListHtml } from './pipelines.js';
 import { buildFixHtml } from './buildfix.js';
 import { logScanHtml } from './logscan.js';
 import { icon } from '../../shared/icons.js';
@@ -117,7 +118,8 @@ function flaggedHtml(p) {
 }
 
 const inList = (p) => [...p.tasks.map((t) => ({ kind: 'task', item: t })), ...p.logSources.map((s) => ({ kind: 'source', item: s }))];
-const chosen = (all) => all.find((x) => x.item.id === S.tasks.id) || all[0];
+const onPipeline = (p) => p.pipelines.some((x) => x.id === S.tasks.id);
+const chosen = (all) => (onPipeline(currentPlace()) ? undefined : all.find((x) => x.item.id === S.tasks.id) || all[0]);
 
 // The worktree or clone a running task was started in, marked when the project has moved to another since.
 function runsInHtml(p, t, { long = false } = {}) {
@@ -139,8 +141,8 @@ export function taskListHtml() {
       <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${kind === 'task' && on ? runsInHtml(p, item) : ''}${port}${stateChip(state)}
       <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button></div>`;
   };
-  return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}
-        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button></div>
+  return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}${pipelineListHtml(p)}
+        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button><button class="btn-ghost small" data-action="pipeline-new" title="Scripts, tests, queries and log checks that run one after another">+ Pipeline</button></div>
         ${p.id === GENERAL ? '<div class="hint pad-8">These belong to no project. Pick a project at the top to see its own.</div>' : `<div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`}`;
 }
 
@@ -177,7 +179,7 @@ export function tasksPageHtml() {
   return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">
       ${viewOpen('run') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
-      <div class="tasks-main">${sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${popOut}</div>
+      <div class="tasks-main">${onPipeline(p) ? pipelineHtml(p) : sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${popOut}</div>
         ${sel.kind === 'task' ? taskEditor(sel.item) : sourceEditor(sel.item)}${viewTabs}${logs}` : '<p class="hint">Add a task to start a local service (e.g. a Spring Boot app), or a log source to follow and search logs on a server (SSH), in Kubernetes or Docker, or in a file.</p>'}</div></div>`;
 }
 

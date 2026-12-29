@@ -2,7 +2,7 @@
 // Items: { kind: 'setting' | 'page', group, title, state?, keywords, run, keepOpen? }
 //   state: what the setting is now ('on' / 'off', '120%', 'current') — shown at the right
 //   keepOpen: toggles leave the palette open and refresh, so several can be flipped in a row
-import { DB, S, saveDB, currentProject, findReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../store.js';
+import { DB, S, saveDB, currentProject, currentPlace, findReq, AI_PROMPT_DEFAULTS, LAYOUT_DEFAULTS } from '../store.js';
 import { renderAll } from '../views/index.js';
 import { AI_SECTIONS } from '../views/settings.js';
 import { applyAppearance, openSide, sendToTool, setEncryption } from './layout.js';
@@ -133,6 +133,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Project commands', act('open-view', { view: 'commands' }), 'vscode commands.json run shell build test sql endpoints services');
   page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
+  for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), 'task steps scripts tests query logs', 'Pipelines');
+  page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
