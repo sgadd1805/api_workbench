@@ -5,7 +5,7 @@ import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid } from '../store.js';
 import { showing } from '../groups.js';
 import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
-import { connectionDef, preflightDef } from '../database.js';
+import { connectionDef, preflightDef, needsValue } from '../database.js';
 import { activeVars } from '../vars.js';
 import { patternOf } from '../logwatch.js';
 import { runCollection } from '../runner.js';
@@ -121,8 +121,9 @@ function executor(p, steps) {
       const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql: q.sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
       signal.removeEventListener('abort', halt);
       const x = r.rules?.[0]; if (!x) return { ok: false, message: r.error || 'The query couldn\'t be run' };
-      const ok = x.status === 'pass' || x.status === 'show', of = s.column && x.status !== 'error' && s.op !== 'noRows' && s.op !== 'show' ? `${s.column}: ` : '';
-      return { ok, message: `${of}${x.found}`, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
+      const ok = x.status === 'pass' || x.status === 'show', col = s.column || 'The value', judged = x.status !== 'error' && needsValue(s.op);
+      const message = !judged ? x.found : ok ? `${col} is ${x.found.replace(/ \(.*\)$/, '')}` : `${col} is ${x.found.replace(/ \(.*\)$/, '')}, but should be ${{ atMost: 'at most ', atLeast: 'at least ', oneOf: 'one of ' }[s.op] || ''}${s.value}`;
+      return { ok, message, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
     },
     async logs(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
