@@ -136,6 +136,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), 'task steps scripts tests query logs', 'Pipelines');
+  page('Dashboard', act('open-dashboard'), 'schedule tasks pipelines panels data chart numbers query');
+  page('New schedule', act('schedule-new'), 'dashboard cron every day run task pipeline at a time');
   page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');

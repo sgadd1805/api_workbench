@@ -189,6 +189,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   pipelineRunList: (opts) => inv('pipeline-run-list', opts),
   pipelineRunOpen: (opts) => inv('pipeline-run-open', opts),
   pipelineRunDelete: (opts) => inv('pipeline-run-delete', opts),
+  // main/schedules.js
+  scheduleRuns: (opts) => inv('schedule-runs', opts),
+  scheduleClaim: (opts) => inv('schedule-claim', opts),
+  scheduleFinish: (opts) => inv('schedule-finish', opts),
+  scheduleTidy: (opts) => inv('schedule-tidy', opts),
   onTaskState: (cb) => { ipcRenderer.on('task-state', (_e, s) => cb(s)); },
   logsLines: (id, after) => inv('logs-lines', { id, after }),
   logsScan: (opts) => inv('logs-scan', opts),
