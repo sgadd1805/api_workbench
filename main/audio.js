@@ -377,4 +377,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { createAudio, findExecutable, findTool, findMicrophone, recordArgs, listenArgs, parseDshowAudio, LEVEL_RATE, MIC_HINT, lastLine, sentence, PLAYERS, INSTALL, register };
+module.exports = { createAudio, decodeInWorker, utf8, findExecutable, findTool, findMicrophone, recordArgs, listenArgs, parseDshowAudio, LEVEL_RATE, MIC_HINT, lastLine, sentence, PLAYERS, INSTALL, register };

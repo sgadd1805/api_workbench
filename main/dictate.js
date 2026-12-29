@@ -1,18 +1,20 @@
 'use strict';
 // Speaking to the Claude chat (renderer/app/actions/voice.js): what is said is kept in memory, written down by the Whisper on this computer
 // (whisper.js, hear) and forgotten. Neither the sound nor its text is written to the disk here, nor sent anywhere else.
+// A message sent as sound (audiomodem.js: Play Text as Sound) is decoded instead; that takes no Whisper.
 // In the desktop app the page has the microphone and hands over the sound. Where a page can't have it (the VS Code extension), ffmpeg or
 // sox listens instead, and its sound comes in on a pipe.
 const { spawn: nodeSpawn } = require('child_process');
 const { levelReader } = require('./soundlevel');
-const { findMicrophone, listenArgs, lastLine, sentence, LEVEL_RATE, MIC_HINT } = require('./audio');
+const { decodeInWorker, utf8, findMicrophone, listenArgs, lastLine, sentence, LEVEL_RATE, MIC_HINT } = require('./audio');
+const { wavHeader } = require('./whisper');
 const { heard, levelsOf, QUIET } = require('./transcript');
 
 const STOP_GRACE_MS = 3000;
 const MOST = LEVEL_RATE * 2 * 60 * 10; // bytes: ten minutes, when the page stops listening too
 
-// options: { whisper: { hear }, onLevel(0 … 1), onLost(error): listening ended by itself } and, for tests, { spawn, platform, find (findMicrophone) }
-function createDictation({ whisper, onLevel = () => {}, onLost = () => {}, spawn = nodeSpawn, platform = process.platform, find = findMicrophone }) {
+// options: { whisper: { hear }, onLevel(0 … 1), onLost(error): listening ended by itself } and, for tests, { spawn, platform, find (findMicrophone), decode (decodeInWorker) }
+function createDictation({ whisper, onLevel = () => {}, onLost = () => {}, spawn = nodeSpawn, platform = process.platform, find = findMicrophone, decode = decodeInWorker }) {
   let job = null; // { stop: AbortController, child, tool, chunks, bytes, ended: Promise, ending }
 
   async function start({ device = '' } = {}) {
@@ -51,21 +53,36 @@ function createDictation({ whisper, onLevel = () => {}, onLost = () => {}, spawn
     const all = Buffer.concat(j.chunks); j.chunks = []; return all.subarray(0, all.length - (all.length % 2));
   }
 
-  // Ends listening. pcm: the sound when the page listened (Int16Array). → { text }, '' when nobody spoke
-  async function hear({ settings, pcm = null }) {
+  // An encoded message in the sound → its text, or null when there is none. Throws for one that didn't arrive whole.
+  async function messageIn(j, sound, baud) {
+    j.decoding = decode(Buffer.concat([wavHeader(sound.length), sound]), baud);
+    const r = await j.decoding.promise; if (!r) throw new Error('Stopped');
+    if (r.ok) { const text = utf8(Buffer.from(r.data)); if (text === null) throw new Error('The encoded message holds data, not text. Record it on the Audio page to save it.'); return text; }
+    if (r.baud) throw new Error(`An encoded message was heard, but not all of it. ${sentence(r.error)} Play it again, slower or louder.`); // a speed is only known once a packet was read
+    return null;
+  }
+
+  // Ends listening. settings: the Whisper to use, null without one. baud: the speed of encoded messages to try first. When the page listened:
+  // pcm, the sound (Int16Array), and raw, the same without the clean-up for speech, which takes tones for noise.
+  // → { text, encoded }, '' when nothing was said
+  async function hear({ settings = null, baud = 100, pcm = null, raw = null }) {
     if (pcm && job) throw new Error('Already listening');
     const j = job ||= pcm ? { stop: new AbortController() } : null; if (!j || j.ending) throw new Error('Not listening');
     j.ending = true;
     try {
       const sound = pcm ? Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength) : await soundOf(j);
       if (j.stop.signal.aborted) throw new Error('Stopped');
-      const levels = levelsOf(new Int16Array(new Uint8Array(sound).buffer)); if (!levels.some((x) => x > QUIET)) return { text: '' };
+      const levels = levelsOf(new Int16Array(new Uint8Array(sound).buffer)), tones = raw ? Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength) : sound;
+      if (tones.length && (!raw ? levels : levelsOf(raw)).some((x) => x > QUIET)) { const text = await messageIn(j, tones, baud); if (text !== null) return { text, encoded: true }; }
+      if (j.stop.signal.aborted) throw new Error('Stopped');
+      if (!settings) return { text: '' };
+      if (!levels.some((x) => x > QUIET)) return { text: '' };
       const segments = await whisper.hear(settings, sound, { signal: j.stop.signal });
       return { text: segments.filter((s) => heard(levels, s)).map((s) => s.text).join(' ').trim() };
     } finally { if (job === j) job = null; }
   }
 
-  function cancel() { const j = job; if (!j) return; job = null; j.stop.abort(); j.ending = true; j.chunks = []; j.child?.kill('SIGKILL'); }
+  function cancel() { const j = job; if (!j) return; job = null; j.stop.abort(); j.decoding?.cancel(); j.ending = true; j.chunks = []; j.child?.kill('SIGKILL'); }
   return { start, hear, cancel, busy: () => !!job };
 }
 

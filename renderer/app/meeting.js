@@ -10,9 +10,9 @@ async function call(name, args) { const r = await api().meeting(name, args); if 
 
 const MIC_ERRORS = { NotFoundError: 'No microphone was found.', NotAllowedError: 'The system doesn\'t let this app use the microphone.', NotReadableError: 'The microphone is in use by something that doesn\'t share it.' };
 
-// The chosen microphone, once main/meetings.js has let the page have it ('arm')
-export function openMicrophone(micId = '') {
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(micId && { deviceId: { exact: micId } }) };
+// The chosen microphone, once main/meetings.js has let the page have it ('arm'). raw: without the clean-up for speech
+export function openMicrophone(micId = '', { raw = false } = {}) {
+  const audio = { echoCancellation: !raw, noiseSuppression: !raw, autoGainControl: !raw, ...(micId && { deviceId: { exact: micId } }) };
   return navigator.mediaDevices.getUserMedia({ audio }).catch((err) => {
     if (err.name === 'OverconstrainedError') throw new Error('The chosen microphone isn\'t connected. Choose another.');
     throw new Error(MIC_ERRORS[err.name] || `The microphone could not be used: ${err.message}`);

@@ -127,8 +127,8 @@ test('speaking: Whisper is chosen first, then what was said is added to the mess
   const calls = []; let text = 'why is it slow'; { api.dictateStart = async () => { calls.push('start'); return { ok: true }; }; api.dictateHear = async (a) => { calls.push(a); return text === null ? { ok: false, error: 'no model' } : { ok: true, text }; }; api.dictateCancel = async () => { calls.push('cancel'); return { ok: true }; }; }
   const { voiceActions, joined } = await import('../renderer/app/actions/voice.js'), { voice } = await import('../renderer/app/chats.js'), { claudePageHtml, footHtml } = await import('../renderer/app/views/chat.js');
   await chatActions['chat-new']({}); const s = allSpots().find((x) => x.kind === 'page'), chat = s.talk.chat.id; s.draft = 'Tell me:';
-  assert.match(footHtml(s, 'page'), /data-action="voice-start"[^>]*title="Speak instead of typing"/);
-  await voiceActions['voice-start']({ chat }); assert.deepEqual(calls, []); assert.match(claudePageHtml(), /Speak instead of typing[\s\S]*id="whisper-setup" open[\s\S]*data-action="whisper-test" data-memory="1"/);
+  assert.match(footHtml(s, 'page'), /data-action="voice-start"[^>]*title="Speak instead of typing, or/);
+  voiceActions['voice-start']({ chat }, { x: 1, y: 1 }); assert.deepEqual(calls, []); assert.deepEqual(S.menu.items.map((x) => x.label), ['Set up Whisper, to speak…', 'Listen for an encoded message']); await S.menu.items[0].run(); assert.match(claudePageHtml(), /Speak instead of typing[\s\S]*id="whisper-setup" open[\s\S]*data-action="whisper-test" data-memory="1"/);
   DB.settings.audio.whisper = { kind: 'server', url: '127.0.0.1:8080' };
   await voiceActions['voice-start']({ chat }); assert.equal(voice.state, 'listening'); assert.match(footHtml(s, 'page'), /aria-label="Listening"[\s\S]*voice-cancel[\s\S]*voice-done[\s\S]*data-action="voice-start"[^>]*disabled/);
   await voiceActions['voice-done'](); assert.equal(calls[1].settings.url, '127.0.0.1:8080'); assert.equal(calls[1].pcm, undefined);
