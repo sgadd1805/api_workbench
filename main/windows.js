@@ -1,7 +1,7 @@
 'use strict';
 // Window lifecycle. The main and Tools windows load bundled pages with the preload (electronAPI);
 // the login window (main/login.js) loads arbitrary sites without it.
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, dialog, shell } = require('electron');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -16,7 +16,7 @@ const alive = (w) => (w && !w.isDestroyed() ? w : null);
 function lockDown(win) {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) shell.openExternal(url);
+    if (/^https?:/i.test(url) && !require('./vscode').isEditorUrl(url)) shell.openExternal(url); // the editor's address is this app's alone
     return { action: 'deny' };
   });
 }
@@ -35,15 +35,22 @@ function appWindow(file, options) {
 let inTerminal = false;
 const typingInTerminal = (on) => { inTerminal = on; };
 
+// Whether the VS Code page has the keyboard (main/vscode.js): Ctrl+W closes a file there.
+const inEditor = (win) => { try { const f = win.webContents.focusedFrame; return !!f && f !== win.webContents.mainFrame && [f, f.parent, f.parent?.parent].some((x) => x && require('./vscode').isEditorUrl(x.url)); } catch { return false; } };
+
 function openMainWindow() {
   windows.main = appWindow('index.html', { width: 1320, height: 880 });
   // ⌘W / Ctrl+W closes the active request tab rather than the window; the page closes the
   // window itself when no tabs are open. preventDefault here also stops the menu accelerator.
   windows.main.webContents.on('before-input-event', (e, input) => {
-    if (input.type === 'keyDown' && (input.meta || input.control) && !input.shift && !input.alt && input.key.toLowerCase() === 'w' && (input.meta || !inTerminal)) {
+    if (input.type === 'keyDown' && (input.meta || input.control) && !input.shift && !input.alt && input.key.toLowerCase() === 'w' && (input.meta || !inTerminal) && !inEditor(windows.main)) {
       e.preventDefault();
       windows.main.webContents.send('shortcut', 'close-tab');
     }
+  });
+  // Only the VS Code page objects to closing, while text there isn't saved or set aside yet.
+  windows.main.webContents.on('will-prevent-unload', (e) => {
+    if (dialog.showMessageBoxSync(windows.main, { type: 'warning', message: 'The VS Code page has changes that aren\'t saved.', detail: 'Closing now loses them.', buttons: ['Keep open', 'Close anyway'], defaultId: 0, cancelId: 0 }) === 1) e.preventDefault();
   });
   // The main window is the app: closing it takes the (possibly hidden) login, tools and notes windows with it.
   windows.main.on('closed', () => {

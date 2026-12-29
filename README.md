@@ -709,6 +709,17 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - Changes made outside the app show up within a few seconds.
 - **Git panel:** the current branch, switching and creating branches, and a request's history (the
   files that define the endpoint and the commits that changed them).
+- **VS Code page** (Code in the left bar): a full VS Code editor on a page of its own, for using VS Code plugins. Off until you turn it on.
+  - The editor is [VSCodium](https://github.com/VSCodium/vscodium), VS Code without Microsoft's additions. Turning it on downloads it
+    from GitHub (about 100 MB) and checks it against the checksum in the app. It runs on Windows, macOS and Linux.
+  - Plugins come from the [Open VSX](https://open-vsx.org) store (**Plugins… → From the Open VSX store**) or from a `.vsix` file.
+    Microsoft allows its own store only in its own products, so some plugins aren't there, such as Pylance and GitHub Copilot.
+  - **A plugin is a program that runs as you.** It can use the network and read your files, including this app's data. VS Code asks
+    before it installs the first plugin of a publisher, and before it lets plugins loose on a folder ("Do you trust the authors?").
+  - The editor sends no telemetry, looks for no updates, and contacts the store only when you look for plugins. Plugins can go online by themselves.
+  - It opens the project's code folder, or the last folder without a project; **Open folder…** opens another. **Open in VS Code** in a file's
+    menu opens that file there. The app's light or dark theme is used until you choose one in VS Code.
+  - It stops when you close its tab or press **Stop**. Settings → VS Code page → **Remove…** deletes the editor, its plugins and their data.
 - **Project commands** (the terminal icon): the shell commands, SQL queries and HTTP endpoints a project keeps in `.vscode/commands.json`,
   `sql-commands.json` and `endpoints.json`, anywhere below its folder, as cards grouped by category, with a search. Projects get a
   heading when there is more than one.
@@ -994,6 +1005,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
+| `vscode/` | The VS Code page: its editor, plugins and their data. Only there once you turn it on; removed from Settings. |
 | `mcp.json` | While the MCP server is on: its address and token, for `bin/api-workbench-mcp.js` (readable by your user only). |
 
 **Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
@@ -1048,6 +1060,7 @@ main/
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
   terminal.js           The terminal's shells (node-pty); running one command line in a shell
+  vscode.js             The VS Code page: downloads, checks and runs the editor; only this app's window can reach it. vscode-link/ is the plugin in it that opens files
   projectcommands.js    Finds .vscode command files and Spring services below a folder
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files

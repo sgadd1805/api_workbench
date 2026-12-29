@@ -5,7 +5,7 @@
   <title>API Workbench</title>
   <!-- The packages of the file editor (renderer/app/codeeditor.js) and the terminal (xterm.js), as they are in node_modules. test/importmap.test.mjs checks this list, and its hash in the policy below. -->
   <!-- 'unsafe-eval': assertions are user JS expressions (renderer/app/assertions.js). Inline style attributes are used throughout. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-za4ifIyJFSgW+iW3VHaoz/pAdv5OQELWSE1a2tKBRME='; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-za4ifIyJFSgW+iW3VHaoz/pAdv5OQELWSE1a2tKBRME='; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; frame-src 'self' http://*.localhost:*" />
   <script type="importmap">
 {
 "imports":{
@@ -178,6 +178,8 @@
     </div>
     <div id="status-bar" class="status-bar"></div>
   </div>
+  <!-- The VS Code page's frame (renderer/app/actions/vscode.js), laid over its tab: moved in the document it would load again -->
+  <div id="vscode-layer" hidden></div>
   <div id="modal-root"></div>
   <div id="search-root"></div>
   <div id="menu-root"></div>

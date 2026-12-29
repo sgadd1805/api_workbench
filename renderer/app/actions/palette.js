@@ -17,6 +17,7 @@ import { gitPage } from '../gitpage.js';
 import { branchLabel } from '../copies.js';
 import { newWorktree, switchCopy } from './copies.js';
 import { varHistory } from '../varlog.js';
+import { hasEditor } from '../views/vscode.js';
 import { varChangesHtml } from '../views/envs.js';
 
 const onOff = (v) => (v ? 'on' : 'off');
@@ -120,6 +121,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
   page('Rally: stories, defects and tasks', act('open-rally'), 'ticket iteration sprint backlog user story agile');
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
+  if (hasEditor()) page('VS Code: a full editor with its plugins', act('open-vscode'), 'extensions vsix open vsx codium marketplace ide');
   page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed storage space drives slow kill');
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
