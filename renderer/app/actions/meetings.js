@@ -3,6 +3,7 @@ import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB } from '../store.js';
 import { record, pause, stop, elapsed } from '../meeting.js';
+import { addToWave, clearWave } from '../wave.js';
 import { renderActivityBar } from '../views/activity.js';
 import { renderStatusBar } from '../views/layout.js';
 import { renderMeetings, clock, titleOf, noSound, player, TRACK } from '../views/meetings.js';
@@ -28,13 +29,17 @@ export function initMeetings() {
 }
 
 // ---- recording
-let timer = null, peak = { me: 0, others: 0 };
+let timer = null, peak = { me: 0, others: 0 }, half = null;
+// The levels come every 40 ms; a bar of the wave is two of them.
+function heard(l) {
+  for (const k of ['me', 'others']) { peak[k] = Math.max(peak[k], l[k]); if (half) addToWave(k, Math.max(half[k], l[k])); }
+  half = half ? null : l;
+}
 function tick() {
   const now = M.now; if (!now) return;
   const t = clock(elapsed());
   for (const id of ['meet-time', 'meet-status-time']) { const el = $(id); if (el) el.textContent = t; }
   for (const k of ['me', 'others']) {
-    const el = $(`meet-level-${k}`); if (el) el.style.width = `${now.paused ? 0 : Math.round(Math.min(1, Math.sqrt(peak[k])) * 100)}%`;
     if (peak[k] > 0.002 && !now.heard[k]) { now.heard[k] = true; const h = $(`meet-heard-${k}`); if (h) h.textContent = ''; }
     peak[k] = 0;
   }
@@ -42,10 +47,11 @@ function tick() {
 async function begin() {
   if (M.now || M.starting) return;
   M.starting = true; renderMeetings();
+  half = null; clearWave('me'); clearWave('others');
   const lost = {}, mic = set().meetMic !== false, computer = set().meetComputer !== false;
   try {
     const r = await record({ mic, micId: set().micId || '', computer }, {
-      level: (l) => { peak.me = Math.max(peak.me, l.me); peak.others = Math.max(peak.others, l.others); },
+      level: heard,
       lost: (track, at) => {
         lost[track] = at === 'start' ? 'Not recorded' : 'Stopped: the device went away';
         notify(at === 'start' ? `Only your microphone is being recorded. ${noSound(M.platform)}` : `${TRACK[track]} stopped during the recording. The rest goes on.`, 'error', 20000);

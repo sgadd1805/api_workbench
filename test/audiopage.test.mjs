@@ -7,6 +7,7 @@ const noop = () => {};
 globalThis.window = { electronAPI: new Proxy({ storageSet: noop }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }) };
 globalThis.navigator ||= { platform: 'MacIntel' };
 const { DB, S, normalizeDB } = await import('../renderer/app/store.js');
+const { bars } = await import('../renderer/app/wave.js');
 const { audioPageHtml, audioStatusItem, clock } = await import('../renderer/app/views/audio.js');
 
 Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } });
@@ -99,4 +100,23 @@ test('playing, saving and decoding show their progress; decode results: text wit
 
 test('clock: minutes and seconds', () => {
   assert.deepEqual([clock(0), clock(9.6), clock(65), clock(-3)], ['0:00', '0:10', '1:05', '0:00']);
+});
+
+test('a wave of the sound while recording, for the file and for each track of a meeting', () => {
+  reset();
+  assert.doesNotMatch(audioPageHtml(), /<sound-wave/);
+  S.audio.recording = { file: '/tmp/a.wav', started: Date.now(), stopping: false, wave: true };
+  assert.match(audioPageHtml(), /<sound-wave name="file" role="img" aria-label="Sound wave: the microphone">/);
+  S.audio.recording = null;
+  S.meetings.now = { tracks: ['mix', 'me', 'others'], paused: false, stopping: false, heard: {}, lost: {} };
+  const html = audioPageHtml();
+  S.meetings.now = null;
+  assert.match(html, /<sound-wave name="me"[^>]*My microphone/);
+  assert.match(html, /<sound-wave name="others"/);
+});
+
+test('the wave: the newest level at the right, louder is taller, silence is a line, and no more than fits', () => {
+  assert.deepEqual(bars([0, 0.25, 1], 11, 40), [{ x: 8, y: 0, height: 40 }, { x: 4, y: 10, height: 20 }, { x: 0, y: 19.5, height: 1 }]);
+  assert.equal(bars(Array(500).fill(0.5), 100, 40).length, 25);
+  assert.deepEqual(bars([], 100, 40), []);
 });

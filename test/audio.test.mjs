@@ -38,6 +38,7 @@ function fakeSpawn() {
   const spawn = (file, args, options) => {
     const child = new EventEmitter();
     child.stderr = new EventEmitter();
+    child.stdout = new EventEmitter();
     child.stdin = Object.assign(new EventEmitter(), { written: [], end(d) { this.written.push(d); } });
     child.killed = [];
     child.kill = (sig) => { child.killed.push(sig || 'SIGTERM'); };
@@ -66,11 +67,11 @@ function setup({ platform = 'darwin', tool = { name: 'ffmpeg', file: '/opt/homeb
   const dir = tmp();
   el.answers.save = path.join(dir, 'take.wav');
   const { spawn, spawned } = fakeSpawn();
-  const ended = [];
+  const ended = [], levels = [];
   const audio = createAudio({ dialog: el.dialog, shell: el.shell, spawn, execFile, platform, env: { PATH: '/usr/bin' },
-    findTool: () => tool, findExecutable: (name) => (players.includes(name) ? `/bin/${name}` : null), onEnded: (r) => ended.push(r) });
+    findTool: () => tool, findExecutable: (name) => (players.includes(name) ? `/bin/${name}` : null), onEnded: (r) => ended.push(r), onLevel: (l) => levels.push(l) });
   running.push({ audio, spawned });
-  return { ...el, dir, spawned, audio, ended };
+  return { ...el, dir, spawned, audio, ended, levels };
 }
 
 // ---- finding the tool and its command line
@@ -102,13 +103,14 @@ test('findTool prefers ffmpeg, falls back to rec, and never uses rec on Windows'
 test('recordArgs: the default microphone, or the one set, on each platform', () => {
   const ff = (platform, device) => recordArgs({ tool: 'ffmpeg', platform, device, out: 'o.wav' }).args;
   assert.deepEqual(ff('darwin'), ['-hide_banner', '-loglevel', 'error', '-nostats', '-y', '-f', 'avfoundation', '-i', ':default',
+    '-ac', '1', '-ar', '16000', '-f', 's16le', '-flush_packets', '1', 'pipe:1', // the wave's
     '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', 'o.wav'], 'mono 48 kHz 16-bit: what Decode reads');
-  assert.deepEqual(recordArgs({ tool: 'ffmpeg', platform: 'darwin', out: 'o.m4a' }).args.slice(9), ['-ac', '1', '-ar', '48000', 'o.m4a']);
+  assert.deepEqual(recordArgs({ tool: 'ffmpeg', platform: 'darwin', out: 'o.m4a' }).args.slice(18), ['-ac', '1', '-ar', '48000', 'o.m4a']);
   assert.deepEqual(ff('darwin', 'MacBook Air Microphone').slice(5, 9), ['-f', 'avfoundation', '-i', ':MacBook Air Microphone']);
   assert.deepEqual(ff('linux').slice(5, 9), ['-f', 'pulse', '-i', 'default']);
   assert.deepEqual(ff('win32', 'Microphone (USB)').slice(5, 9), ['-f', 'dshow', '-i', 'audio=Microphone (USB)']);
   const rec = recordArgs({ tool: 'rec', platform: 'linux', device: 'hw:1', out: 'o.wav', env: { PATH: '/bin' } });
-  assert.deepEqual(rec, { args: ['-q', '-c', '1', '-r', '48000', '-b', '16', 'o.wav'], env: { PATH: '/bin', AUDIODEV: 'hw:1' } });
+  assert.deepEqual(rec, { args: ['-q', '-c', '1', '-r', '48000', '-b', '16', 'o.wav'], env: { PULSE_LATENCY_MSEC: '80', PATH: '/bin', AUDIODEV: 'hw:1' } });
 });
 
 test('parseDshowAudio reads the microphones from both of ffmpeg\'s listing formats', () => {
@@ -130,7 +132,7 @@ test('a recording: ffmpeg into the chosen file, stopped with q, then saved and r
   const child = spawned[0];
   assert.equal(child.file, '/opt/homebrew/bin/ffmpeg');
   assert.equal(child.out, path.join(dir, 'take.wav'));
-  assert.deepEqual(child.options.stdio, ['pipe', 'ignore', 'pipe']);
+  assert.deepEqual(child.options.stdio, ['pipe', 'pipe', 'pipe']);
   assert.equal(audio.status().recording.file, path.join(dir, 'take.wav'));
 
   assert.deepEqual(await audio.startRecording({}), { ok: false, error: 'Already recording' });
@@ -189,6 +191,28 @@ test('the microphone set is used', async () => {
   const { spawned, audio } = setup();
   await audio.startRecording({ device: '  1 ' });
   assert.ok(spawned[0].args.includes(':1'));
+});
+
+test('while it records, how loud it is: from ffmpeg\'s stdout, and from the WAV that sox is writing', async () => {
+  const samples = (n, v) => { const b = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) b.writeInt16LE(i % 2 ? -v : v, i * 2); return b; };
+  const ff = setup();
+  assert.equal((await ff.audio.startRecording({})).wave, true);
+  const sound = Buffer.concat([samples(1280, 16384), samples(1280, 0), samples(1280, 32767), samples(100, 5)]); // 80 ms each at 16 kHz
+  for (let at = 0; at < sound.length; at += 333) ff.spawned[0].stdout.emit('data', sound.subarray(at, at + 333)); // pieces that cut samples in two
+  assert.deepEqual(ff.levels.map((l) => l.toFixed(2)), ['0.50', '0.00', '1.00']);
+  ff.audio.stopRecording();
+  ff.spawned[0].stdout.emit('data', sound);
+  assert.equal(ff.levels.length, 3, 'nothing after Stop');
+
+  const sox = setup({ platform: 'linux', tool: { name: 'rec', file: '/usr/bin/rec' } });
+  await sox.audio.startRecording({});
+  const { out } = sox.spawned[0];
+  fs.writeFileSync(out, Buffer.alloc(44, 255)); // the header isn't sound
+  fs.appendFileSync(out, samples(3840, 8192)); // 80 ms at 48 kHz
+  await until(() => sox.levels.length === 1);
+  fs.appendFileSync(out, samples(3840, 16384));
+  await until(() => sox.levels.length === 2);
+  assert.deepEqual(sox.levels, [0.25, 0.5]);
 });
 
 test('sox\'s rec is stopped with SIGINT, and killed if it doesn\'t finish', async (t) => {
