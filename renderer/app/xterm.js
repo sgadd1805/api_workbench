@@ -12,7 +12,7 @@ const LIGHT = { black: '#24292f', red: '#b42318', green: '#1a7f37', yellow: '#8a
 export function themeNow() {
   const style = getComputedStyle(document.documentElement), get = (name) => style.getPropertyValue(name).trim(), background = get('--term-bg');
   const light = parseInt(background.slice(1, 3), 16) > 128;
-  return { ...(light ? LIGHT : DARK), background, foreground: get('--text'), cursor: get('--accent'), cursorAccent: background, selectionBackground: light ? '#add6ff' : '#264f78' };
+  return { ...(light ? LIGHT : DARK), background, foreground: get('--text'), cursor: get('--accent'), cursorAccent: background, selectionBackground: light ? '#add6ff' : '#46618c' };
 }
 
 // A path in the output, with a line if it says one: src/Order.java:42 or C:\work\a.txt

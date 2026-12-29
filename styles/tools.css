@@ -2,7 +2,7 @@
 body { overflow: hidden; }
 #shell { display: flex; height: 100%; }
 #side { width: 190px; border-right: 1px solid var(--border); background: var(--sidebar-bg); display: flex; flex-direction: column; flex-shrink: 0; }
-#side h4 { padding: 10px 12px; font-size: 12px; text-transform: uppercase; color: var(--text-muted); letter-spacing: .5px; }
+#side h4 { padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
 #history-list { flex: 1; overflow-y: auto; }
 .hist-item { padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--border); }
 .hist-item:hover { background: var(--hover-bg); }
