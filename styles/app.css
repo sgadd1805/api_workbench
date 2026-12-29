@@ -596,7 +596,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 /* Dashboard (renderer/app/views/dashboard.js) */
 .ds-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; } .ds-head h2 { font-size: 15px; margin: 0; }
 .ds-panels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
-.ds-panel { grid-column: span var(--w); display: flex; flex-direction: column; min-width: 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 6px; }
+.ds-panel { grid-column: span var(--w); display: flex; flex-direction: column; min-width: 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-md); }
 .ds-panel[draggable="true"] { cursor: grab; } .ds-panel.drop { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .ds-panel > header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 12px; } .ds-panel > header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-panel > header .hint { white-space: nowrap; } .ds-panel > header select { width: auto; padding: 2px 6px; font-size: 12px; }
 .ds-body { flex: 1; min-width: 0; padding: 0 12px 10px; }
@@ -606,7 +606,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .ds-scroll { max-height: 260px; overflow: auto; } .ds-scroll td { white-space: nowrap; } .ds-scroll th { position: sticky; top: 0; background: var(--panel-bg); }
 .ds-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .ds-name:hover { color: var(--accent); }
 .ds-switch { position: relative; width: 28px; height: 16px; border: 0; border-radius: 8px; background: var(--text-muted); cursor: pointer; vertical-align: middle; } .ds-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; transition: left .1s; }
-.ds-switch[aria-checked="true"] { background: var(--accent); } .ds-switch[aria-checked="true"]::after { left: 14px; }
+.ds-switch[aria-checked="true"] { background: var(--accent-fill); } .ds-switch[aria-checked="true"]::after { left: 14px; }
 .ds-ok { color: var(--success); } .ds-bad { color: var(--error); } .ds-going { color: var(--accent); } :is(.ds-ok, .ds-bad, .ds-going) svg { vertical-align: -1px; }
 .ds-pipe { display: flex; align-items: center; gap: 10px; padding: 6px 0; white-space: nowrap; } .ds-pipe + .ds-pipe { border-top: 1px solid var(--border); } .ds-pipe .ds-name { overflow: hidden; text-overflow: ellipsis; min-width: 40px; }
 .ds-strip { display: inline-flex; align-items: flex-end; gap: 2px; flex: none; } .ds-strip i { width: 6px; height: 7px; border-radius: 1px; background: var(--text-muted); } .ds-strip .passed { height: 14px; background: var(--success); } .ds-strip .failed { height: 14px; background: var(--error); } .ds-strip .none { height: 3px; opacity: .4; }
