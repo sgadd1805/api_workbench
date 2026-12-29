@@ -18,7 +18,9 @@ function listShells() {
   if (WIN) {
     const shells = [{ id: 'cmd', label: 'Command Prompt (cmd)' }, { id: 'powershell', label: 'Windows PowerShell' }];
     if (onPath('pwsh.exe')) shells.push({ id: 'pwsh', label: 'PowerShell 7 (pwsh)' });
-    const gitBash = ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'].find(exists);
+    // For everyone, for one user (no administrator needed), or wherever the git on PATH is (…\\Git\\cmd\\git.exe)
+    const besideGit = (process.env.PATH || '').split(path.delimiter).filter((d) => exists(path.join(d, 'git.exe'))).map((d) => path.join(d, '..', 'bin', 'bash.exe'));
+    const gitBash = ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe', path.join(process.env.LOCALAPPDATA || 'C:\\', 'Programs', 'Git', 'bin', 'bash.exe'), ...besideGit].find(exists);
     if (gitBash) shells.push({ id: 'gitbash', label: 'Git Bash', path: gitBash });
     return shells;
   }

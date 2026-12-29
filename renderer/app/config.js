@@ -2,11 +2,12 @@
 // code repo and applied by the app, so nobody edits the app's own data files. The format is documented
 // in docs/CONFIGURING.md and docs/api-client.schema.json.
 // Applying merges: things are matched by name (environments, folders, requests within a folder,
-// features, tasks, log sources, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
+// features, tasks, log sources, pipelines, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
+import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
@@ -209,6 +210,50 @@ function applyDatabases(p, cfg, base, count, warnings) {
   }
 }
 
+// A pipeline's steps in the file ↔ in the app. Per kind: [the file's key, the step's, what it names by name: a list of the project]
+const inLogs = (p) => [...p.tasks, ...p.logSources];
+const STEP_FIELDS = {
+  script: [['file'], ['args'], ['cwd'], ['shell']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
+  db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
+  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
+};
+const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
+const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, own = key, list]) => ({ key, own, list }));
+const plainStep = (type) => newStep(type, { id: '' });
+// As written in a file, in stepOut's form, so an unchanged one compares equal.
+function normalStep(c) {
+  const type = Object.hasOwn(STEP_KINDS, c.type) ? c.type : 'script', plain = plainStep(type);
+  return { type, ...Object.fromEntries(stepFields(type).flatMap(({ key, own }) => {
+    if (c[key] === undefined) return [];
+    const v = key === 'patterns' ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
+    return v === plain[own] ? [] : [[key, v]];
+  })) };
+}
+function stepOut(p, s, steps) {
+  const at = steps.findIndex((x) => x.id === s.until);
+  return normalStep({ type: s.kind, ...Object.fromEntries(stepFields(s.kind).map(({ key, own, list }) => [key, list ? list(p).find((x) => x.id === s[own])?.name || '' : key === 'until' ? (at < 0 ? '' : at + 1) : s[own]])) });
+}
+// until: a later step, by its place in the list (from 1) or its name
+const untilStep = (steps, v) => (v === undefined || v === '' ? undefined : steps[Number(v) - 1] || steps.find((x) => x.name === v));
+function applyPipelines(p, cfg, base, count, warnings) {
+  for (const c of cfg.pipelines || []) {
+    if (!c.name) { warnings.push('A pipeline without a name was skipped'); continue; }
+    let pl = p.pipelines.find((x) => x.name === c.name);
+    if (!pl) { pl = newPipeline({ name: c.name }); p.pipelines.push(pl); count('pipelines'); }
+    if (!c.steps) continue;
+    const known = c.steps.filter((x) => { const ok = Object.hasOwn(STEP_KINDS, x.type); if (!ok) warnings.push(`Pipeline "${c.name}": unknown step type "${x.type}"`); return ok; });
+    pl.steps = known.map((x) => {
+      const from = normalStep(x), s = newStep(x.type);
+      for (const { key, own, list } of stepFields(x.type)) {
+        if (from[key] === undefined || key === 'until') continue;
+        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = from[key];
+      }
+      return s;
+    });
+    known.forEach((x, i) => { const s = pl.steps[i], u = untilStep(pl.steps, x.until); if (s.kind !== 'logs' || !x.until) return; if (u) s.until = u.id; else warnings.push(`Pipeline "${c.name}": no step "${x.until}" to watch until`); });
+  }
+}
+
 function applyFakes(p, cfg, base, count, warnings) {
   const f = p.fakes, specs = new Set([...p.specs.map((s) => s.source.location), ...(cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location))]);
   for (const c of cfg.fakeServices || []) {
@@ -392,6 +437,8 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (lc.ssh?.identityFile) s.ssh.identityFile = lc.ssh.identityFile; // ~ and absolute paths stay as written
   }
 
+  applyPipelines(p, cfg, base, count, warnings); // after all that its steps name
+
   for (const nc of cfg.notes || []) {
     if (!nc.title) { warnings.push('A note without a title was skipped'); continue; }
     const projectId = nc.global ? null : p.id;
@@ -494,6 +541,12 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     for (const [key, field] of Object.entries(LOG_TYPES)) {
       if (lc[key]) diff('Log source', lc.name, key, s?.[field], { ...s?.[field], ...Object.fromEntries(Object.entries(lc[key]).map(([k, v]) => [k, String(v)])) });
     }
+  }
+  // Its steps run scripts and commands.
+  for (const c of cfg.pipelines || []) {
+    if (!c.name || !c.steps) continue;
+    const pl = p?.pipelines.find((x) => x.name === c.name);
+    diff('Pipeline', c.name, 'steps', pl ? JSON.stringify(pl.steps.map((s) => stepOut(p, s, pl.steps)), null, 1) : '', JSON.stringify(c.steps.map(normalStep), null, 1));
   }
   const proxy = cfg.settings?.proxy;
   if (proxy) for (const k of ['insecureUpstream', 'decryptHttps']) flag('App settings', 'proxy', k, DB.settings.proxy?.[k], proxy[k]);
@@ -687,6 +740,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
     if (field) { const parts = Object.fromEntries(Object.entries(s[field] || {}).filter(([, v]) => v !== '' && v != null)); if (Object.keys(parts).length) out[s.type] = parts; }
     return out;
   });
+  if (p.pipelines.length) cfg.pipelines = p.pipelines.map((pl) => ({ name: pl.name, steps: pl.steps.map((s) => { const c = stepOut(p, s, pl.steps); return { ...c, ...(c.file && { file: rel(base, c.file) }) }; }) }));
   const notes = DB.notes.filter((n) => n.projectId === p.id && n.title);
   if (notes.length) cfg.notes = notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }) }));
   if (accounts.length) cfg.accounts = accounts.map((a) => ({ label: a.label, user: a.user, ...(a.env && { env: a.env }) }));

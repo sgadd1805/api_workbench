@@ -50,12 +50,14 @@ function kubectlBase(k8s) {
 }
 
 // → { exe, args, display } to follow the source's newest lines.
-function tailCommand(def, { lines = 200 } = {}) {
-  const n = int(lines, 0, 100000, 200);
+// fresh: nothing from before; a server says FOLLOWING once it is connected, just before the lines begin.
+const FOLLOWING = '[following]';
+function tailCommand(def, { lines = 200, fresh = false } = {}) {
+  const n = fresh ? 0 : int(lines, 0, 100000, 200);
   if (def.type === 'ssh') {
     const files = pathsOf(def.ssh?.paths);
     if (!files.length) throw new Error('Enter the log file path(s) on the server');
-    const remote = `tail -n ${n} -F ${files.map(remotePath).join(' ')}`;
+    const remote = `${fresh ? `echo '${FOLLOWING}'; ` : ''}tail -n ${n} -F ${files.map(remotePath).join(' ')}`;
     return { exe: 'ssh', args: [...sshArgs(def.ssh), remote], display: `ssh ${def.ssh.host} ${remote}` };
   }
   if (def.type === 'kubernetes') {

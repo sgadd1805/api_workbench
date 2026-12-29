@@ -83,6 +83,7 @@ const quoteIdent = (s) => `"${String(s).replace(/"/g, '""')}"`;
 const plain = (err) => {
   if (err?.code === 'ENOTFOUND') return `Host not found: ${err.hostname}`;
   if (err?.code === 'ECONNREFUSED') return 'Connection refused: nothing answers on that host and port';
+  if (/client password must be/.test(err?.message)) return 'The database asks for a password, and this connection has none';
   const parts = [err?.message || err?.errors?.[0]?.message || String(err?.code || err)];
   if (err?.detail) parts.push(err.detail);
   if (err?.hint) parts.push(`Hint: ${err.hint}`);
@@ -161,8 +162,11 @@ async function withDatabase(c, work, { id = null } = {}) {
       ssl: tls === 'off' ? false : tlsOptions({ caFile: c.caFile, insecure: tls === 'no-verify' }),
       connectionTimeoutMillis: LIMITS.connectMs, application_name: 'api-workbench (read-only)',
     });
-    client.on('error', () => {}); // a dropped connection also fails the query under way
-    await client.connect();
+    // A dropped connection also fails the query under way. But connect() itself never ends when a password is asked for and there is none.
+    let failed = () => {};
+    client.on('error', (err) => failed(err));
+    await Promise.race([client.connect(), new Promise((_resolve, reject) => { failed = reject; })]);
+    state.open = true;
     // One message, so the SET belongs to the transaction: the rollback undoes it, and a connection pooler can't pass it on
     // to someone else's session.
     await client.query('SET default_transaction_read_only = on; BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -202,7 +206,8 @@ async function withDatabase(c, work, { id = null } = {}) {
     throw new Error(state.canceled ? 'Canceled' : plain(err));
   } finally {
     if (id) running.delete(id);
-    if (client) {
+    if (client && !state.open) client.connection.stream.destroy(); // nothing can be asked of it any more
+    else if (client) {
       if (!state.canceled && !state.timedOut) await client.query('ROLLBACK').catch(() => {});
       await Promise.race([client.end().catch(() => {}), new Promise((r) => setTimeout(r, 2000).unref())]);
     }
