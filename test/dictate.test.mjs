@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const whisper = require('../main/whisper.js');
 const { createDictation } = require('../main/dictate.js');
 const { listenArgs } = require('../main/audio.js');
+const { encodeMessage, SR } = require('../main/audiomodem.js');
 const standIn = fileURLToPath(new URL('./fixtures/whisper-stand-in.py', import.meta.url));
 const noPython = process.platform === 'win32' || spawnSync('python3', ['-V']).error ? 'no python3' : false;
 const tone = (seconds, hz, loud = 8000) => Int16Array.from({ length: seconds * 16000 }, (_, i) => loud * Math.sin((2 * Math.PI * hz * i) / 16000 + 0.1));
@@ -85,4 +86,14 @@ test('listening: cancelled, cut off, or without a microphone', async () => {
   s = setup({ tool: 'rec' }); let started = s.d.start({}); await new Promise((r) => setImmediate(r)); s.child.stdout.write(Buffer.alloc(10)); await started; s.d.cancel(); assert.deepEqual(s.child.killed, ['SIGKILL']); await new Promise((r) => setImmediate(r)); assert.deepEqual(s.out.lost, []);
   s = setup(); started = s.d.start({}); await new Promise((r) => setImmediate(r)); s.child.stdout.write(Buffer.alloc(10)); await started; s.child.stderr.write('device was unplugged'); await new Promise((r) => setImmediate(r)); s.child.emit('close', 1, null); await new Promise((r) => setImmediate(r)); assert.deepEqual(s.out.lost, ['The microphone could not be used: device was unplugged.']); assert.equal(s.d.busy(), false);
   s = setup(); started = s.d.start({}); await new Promise((r) => setImmediate(r)); s.child.stderr.write('no such device'); await new Promise((r) => setImmediate(r)); s.child.emit('close', 1, null); await assert.rejects(started, /no such device/); assert.deepEqual(s.out.lost, []);
+});
+
+test('an encoded message is decoded, at any speed, with or without a Whisper', async () => {
+  const at16k = (text, baud) => { const x = encodeMessage(Buffer.from(text), { baud }), out = new Int16Array(Math.floor(x.length / 3) + 16000); for (let i = 0; i * 3 + 2 < x.length; i++) out[i + 8000] = ((x[i * 3] + x[i * 3 + 1] + x[i * 3 + 2]) / 3) * 12000; return out; };
+  assert.equal(SR, 48000); const { d, out } = setup(), said = 'Why does GET /orders time out? Grüße', pcm = at16k(said, 200);
+  assert.deepEqual(await d.hear({ pcm }), { text: said, encoded: true });
+  assert.deepEqual(await d.hear({ settings: {}, pcm: new Int16Array(16000), raw: pcm }), { text: said, encoded: true }, 'the clean-up for speech took the tones out'); assert.equal(out.heard.length, 0);
+  assert.deepEqual(await d.hear({ pcm: tone(1, 440) }), { text: '' });
+  const long = at16k(Array.from({ length: 40 }, (_, i) => i * 7919).join(' '), 400); await assert.rejects(d.hear({ settings: {}, pcm: long.subarray(0, long.length * 0.7) }), /encoded message was heard, but not all of it\. Missing packets/);
+  const stopping = d.hear({ pcm }); d.cancel(); await assert.rejects(stopping, /Stopped/); assert.equal(d.busy(), false);
 });

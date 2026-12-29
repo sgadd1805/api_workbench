@@ -327,6 +327,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   look at and send. Choose the Whisper under *Chat settings*; it is the same one the Audio page uses.
   - No file is saved: the sound is only in memory, goes from there to your Whisper on this computer, and is then forgotten. Claude gets only the text you send.
     One exception is yours to avoid: whisper.cpp's `whisper-server` makes a temporary file itself when it was started with `--convert`, which isn't needed here.
+  - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
+    button, play the message, press **Done**: the decoded text, verified by its SHA-256, goes into the message box. This takes no Whisper.
   - It stops listening when you leave the chat or cover it, and writes down what was said until then. **Cancel** forgets it.
 - **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
