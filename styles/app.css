@@ -1101,6 +1101,10 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .ft-row:hover { background: var(--hover-2); } .ft-row.active { background: var(--active-bg); }
 .ft-row:focus-visible { outline-offset: -2px; }
 .ft-row svg { flex-shrink: 0; color: var(--text-muted); }
+.rf-section { border-top: 1px solid var(--border); border-bottom: 0; } .side-files .rf-section.open { flex: 0 1 38%; }
+.rf-head { display: flex; align-items: center; padding-right: 8px; } .rf-list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 8px; }
+.rf-row { padding: 0 6px 0 12px; } .rf-row .item-name { flex: 0 1 auto; } .rf-dir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.rf-row .row-btn { opacity: 0; } .rf-row:hover .row-btn, .rf-row:focus-within .row-btn { opacity: 1; }
 .ft-chevron { display: inline-flex; width: 11px; flex-shrink: 0; }
 .ft-ignored { opacity: .55; }
 .ft-git-M .item-name, .ft-git-T .item-name, .ft-git-dir .item-name { color: var(--warning); } .ft-git-A .item-name { color: var(--success); } .ft-git-R .item-name, .ft-git-C .item-name { color: var(--accent); } .ft-git-D .item-name { color: var(--error); }

@@ -632,6 +632,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Files** (its icon in the left bar): the project's code folder as a tree, with the files git ignores greyed and changed
   ones marked. Right-click to create, rename or move, delete (to the trash), search in a folder, open a terminal there or
   see a file's Git history. The tree follows the worktree or clone the project is in.
+  - **Recent files,** below the tree: the last 50 files you had open, newest first, from any folder and also without a project.
+    Click one to open it again. The list is still there after a restart; *File → Open Recent* has the first 12.
   - **Files open as tabs** beside requests and pages, on either side, in an editor with colours for the usual languages,
     find and replace (Ctrl/⌘+F), folding, several carets, word completion and undo. One click opens a file in a tab the
     next one reuses; double-click or edit it to keep the tab. Images are shown too.
@@ -1098,6 +1100,7 @@ renderer/
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
+    recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
