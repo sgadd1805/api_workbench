@@ -65,10 +65,11 @@ test('only the app\'s own page reaches the editor', async (t) => {
   assert.deepEqual(JSON.parse(line), { file: '/x', line: 3 });
 });
 
-// A stand-in for the editor's download
+// A stand-in for the editor's download. Git's tar on Windows takes C: for a computer, so no whole paths.
+const pack = (name) => execFileSync('tar', ['-czf', name, '-C', 'made', '.'], { cwd: tmp });
 const made = path.join(tmp, 'made'); fs.mkdirSync(path.join(made, 'out'), { recursive: true }); fs.mkdirSync(path.join(made, 'extensions')); fs.writeFileSync(path.join(made, 'out', 'server-main.js'),
   'const h=require("http").createServer((q,r)=>r.end("x"));h.listen(0,"127.0.0.1",()=>console.log("Extension host agent listening on "+h.address().port))');
-execFileSync('tar', ['-czf', path.join(tmp, 'e.tgz'), '-C', made, '.']);
+pack('e.tgz');
 const bytes = fs.readFileSync(path.join(tmp, 'e.tgz')), good = { name: 'x', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 let n = 0;
 const editorWith = (more = {}) => { const dir = path.join(tmp, `d${n++}`), phases = []; return { dir, phases, editor: createEditor({ dir, build: good, fetch: async () => new Response(bytes), changed: (s) => { if (phases.at(-1) !== s.phase) phases.push(s.phase); }, ...more }) }; };
@@ -88,7 +89,7 @@ test('cancelling a download leaves nothing behind', async () => {
 });
 
 test('turned on, started, stopped and removed; its name and port stay the same', { skip: process.platform === 'win32' && 'the stand-in starts with a shell script' }, async () => {
-  fs.writeFileSync(path.join(made, 'node'), `#!/bin/sh\nexec "${process.execPath}" "$1"\n`, { mode: 0o755 }); execFileSync('tar', ['-czf', path.join(tmp, 'f.tgz'), '-C', made, '.']);
+  fs.writeFileSync(path.join(made, 'node'), `#!/bin/sh\nexec "${process.execPath}" "$1"\n`, { mode: 0o755 }); pack('f.tgz');
   const all = fs.readFileSync(path.join(tmp, 'f.tgz')), build = { ...good, bytes: all.length, sha256: createHash('sha256').update(all).digest('hex') };
   const { editor, dir, phases } = editorWith({ build, fetch: async () => new Response(all) });
   assert.equal(editor.state().phase, 'off'); assert.equal((await editor.install()).installed, VERSION);
