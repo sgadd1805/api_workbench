@@ -39,6 +39,8 @@ import { tokenActions } from './tokens.js';
 import { networkActions } from './envs.js';
 import { taskActions } from './tasks.js';
 import { pipelineActions } from './pipelines.js';
+import { dashboardActions } from './dashboard.js';
+import { scheduleActions } from './schedules.js';
 import { mavenActions } from './maven.js';
 import { runnerActions } from './runner.js';
 import { loadActions } from './load.js';
@@ -82,7 +84,7 @@ export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...pipelineActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
+  ...pipelineActions, ...dashboardActions, ...scheduleActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -116,6 +118,8 @@ export { onTabHistoryInput, onTabHistoryKey } from './tabhistory.js';
 export { openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput } from './filesearch.js';
 export { initRuns } from './runs.js';
 export { onTaskInput, onTaskChange, waitForTasks } from './tasks.js';
+export { initSchedules, scheduleStatusItem } from './schedules.js';
+export { initDashboard, followDashboard, wireDashboard } from './dashboard.js';
 export { onPipelineInput, onPipelineChange, initPipelines, wirePipelines } from './pipelines.js';
 export { onRunnerInput, onRunnerChange } from './runner.js';
 export { onLoadInput } from './load.js';

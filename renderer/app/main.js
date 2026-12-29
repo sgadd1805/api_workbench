@@ -7,7 +7,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace, rememberPlace, currentProject, currentPlace, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initDashboard, followDashboard, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { showFailures } from '../shared/failures.js';
 import { followGitlab } from './actions/gitlab.js';
@@ -65,8 +65,10 @@ initLogWindows();
 initLogWatch();
 initRuns();
 initPipelines();
+initDashboard();
 initOtel();
 registerStatusItem(indexStatusItem);
+registerStatusItem(scheduleStatusItem);
 checkConfig().then((offered) => offered || checkOpenFolders());
 registerStatusItem(() => {
   const p = currentPlace(); if (!p.tasks.length) return '';
@@ -85,7 +87,7 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followStories(); followAws(); followCloudwatch(); followMenu(); }); followFolder();
+onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followPerf(); followGitlab(); followRally(); followStories(); followAws(); followCloudwatch(); followMenu(); followDashboard(); }); followFolder();
 initMenu();
 initLocalHistory();
 initStories();
@@ -99,5 +101,6 @@ initUpdates(() => { renderStatusBar(); renderPage('settings'); });
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon
+initSchedules();
 initOutside(); syncDB(); // what was saved while this was starting
 if (await ensureProjectSpecs(currentProject())) renderAll();

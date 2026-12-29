@@ -42,7 +42,7 @@ function closeNow(keys) {
 }
 
 // A page's own action reads its data; a tab kept from the last start needs that once. (bindPages: actions/index.js.)
-const PAGE_ACTION = { envs: 'open-envs', accounts: 'open-test-accounts', specs: 'open-specs', tokens: 'open-tokens', tasks: 'open-tasks', runner: 'open-runner', load: 'open-load', fuzz: 'open-fuzz',
+const PAGE_ACTION = { dashboard: 'open-dashboard', envs: 'open-envs', accounts: 'open-test-accounts', specs: 'open-specs', tokens: 'open-tokens', tasks: 'open-tasks', runner: 'open-runner', load: 'open-load', fuzz: 'open-fuzz',
   audio: 'open-audio', database: 'open-database', timeline: 'open-timeline', fakes: 'open-fakes', aws: 'open-aws', cloudwatch: 'open-cloudwatch', claude: 'open-claude', compose: 'open-compose', git: 'open-git-page', branches: 'open-branches', stories: 'open-stories', versions: 'open-versions', space: 'open-space', performance: 'open-performance', gitlab: 'open-gitlab', rally: 'open-rally', proxy: 'open-proxy', actuator: 'open-actuator' };
 let actions = {};
 export const bindPages = (table) => { actions = table; };

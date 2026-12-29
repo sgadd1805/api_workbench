@@ -7,6 +7,7 @@ import { showing } from '../groups.js';
 import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
 import { connectionDef, preflightDef } from '../database.js';
 import { activeVars } from '../vars.js';
+import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
 import { runCollection } from '../runner.js';
 import { send, newSendId, cancelSend } from '../http.js';
@@ -17,7 +18,7 @@ import { openModal } from '../modal.js';
 import { renderPage } from '../views/index.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown } from '../views/pipelines.js';
-import { KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch } from '../pipelines.js';
+import { KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { setPage } from './core.js';
 import { signInForRun } from './tokens.js';
 
@@ -92,7 +93,7 @@ function executor(p, steps) {
       return { ok, lines: r.lines, message: ok ? (n ? `${tests(n.total)} passed` : '') : n?.failed ? `${n.failed} of ${tests(n.total)} failed` : exited(r.info) };
     },
     async requests(s, rec, signal) {
-      const list = s.folder ? folder(p, s.folder)?.requests || [] : allRequests(p), locs = list.map((r) => findReq(r.id)).filter(Boolean);
+      const list = s.folder ? folder(p, s.folder)?.requests || [] : allRequests(p), locs = list.map((r) => findReq(r.id)).filter(Boolean).map((loc) => ({ ...loc, p }));
       if (!locs.length) return { ok: false, message: 'There are no requests in it' };
       if (!(await signInForRun(locs))) return { ok: false, message: 'The sign-in for these requests didn\'t finish' };
       let sending = null; const halt = () => { if (sending) cancelSend(sending); };
@@ -232,35 +233,53 @@ let clock = 0; // the running step's seconds
 
 const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
 
-export async function runPipeline(p, pl, { from = 0 } = {}) {
-  const other = running(); if (other) return notify(`${other.run.name} is still running. One pipeline runs at a time.`, 'error', 7000);
+export const pipelineRunning = () => running()?.run || null;
+
+// envId: an environment to use instead of the active one. unattended: a schedule started it (actions/schedules.js), so it leaves what is on
+// screen alone and says nothing. → { state, message }
+export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false } = {}) {
+  const p = envId ? inEnv(project, envId) : project;
+  const refuse = (message) => { if (!unattended) notify(message, 'error', 8000); return { state: 'failed', message }; };
+  const show = () => { if (!unattended) return renderPage('tasks'); refreshChips(); if (S.tasks.id === pl.id && P().tab !== 'steps') renderPage('tasks'); };
+  const other = running(); if (other) return refuse(`${other.run.name} is still running. One pipeline runs at a time.`);
   const steps = structuredClone(pl.steps);
   const covers = (s, i) => i >= from || (isWatch(s) && (!s.until || steps.findIndex((x) => x.id === s.until) >= from));
   const wanted = steps.filter((s, i) => !s.off && covers(s, i));
-  if (!wanted.length) return notify('Add a step first', 'error');
+  if (!wanted.length) return refuse('Add a step first');
   for (const s of wanted) {
     const why = stepProblem(p, s, steps.filter((x) => !x.off || x.id === s.until)); if (!why) continue;
-    P().open.add(s.id); P().tab = 'steps'; renderPage('tasks');
-    return notify(`Step ${steps.indexOf(s) + 1}, ${stepName(p, s)}: ${why}`, 'error', 8000);
+    if (!unattended) { P().open.add(s.id); P().tab = 'steps'; renderPage('tasks'); }
+    return refuse(`Step ${steps.indexOf(s) + 1}, ${stepName(p, s)}: ${why}`);
   }
   const exec = executor(p, wanted);
   let ready = null;
   const first = (fn) => async (...a) => { await (ready ||= exec.prepare()); return fn(...a); };
   const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle },
-    changed: () => { refreshChips(); refreshSoon(); } });
+    changed: () => { refreshChips(); refreshSoon(); runChanged(); } });
   runs.set(pl.id, r);
-  Object.assign(P(), { tab: 'run', pick: null, earlier: null });
+  if (!unattended) Object.assign(P(), { tab: 'run', pick: null, earlier: null });
   clearInterval(clock); clock = setInterval(refreshSoon, 1000);
-  renderPage('tasks');
+  show();
   saved(r.run);
   try { await r.done; } finally { clearInterval(clock); await exec.cleanup(); }
   const bad = r.run.steps.findIndex((s) => s.state === 'failed'), took = duration(r.run.endedAt - r.run.startedAt);
   await saved(r.run);
   if (P().list?.for === pl.id) loadEarlier(pl.id);
-  renderPage('tasks');
-  if (r.run.state === 'stopped') return notify(`${pl.name}: stopped`);
+  show(); runChanged();
+  const outcome = { state: r.run.state, message: bad < 0 ? '' : `step ${bad + 1}, ${r.run.steps[bad].name}, failed${r.run.steps[bad].message ? `: ${r.run.steps[bad].message}` : ''}` };
+  if (unattended) return outcome;
+  if (r.run.state === 'stopped') { notify(`${pl.name}: stopped`); return outcome; }
   notify(bad < 0 ? `${pl.name}: passed in ${took}` : `${pl.name}: step ${bad + 1}, ${r.run.steps[bad].name}, failed`, bad < 0 ? 'info' : 'error', 8000,
     showing('tasks') && S.tasks.id === pl.id ? undefined : { label: 'Show', run: () => { choosePlace(p); S.tasks.id = pl.id; P().tab = 'run'; setPage('tasks'); } });
+  return outcome;
+}
+
+// A task a schedule starts, until it has ended. → { state, message }
+export async function runTaskOnce(project, t, { envId = '' } = {}) {
+  const p = envId ? inEnv(project, envId) : project, before = taskInfo(t.id).startedAt;
+  const r = await executor(p, []).run({ kind: 'task', taskId: t.id, wait: 'end', stopAfter: false }, {}, new AbortController().signal);
+  const info = taskInfo(t.id); // one that was stopped by hand didn't fail
+  return { state: r.ok ? 'passed' : info.startedAt !== before && info.state === 'stopped' ? 'stopped' : 'failed', message: r.message };
 }
 
 // Programs of a run that a reload of the page cut short have nobody waiting for them.
