@@ -5,11 +5,11 @@
 //           files: [{ path, text, patch, lines }] | null (what Claude is given, without secrets; null = not read yet), skipped: [{ path, why }], off: Set of paths left out,
 //           summary, notes: [Note], read: { files, lines, from, to } | null (what the notes are about), dismissed, at: id of the note last gone to, problem: { text, kind } | null }
 // Note: { id, file, side: 'new' | 'old', line, level: 'high' | 'medium' | 'low', title, text, was: the line's own text | null, fix: { from, to, before: [text], code: [text] } | null, open: the fix is shown }
+import { GENERATED } from '../shared/storyfiles.js';
 import { sideKey } from './branches.js';
 import { parsePatch } from './gitpatch.js';
 
 export const AROUND = 12, EACH = 100 * 1024, ALL = 400 * 1024, MOST = 20;
-const GENERATED = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Gemfile\.lock|Cargo\.lock|poetry\.lock|go\.sum|gradle\.lockfile)$|\.(min\.(js|css)|map|snap)$/;
 
 export const reviewKey = (st) => [sideKey(st.a), sideKey(st.b), st.since, st.spaces].join('\n\n');
 export const newReview = (st) => ({ key: reviewKey(st), id: '', from: '', to: '', state: 'idle', view: 'notes', files: null, skipped: [], off: new Set(), summary: '', notes: [], read: null, at: null, problem: null });

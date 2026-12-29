@@ -22,6 +22,7 @@ import { loadCopies, switchCopy, newWorktree, copyActions, copyMenu } from './co
 import { loadRepo } from './git.js';
 import { stepVersionDiff } from './localhistory.js';
 import { compareSides, branchesMoved, stepBranchDiff } from './branches.js';
+import { stepStoryDiff } from './stories.js';
 import { stepGitlabDiff } from './gitlab.js';
 
 const POLL_MS = 4000, COPIES_MS = 30000;
@@ -123,6 +124,7 @@ function stepFile(by, start) {
 }
 export function stepDiff(by) {
   if (S.page === 'branches') { stepBranchDiff(by); return; }
+  if (S.page === 'stories') { stepStoryDiff(by); return; }
   if (S.page === 'gitlab') { stepGitlabDiff(by); return; }
   if (S.page === 'versions') { stepVersionDiff(by); return; }
   const pg = page(), el = diffEl(); if (!pg.diff || !el) return;
@@ -336,7 +338,7 @@ export const refreshGit = () => (folderNow() ? refresh() : null);
 
 export const gitPageActions = {
   ...copyActions, ...scrollActions,
-  'diff-step'(d, el) { const { page: on } = el.closest('.page-panel').dataset; if (on === 'branches') stepBranchDiff(+d.step); else if (on === 'gitlab') stepGitlabDiff(+d.step); else if (on === 'versions') stepVersionDiff(+d.step); else stepDiff(+d.step); },
+  'diff-step'(d, el) { const { page: on } = el.closest('.page-panel').dataset; if (on === 'branches') stepBranchDiff(+d.step); else if (on === 'stories') stepStoryDiff(+d.step); else if (on === 'gitlab') stepGitlabDiff(+d.step); else if (on === 'versions') stepVersionDiff(+d.step); else stepDiff(+d.step); },
   'open-git-page': open,
   'git-page-toggle'() { if (showing('git')) closeTabs([pageKey('git')]); else open(); },
   async 'gp-folder'() {
@@ -449,7 +451,7 @@ export function onGitPageChange(el) {
 // → true when the key was used
 // In a diff: F7 goes to the next change (Shift: the one before). There and in a file, F8 starts and pauses scrolling. → true when handled
 export function onDiffKey(e) {
-  const id = { git: 'diff', branches: 'branch-diff', file: `file:${S.file}` }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const id = { git: 'diff', branches: 'branch-diff', stories: 'story-diff', file: `file:${S.file}` }[S.page]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false;
   if (e.key === 'F7' && S.page !== 'file') { stepDiff(e.shiftKey ? -1 : 1); return true; }
   if (e.key === 'F8') { toggleScroll(id); return true; }
   return false;

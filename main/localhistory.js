@@ -123,4 +123,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { createLocalHistory, localHistory, register };
+module.exports = { createLocalHistory, localHistory, SECRET, register };

@@ -17,6 +17,7 @@ export const KEPT = [
   ['runs', 'Recorded runs', 'Logs and settings of recorded tasks, the database snapshots taken for them, and the record of preflight checks.', 'open-tasks'],
   ['snapshots', 'Database snapshots', 'The ones you took yourself. Those of recorded runs stay with their run.', 'open-database'],
   ['versions', 'Local history', 'Earlier versions of files. The files themselves stay as they are.', 'open-versions'],
+  ['reads', 'Read marks of Story changes', 'Which files you ticked off, with their text at the time.', 'open-stories'],
   ['chats', 'Claude chats', 'The last 500, without passwords and tokens.', 'open-claude'],
   ['recordings', 'Meeting recordings', 'The sound, and transcripts if there are any.', 'open-audio'],
 ];
