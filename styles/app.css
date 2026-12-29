@@ -308,6 +308,7 @@ pre.resp-body { background: var(--input-bg); padding: 10px; border-radius: 4px; 
 .req-tab-close:hover { background: var(--hover-3); color: var(--text); }
 .req-tab-status { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .req-tab-status.ok { background: var(--success); }
+.req-tab-status.ask { background: var(--warning); }
 .req-tab-status.err { background: var(--error); }
 .req-tab-status.sending { border: 2px solid var(--accent); border-right-color: transparent; width: 10px; height: 10px; animation: req-tab-spin 0.8s linear infinite; }
 @keyframes req-tab-spin { to { transform: rotate(360deg); } }

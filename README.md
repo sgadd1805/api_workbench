@@ -335,6 +335,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
   project. **No project** holds the rest. The last 500 are kept, on this computer, without passwords and tokens.
+- **Topics in separate tabs:** a new topic leaves the one you had open in a tab of its own. *Open in its own tab* does the same for the topic you are
+  reading, and so does Ctrl- or ⌘-click, middle-click or right-click on one in the left bar. A plain click opens it in the Claude tab, or goes to its own tab.
+  - Several can be answered at once. A tab shows when Claude is writing, and a dot when there is a new answer or Claude asks for a yes.
+  - Drag a tab to the other side to see two topics beside each other. The tabs are there again after a restart; closing one keeps its topic.
 - **Claude Code sessions** saved on this computer are listed below the projects, also while the chat is off. Find one by title or folder, read what
   was said with the steps in between, and use *Copy resume command* to go on with it in a terminal. They are read from `~/.claude/projects` (or
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`

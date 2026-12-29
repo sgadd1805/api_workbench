@@ -2,7 +2,8 @@
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { findReq, methodLabel } from '../store.js';
-import { isReq, isFile, idOf } from '../groups.js';
+import { isReq, isFile, isChat, idOf } from '../groups.js';
+import { chatTitle } from '../chats.js';
 import { baseName, dirName } from '../files.js';
 import { PAGE_INFO } from './editors.js';
 
@@ -16,6 +17,7 @@ export function described(entry) {
     return { ...entry, method: methodLabel(r), title: r.name, detail: r.url, where: [p.name, f?.name].filter(Boolean).join(' / ') };
   }
   if (isFile(entry.key)) return { ...entry, icon: 'file', title: baseName(id), detail: dirName(id), where: '' };
+  if (isChat(entry.key)) return { ...entry, icon: 'chat', title: chatTitle(id), detail: 'Claude chat', where: '' };
   const page = Object.hasOwn(PAGE_INFO, id) && PAGE_INFO[id];
   return page ? { ...entry, icon: page[1], title: page[0], detail: '', where: '' } : null;
 }

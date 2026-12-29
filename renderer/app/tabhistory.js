@@ -1,17 +1,17 @@
 // Tab history (Go → Tab History…): the tabs that were in front, newest first, and which of them were closed, for Reopen Closed Tab.
 // Kept in DB.settings.tabHistory: [{ key: a tab's key (groups.js), at: when it last came forward or was closed, closed?: true }].
-import { DB, S, saveDB, findReq } from './store.js';
-import { isReq, isFile, idOf, fileTabs } from './groups.js';
+import { DB, saveDB, findReq } from './store.js';
+import { isReq, isFile, isChat, isOpen, idOf, fileTabs } from './groups.js';
+import { chatExists } from './chats.js';
 import { isUntitled } from './files.js';
 
 const MOST = 100;
 const list = () => (Array.isArray(DB.settings.tabHistory) ? DB.settings.tabHistory : []);
-const isOpen = (key) => S.groups.some((g) => g.tabs.includes(key));
 // Which entry the page of a history entry showed isn't kept, and neither is a text without a name once it's closed.
 const kept = (key) => (isFile(key) ? !isUntitled(idOf(key)) : key !== 'p:history');
 
-// Can this tab be brought forward? A request may have been deleted.
-export const canShow = (key) => (isReq(key) ? !!findReq(idOf(key)) : isFile(key) ? kept(key) || fileTabs().includes(idOf(key)) : kept(key));
+// Can this tab be brought forward? A request or a Claude topic may have been deleted.
+export const canShow = (key) => (isReq(key) ? !!findReq(idOf(key)) : isFile(key) ? kept(key) || fileTabs().includes(idOf(key)) : isChat(key) ? chatExists(idOf(key)) : kept(key));
 
 function put(entries) {
   const keys = new Set(entries.map((e) => e.key));
