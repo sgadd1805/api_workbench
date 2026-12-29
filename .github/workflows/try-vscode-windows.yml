@@ -1,0 +1,24 @@
+name: Try VS Code server on Windows (temporary)
+on: { push: { branches: ['claude/project-thread-exzya4'], paths: ['.github/**'] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults: { run: { shell: bash } }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd "$RUNNER_TEMP"
+          gh release view -R VSCodium/vscodium --json tagName,publishedAt -q '.tagName+" "+.publishedAt'
+          gh release download -R VSCodium/vscodium -p 'vscodium-reh-web-win32-x64-*.tar.gz' -O s.tgz && ls -la s.tgz
+          mkdir server && tar xzf s.tgz -C server && du -sm server && ls server server/bin
+          grep -n '"version"\|serviceUrl' server/package.json server/product.json; server/node.exe -v
+      - run: |
+          cd "$RUNNER_TEMP" && mkdir -p t/work && cd t && npm init -y >/dev/null && npm i playwright-core electron@45.8.2 --no-audit --no-fund 2>&1 | tail -2
+          printf 'import java.util.List;\n\npublic class App {\n    public static void main(String[] args) {\n        String cost = 3 + 4;\n    }\n}\n' > work/App.java
+          cp "$GITHUB_WORKSPACE/.github/trial/win.js" . && node win.js
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: '${{ runner.temp }}/t/*.png' }
