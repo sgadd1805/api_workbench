@@ -39,7 +39,10 @@ async function startTask(t) {
 export const taskActions = {
   ...runActions, ...logScanActions,
   'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
-  'tasks-toggle'() { const open = viewOpen('run'); showView('run', { toggle: true }); if (!open && !showing('tasks')) taskActions['open-tasks'](); },
+  'tasks-toggle'() {
+    const open = viewOpen('run'); if (!open && p().pipelines.some((x) => x.id === S.tasks.id)) S.tasks.id = null; // those are the Pipelines view's
+    showView('run', { toggle: true }); if (!open && !showing('tasks')) taskActions['open-tasks']();
+  },
   'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
   // The buttons on the list's rows; Stop doesn't change what's selected.
   'list-start'(d) { return startItem(d.id); },

@@ -579,8 +579,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 
 ### Workspace
 - **IDE layout:** everything opens as a tab, beside or behind your requests.
-  - The **icons on the left** choose what the sidebar shows: requests (projects, current work and history), source
-    control, database, tasks and logs, or tools. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
+  - The **icons on the left** choose what the sidebar shows. Each is a group of pages, such as Run for tasks and logs,
+    pipelines and project commands. Click the open one again, or press Ctrl+B / ⌘B, to hide the sidebar.
     A number on an icon counts changed files or new flagged log lines.
   - **Menus:** File, Edit, Selection, View, Go, Run, Terminal and Help, with VS Code's names and shortcuts: at the top of
     the screen on macOS, in the window on Windows and Linux. What can't be used right now is grey. Help → Keyboard
@@ -731,8 +731,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     example. The page scrolls by itself like a file does.
   - **Open as request** makes a request in the project, or opens the one it already has. Nothing is sent until you press Send.
   - A document opened here stays out of the project until **⋯ → Add to** the project, which also checks its requests against it.
-- **Left bar:** drag an icon to move it, or right-click it to move or hide it. **Settings → Left bar** chooses which are shown. Hidden
-  ones still open with Ctrl/⌘+K.
+- **Left bar:** seven groups: Requests, Code, Run, Data, Work, Claude and More. A group's icon opens the page you were on last in it, and the
+  sidebar lists its pages by name.
+  - **Pin** a page you use a lot, with the pin on its row: it gets an icon of its own below the groups. Drag pinned icons to reorder them.
+  - Right-click a page to pin, hide or move it, or drag it within its group. **Settings → Left bar** chooses which pages are shown.
+    Hidden ones still open with Ctrl/⌘+K.
 - **To-do list** (its own icon on the left): one list for all projects. Type a to-do and press Enter.
   - **Rally tickets:** IDs you type with it, such as US1234, DE1234 or TA1234, become tags. Click the text to edit it and its
     tickets. Click a tag to see only that ticket's to-dos; a to-do you add then gets the tag too.

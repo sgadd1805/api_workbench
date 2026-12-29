@@ -64,7 +64,7 @@ export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o })
 export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '', caFile: '' };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
   barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
-  barOrder: null, barHidden: [], projectId: undefined, // the left bar's icons (bar.js)
+  barOrder: null, barHidden: [], barPins: [], barLast: {}, projectId: undefined, // the left bar's pages (bar.js); barLast: group → its page opened last
   chatFolded: [] }; // the projects whose Claude topics are hidden (id, or '' for no project)
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {

@@ -82,7 +82,7 @@ export function renderPage(name) {
     if (el && PAGES[page] && (!name || name === page)) { el.innerHTML = PAGES[page](); restoreScroll(page); }
   }
   // The sidebar's view of the same thing (branches, queries, tasks) follows.
-  if (!name || VIEW_OF_PAGE[name] === DB.settings.layout.view) renderSideView();
+  if (!name || [].concat(VIEW_OF_PAGE[name]).includes(DB.settings.layout.view)) renderSideView();
 }
 
 // Something was added to History: the sidebar's list and the bottom panel's Network tab.

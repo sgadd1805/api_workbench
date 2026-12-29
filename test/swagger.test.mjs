@@ -22,9 +22,9 @@ test('left bar: the chosen order, with new icons where they belong', () => {
   assert.deepEqual(inOrder(['a', 'b', 'new', 'c'], ['c', 'gone', 'b', 'a', 'b']), ['c', 'b', 'new', 'a']);
   assert.deepEqual(placeBefore(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b']);
   assert.deepEqual(placeBefore(['a', 'b', 'c'], 'a', undefined), ['b', 'c', 'a']);
-  assert.deepEqual(step(['a', 'x', 'b', 'c'], ['x'], 'a', 1), ['x', 'b', 'a', 'c'], 'past the hidden one');
-  assert.deepEqual(step(['a', 'x', 'b'], ['x'], 'b', -1), ['b', 'a', 'x']);
-  assert.deepEqual(step(['a', 'b'], [], 'b', 1), ['a', 'b']);
+  assert.deepEqual(step(['a', 'x', 'b', 'c'], ['a', 'b', 'c'], 'a', 1), ['x', 'b', 'a', 'c'], 'past the hidden one');
+  assert.deepEqual(step(['a', 'x', 'b'], ['a', 'b'], 'b', -1), ['b', 'a', 'x']);
+  assert.deepEqual(step(['a', 'b'], ['a', 'b'], 'b', 1), ['a', 'b']);
 });
 
 test('Swagger viewer: groups, sign-in and servers', () => {
