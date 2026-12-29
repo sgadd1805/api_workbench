@@ -14,5 +14,6 @@ jobs:
       - run: npm ci
       - run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save playwright
       - run: node --test test/vscode.test.mjs
-      - run: node .github/try-vscode.cjs
+      - if: always()
+        run: node .github/try-vscode.cjs
         timeout-minutes: 6
