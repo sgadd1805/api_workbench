@@ -18,7 +18,9 @@ async function go(name, exe, env) {
   const row = page.locator('.monaco-list-row', { hasText: 'App.java' });
   await row.waitFor({ timeout: 40000 }); console.log('editor after ms', Date.now() - t);
   await wait(3000);
-  const dialog = page.locator('.monaco-dialog-box'); if (await dialog.count()) { console.log('dialog:', (await dialog.innerText()).replace(/\s+/g, ' ')); await dialog.locator('.monaco-button').first().click(); await wait(1500); }
+  await page.keyboard.press('F1'); await wait(800); await page.keyboard.type('Manage Workspace Trust', { delay: 20 }); await wait(1200); await page.keyboard.press('Enter'); await wait(1500);
+  await page.locator('.workspace-trust-editor .monaco-button', { hasText: /^Trust$/ }).first().click({ timeout: 8000 }).then(() => console.log('trusted'), (e) => console.log('trust:', e.message.slice(0, 200)));
+  await wait(2500);
   await row.dblclick();
   const ok = await page.locator('.squiggly-error').first().waitFor({ timeout: 50000 }).then(() => true, () => false);
   console.log('java plugin marks the error:', ok, 'after ms', Date.now() - t, JSON.stringify(hosts));
