@@ -34,7 +34,7 @@ function scheduleHtml(p) {
   const body = p.schedules.length ? `<table class="ds-table"><thead><tr><th></th><th>What runs</th><th>When</th><th>Next</th><th>Last run</th><th></th></tr></thead><tbody>${p.schedules.map(row).join('')}</tbody></table>`
     : '<p class="hint">Nothing is scheduled yet. A schedule runs a task or a pipeline at the times you choose.</p>';
   return { sub: p.schedules.length ? `${p.schedules.filter((s) => s.on).length} on, ${p.schedules.filter((s) => !s.on).length} off` : '', body,
-    foot: '<button class="btn-ghost small" data-action="schedule-new">+ Schedule</button><span class="hint">Schedules run while API Workbench is open and the computer is awake.</span>' };
+    foot: '<button class="btn-ghost small" data-action="schedule-new">+ Schedule</button><span class="hint">Schedules run while the app or VS Code is open and the computer is awake.</span>' };
 }
 
 // ---- pipelines
