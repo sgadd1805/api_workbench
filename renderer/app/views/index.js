@@ -19,7 +19,7 @@ import { composePageHtml } from './compose.js';
 import { fakesPageHtml } from './fakes.js';
 import { awsPageHtml } from './aws.js';
 import { cloudwatchPageHtml } from './cloudwatch.js';
-import { claudePageHtml } from './chat.js';
+import { claudePageHtml, topicTabHtml } from './chat.js';
 import { gitPageHtml } from './gitpage.js';
 import { branchesPageHtml } from './branches.js';
 import { storiesPageHtml } from './stories.js';
@@ -29,8 +29,8 @@ import { perfPageHtml } from './perf.js';
 import { gitlabPageHtml } from './gitlab.js';
 import { rallyPageHtml } from './rally.js';
 import { renderSidebar, renderRequestRows } from './sidebar.js';
-import { syncGroups } from '../groups.js';
-import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, swappingFocus } from './editors.js';
+import { idOf, isChat, syncGroups } from '../groups.js';
+import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, keepLogs, placeLogs, swappingFocus } from './editors.js';
 import { renderActivityBar, renderSideView, VIEW_OF_PAGE } from './activity.js';
 import { renderPanel, panelShows } from './panel.js';
 import { renderRequestPanel } from './request.js';
@@ -75,14 +75,14 @@ export function renderTopbar() {
     </div>`;
 }
 
-// Redraws the pages on screen, or only one of them (a page that isn't on screen draws when it comes forward).
+// Redraws the pages on screen, or only one of them, by its name or a Claude topic's key (a page that isn't on screen draws when it comes forward).
 export function renderPage(name) {
   for (const page of visiblePages()) {
-    const el = pageEl(page);
-    if (el && PAGES[page] && (!name || name === page)) { el.innerHTML = PAGES[page](); restoreScroll(page); }
+    const el = pageEl(page), html = isChat(page) ? () => topicTabHtml(idOf(page)) : PAGES[page];
+    if (el && html && (!name || name === page)) { keepLogs(el); el.innerHTML = html(); restoreScroll(page); placeLogs(el); }
   }
   // The sidebar's view of the same thing (branches, queries, tasks) follows.
-  if (!name || VIEW_OF_PAGE[name] === DB.settings.layout.view) renderSideView();
+  if (!name || [].concat(VIEW_OF_PAGE[name]).includes(DB.settings.layout.view)) renderSideView();
 }
 
 // Something was added to History: the sidebar's list and the bottom panel's Network tab.

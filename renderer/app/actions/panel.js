@@ -2,9 +2,9 @@
 // two sides (views/activity.js, views/panel.js, groups.js).
 import { $ } from '../../shared/html.js';
 import { markAllSeen, clearNotifications } from '../../shared/notify.js';
-import { DB, S, saveDB, project, currentProject } from '../store.js';
+import { DB, S, saveDB, project, currentProject, viewOpen } from '../store.js';
 import { isReq, moveKey, otherGroup, focusGroup, liveGroup } from '../groups.js';
-import { renderAll, renderTopbar, renderSidebar, renderPage, renderStatusBar, renderPanel, swappingFocus } from '../views/index.js';
+import { renderAll, renderTopbar, renderSidebar, renderPage, renderStatusBar, renderPanel, renderSideView, swappingFocus } from '../views/index.js';
 import { renderActivityBar } from '../views/activity.js';
 import { refreshPanelLog, panelShows } from '../views/panel.js';
 import { openMenu } from '../views/menu.js';
@@ -17,13 +17,14 @@ import { loadCommands } from './commands.js';
 import { searchAgain } from './filesearch.js';
 import { checkConfig } from './config.js';
 import { pushNotes } from './notes.js';
+import { groupOf } from '../bar.js';
 
 const L = () => DB.settings.layout;
 
 // ---- sidebar views
 export function showView(view, { toggle = false } = {}) {
   const same = L().barOpen && L().view === view;
-  Object.assign(L(), { barOpen: !(same && toggle), view }); saveDB();
+  Object.assign(L(), { barOpen: !(same && toggle), view, barLast: { ...L().barLast, [groupOf(view).id]: view } }); saveDB();
   // The page a view belongs to gives up its own copy of the lists, or takes it back.
   renderActivityBar(); renderSidebar(); renderPage(); renderTopbar();
   if (!L().barOpen) return;
@@ -119,6 +120,7 @@ export function focusSide(i, at = null) {
   if (!still) {
     focusGroup(i);
     for (const el of document.querySelectorAll('.editor-group')) el.classList.toggle('focused', +el.dataset.group === i);
+    if (viewOpen('claude')) renderSideView(); // it marks the topic in front
     return;
   }
   swappingFocus(() => { focusGroup(i); renderAll(); });

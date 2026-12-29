@@ -7,6 +7,7 @@ import { isFile, idOf, currentKey, moveKey, otherGroup } from '../groups.js';
 import { openFiles, fileDoc, frontDoc, baseName, dirName, onePath } from '../files.js';
 import { places, lastEdit } from '../places.js';
 import { canShow as alive, noteVisit, lastClosed } from '../tabhistory.js';
+import { recentFiles, clearRecent } from '../recentfiles.js';
 import { menus, forSystem, commandFor, commandsOf, keyOf, keyLabel, canRun, runLine } from '../menus.js';
 import { taskInfo } from '../tasks.js';
 import { runIn, runCommand, shellKind } from '../terminal.js';
@@ -27,7 +28,7 @@ let actions = {};
 export const bindMenu = (table) => { actions = table; };
 
 // ---- what's in the menus, and what can be chosen
-const list = () => menus({ projects: DB.projects, recent: DB.settings.recentFiles || [], views: VIEWS, tasks: currentPlace().tasks.map((t) => ({ id: t.id, name: t.name || 'Task', running: running(t) })) });
+const list = () => menus({ projects: DB.projects, recent: recentFiles().slice(0, 12), views: VIEWS, tasks: currentPlace().tasks.map((t) => ({ id: t.id, name: t.name || 'Task', running: running(t) })) });
 const running = (t) => ['ready', 'starting'].includes(taskInfo(t.id).state);
 export function menuState() {
   const p = currentProject(), front = frontDoc(S), key = currentKey(), group = S.groups[S.focus], l = L(), s = DB.settings;
@@ -35,7 +36,7 @@ export function menuState() {
     project: !!p, folder: !!p?.codeFolder, tab: !!key, request: S.page === 'request' && !!S.req && !activeTab()?.sending,
     editor: !!front, writable: !!front && !front.readOnly, dirty: !!front?.dirty, anyDirty: [...openFiles.values()].some((d) => d.dirty), runnable: S.page === 'file' && canRun(S.file),
     diff: ['git', 'branches', 'stories', 'versions', 'gitlab'].includes(S.page), two: S.groups.length > 1, canSplit: S.groups.length > 1 || group?.tabs.length > 1,
-    closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!s.recentFiles?.length,
+    closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!recentFiles().length,
     autoSave: !!s.autoSave, wrap: !!s.editorWrap, zen: !!l.zen, sidebar: l.barOpen, sidePanel: l.sideOpen, panel: l.panelOpen, statusBar: l.statusBar !== false, session: l.session, [`theme-${s.theme}`]: true,
     ...Object.fromEntries(currentPlace().tasks.map((t) => [`task:${t.id}`, running(t)])),
   };
@@ -139,7 +140,7 @@ export const menuActions = {
   async 'file-open'() { const path = await api().pickFile({ title: 'Open file' }); if (path) openFile(path); },
   'folder-open'() { return openFolder(); },
   'file-recent'(d) { openFile(d.path); },
-  'recent-clear'() { DB.settings.recentFiles = []; saveDB(); },
+  'recent-clear'() { clearRecent(); renderAll(); },
   'project-switch'(d) { switchProject(d.id); showView('files'); },
   'tab-reopen'() { reopenTab(); },
   'tab-close'() { const key = currentKey(); if (key) closeTabs([key]); },

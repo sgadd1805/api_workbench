@@ -7,8 +7,9 @@ import { icon } from '../../shared/icons.js';
 import { DB, currentProject } from '../store.js';
 import { copyOf, branchLabel, copyCount } from '../copies.js';
 import { gitPage } from '../gitpage.js';
-import { fileDoc, openFiles, treeOf, rowsOf, gitMarks, baseName, indexes } from '../files.js';
+import { fileDoc, openFiles, treeOf, rowsOf, gitMarks, baseName, dirName, indexes } from '../files.js';
 import { relPath } from '../../shared/paths.js';
+import { recentFiles } from '../recentfiles.js';
 import { S } from '../store.js';
 
 // ---- the tree
@@ -31,8 +32,20 @@ function rowHtml(r, tree, marks, front) {
     <span class="ft-chevron">${r.dir ? icon(r.open ? 'chevron-down' : 'chevron-right', { size: 11 }) : ''}</span>${icon(r.dir ? 'folder' : 'file')}<span class="item-name">${esc(r.name)}</span>${letter ? `<b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${MARKS[letter] || ''}">${letter === '?' ? '+' : letter}</b>` : mark ? '<span class="ft-dot" title="Has changed files"></span>' : ''}</div>`;
 }
 
-export function fileTreeHtml() {
-  const p = currentProject(), none = noFolderHtml(); if (none) return none;
+// Below the tree, and there without a project too: the files last in front, whichever folder they're in.
+function recentRowHtml(path) {
+  const folder = currentProject()?.codeFolder, dir = dirName(folder ? relPath(folder, path) : path);
+  return `<div class="ft-row rf-row${S.page === 'file' && S.file === path ? ' active' : ''}" data-action="rf-open" data-file="${esc(path)}" title="${esc(path)}">${icon('file')}<span class="item-name">${esc(baseName(path))}</span><span class="hint rf-dir">${esc(dir)}</span><button class="row-btn" data-action="rf-forget" data-file="${esc(path)}" title="Remove from this list" aria-label="Remove from this list">${icon('close', { size: 11 })}</button></div>`;
+}
+function recentHtml() {
+  const open = DB.settings.layout.recentOpen, files = open ? recentFiles() : [];
+  return `<div class="side-section rf-section${open ? ' open' : ''}"><div class="rf-head"><button class="grow side-section-head" data-action="rf-toggle" aria-expanded="${open}">${icon(open ? 'chevron-down' : 'chevron-right', { size: 12 })}Recent files</button>${files.length ? '<button class="btn-ghost small" data-action="rf-clear" title="Empty this list. The files stay as they are.">Clear</button>' : ''}</div>
+    ${open ? `<div class="rf-list" data-scroll="recent-files">${files.map(recentRowHtml).join('') || '<p class="gp-pad hint">Files you open are listed here.</p>'}</div>` : ''}</div>`;
+}
+
+export const filesViewHtml = () => fileTreeHtml() + recentHtml();
+function fileTreeHtml() {
+  const p = currentProject(), none = noFolderHtml(); if (none) return `<div class="grow">${none}</div>`;
   const tree = treeOf(p.codeFolder), rows = rowsOf(tree), marks = gitMarks(p.codeFolder, gitPage(p.codeFolder).overview);
   const copy = copyCount(p.codeFolder) > 1 && copyOf(p.codeFolder), at = S.page === 'file' && relPath(p.codeFolder, S.file);
   if (rows.length) { if (!rows.some((r) => r.path === tree.at)) tree.at = ''; rows[0].first = true; }

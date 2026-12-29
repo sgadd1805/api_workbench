@@ -56,15 +56,15 @@ export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', key
 // client_secret fields) or 'basic' (an Authorization header). params: [Row], extra parameters for the sign-in page (audience, prompt …).
 export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', scope: '', redirectUri: 'http://localhost:8976/callback', clientAuth: 'body', params: [] };
 export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
-// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists;
+// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists; recentOpen: the Files view's recent files;
 // projectId: the project in front, null = none (rememberPlace);
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 // Claude chat (actions/chat.js, main/chat.js): the AWS profile and region it signs in with (filesDir: their folder, '' = ~/.aws), the private
 // Bedrock address ('' = Amazon's public one), the model, and a company's own certificate file where it inspects web traffic. on: only once a check of all that has passed.
 export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '', caFile: '' };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
-  barOpen: true, view: 'requests', sections: ['projects'], panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
-  barOrder: null, barHidden: [], projectId: undefined, // the left bar's icons (bar.js)
+  barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
+  barOrder: null, barHidden: [], barPins: [], barLast: {}, projectId: undefined, // the left bar's pages (bar.js); barLast: group → its page opened last
   chatFolded: [] }; // the projects whose Claude topics are hidden (id, or '' for no project)
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
@@ -116,6 +116,7 @@ export const S = {
     replay: { kind: 'header', name: '', value: '', remove: false, envId: '', running: false, result: null, open: [] } }, // "Send again with one change" (replay.js)
   search: { open: false, query: '', results: [], selected: 0 }, // API search palette (search.js)
   envId: null,          // environment open on the envs page
+  chat: null,           // the Claude topic in front, with page 'chat' (groups.js)
   accounts: null,       // accounts page draft (loaded from main)
   modal: null,
   menu: null, // open dropdown/context menu: { items, x, y } (views/menu.js)

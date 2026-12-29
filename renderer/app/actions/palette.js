@@ -97,7 +97,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Swagger viewer', act('open-swagger'), 'openapi api documentation docs read browse operations schemas');
   page('Open a Swagger or OpenAPI file…', act('swagger-file'), 'openapi yaml json documentation');
   page('Open a Swagger or OpenAPI address…', act('swagger-url'), 'openapi url api-docs documentation');
-  page('Choose the icons in the left bar…', act('bar-icons'), 'activity sidebar hide show reorder');
+  page('Choose the pages in the left bar…', act('bar-icons'), 'activity sidebar icons groups hide show pin reorder');
   page('Collection runner', act('open-runner'), 'run tests junit');
   page('Load test', act('open-load'), 'performance');
   page('Fuzz from spec', act('open-fuzz'), 'openapi invalid input edge cases negative testing security');

@@ -3,7 +3,9 @@
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S, findReq, tabFor, methodLabel } from '../store.js';
-import { isReq, isFile, idOf, liveGroup, reqKey } from '../groups.js';
+import { isReq, isFile, isChat, isOpen, idOf, liveGroup, reqKey } from '../groups.js';
+import { chatTitle, spotOfTab } from '../chats.js';
+import { waiting } from '../chat.js';
 import { baseName, dirName, isDirty, openFiles, preview } from '../files.js';
 import { filePane, fileLeaves, fileEnters } from './files.js';
 import { welcomeHtml } from './welcome.js';
@@ -24,6 +26,15 @@ const closeBtn = (key) => `<button class="req-tab-close" data-action="close-tab"
 const copyOfTab = (key) => (isReq(key) ? copyOf(findReq(idOf(key))?.p.codeFolder) : isFile(key) ? copyOf(idOf(key)) : null);
 const copiesDiffer = () => new Set(S.groups.flatMap((g) => g.tabs).map((k) => copyOfTab(k)?.path).filter(Boolean)).size > 1;
 
+// A Claude topic: whether it is being answered, or was while its tab wasn't in front.
+function chatStatus(s, active) {
+  const c = s?.talk.chat; if (!c) return '';
+  if (c.busy) return '<span class="req-tab-status sending" title="Claude is answering…"></span>';
+  if (!s.unseen || active) return '';
+  const [cls, title] = waiting(c).length ? ['ask', 'Claude asks to do something'] : c.problem ? ['err', 'Claude couldn\'t answer'] : ['ok', 'New answer'];
+  return `<span class="req-tab-status ${cls}" title="${title}"></span>`;
+}
+
 function tabHtml(key, active, differ) {
   const cls = `req-tab${active ? ' active' : ''}`;
   if (isFile(key)) {
@@ -33,8 +44,8 @@ function tabHtml(key, active, differ) {
     return `<div class="${cls} file-tab${isDirty(path) ? ' dirty' : ''}${preview.path === path ? ' once' : ''}${outside === 'gone' ? ' gone' : ''}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(path)}${isDirty(path) ? '\nNot saved' : ''}">${icon('file', { size: 13 })}<span class="req-tab-name">${esc(name)}${twin ? ` <span class="hint">${esc(baseName(dirName(path)))}</span>` : ''}</span>${differ && copy ? `<span class="req-tab-copy">${esc(copy.name)}</span>` : ''}${closeBtn(key)}</div>`;
   }
   if (!isReq(key)) {
-    const [title, ico] = PAGE_INFO[idOf(key)] || [idOf(key), 'file'];
-    return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(title)}">${icon(ico, { size: 13 })}<span class="req-tab-name">${esc(title)}</span>${closeBtn(key)}</div>`;
+    const s = spotOfTab(key), [name, ico] = isChat(key) ? [chatTitle(idOf(key)), 'chat'] : PAGE_INFO[idOf(key)] || [idOf(key), 'file'], title = s?.talk.chat.title || name;
+    return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(ico === 'chat' && title !== name ? `Claude: ${title}` : title)}">${icon(ico, { size: 13 })}<span class="req-tab-name">${esc(title)}</span>${chatStatus(s, active)}${closeBtn(key)}</div>`;
   }
   const loc = findReq(idOf(key)), t = tabFor(idOf(key)); if (!loc || !t) return '';
   const { p, f, r } = loc;
@@ -63,7 +74,7 @@ export function renderTabBar() {
 }
 
 // ---- what each group shows
-const hosts = new Map(); // page → { el, top: its scroll position while it's off screen }
+const hosts = new Map(); // page, or the key of a Claude topic's tab → { el, top: its scroll position while it's off screen }
 function hostOf(page) {
   if (!hosts.has(page)) {
     const el = document.createElement('div');
@@ -73,7 +84,12 @@ function hostOf(page) {
   return hosts.get(page);
 }
 export const pageEl = (page) => (hosts.get(page)?.el.isConnected ? hosts.get(page).el : null);
-export const visiblePages = () => S.groups.map((g) => g.active).filter((k) => k && !isReq(k) && !isFile(k)).map(idOf);
+export const visiblePages = () => S.groups.map((g) => g.active).filter((k) => k && !isReq(k) && !isFile(k)).map((k) => (isChat(k) ? k : idOf(k)));
+
+// How far each conversation was scrolled: one that was at its end, or wasn't on screen yet, is shown from its end.
+const logTops = new Map(); // chat id → scrollTop
+export function keepLogs(el) { for (const x of el.querySelectorAll('[data-chat-log]')) if (x.scrollHeight - x.scrollTop - x.clientHeight < 40) logTops.delete(x.dataset.chatLog); else logTops.set(x.dataset.chatLog, x.scrollTop); }
+export function placeLogs(el) { for (const x of el.querySelectorAll('[data-chat-log]')) x.scrollTop = logTops.get(x.dataset.chatLog) ?? x.scrollHeight; }
 
 // A picture of a request that isn't the live one: the real panels drawn for it, copied, with nothing to click or tab to.
 export function stillCopy(id, draw) {
@@ -97,7 +113,7 @@ export function renderEditors(draw) {
     if (!g.active) return $('welcome');
     if (isReq(g.active)) return i === live ? $('workspace') : stillCopy(idOf(g.active), draw);
     if (isFile(g.active)) return filePane(idOf(g.active));
-    return g.active === 'p:compare' ? $('compare-layout') : hostOf(idOf(g.active)).el;
+    return g.active === 'p:compare' ? $('compare-layout') : hostOf(isChat(g.active) ? g.active : idOf(g.active)).el;
   });
   $('group-handle').style.display = two ? '' : 'none';
   const ratio = Math.min(0.85, Math.max(0.15, DB.settings.layout.groupRatio));
@@ -115,11 +131,12 @@ export function renderEditors(draw) {
       if (wanted.includes(old)) continue; // moves to the other group
       if (old.dataset.file) fileLeaves(old);
       const host = old.dataset.page && hosts.get(old.dataset.page);
-      if (host) { host.top = old.scrollTop; old.innerHTML = ''; }
+      if (host) { host.top = old.scrollTop; keepLogs(old); old.innerHTML = ''; }
       $('parked').append(old);
     }
     if (want && want.parentElement !== body) { if (want.dataset.file && want.closest('.editor-body')) fileLeaves(want); body.append(want); if (want.dataset.file) fileEnters(want); }
   }
+  for (const [key, { el }] of hosts) if (isChat(key) && !isOpen(key)) { el.remove(); hosts.delete(key); }
   const welcome = !S.groups[0]?.active;
   if (welcome) $('welcome').innerHTML = welcomeHtml();
 }

@@ -143,3 +143,33 @@ test('without a private address every place says that it goes over the internet'
   c.address = ''; assert.match(wayName(), /over the internet/); assert.match(offlineHint('unreachable'), /internet connection/); await chatActions['chat-setup'](); assert.match(claudePageHtml(), /Left empty, Claude is reached over the internet/);
   c.address = 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com'; assert.equal(wayName(), 'Private AWS connection'); assert.match(offlineHint('unreachable'), /VPN is connected/);
 });
+
+test('topics in tabs of their own: beside each other, answered at the same time, and there again after a restart', async () => {
+  const { claudePage, topicGroups } = await import('../renderer/app/chats.js'), { topicTabHtml } = await import('../renderer/app/views/chat.js'), { closeTabs, showTab } = await import('../renderer/app/actions/core.js'), { restoreGroups } = await import('../renderer/app/groups.js'), { lastClosed } = await import('../renderer/app/tabhistory.js');
+  await import('../renderer/app/actions/index.js');
+  Object.assign(S, { groups: [], focus: 0, page: 'request' }); Object.assign(claudePage, { key: null, past: null, setup: false }); saved = [{ id: 'old', title: 'From before', at: 1 }, { id: 'old2', title: 'Another', at: 2 }];
+  const tabs = () => S.groups.flatMap((g) => g.tabs).filter((k) => !k.startsWith('r:')), say = (s, text) => chatActions['chat-next']({ chat: s.talk.chat.id, text }), marked = () => topicGroups().flatMap((g) => g.topics).filter((t) => t.open).map((t) => t.title);
+  await chatActions['open-claude'](); const a = spotAt(claudePage.key), A = `c:${a.talk.chat.id}`; answers = [says('A.')]; await say(a, 'First'); assert.deepEqual(tabs(), ['p:claude']);
+  // a new topic leaves the one that was open in a tab of its own
+  chatActions['chat-new']({}); const b = spotAt(claudePage.key), B = `c:${b.talk.chat.id}`; assert.deepEqual(tabs(), [A, 'p:claude']); assert.deepEqual([S.page, marked()], ['claude', ['New topic']]);
+  chatActions['chat-new']({}); assert.equal(spotAt(claudePage.key), b, 'an empty one is used again'); assert.equal(tabs().length, 2);
+  // two answers under way, each kept by its own topic; the one that isn't on screen says so
+  const waits = [], was = api.claudeChat; api.claudeChat = (op, args) => (op === 'send' ? new Promise((done) => waits.push(() => done({ ok: true, message: says(`To ${args.id}`), sent: args.messages.at(-1) }))) : was(op, args));
+  try {
+    const one = say(a, 'More'), two = say(b, 'Second'); while (waits.length < 2) await new Promise((r) => setTimeout(r)); assert.ok(a.talk.chat.busy && b.talk.chat.busy);
+    waits[1](); await two; assert.ok(a.talk.chat.busy); waits[0](); await one;
+  } finally { api.claudeChat = was; }
+  assert.equal(a.talk.chat.items.at(-1).text, `To ${a.talk.chat.id}`); assert.equal(b.talk.chat.items.at(-1).text, `To ${b.talk.chat.id}`); assert.equal(a.unseen, true);
+  // choosing a topic goes to its tab, and one without is shown in the Claude tab or, with Ctrl, in its own
+  await chatActions['chat-open']({ id: a.talk.chat.id }); assert.deepEqual([S.page, `c:${S.chat}`, marked()], ['chat', A, ['First']]); assert.match(topicTabHtml(a.talk.chat.id), /First/); assert.equal(a.unseen, false);
+  await chatActions['chat-tab']({ chat: b.talk.chat.id }); assert.deepEqual(tabs(), [A, B]);
+  api.claudeChat = (op, args) => (op === 'open' ? Promise.resolve({ ok: true, chat: args.id.startsWith('old') ? { id: args.id, title: args.id, items: [{ who: 'you', text: 'Hi' }], messages: [] } : null }) : was(op, args));
+  try {
+    await chatActions['chat-open']({ id: 'old' }); assert.deepEqual(tabs().toSorted(), [A, B, 'p:claude'].toSorted()); await chatActions['chat-open']({ id: 'old2' }, null, { ctrlKey: true }); assert.ok(tabs().includes('c:old2') && tabs().includes('p:claude'));
+    closeTabs(['c:old2']); assert.ok(!tabs().includes('c:old2')); assert.equal(lastClosed(), 'c:old2'); await showTab('c:old2'); assert.equal(S.page, 'chat');
+    // a restart: the topic is read again, and one that was deleted meanwhile has no tab
+    DB.settings.layout.groups = [{ tabs: ['c:gone', 'c:old'], active: 'c:old' }]; for (const s of allSpots()) dropSpot(s.key); Object.assign(S, { groups: [], page: 'request' }); claudePage.key = null; restoreGroups(['claude']);
+    await showTab('c:old'); assert.match(topicTabHtml('old'), /Hi/); await showTab('c:gone'); assert.ok(!tabs().includes('c:gone')); assert.ok(tabs().includes('c:old'));
+  } finally { api.claudeChat = was; }
+  chatActions['chat-delete']({ id: 'old' }); await S.modal.onOk({}); assert.ok(!tabs().includes('c:old'), 'a deleted topic has no tab');
+});
