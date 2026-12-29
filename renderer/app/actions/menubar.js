@@ -34,7 +34,7 @@ export function menuState() {
   return {
     project: !!p, folder: !!p?.codeFolder, tab: !!key, request: S.page === 'request' && !!S.req && !activeTab()?.sending,
     editor: !!front, writable: !!front && !front.readOnly, dirty: !!front?.dirty, anyDirty: [...openFiles.values()].some((d) => d.dirty), runnable: S.page === 'file' && canRun(S.file),
-    diff: ['git', 'branches', 'versions', 'gitlab'].includes(S.page), two: S.groups.length > 1, canSplit: S.groups.length > 1 || group?.tabs.length > 1,
+    diff: ['git', 'branches', 'stories', 'versions', 'gitlab'].includes(S.page), two: S.groups.length > 1, canSplit: S.groups.length > 1 || group?.tabs.length > 1,
     closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!s.recentFiles?.length,
     autoSave: !!s.autoSave, wrap: !!s.editorWrap, zen: !!l.zen, sidebar: l.barOpen, sidePanel: l.sideOpen, panel: l.panelOpen, statusBar: l.statusBar !== false, session: l.session, [`theme-${s.theme}`]: true,
     ...Object.fromEntries(currentPlace().tasks.map((t) => [`task:${t.id}`, running(t)])),

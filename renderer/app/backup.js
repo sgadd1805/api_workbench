@@ -52,7 +52,7 @@ export function filesWanted(projects) {
 
 // → the backup object. specs / accounts / history / files are gathered by the caller (they live in main).
 export function buildBackup({ specs = {}, accounts = [], history = null, files = {}, includeSecrets = false, now = Date.now() } = {}) {
-  const data = structuredClone({ projects: DB.projects, ...(inUse(DB.general) && { general: DB.general }), features: DB.features, notes: DB.notes, todos: DB.todos, tokenSources: DB.tokenSources, settings: DB.settings });
+  const data = structuredClone({ projects: DB.projects, ...(inUse(DB.general) && { general: DB.general }), features: DB.features, notes: DB.notes, todos: DB.todos, epics: DB.epics, tokenSources: DB.tokenSources, settings: DB.settings });
   for (const k of SESSION_SETTINGS) delete data.settings[k];
   if (!includeSecrets) {
     if (data.settings?.mcp) data.settings.mcp.token = '';
@@ -113,7 +113,7 @@ export function backupContents(b) {
     createdAt: b.createdAt, secrets: !!b.secrets,
     projects: [...d.projects.map((p) => ({ id: p.id, name: p.name, requests: allRequests(normalizeProject(structuredClone(p))).length, exists: DB.projects.some((x) => x.name === p.name) })),
       ...(d.general ? [{ id: GENERAL, name: 'No project', general: true, requests: 0, exists: inUse(DB.general) }] : [])],
-    tokenSources: (d.tokenSources || []).length, notes: (d.notes || []).length, todos: (d.todos || []).length, features: (d.features || []).length,
+    tokenSources: (d.tokenSources || []).length, notes: (d.notes || []).length, todos: (d.todos || []).length, epics: (d.epics || []).length, features: (d.features || []).length,
     settings: !!d.settings, accounts: (b.accounts || []).length, history: (b.history || []).length, files: Object.keys(b.files || {}).length,
   };
 }
@@ -239,6 +239,12 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
   if (pick.todos) for (const t of d.todos || []) {
     if (DB.todos.some((x) => x.text === t.text && x.createdAt === t.createdAt)) continue;
     DB.todos.push({ ...t, id: uid() }); count('to-dos');
+  }
+  // Into the epic of the same name; a story that is in one here stays there.
+  if (pick.epics) for (const e of d.epics || []) {
+    let have = DB.epics.find((x) => x.name === e.name); const taken = new Set(DB.epics.flatMap((x) => x.stories));
+    if (!have) { have = { ...e, id: uid(), stories: [] }; DB.epics.push(have); count('epics'); }
+    have.stories.push(...(e.stories || []).filter((k) => !taken.has(k)));
   }
   if (pick.settings && d.settings) {
     const keep = Object.fromEntries(SESSION_SETTINGS.filter((k) => k in DB.settings).map((k) => [k, DB.settings[k]]));

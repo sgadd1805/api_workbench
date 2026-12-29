@@ -3,9 +3,10 @@
 //         cancel? (show Cancel even without fields; a string is its label),
 //         danger?: { label, run() } (a red button on the left, e.g. Delete; closes the dialog first) };
 // values are keyed by field key.
-// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'secret' (several lines, hidden) | 'select' | 'checklist', options?, suggest?: [value] for a text field,
-//          placeholder?, when?: [key, value]: only shown while that select has that value }
+// Field: { key, label, value?, type?: 'text' | 'password' | 'textarea' | 'secret' (several lines, hidden) | 'select' | 'radio' | 'checklist', options?, suggest?: [value] for a text field,
+//          placeholder?, when?: [key, value]: only shown while that select or radio has that value }
 //   select options: strings or { value, label }
+//   radio options: { value, label, hint? }
 //   checklist options: [{ value, label, checked? }]; its value is the array of checked values
 import { $, esc } from '../shared/html.js';
 import { S } from './store.js';
@@ -22,6 +23,8 @@ function fieldHtml(f) {
     case 'secret': return `<textarea id="${id}" class="secret-text" rows="4" autocomplete="off" spellcheck="false">${esc(f.value || '')}</textarea>`;
     case 'select': return `<select id="${id}">${f.options.map(opt).map((o) =>
       `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+    case 'radio': return `<div id="${id}" class="radio-list" role="radiogroup" aria-label="${esc(f.label)}">${f.options.map((o) =>
+      `<label><input type="radio" name="${id}" value="${esc(o.value)}" ${o.value === f.value ? 'checked' : ''}/> <span class="grow">${esc(o.label)}</span>${o.hint ? `<span class="hint">${esc(o.hint)}</span>` : ''}</label>`).join('')}</div>`;
     case 'checklist': return `<div id="${id}" class="checklist">${f.options.length ? f.options.map((o) =>
       `<label><input type="checkbox" value="${esc(o.value)}" ${o.checked ? 'checked' : ''}/> <span>${esc(o.label)}</span></label>`).join('') : '<span class="hint">Nothing to choose from.</span>'}</div>`;
     case 'password': return `<input type="password" id="${id}" autocomplete="new-password" placeholder="${esc(f.placeholder || '')}" value="${esc(f.value || '')}"/>`;
@@ -32,6 +35,7 @@ function fieldHtml(f) {
 function fieldValue(f) {
   const el = $('mf-' + f.key);
   if (f.type === 'checklist') return [...el.querySelectorAll('input:checked')].map((i) => i.value);
+  if (f.type === 'radio') return el.querySelector('input:checked')?.value ?? '';
   return el.value;
 }
 
@@ -45,9 +49,9 @@ export function renderModal() {
     <div class="modal-actions">${m.danger ? `<button class="btn-ghost danger-text" data-action="modal-danger" style="margin-right:auto">${esc(m.danger.label)}</button>` : ''}${m.fields.length || m.cancel ? '<button class="btn-ghost" data-action="modal-cancel">' + esc(typeof m.cancel === 'string' ? m.cancel : 'Cancel') + '</button>' : ''}
     <button class="btn-primary" data-action="modal-ok">${esc(m.ok || 'OK')}</button></div></div></div>`;
   const shows = m.fields.filter((f) => f.when);
-  const update = () => shows.forEach((f) => { root.querySelector(`[data-field="${f.key}"]`).hidden = $('mf-' + f.when[0]).value !== f.when[1]; });
+  const update = () => shows.forEach((f) => { root.querySelector(`[data-field="${f.key}"]`).hidden = fieldValue(m.fields.find((x) => x.key === f.when[0])) !== f.when[1]; });
   if (shows.length) { update(); root.querySelector('.modal').addEventListener('change', update); }
-  (root.querySelector('input,textarea,select') || root.querySelector('[data-action=modal-ok]'))?.focus();
+  (root.querySelector('input:checked') || root.querySelector('input,textarea,select') || root.querySelector('[data-action=modal-ok]'))?.focus();
 }
 
 export function runModalDanger() { const m = S.modal; closeModal(); m?.danger?.run(); }

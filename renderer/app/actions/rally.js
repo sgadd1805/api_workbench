@@ -127,10 +127,17 @@ async function readTitles(ids) {
   reading = true; const r = await ask('titles', { ...here(), ids: need }); reading = false;
   // What could not be read isn't asked for again at once.
   for (const id of need.slice(0, 200)) rally.titles.set(id, { item: r.ok ? r.items.find((x) => x.id === id) || null : titleOf(id), at: Date.now() });
-  if (viewOpen('todos') && r.ok) renderSideView();
+  if ((viewOpen('todos') || viewOpen('stories')) && r.ok) renderSideView();
+  if (r.ok && pageEl('stories')) keepingPlace(pageEl('stories'), () => renderPage('stories'));
   renderStatusBar();
 }
 onTicketsShown(readTitles);
+// What Rally says a ticket is part of → { id, name }, null when it's nothing (or only another ticket), undefined when it can't be asked
+export async function rallyParent(id) {
+  if (!rally.server || !DB.settings.rally?.workspace) return undefined;
+  const r = await ask('item', { ...here(), id }); if (!r.ok) return undefined;
+  const p = r.item.partOf; return p?.id && !/^(US|DE|TA|TC|S|D)\d/i.test(p.id) ? { id: p.id, name: p.name } : null;
+}
 
 const branchTicket = () => { const p = currentProject(); return ticketsIn((p?.codeFolder && gitPage(p.codeFolder).overview?.branch || '').replace(/[-_/]/g, ' '))[0]; };
 export function rallyStatusItem() { const id = rally.server && branchTicket(); if (!id) return ''; if (!rally.titles.has(id)) readTitles([id]); return rallyStatusHtml(id, titleOf(id)); }

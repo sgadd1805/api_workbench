@@ -124,6 +124,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');
+  page('Story changes: what changed per story or branch, and what you read', act('open-stories'), 'git review read files epic tag ticket branch claude ai');
   const copies = p && gitPage(p.codeFolder).copies;
   if (copies) {
     page('Git: new worktree…', () => newWorktree(), 'copy branch folder checkout');
@@ -141,7 +142,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
     hint: 'Every change to an environment variable on this computer, newest first: extract rules, scripts, captures and edits. Secret values are never kept.',
     html: `<div class="var-history-box">${varChangesHtml(varHistory().slice(0, 300), { showEnv: true })}</div>` }), 'variables who set extract script changes log');
   for (const [mode, label] of [['projects', 'Projects'], ['current', 'Current work (feature groups)'], ['history', 'History']]) page(`Sidebar: ${label}`, act('sidebar-mode', { mode }), 'sidebar left panel', 'Sidebar');
-  for (const [view, label] of [['files', 'Files'], ['search', 'Search in files'], ['git', 'Source control'], ['branches', 'Compare branches'], ['database', 'Database'], ['run', 'Tasks and logs'], ['todos', 'To-do list'], ['tools', 'Tools']]) page(`Sidebar: ${label}`, act('open-view', { view }), 'sidebar left panel view', 'Sidebar');
+  for (const [view, label] of [['files', 'Files'], ['search', 'Search in files'], ['git', 'Source control'], ['branches', 'Compare branches'], ['stories', 'Story changes'], ['database', 'Database'], ['run', 'Tasks and logs'], ['todos', 'To-do list'], ['tools', 'Tools']]) page(`Sidebar: ${label}`, act('open-view', { view }), 'sidebar left panel view', 'Sidebar');
   for (const [tab, label] of [['terminal', 'Terminal'], ['logs', 'Logs'], ['runs', 'Runs'], ['network', 'Network'], ['messages', 'Messages']]) page(`Bottom panel: ${label}`, act('panel-tab', { tab }), 'bottom panel', 'Bottom panel');
   for (const [tab, label] of [['spec', 'Spec'], ['git', 'Git'], ['notes', 'Notes'], ['tools', 'Tools']]) page(`Side panel: ${label}`, () => openSide(tab), 'side panel right', 'Side panel');
   for (const [id, label] of TOOLS) page(`Tool: ${label}`, () => sendToTool(id, null), 'tools', 'Tools');

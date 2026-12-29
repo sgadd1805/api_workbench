@@ -656,6 +656,17 @@ Claude runs on Amazon Bedrock in your company's own AWS account, reached over a 
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
     Uncommitted changes aren't part of it. **Save as Markdown…** writes the files, commits and, if you like, every diff to a
     document and opens it in the editor.
+  - **Story changes** (its own icon): what changed for each story or branch, in one place, and how much of it you have read. It counts
+    commits and what isn't committed yet, compared with the main branch. A ticket ID in a branch's name makes it that story's.
+    - **Files in reading order:** database, security and logic first. Tests, changes that are only spaces, and generated files are
+      folded away and not counted; deleted tests are pointed out.
+    - **Tick a file** once you have read it. If it changes again the tick clears, and the page shows only what's new since then.
+      Ticks and the text you read stay on this computer (*Stored data* shows and deletes them); a secret file's text is never kept.
+    - **Claude** stands by files that a saved Claude Code session on this computer edited, with the session's title. Edits made by a
+      shell command, and sessions Claude Code has deleted (after 30 days, unless you set it otherwise), can't be seen.
+    - **Epics:** make one, tag stories and branches to it, and see how much of all of it is read, what changed since, and which files
+      more than one of its stories changes. If Rally is connected, a story's parent there is offered as its epic. Epics are saved in
+      the app and in full backups; Rally and the repository are only read.
   - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
     into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
     with the next file; scrolling, clicking in the text or pressing a key pauses it.
@@ -939,13 +950,14 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 
 | File | Contents |
 |---|---|
-| `db.json` | Projects, features, notes, to-dos, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
+| `db.json` | Projects, features, notes, to-dos, epics, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
 | `chats.json` | The last 50 Claude chats, with credentials removed (readable by your user only). |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
 | `file-index/` | A cache for searching in files. Safe to delete. |
+| `story-reads/` | Story changes: the files you ticked off and their text at the time, compressed but not encrypted (readable by your user only). |
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
@@ -1001,6 +1013,7 @@ main/
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
   localhistory.js       Local history: versions of files on each save or change on disk
+  stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js

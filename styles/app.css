@@ -78,7 +78,7 @@ body.main-page { display: flex; flex-direction: column; }
 .side-view-head { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .side-view-head .grow { flex: 1; }
 .side-view-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; }
-.side-view-body:is(.side-git, .side-branches, .side-gitlab, .side-rally) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.side-view-body:is(.side-git, .side-branches, .side-stories, .side-gitlab, .side-rally) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .side-list-title, .side-database .section-title { padding: 10px 12px 3px; margin: 0; font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .side-database .db-new, .side-run .list-buttons { margin: 4px 12px; }
 .side-section { display: flex; flex-direction: column; flex: none; min-height: 0; border-bottom: 1px solid var(--border); }
@@ -939,6 +939,37 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .bc-commit { padding: 5px 10px; border-bottom: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
 .bc-title { font-family: monospace; font-size: 12px; overflow-wrap: anywhere; }
 .bc-about { min-height: 18px; margin-bottom: 8px; }
+/* Story changes (views/stories.js) */
+.page-panel:has(> .st-page) { overflow: hidden; }
+.st-page { height: 100%; min-height: 0; } .st-page.st-with-list { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; }
+.st-side { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-bg); overflow: hidden; }
+.st-main { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; }
+.st-tools { display: flex; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.st-group { display: flex; align-items: center; gap: 4px; padding: 7px 10px 5px 6px; } .st-group.active { background: var(--hover-3); }
+.st-fold { flex: none; display: inline-flex; padding: 4px; border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+.st-epic { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; } button.st-epic { cursor: pointer; }
+.st-group > .hint { flex: none; }
+.st-row { border-left: 2px solid transparent; } .st-row:hover { background: var(--hover-3); } .st-row.active { border-left-color: var(--accent); background: var(--hover-3); }
+.st-row-main { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 5px 10px 6px 24px; border: 0; background: none; color: inherit; font: inherit; text-align: left; } button.st-row-main { cursor: pointer; }
+.st-name { overflow-wrap: anywhere; font-size: 12.5px; }
+.st-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 11.5px; color: var(--text-muted); }
+.st-tag { margin: -2px 0 6px 24px; font-size: 11.5px; }
+.st-bar { flex: none; width: 64px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; } .st-bar > span { display: block; height: 100%; background: var(--accent); } .st-bar.st-all > span { background: var(--success); }
+.st-part { padding: 9px 10px 4px; font-size: 12px; }
+.st-file { display: flex; align-items: flex-start; gap: 8px; padding-left: 10px; border-left: 2px solid transparent; } .st-file:hover { background: var(--hover-3); } .st-file.active { border-left-color: var(--accent); background: var(--hover-3); }
+.st-file > input { flex: none; margin: 8px 0 0; }
+.st-file-main { flex: 1; min-width: 0; padding: 5px 10px 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.st-file-top { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; } .st-base { flex-shrink: 0; max-width: 75%; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; } .st-file-top .gp-count { margin-left: auto; }
+.st-read .st-base { color: var(--text-muted); }
+.st-about { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 11.5px; color: var(--text-muted); }
+.st-files-fold { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 10px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; } .st-files-fold:hover { background: var(--hover-3); }
+.st-said { flex: none; padding: 7px 12px; border-bottom: 1px solid var(--border); }
+.st-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 16px; }
+.st-card { padding: 10px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-bg); overflow-wrap: anywhere; } .st-big { margin: 2px 0; font-size: 19px; font-weight: 600; }
+.st-table td { vertical-align: top; } .st-table .num { text-align: right; white-space: nowrap; } .st-link { text-align: left; }
+.st-twice { margin: 20px 0 2px; font-size: 13px; } .st-lines > div { display: flex; gap: 12px; padding: 5px 0; border-top: 1px solid var(--border); font-size: 12.5px; } .st-lines .grow { min-width: 0; overflow-wrap: anywhere; }
+.radio-list { max-height: 340px; overflow: auto; } .radio-list label { display: flex; align-items: baseline; gap: 8px; padding: 6px 4px; cursor: pointer; overflow-wrap: anywhere; } .radio-list label:hover { background: var(--hover-3); } .radio-list input { flex: none; width: auto; } .radio-list .hint { flex: none; }
+@container (max-width: 640px) { .gp-layout.st-story { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .st-story .gp-side.bc-list { order: 0; border-right: 0; border-top: 0; border-bottom: 1px solid var(--border); } }
 /* Claude's review of the changes: the strip above the diff, and its notes between the lines */
 .rv-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .rv-bar > .icon { flex: none; color: var(--accent); } .rv-bar.rv-failed > .icon { color: var(--warning); }
