@@ -1,5 +1,5 @@
 // The Claude chat: the card on a response or a log, and the Claude page (S.page === 'claude') with the setup and
-// one topic. The topics, by project, are the sidebar's Claude view.
+// one topic, and a topic in a tab of its own (S.page === 'chat', S.chat). The topics, by project, are the sidebar's Claude view.
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { markdown } from '../../shared/markdown.js';
@@ -8,9 +8,10 @@ import { clock } from './meetings.js';
 import { whisperHtml } from './transcripts.js';
 import { waveHtml } from '../wave.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
-import { claudePage, modelName, spotAt, topicGroups, isPrivateWay, offlineHint, wayName, voice } from '../chats.js';
+import { claudePage, modelName, spotAt, spotOf, topicGroups, isPrivateWay, offlineHint, wayName, voice } from '../chats.js';
 import { btn, when } from './gitpage.js';
 
+const mac = globalThis.navigator?.platform?.startsWith('Mac');
 const lineWord = (a, b) => (b && +b !== +a ? `lines ${a}-${b}` : `line ${a}`);
 const badLine = (l) => /\b(ERROR|FATAL|SEVERE)\b/.test(l);
 // Claude's words are untrusted: they may repeat what a stranger wrote. So no links, and no pictures.
@@ -160,7 +161,7 @@ export function topicsHtml() {
   return `<div class="ai-row ai-side-tools">${btn('chat-project-new', `${icon('plus')} New project`)}<span class="grow"></span>${btn('chat-setup', icon('gear'), 'Chat settings')}</div>
     ${topicGroups().map((g) => `<section class="ai-group" aria-label="${esc(g.name)}"><div class="ai-group-head"><button class="ai-fold" data-action="chat-fold" data-place="${esc(g.id)}" aria-expanded="${!g.folded}">${icon(g.folded ? 'chevron-right' : 'chevron-down', { size: 12 })}<span>${esc(g.name)}</span></button>
       ${g.folded && g.topics.length ? `<span class="hint">${g.topics.length}</span>` : ''}${btn('chat-new', icon('plus'), `New topic in ${esc(g.name)}`, { data: `data-place="${esc(g.id)}"` })}</div>
-      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(t.title)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}${codeHtml()}`;
+      ${g.folded ? '' : g.topics.map((t) => `<button class="ai-topic${t.open ? ' active' : ''}" data-action="chat-open" data-id="${esc(t.id)}" title="${esc(`${t.title}\n${mac ? '⌘' : 'Ctrl+'}click or middle-click: in its own tab`)}"${t.open ? ' aria-current="true"' : ''}><span>${esc(t.title)}</span><time class="hint" title="${esc(when(t.at))}">${esc(shortWhen(t.at))}</time></button>`).join('')}</section>`).join('')}${codeHtml()}`;
 }
 
 // ---- below the topics: the sessions of Claude Code that are saved on this computer
@@ -200,9 +201,14 @@ export function pastHtml(p) {
 export function claudePageHtml() {
   if (claudePage.past) return `<div class="gp-wrap ai-wrap">${pastHtml(claudePage.past)}</div>`;
   if (!DB.settings.chat.on || claudePage.setup) return setupHtml();
-  const s = spotAt(claudePage.key); if (!s) return '';
+  const s = spotAt(claudePage.key); return s ? topicHtml(s, btn('chat-tab', 'Open in its own tab', 'Keeps this tab for this topic. The next one you open gets another tab.', { data: `data-chat="${s.talk.chat.id}"` })) : '';
+}
+// A topic in a tab of its own
+export function topicTabHtml(id) { const s = spotOf(id); return s ? topicHtml(s) : '<p class="hint" role="status">Opening…</p>'; }
+function topicHtml(s, own = '') {
+  s.unseen = false;
   const c = s.talk.chat, data = { data: `data-chat="${c.id}"` }, name = esc(project(c.placeId)?.name || 'No project'), title = esc(c.title || 'New topic');
   const head = viewOpen('claude') ? `<div class="ai-where"><div class="hint">${name}</div><h3>${title}</h3></div>`
     : `<button class="btn-ghost small btn-menu ai-pick" data-action="chat-topics" title="Choose a topic"><span>${name} / ${title}</span></button>${btn('chat-new', `${icon('plus')} New topic`, '', { data: `data-place="${esc(project(c.placeId)?.id || '')}"` })}`;
-  return `<div class="gp-wrap ai-wrap"><header class="ai-head">${head}<span class="grow"></span>${c.items.length ? `${btn('chat-rename', 'Rename…', '', data)}${btn('chat-move', 'Move to…', 'Put this topic in another project', data)}${btn('chat-delete', 'Delete…', '', { data: `data-id="${c.id}"` })}` : ''}</header>${cardHtml(s, 'page')}</div>`;
+  return `<div class="gp-wrap ai-wrap"><header class="ai-head">${head}<span class="grow"></span>${c.items.length ? `${own}${btn('chat-rename', 'Rename…', '', data)}${btn('chat-move', 'Move to…', 'Put this topic in another project', data)}${btn('chat-delete', 'Delete…', '', { data: `data-id="${c.id}"` })}` : ''}</header>${cardHtml(s, 'page')}</div>`;
 }
