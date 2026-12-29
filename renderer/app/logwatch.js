@@ -7,10 +7,12 @@ const LATE_MS = 2000; // logs can arrive a moment after the response
 
 // 'Timeout, /payment .* failed/i, OutOfMemory' → [{ label, re }]; a bad regex is left out
 export function watchTests(watch = {}) {
-  return String(watch.patterns || '').split(',').map((s) => s.trim()).filter(Boolean).flatMap((label) => {
-    const m = /^\/(.+)\/([a-z]*)$/.exec(label);
-    try { return [{ label, re: m ? new RegExp(m[1], m[2].replace(/[gy]/g, '')) : new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }]; } catch { return []; }
-  });
+  return String(watch.patterns || '').split(',').map((s) => s.trim()).filter(Boolean).flatMap((label) => { try { return [{ label, re: patternOf(label) }]; } catch { return []; } });
+}
+// 'text' (any case) or '/regex/flags' → RegExp; throws for a bad regex
+export function patternOf(text) {
+  const m = /^\/(.+)\/([a-z]*)$/.exec(text);
+  return m ? new RegExp(m[1], m[2].replace(/[gy]/g, '')) : new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 }
 // → line → matched pattern | null
 export function watchMatcher(watch = {}) {

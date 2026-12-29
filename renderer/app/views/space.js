@@ -14,7 +14,7 @@ export const CACHES = [
 export const KEPT = [
   ['history', 'Request history', 'The last 200 requests sent, with their responses.'],
   ['timings', 'Response times', 'What the trend of each request is drawn from. Sends still in the request history count again.'],
-  ['runs', 'Recorded runs', 'Logs and settings of recorded tasks, the database snapshots taken for them, and the record of preflight checks.', 'open-tasks'],
+  ['runs', 'Recorded runs', 'Logs and settings of recorded tasks, the database snapshots taken for them, the record of preflight checks, and earlier runs of pipelines.', 'open-tasks'],
   ['snapshots', 'Database snapshots', 'The ones you took yourself. Those of recorded runs stay with their run.', 'open-database'],
   ['versions', 'Local history', 'Earlier versions of files. The files themselves stay as they are.', 'open-versions'],
   ['reads', 'Read marks of Story changes', 'Which files you ticked off, with their text at the time.', 'open-stories'],

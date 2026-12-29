@@ -90,6 +90,7 @@ function findLines(ids, needles) {
 
 // ---- log sources: tail a file, run a command, or follow a server (ssh / kubernetes / docker, see
 // main/serverlogs.js) and read its output
+// def.fresh: only what is written from now on, also to a file that isn't there yet (a pipeline's steps look at new lines only).
 function startSource(def) {
   const { id, name, type, path, command, shell, cwd } = def;
   stopSource(id);
@@ -97,13 +98,13 @@ function startSource(def) {
   src.name = name;
   if (type === 'ssh' || type === 'kubernetes' || type === 'docker') {
     let cmd;
-    try { cmd = require('./serverlogs').tailCommand(def); } catch (err) { return { ok: false, error: err.message }; }
+    try { cmd = require('./serverlogs').tailCommand(def, def.fresh ? { fresh: true } : {}); } catch (err) { return { ok: false, error: err.message }; }
     push(id, `[${cmd.display}]\n`, 'stderr');
     return follow(id, src, spawn(cmd.exe, cmd.args, { env: { ...process.env, TERM: 'dumb', NO_COLOR: '1' }, detached: process.platform !== 'win32', windowsHide: true }), cmd.exe);
   }
   if (type === 'file') {
-    let size;
-    try { size = fs.statSync(path).size; } catch { return { ok: false, error: `File not found: ${path}` }; }
+    let size, missing = false;
+    try { size = fs.statSync(path).size; } catch { if (!def.fresh || !path) return { ok: false, error: `File not found: ${path}` }; size = 0; missing = true; }
     // Show the last 64 KB, then follow appends (and start over if the file is truncated / rotated).
     const readRange = (start, end) => {
       if (end <= start) return;
@@ -111,13 +112,13 @@ function startSource(def) {
       try { fs.readSync(fd, buf, 0, buf.length, start); } finally { fs.closeSync(fd); }
       push(id, buf);
     };
-    readRange(Math.max(0, size - 65536), size);
+    if (!def.fresh) readRange(Math.max(0, size - 65536), size);
     src.watcher = setInterval(() => {
       let st; try { st = fs.statSync(path); } catch { return; }
       if (st.size < size) size = 0;
       if (st.size > size) { readRange(size, st.size); size = st.size; }
     }, 500);
-    return { ok: true };
+    return { ok: true, missing };
   }
   const [exe, args, extra] = shellCommand(shell, command);
   return follow(id, src, spawn(exe, args, { cwd: cwd || undefined, env: { ...process.env, TERM: 'dumb', NO_COLOR: '1' }, detached: process.platform !== 'win32', windowsHide: true, ...extra }), exe);
