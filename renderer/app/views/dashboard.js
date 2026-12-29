@@ -28,7 +28,7 @@ function scheduleHtml(p) {
     const t = targetOf(p, s), env = s.envId && p.envs.find((e) => e.id === s.envId), next = s.on && t ? nextTime(s, now) : null;
     return `<tr class="${s.on ? '' : 'off'}"><td class="ds-tight"><button class="ds-switch" role="switch" aria-checked="${s.on}" data-action="schedule-toggle" data-id="${esc(s.id)}" title="${s.on ? 'Turn off' : 'Turn on'}" aria-label="${esc(`${t?.name || 'Schedule'}: ${s.on ? 'on' : 'off'}`)}"></button></td>
       <td><button class="ds-name" data-action="schedule-edit" data-id="${esc(s.id)}" title="Change this schedule">${esc(t?.name || '(deleted)')}</button> <span class="hint">${s.kind}${env ? `, ${esc(env.name)}` : ''}</span></td>
-      <td>${esc(whenText(s))}</td><td>${s.on ? (next === null ? '' : esc(timeText(next, now))) : 'off'}</td><td class="ds-ran">${ranText(D().ran[s.id])}</td>
+      <td>${esc(whenText(s))}</td><td class="ds-next">${s.on ? (next === null ? '' : esc(timeText(next, now))) : 'off'}</td><td class="ds-ran">${ranText(D().ran[s.id])}</td>
       <td class="ds-tight">${t ? button('schedule-run', s.id, 'play', 'Run now') : ''}${button('schedule-menu', s.id, 'more', 'More')}</td></tr>`;
   };
   const body = p.schedules.length ? `<table class="ds-table"><thead><tr><th></th><th>What runs</th><th>When</th><th>Next</th><th>Last run</th><th></th></tr></thead><tbody>${p.schedules.map(row).join('')}</tbody></table>`
@@ -126,7 +126,7 @@ export function panelName(p, x) {
 }
 const inner = (p, x) => {
   const { sub, body, foot } = (PANELS[x.source] || (() => ({ sub: '', body: '<p class="hint">This panel was made by a newer version.</p>' })))(p, x), name = panelName(p, x);
-  return `<header>${D().arrange ? `<span class="pl-grip" title="Drag to move">⋮⋮</span>` : ''}<b title="${esc(name)}">${esc(name)}</b><span class="hint">${sub || ''}</span><span class="grow"></span>
+  return `<header>${D().arrange ? `<span class="pl-grip" title="Drag to move">⋮⋮</span>` : ''}<b title="${esc(name)}">${esc(name)}</b>${sub && !D().arrange ? `<span class="hint">${sub}</span>` : ''}<span class="grow"></span>
     ${D().arrange ? `<select data-dash-width="${esc(x.id)}" aria-label="Width of ${esc(name)}">${WIDTHS.map(([w, l]) => `<option value="${w}" ${w === x.w ? 'selected' : ''}>${l}</option>`).join('')}</select>` : button('dash-menu', x.id, 'more', `More for ${name}`)}</header><div class="ds-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
 };
 

@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url), main = require('../main/schedule
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-')); main.setDir(dir);
 const calls = [], noop = () => {};
 const el = () => ({ innerHTML: '', hidden: false, dataset: {}, style: {}, classList: { toggle: noop, add: noop, remove: noop }, querySelector: () => null, querySelectorAll: () => [], appendChild: noop, append: noop, remove: noop, setAttribute: noop, addEventListener: noop });
-globalThis.document = { hidden: false, documentElement: el(), body: el(), activeElement: null, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, addEventListener: noop };
+globalThis.document = { hidden: false, documentElement: el(), body: el(), activeElement: null, getElementById: (id) => (id === 'statusbar' || id === 'status-bar' ? el() : null), querySelector: () => null, querySelectorAll: () => [], createElement: el, addEventListener: noop };
 globalThis.window = { addEventListener: noop, dispatchEvent: noop, matchMedia: () => ({ matches: false, addEventListener: noop }), electronAPI: new Proxy({
   storageSet: noop, scheduleRuns: async ({ ids, page }) => ({ ok: true, runs: main.list(ids, page) }), scheduleClaim: async (o) => { const claimed = main.claim(o); calls.push([o.state || 'running', claimed]); return { ok: true, claimed }; }, scheduleFinish: async (o) => { main.finish(o); return { ok: true }; },
 }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: false, error: 'no' })) }) };

@@ -577,7 +577,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .ds-body { flex: 1; min-width: 0; padding: 0 12px 10px; }
 .ds-panel > footer { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 12px; } .ds-panel > footer button { white-space: nowrap; }
 .ds-table { width: 100%; border-collapse: collapse; } .ds-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-muted); padding: 3px 10px 5px 0; } .ds-table td { padding: 6px 10px 6px 0; border-top: 1px solid var(--border); }
-.ds-table .ds-tight { width: 1px; white-space: nowrap; } .ds-table tr.off td { color: var(--text-muted); } .ds-ran { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-next { white-space: nowrap; } .ds-table .ds-tight { width: 1px; white-space: nowrap; } .ds-table tr.off td { color: var(--text-muted); } .ds-ran { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-scroll { max-height: 260px; overflow: auto; } .ds-scroll td { white-space: nowrap; } .ds-scroll th { position: sticky; top: 0; background: var(--panel-bg); }
 .ds-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .ds-name:hover { color: var(--accent); }
 .ds-switch { position: relative; width: 28px; height: 16px; border: 0; border-radius: 8px; background: var(--text-muted); cursor: pointer; vertical-align: middle; } .ds-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; transition: left .1s; }

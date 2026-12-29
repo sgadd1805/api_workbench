@@ -418,6 +418,16 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
+- **Dashboard** (its icon in the left bar): what runs by itself, your pipelines, and panels of data, for each project and also without one.
+  - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
+    choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.
+    - Schedules run only while the app or VS Code is open and the computer is awake. A run missed meanwhile starts once at the next opening, or is skipped, as you choose.
+    - With the app and VS Code open on the same data, each run is started by only one of them. Pipelines run one at a time: another that is due waits.
+    - Schedules in an imported project or a restored backup are off until you turn them on.
+  - **Pipelines:** the last 10 results of each, with buttons to run or stop it.
+  - **Data panels** (*+ Panel*): a saved database query as a number, table, bar or line chart, read again as often as you choose while the page is shown,
+    with values past a limit in red. Databases are only read. Or the flagged log lines, how the last sends of a folder's requests went, or a task's state.
+  - **Arrange** moves panels by dragging and sets how wide each is.
 - **Tasks & logs** (its icon in the left bar, or **Tools → Tasks & logs** there): start local services
   (Maven / Gradle / `java -jar` detected) with profile, JVM options and environment variables.
   - **Maven's settings.xml:** point to one in **Settings → Maven**, and every `mvn` / `./mvnw` in a task or in Project commands runs with it
@@ -982,6 +992,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
 | `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
+| `schedule-runs/` | When each schedule last ran and how it went (the last 20 runs, with the message of a failed one), not encrypted (readable by your user only). |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
