@@ -1,5 +1,5 @@
 'use strict';
-// Reads Liquibase changelog files as Liquibase itself does: XML, YAML, JSON and formatted SQL, with their includes. Runs nothing
+// Reads Liquibase changelog files as Liquibase itself does: XML, YAML, JSON, formatted SQL and Groovy (main/groovy.js), with their includes. Runs nothing
 // and changes nothing. main/liquibase.js compares the result with what a database says has run.
 //
 // Liquibase knows a changeset by its id, author and file path, and the path depends on the folder Liquibase was started
@@ -11,9 +11,11 @@
 const fs = require('fs');
 const path = require('path');
 const yaml = require('./yaml');
+const { parseGroovy } = require('./groovy');
 
 const LIMITS = { fileBytes: 20 * 1024 * 1024, files: 20000, changes: 100000, depth: 50, source: 20000, text: 1_000_000 };
 const DBMS = 'postgresql';
+const GROOVY = /\.groovy$/i, FORMATS = /\.(xml|ya?ml|json|sql|groovy)$/i;
 
 // ---- paths
 
@@ -268,7 +270,11 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
     for (let l = log; l; l = l.parent) around.push(l);
     // Its own path, its file's, or that of the nearest file around it that has one.
     const logical = a.logicalFilePath || own || log.logical, outer = logical ? '' : around.find((l) => l.logical)?.logical || log.includedAs;
-    const names = logical ? [{ text: logical }] : outer && !node.raw ? [{ text: outer }, log.name] : [log.name];
+    let names = logical ? [{ text: logical }] : outer && !node.raw ? [{ text: outer }, log.name] : [log.name];
+    if (GROOVY.test(log.disk)) { // the Groovy DSL (4.0) has a filePath too, and stores a changeset with a logicalFilePath of its own under its file's path
+      const file = a.filePath ? { text: a.filePath } : log.logical ? { text: log.logical } : log.name;
+      names = a.logicalFilePath ? [file, { text: a.logicalFilePath }] : outer ? [{ text: outer }, file] : [file];
+    }
     changes.push({ id: a.id ?? '', author: a.author ?? '', names, disk: log.disk, line, does: summary(node), source: source.length > LIMITS.source ? `${source.slice(0, LIMITS.source)}\n…` : source,
       contexts: a.contextFilter || a.context || '', labels: a.labels || '', dbms: a.dbms || '', ignore: isTrue(a.ignore), runAlways: isTrue(a.runAlways ?? a.alwaysRun), runOnChange: isTrue(a.runOnChange),
       inherited: { contexts: around.flatMap((l) => [l.contexts, l.include.contexts]).filter(Boolean), labels: around.map((l) => l.include.labels).filter(Boolean), ignore: log.include.ignore } });
@@ -285,7 +291,7 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
     if (!a.file) return warn(`An include in ${shown(log.disk)} names no file`);
     const at = locate(log, a.file, isTrue(a.relativeToChangelogFile), isFile);
     if (!at) return isTrue(a.errorIfMissing, true) && warn(`${a.file}, included by ${shown(log.disk)}, wasn't found, so its changes aren't listed`);
-    if (!/\.(xml|ya?ml|json|sql)$/i.test(at.disk)) return warn(`${a.file}, included by ${shown(log.disk)}, isn't XML, YAML, JSON or SQL, so its changes aren't listed`);
+    if (!FORMATS.test(at.disk)) return warn(`${a.file}, included by ${shown(log.disk)}, isn't XML, YAML, JSON, SQL or Groovy, so its changes aren't listed`);
     readInto(at, a, log);
   }
 
@@ -301,7 +307,7 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         const disk = path.join(dir, e.name), name = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory()) walk(disk, name, depth + 1);
-        else if (depth >= min && name.toLowerCase().endsWith(ends) && /\.(xml|ya?ml|json|sql)$/i.test(name) && !reading.has(disk) && found.push({ disk, rel: name }) > LIMITS.files) throw new Error(`${a.path} holds more than ${LIMITS.files} files`);
+        else if (depth >= min && name.toLowerCase().endsWith(ends) && FORMATS.test(name) && !reading.has(disk) && found.push({ disk, rel: name }) > LIMITS.files) throw new Error(`${a.path} holds more than ${LIMITS.files} files`);
       }
     };
     walk(at.disk, '', 1);
@@ -336,11 +342,12 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
       }
       return;
     }
-    let doc;
+    const groovy = GROOVY.test(log.disk); let doc;
     if (/\.xml$/i.test(log.disk)) {
       doc = parseXml(text).children.find((n) => n.name === 'databaseChangeLog');
       if (!doc) throw new Error('It has no databaseChangeLog');
-    } else {
+    } else if (groovy) doc = parseGroovy(text, (name) => properties.get(log, name));
+    else {
       doc = parseYaml(text); // its properties count from the start of the file
       for (const [k, v] of doc.ofLog) doc.attrs[k] = v;
       for (const n of doc.children) if (n.name === 'property') setProperties(log, expand(n.attrs));
@@ -357,14 +364,20 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
         add(log, { attrs: a, children: n.children.map((c) => ({ ...c, attrs: expand(c.attrs) })) }, line, source);
       } else if (n.name === 'include') include(log, a);
       else if (n.name === 'includeAll') includeAll(log, a);
-      else if (n.name === 'property' && /\.xml$/i.test(log.disk)) setProperties(log, a);
+      else if (n.name === 'property' && (groovy || /\.xml$/i.test(log.disk))) setProperties(log, a);
       else if (n.name === 'modifyChangeSets') n.children.forEach(handle);
     };
-    doc.children.forEach(handle);
+    for (const n of doc.children) handle(n);
+    if (groovy) {
+      const lines = (at) => { const all = []; let n = 1, i = 0; for (const x of at) { for (; i < x; i++) if (text[i] === '\n') n++; if (all.at(-1) !== n) all.push(n); } return `line${all.length > 1 ? 's' : ''} ${all.slice(0, 5).join(', ')}${all.length > 5 ? ` and ${all.length - 5} more` : ''}`; };
+      const { changes: made, values } = doc.unread;
+      if (made.length) warn(`${shown(log.disk)} has Groovy code on ${lines(made)} that isn't run here. Changes it makes aren't listed, or show as not in files if they ran`);
+      if (values.length) warn(`${shown(log.disk)} has values on ${lines(values)} that Groovy code works out, which isn't run here. Changes that use them may show the wrong status`);
+    }
   }
 
   if (!isFile(main)) throw new Error(`There is no file ${file}`);
-  if (!/\.(xml|ya?ml|json|sql)$/i.test(main)) throw new Error('Choose a changelog in XML, YAML, JSON or SQL');
+  if (!FORMATS.test(main)) throw new Error('Choose a changelog in XML, YAML, JSON, SQL or Groovy');
   readInto({ disk: main, name: { disk: main } }, {}, null);
   return { file: main, changes, warnings };
 }

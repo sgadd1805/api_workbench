@@ -74,6 +74,6 @@ export function changelogHtml(p, c, { text, row, pick, identityLine, errorLine, 
       ${text('labels', 'Label filter', c.labels, 'as given to Liquibase (empty = none)')}
       ${text('table', 'Table', c.table, 'databasechangelog, or schema.table')}
       <div class="spec-row"><span class="net-label"></span><button class="btn-ghost small" data-action="db-delete">Delete</button></div>
-      <p class="hint">XML, YAML, JSON and formatted SQL changelogs are read with everything they include, and compared with the table where Liquibase records what ran. Nothing is run or changed. A change that was edited after it ran shows as run.</p></div>` : ''}
+      <p class="hint">XML, YAML, JSON, formatted SQL and Groovy changelogs are read with everything they include, and compared with the table where Liquibase records what ran. Nothing is run or changed, so changes that Groovy code makes in a loop or condition aren\'t listed: a note says where. A change that was edited after it ran shows as run.</p></div>` : ''}
     ${r ? `<div class="lb-result">${r.ok ? resultHtml(r, on?.name || r.identity.database) : errorLine(r.error)}</div>` : ''}`;
 }

@@ -107,6 +107,95 @@ test('contexts, labels and dbms decide what is skipped, as in Liquibase', () => 
   assert.ok(cl.matchesExpression('a and (b or not c)', ['a'])); assert.ok(!cl.matchesExpression('a and (b or c)', ['a']));
 });
 
+test('Groovy changelogs are read without running them, with ids and paths as Liquibase stores them', () => {
+  // Expected values from Liquibase 4.33 with liquibase-groovy-dsl 4.0.2
+  put('g/main.groovy', `#!/usr/bin/env groovy
+import java.time.LocalDate
+// changeSet(id: 'commented', author: 'p') {}
+def me = 'paul', unused
+def by = 'paul'
+final String PRE = "v" + 1
+def next = 1
+databaseChangeLog {
+  property(name: 'who', value: 'first'); property name: 'who', value: 'second'
+  preConditions(onFail: 'WARN') { dbms(type: 'postgresql') }
+  changeSet(id: '1', author: by) {
+    comment 'it\\'s a "test" }'
+    createTable(tableName: 'orders', remarks: """multi } line
+      "text" """) { column(name: 'id', type: 'int') { constraints(primaryKey: true) } }
+    createIndex(tableName: 'orders', indexName: 'ix') { column(name: 'id') }
+  }
+  changeSet(author: "$by b", id: "\${PRE}-two") { sql("select '\\$x' }") }
+  changeSet id: 3, author: 'p', {
+    sql """select 1 /* { */"""
+  }
+  changeSet(id: 1.10, author: 'p') { sql 'select 1' }
+  changeSet(id: 007, author: 'p') { sql 'select 1' }
+  changeSet(id: 1_000L, author: 'p') { sql 'select 1' }
+  changeSet(id: 'later-\${who}', author: who) { sql 'select 1' }
+  changeSet(id: "now-$who", author: 'p') { sql 'select 1' }
+  changeSet(id: 'plus-' + who + '-' + 5, author: 'p') { sql 'select 1' }
+  changeSet(id: /slashy\\d\${who}/, author: $/dollar/x$$y/$) { sql 'select 1' }
+  changeSet(
+    id: 'multi',
+    author:
+      'p',
+    dbms: 'oracle'
+  ) { sql 'select 1' }
+  changeSet(id: 'again', author: 'p', context: 'test', runAlways: true) { sql 'select 1' }
+  changeSet(id: 'own', author: 'p', logicalFilePath: 'x/y.groovy') { sql 'select 1' }
+  changeSet(id: 'fp', author: 'p', filePath: 'z/fp.groovy') { sql 'select 1' }
+  include(file: 'grails.groovy', relativeToChangelogFile: true)
+  include file: 'db/changelog/g/outer.xml'
+  includeAll(path: 'db/changelog/g/all')
+  changeSet(id: 'tail', author: 'p') { [1, 2].each { sql "select $it" } }
+}
+`);
+  put('g/grails.groovy', 'databaseChangeLog = {\n\n\tchangeSet(author: "dev (generated)", id: "1467-1") {\n\t\taddColumn(tableName: "a") {\n\t\t\tcolumn(name: "b", type: "int")\n\t\t}\n\t}\n}\n');
+  put('g/outer.xml', xml('<include file="logical.groovy" relativeToChangelogFile="true"/>'));
+  put('g/logical.groovy', "databaseChangeLog(logicalFilePath: 'lg/outer.groovy') {\n  changeSet(id: 'l', author: 'p') { tagDatabase(tag: 'v1') }\n  include(file: 'inner.groovy', relativeToChangelogFile: true)\n}");
+  put('g/inner.groovy', "databaseChangeLog { changeSet(id: 'in', author: 'p') { sql 'select 1' }\n changeSet(id: 'in-own', author: 'p', logicalFilePath: 'x/y.groovy') { sql 'select 1' } }");
+  put('g/all/b.groovy', "databaseChangeLog { changeSet(id: 'b', author: 'p') { sql 'select 1' } }"); put('g/all/a.sql', '--liquibase formatted sql\n--changeset p:a\nselect 1;\n'); put('g/all/Helper.groovy', 'class Helper { static int one() { 1 } }');
+  const r = cl.readChangelog(path.join(base, 'g/main.groovy')), m = 'db/changelog/g/main.groovy';
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(stored(r), [`${m}::1::paul`, `${m}::v1-two::paul b`, `${m}::3::p`, `${m}::1.10::p`, `${m}::7::p`, `${m}::1000::p`, `${m}::later-first::first`, `${m}::now-first::p`, `${m}::plus-first-5::p`,
+    `${m}::slashy\\dfirst::dollar/x$y`, `${m}::multi::p`, `${m}::again::p`, `${m}::own::p`, 'z/fp.groovy::fp::p', 'db/changelog/g/grails.groovy::1467-1::dev (generated)',
+    'lg/outer.groovy::l::p', 'lg/outer.groovy::in::p', 'db/changelog/g/inner.groovy::in-own::p', 'db/changelog/g/all/a.sql::a::p', 'db/changelog/g/all/b.groovy::b::p', `${m}::tail::p`]);
+  const one = (id) => r.changes.find((c) => c.id === id);
+  assert.deepEqual(['1', 'v1-two', '1467-1', 'l', 'tail'].map((id) => one(id).does), ['Create table orders, and 1 more', 'SQL', 'Add column a', 'Tag database', 'Groovy code']);
+  assert.equal(one('1467-1').source.split('\n')[1], '\taddColumn(tableName: "a") {'); assert.equal(one('1467-1').line, 3); assert.match(one('3').source, /^changeSet id: 3[\s\S]*\n}$/);
+  const compared = lb.compare(r, [{ id: 'own', author: 'p', file: 'x/y.groovy', at: '2026-12-14 09:12:01', type: 'EXECUTED' }], { contexts: 'prod' }), status = (id) => compared.changes.find((c) => c.id === id).status;
+  assert.deepEqual([status('multi'), status('again'), status('own'), status('1')], ['skipped', 'skipped', 'ran', 'pending']);
+});
+
+test('Groovy code that makes changes as it runs is named by its lines, and nothing is guessed', () => {
+  const read = (body, name = 'code/main.groovy') => { put(name, body); const r = cl.readChangelog(path.join(base, name)); return { ids: r.changes.map((c) => c.id), warnings: r.warnings }; };
+  const r = read(`def next = 1
+databaseChangeLog {
+  changeSet(id: "a-$next", author: 'p') { sql 'select 1' }
+  for (i in 1..3) { changeSet(id: "loop-$i", author: 'p') { sql 'select 1' } }
+  ['a', 'b'].each { n ->
+    changeSet(id: "each-$n", author: 'p') { sql 'select 1' }
+  }
+  println 'reading'
+  if (next == 1) { next++ }
+  changeSet(id: "b-$next", author: 'p') { sql 'select 1' }
+  changeSet(id: "c-\${next.toString()}", author: 'p') { sql 'select 1' }
+  def made = ['x'].collect { changeSet(id: it, author: 'p') { sql 'select 1' } }
+  changeSet(id: 'd', author: 'p', context: System.getenv('CTX')) { sql 'select 1' }
+  property(name: 'x', value: new Date().format('yyyy'))
+  changeSet([id: 'e', author: 'p']) { sql 'select 1' }
+}`);
+  assert.deepEqual(r.ids, ['a-1', 'd']);
+  assert.equal(r.warnings.length, 2);
+  assert.match(r.warnings[0], /^main\.groovy has Groovy code on lines 4, 5, 9, 10, 11 and 2 more that isn't run here/); assert.match(r.warnings[1], /values on lines 13, 14 /);
+  assert.throws(() => read("class A { }"), /main\.groovy: It has no databaseChangeLog/);
+  assert.throws(() => read("databaseChangeLog {\n  changeSet(id: 'a, author: 'p') { }\n}"), /isn't closed on line 2|closes nothing on line 2/);
+  const from = performance.now();
+  assert.throws(() => read(`databaseChangeLog { x "${'${"'.repeat(5000)}`), /nested too deeply/); assert.deepEqual(read(`databaseChangeLog {${'\nfoo()'.repeat(50_000)}\n}`).ids, []);
+  assert.ok(performance.now() - from < 3000);
+});
+
 test('against the database: ran, not run, runs again, and on record but not in the files', async () => {
   const table = 'aw_test.databasechangelog', o = { id: 'c1', file: main, contexts: 'prod' }, run = (more) => lb.check({ connection: pg.connection, changelog: { ...o, ...more } });
   const none = await run(); assert.equal(none.ok, true, none.error); assert.equal(none.table, null); assert.equal(none.counts.ran, 0);
@@ -144,7 +233,7 @@ test('files that are missing, broken or include themselves are named; a broken m
   put('bad/broken.xml', '<databaseChangeLog>\n<changeSet id="1" author="x">\n</databaseChangeLog>'); put('bad/x.groovy', ''); put('bad/list.yaml', 'databaseChangeLog: {a: b}'); put('bad/evil.xml', '<!DOCTYPE x [<!ENTITY f SYSTEM "file:///etc/passwd">]>\n<databaseChangeLog><changeSet id="&f;" author="x"/></databaseChangeLog>');
   const r = cl.readChangelog(path.join(base, 'bad/master.xml'));
   assert.deepEqual(r.changes.map((c) => c.id), ['ok']);
-  assert.deepEqual(r.warnings.map((w) => /^(\S+)/.exec(w)[1]), ['nope.xml,', 'broken.xml', 'master.xml', 'x.groovy,']); assert.match(r.warnings[1], /line 3/);
+  assert.deepEqual(r.warnings.map((w) => /^(\S+)/.exec(w)[1]), ['nope.xml,', 'broken.xml', 'master.xml', 'x.groovy']); assert.match(r.warnings[1], /line 3/);
   assert.throws(() => cl.readChangelog(path.join(base, 'bad/list.yaml')), /isn't a list/);
   assert.equal(cl.readChangelog(path.join(base, 'bad/evil.xml')).changes[0].id, '&f;', 'entities aren\'t read from files');
   assert.match((await lb.check({ connection: pg.connection, changelog: { file: path.join(base, 'no.xml') } })).error, /There is no file/);

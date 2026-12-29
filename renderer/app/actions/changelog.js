@@ -31,7 +31,7 @@ export const changelogActions = (execute) => ({
   },
   async 'lb-browse'() {
     const c = selected(); if (!c) return;
-    const file = await api().pickFile({ title: 'Main Liquibase changelog', from: currentPlace().codeFolder || '', filters: [{ name: 'Changelogs', extensions: ['xml', 'yaml', 'yml', 'json', 'sql'] }, { name: 'All files', extensions: ['*'] }] });
+    const file = await api().pickFile({ title: 'Main Liquibase changelog', from: currentPlace().codeFolder || '', filters: [{ name: 'Changelogs', extensions: ['xml', 'yaml', 'yml', 'json', 'sql', 'groovy'] }, { name: 'All files', extensions: ['*'] }] });
     if (!file || selected() !== c) return;
     c.file = file; st().result = null; saveDB(); rerender();
   },
