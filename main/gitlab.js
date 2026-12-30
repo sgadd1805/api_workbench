@@ -109,7 +109,7 @@ function createGitlab({ store, remotes = async () => [] }) {
     async mrPipelines({ c, path, iid }) { return { list: (await page(c, `${at(path)}/merge_requests/${number(iid)}/pipelines`)).list.map(pipelineOf) }; },
     async talk({ c, path, iid, what }) { const r = await every(c, `${at(path)}/${what === 'issue' ? 'issues' : 'merge_requests'}/${number(iid)}/discussions`); return { threads: r.list.map((d) => (d.notes || []).map(noteOf)).filter((n) => n.length), more: r.more }; },
 
-    async pipelines({ c, path, page: n = 1, ref = '', status = '' }) { const r = await page(c, `${at(path)}/pipelines`, { page: number(n), ref: words(ref), status: /^\w+$/.test(status) ? status : '' }); return { list: r.list.map(pipelineOf), next: r.next }; },
+    async pipelines({ c, path, page: n = 1, ref = '', status = '', mine = false }) { const r = await page(c, `${at(path)}/pipelines`, { page: number(n), ref: words(ref), status: /^\w+$/.test(status) ? status : '', username: mine ? c.user : '' }); return { list: r.list.map(pipelineOf), next: r.next }; },
     async pipeline({ c, path, id }) {
       const where = `${at(path)}/pipelines/${number(id)}`, [p, jobs] = await Promise.all([one(c, where), every(c, `${where}/jobs`)]);
       return { item: { ...pipelineOf(p), seconds: p.duration, by: person(p.user), finished: p.finished_at || '', jobs: jobs.list.map(jobOf).sort((a, b) => a.id - b.id) } };
@@ -129,17 +129,18 @@ function createGitlab({ store, remotes = async () => [] }) {
   };
 }
 
+// The remotes of a folder's repository. An address can hold a password, so only the page's own question sees the result.
+const remotes = async (folder) => {
+  const { run } = require('./gitrepo');
+  const text = await run(folder, ['config', '--get-regexp', '^remote\\..*\\.url$'], { okCodes: [0, 1, 128] }).catch(() => '');
+  return text.split('\n').flatMap((l) => { const m = /^remote\.(.+)\.url (.+)$/.exec(l); return m ? [{ name: m[1], url: m[2] }] : []; });
+};
+let shared = null;
+const gitlab = () => (shared ||= createGitlab({ store: require('./connections').connections(), remotes }));
 function register(ipcMain) {
-  let ask = null;
-  // The remotes of a folder's repository. An address can hold a password, so only the page's own question sees the result.
-  const remotes = async (folder) => {
-    const { run } = require('./gitrepo');
-    const text = await run(folder, ['config', '--get-regexp', '^remote\\..*\\.url$'], { okCodes: [0, 1, 128] }).catch(() => '');
-    return text.split('\n').flatMap((l) => { const m = /^remote\.(.+)\.url (.+)$/.exec(l); return m ? [{ name: m[1], url: m[2] }] : []; });
-  };
   ipcMain.handle('gitlab', async (_e, { op, ...args } = {}) => {
-    try { ask ||= createGitlab({ store: require('./connections').connections(), remotes }); return { ok: true, ...await ask(op, args) }; } catch (err) { return { ok: false, error: err.message, status: err.status || 0 }; }
+    try { return { ok: true, ...await gitlab()(op, args) }; } catch (err) { return { ok: false, error: err.message, status: err.status || 0 }; }
   });
 }
 
-module.exports = { createGitlab, fromRemote, placeOf, fileOf, cleanLog, register };
+module.exports = { createGitlab, fromRemote, placeOf, fileOf, cleanLog, gitlab, register };
