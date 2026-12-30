@@ -13,6 +13,7 @@ const { tasksPageHtml } = await import('../renderer/app/views/tasks.js');
 const { awsPageHtml } = await import('../renderer/app/views/aws.js');
 const { claudePageHtml } = await import('../renderer/app/views/chat.js');
 const { cloudwatchPageHtml } = await import('../renderer/app/views/cloudwatch.js');
+const { jobCausePageHtml } = await import('../renderer/app/views/jobcause.js');
 const { databasePageHtml } = await import('../renderer/app/views/database.js');
 const { timelinePageHtml } = await import('../renderer/app/views/timeline.js');
 const { actuatorPageHtml } = await import('../renderer/app/views/actuator.js');
@@ -29,7 +30,7 @@ test('the pages work with no project, whether or not there are any', () => {
   start();
   for (const some of [false, true]) {
     if (some) addProject('Shop');
-    for (const page of [tasksPageHtml, awsPageHtml, cloudwatchPageHtml, claudePageHtml, databasePageHtml, timelinePageHtml, actuatorPageHtml, commandsHtml]) assert.doesNotMatch(page(), /project first/i);
+    for (const page of [tasksPageHtml, awsPageHtml, cloudwatchPageHtml, jobCausePageHtml, claudePageHtml, databasePageHtml, timelinePageHtml, actuatorPageHtml, commandsHtml]) assert.doesNotMatch(page(), /project first/i);
     assert.match(tasksPageHtml(), /data-action="task-new"/);
   }
   assert.equal(currentProject(), undefined);
