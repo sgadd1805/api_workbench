@@ -60,8 +60,8 @@ test('a page picked again comes to the front and leaves the sidebar open', () =>
 });
 
 test('Notes is a panel at the side: its group doesn\'t open it by itself', () => {
-  group('work'); page('notes'); assert.ok(L().sideOpen && viewOpen('rally'));
-  L().sideOpen = false; group('requests'); group('work'); assert.ok(viewOpen('rally')); assert.equal(L().sideOpen, false);
+  group('work'); page('notes'); assert.ok(L().sideOpen && viewOpen('morning'));
+  L().sideOpen = false; group('requests'); group('work'); assert.ok(viewOpen('morning')); assert.equal(L().sideOpen, false);
 });
 
 test('Pipelines opens on a pipeline, Tasks and logs on a task', () => {

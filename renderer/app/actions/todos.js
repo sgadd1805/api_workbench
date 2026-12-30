@@ -6,11 +6,12 @@ import { todo, addTodo, setDone, removeTodos, moveTodo, shownTodos, parseTickets
 import { renderSideView } from '../views/activity.js';
 import { renderTodoList } from '../views/todos.js';
 import { openMenu } from '../views/menu.js';
-import { renderPage } from '../views/index.js';
+import { renderPage, pageEl } from '../views/index.js';
+import { keepingPlace } from '../views/keep.js';
 import { showing } from '../groups.js';
 import { openModal } from '../modal.js';
 
-const changed = () => { saveDB(); renderSideView(); if (showing('rally')) renderPage('rally'); };
+const changed = () => { saveDB(); renderSideView(); if (showing('rally')) renderPage('rally'); if (showing('morning')) keepingPlace(pageEl('morning'), () => renderPage('morning')); };
 
 function remove(match, message) {
   const putBack = removeTodos(match);
