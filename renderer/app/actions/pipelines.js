@@ -10,13 +10,15 @@ import { activeVars } from '../vars.js';
 import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
 import { isCredentialName } from '../../shared/redact.js';
+import { parseTags } from '../../shared/notesview.js';
 import { runCollection } from '../runner.js';
 import { send, newSendId, cancelSend } from '../http.js';
 import { attachValidation } from '../verify.js';
 import { recordHistory } from '../history.js';
 import { undoable } from '../undo.js';
 import { openModal } from '../modal.js';
-import { renderPage } from '../views/index.js';
+import { renderPage, renderSideView } from '../views/index.js';
+import { refreshTaskLists } from '../views/tasks.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
 import { scriptResult, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
@@ -257,12 +259,13 @@ const askFor = (title, names) => new Promise((resolve) => {
   const timer = setInterval(() => { if (S.modal !== spec) setTimeout(() => end(null)); }, 200); // closed without OK
 });
 
-// envId: an environment to use instead of the active one. unattended: a schedule started it (actions/schedules.js), so it leaves what is on
-// screen alone and says nothing. → { state, message }
-export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false } = {}) {
+// envId: an environment to use instead of the active one. quiet: it leaves what is on screen alone and says nothing. unattended: a schedule
+// started it (actions/schedules.js), so it is quiet and nobody can be asked for a value. signal: ended before it starts, it doesn't.
+// → { state, message, run: what startRun gave, if it got that far }
+export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false, quiet = unattended, signal = null } = {}) {
   const p = envId ? inEnv(project, envId) : project;
-  const refuse = (message) => { if (!unattended) notify(message, 'error', 8000); return { state: 'failed', message }; };
-  const show = () => { if (!unattended) return renderPage('tasks'); refreshChips(); if (S.tasks.id === pl.id && P().tab !== 'steps') renderPage('tasks'); };
+  const refuse = (message) => { if (!quiet) notify(message, 'error', 8000); return { state: 'failed', message }; };
+  const show = () => { if (!quiet) return renderPage('tasks'); refreshChips(); if (S.tasks.id === pl.id && P().tab !== 'steps') renderPage('tasks'); };
   const other = running(); if (other) return refuse(`${other.run.name} is still running. One pipeline runs at a time.`);
   const steps = structuredClone(pl.steps);
   const covers = (s, i) => i >= from || (isWatch(s) && (!s.until || steps.findIndex((x) => x.id === s.until) >= from));
@@ -270,13 +273,13 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   if (!wanted.length) return refuse('Add a step first');
   for (const s of wanted) {
     const why = stepProblem(p, s, steps.filter((x) => !x.off || x.id === s.until)); if (!why) continue;
-    if (!unattended) { P().open.add(s.id); P().tab = 'steps'; renderPage('tasks'); }
+    if (!quiet) { P().open.add(s.id); P().tab = 'steps'; renderPage('tasks'); }
     return refuse(`Step ${steps.indexOf(s) + 1}, ${stepName(p, s)}: ${why}`);
   }
   const names = [...new Set(wanted.filter((s) => s.kind === 'script').flatMap(askNames))]; let asked = {};
   if (names.length) {
     if (unattended) return refuse(`It asks for ${names.join(', ')} when it runs, and nobody is there to type it. Use a saved database connection or a secret variable instead.`);
-    asked = await askFor(`Run ${pl.name}`, names); if (!asked) return { state: 'stopped', message: '' };
+    asked = await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
     const started = running(); if (started) return refuse(`${started.run.name} is still running. One pipeline runs at a time.`);
   }
   const exec = executor(p, wanted, asked);
@@ -285,7 +288,7 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle },
     changed: () => { refreshChips(); refreshSoon(); runChanged(); } });
   runs.set(pl.id, r);
-  if (!unattended) Object.assign(P(), { tab: 'run', pick: null, earlier: null });
+  if (!quiet) Object.assign(P(), { tab: 'run', pick: null, earlier: null });
   clearInterval(clock); clock = setInterval(refreshSoon, 1000);
   show();
   saved(r.run);
@@ -294,8 +297,8 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   await saved(r.run);
   if (P().list?.for === pl.id) loadEarlier(pl.id);
   show(); runChanged();
-  const outcome = { state: r.run.state, message: bad < 0 ? '' : `step ${bad + 1}, ${r.run.steps[bad].name}, failed${r.run.steps[bad].message ? `: ${r.run.steps[bad].message}` : ''}` };
-  if (unattended) return outcome;
+  const outcome = { state: r.run.state, message: bad < 0 ? '' : `step ${bad + 1}, ${r.run.steps[bad].name}, failed${r.run.steps[bad].message ? `: ${r.run.steps[bad].message}` : ''}`, run: r.run };
+  if (quiet) return outcome;
   if (r.run.state === 'stopped') { notify(`${pl.name}: stopped`); return outcome; }
   notify(bad < 0 ? `${pl.name}: ${stateWord(r.run)} in ${took}` : `${pl.name}: step ${bad + 1}, ${r.run.steps[bad].name}, failed`, bad < 0 ? 'info' : 'error', 8000,
     showing('tasks') && S.tasks.id === pl.id ? undefined : { label: 'Show', run: () => { choosePlace(p); S.tasks.id = pl.id; P().tab = 'run'; setPage('tasks'); } });
@@ -308,6 +311,22 @@ export async function runTaskOnce(project, t, { envId = '' } = {}) {
   const r = await executor(p, []).run({ kind: 'task', taskId: t.id, wait: 'end', stopAfter: false }, {}, new AbortController().signal);
   const info = taskInfo(t.id); // one that was stopped by hand didn't fail
   return { state: r.ok ? 'passed' : info.startedAt !== before && info.state === 'stopped' ? 'stopped' : 'failed', message: r.message };
+}
+
+// A task that Claude starts, until it is ready or has ended, for at most ms: after that it runs on. signal: stops it if this started it.
+// seen(lines): its lines so far. → { state: 'ready' | 'running' | 'passed' | 'failed' | 'stopped', message, lines }
+export async function startTaskFor(p, t, { signal, ms, seen = () => {} }) {
+  const before = taskInfo(t.id).startedAt, rec = {}; let timer = 0;
+  const off = onTasksChanged((what) => { if (what.log === t.id && rec.lines) seen(rec.lines); });
+  try {
+    const late = new Promise((r) => { timer = setTimeout(r, ms, null); });
+    const r = await Promise.race([executor(p, []).run({ kind: 'task', taskId: t.id, wait: 'ready', stopAfter: false }, rec, signal), late]);
+    if (!r) return { state: 'running', message: 'It hasn\'t ended, and hasn\'t said that it is ready', lines: rec.lines || [] };
+    const info = taskInfo(t.id), ended = info.startedAt !== before && ['stopped', 'stopping'].includes(info.state), lines = r.lines || [];
+    if (r.ok) return { state: 'ready', message: r.message === 'Ready' ? '' : r.message, lines };
+    if (ended && info.state === 'stopped' && info.exitCode === 0) return { state: 'passed', message: 'It ended with exit code 0', lines };
+    return ended || signal.aborted ? { state: 'stopped', message: '', lines } : { state: 'failed', message: r.message, lines };
+  } finally { clearTimeout(timer); off(); }
 }
 
 // Programs of a run that a reload of the page cut short have nobody waiting for them.
@@ -370,7 +389,7 @@ export const pipelineActions = {
   'pipeline-duplicate'() {
     const pl = selectedPipeline(); if (!pl) return;
     const ids = new Map(pl.steps.map((s) => [s.id, uid()]));
-    const copy = newPipeline({ name: `${pl.name} copy`, steps: structuredClone(pl.steps).map((s) => ({ ...s, id: ids.get(s.id), ...(s.until && { until: ids.get(s.until) || '' }) })) });
+    const copy = newPipeline({ name: `${pl.name} copy`, label: pl.label, tags: [...pl.tags], steps: structuredClone(pl.steps).map((s) => ({ ...s, id: ids.get(s.id), ...(s.until && { until: ids.get(s.until) || '' }) })) });
     currentPlace().pipelines.push(copy); saveDB(); pipelineActions['pipeline-select']({ id: copy.id }); $('pl-name')?.select();
   },
   'pipeline-delete'() {
@@ -454,6 +473,8 @@ const NUMBERS = new Set(['timeoutSec']);
 // Text as it is typed: only the step's heading follows, so the caret stays.
 export function onPipelineInput(el) {
   const pl = selectedPipeline(); if (!pl || !el.id) return false;
+  if (el.id === 'pl-label') { pl.label = el.value; saveDB(); return true; }
+  if (el.id === 'pl-tags') { pl.tags = parseTags(el.value); saveDB(); refreshTaskLists(); renderSideView(); return true; }
   if (el.id === 'pl-name') { pl.name = el.value; saveDB(); for (const x of document.querySelectorAll(`[data-pl-name="${pl.id}"]`)) x.textContent = el.value; return true; }
   const m = FIELD.exec(el.id), s = m && pl.steps.find((x) => x.id === m[1]);
   if (!s || !(m[2] in s) || el.matches('select, [type=checkbox], [type=radio]')) return false;

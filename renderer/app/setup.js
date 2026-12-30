@@ -24,9 +24,9 @@ export const FIELDS = {
   preflights: { name: 'text', database: 'text', rules: 'list' },
   dbSnapshots: { name: 'text', database: 'text', queries: 'list' },
   changelogs: { name: 'text', file: 'text', database: 'text', contexts: 'words', labels: 'words', table: 'text' },
-  tasks: { name: 'text', command: 'text', cwd: 'text', env: 'map', javaHome: 'text', profile: 'text', jvmOpts: 'text', mavenSettings: 'text', readyLog: 'text', readyUrl: 'text', waitForReady: 'yes', preflight: 'text', record: 'yes', snapshots: 'text' },
+  tasks: { name: 'text', label: 'text', tags: 'words', command: 'text', cwd: 'text', env: 'map', javaHome: 'text', profile: 'text', jvmOpts: 'text', mavenSettings: 'text', readyLog: 'text', readyUrl: 'text', waitForReady: 'yes', preflight: 'text', record: 'yes', snapshots: 'text' },
   logSources: { name: 'text', type: ['file', 'command', 'ssh', 'kubernetes', 'docker'], path: 'text', command: 'text', ssh: 'part', kubernetes: 'part', docker: 'part' },
-  pipelines: { name: 'text', steps: 'list' },
+  pipelines: { name: 'text', label: 'text', tags: 'words', steps: 'list' },
   schedules: { pipeline: 'text', task: 'text', on: 'yes', every: ['minutes', 'day', 'days', 'cron'], minutes: 'number', from: 'text', to: 'text', days: 'words', at: 'text', cron: 'text', environment: 'text', ifRunning: ['skip', 'wait'], ifMissed: ['run', 'skip'], tellMe: ['fail', 'always', 'never'] },
 };
 const NAMES = { environments: 'environment', specs: 'API spec', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule' };
@@ -194,7 +194,7 @@ export function planChange(p, changes, now = Date.now()) {
       else if (['map', 'logins'].includes(FIELDS[section][k])) { for (const n of new Set([...Object.keys(old?.[k] || {}), ...Object.keys(x[k] || {})])) { const [a, b] = [mapText(old?.[k]?.[n]), mapText(x[k]?.[n])]; if (a !== b) fields.push({ label: `${labelOf(k)} ${n}`, before: a, after: b, mono: true }); } }
       else { const [a, b] = [show(k, old?.[k]), show(k, x[k])]; if (a !== b) fields.push({ label: labelOf(k), before: a, after: b, mono: MONO.has(k) }); }
     }
-    const runs = section === 'pipelines' ? fields.length && x.steps.some((s) => ['script', 'tests', 'task'].includes(s.type)) : RUNS[section]?.some((k) => JSON.stringify(old?.[k]) !== JSON.stringify(x[k]) && x[k] !== undefined) && !(section === 'logSources' && x.type === 'file');
+    const runs = section === 'pipelines' ? JSON.stringify(old?.steps) !== JSON.stringify(x.steps) && x.steps.some((s) => ['script', 'tests', 'task'].includes(s.type)) : RUNS[section]?.some((k) => JSON.stringify(old?.[k]) !== JSON.stringify(x[k]) && x[k] !== undefined) && !(section === 'logSources' && x.type === 'file');
     const lost = gone.some((w) => w.includes(`"${c.name}"`));
     return add(section, i, c.name, !old, fields, { warn: [runs ? RUNS_TEXT[section] || 'Its steps run on your computer each time the pipeline runs.' : '', lost ? 'It points somewhere else, so its saved password is forgotten and you enter it again.' : ''].filter(Boolean).join(' '),
       hint: section === 'databases' && !old ? 'It is only ever read. You enter the password in the app.' : ['databases', 'queries', 'changelogs'].includes(section) ? 'The database is only read.' : '' });

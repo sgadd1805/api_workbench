@@ -1,7 +1,7 @@
 // Pipelines of a project: steps that run one after another (scripts, tests, requests, database queries, log watches, tasks), their shape
 // and the order they run in. What each kind of step does is in actions/pipelines.js. No DOM: tests run it in plain Node.
 //
-// Project.pipelines: [{ id, name, steps: [Step] }]
+// Project.pipelines: [{ id, name, label, tags (runnables.js), steps: [Step] }]
 // Step: { id, kind, name, off, onFail: 'stop' | 'go' (go on, and the run still counts as failed), timeoutSec (0 = none), and by kind:
 //   script:   file (relative to the code folder), args, cwd, shell ('' = bash, or Git Bash on Windows), and what it is given: env ('NAME=value'
 //             lines, with {{variables}}), databaseId (a connection, as DB_… and PG… variables; '' = none), ask ('NAME, NAME': typed when the
@@ -33,7 +33,7 @@ export const KINDS = {
   task: { label: 'Start a task', icon: 'run', hint: 'Start a service and wait until it is ready', make: { taskId: '', wait: 'ready', stopAfter: false, timeoutSec: 180 } },
 };
 export const newStep = (kind, f = {}) => ({ id: uid(), kind, name: '', off: false, onFail: 'stop', ...KINDS[kind].make, ...f });
-export const newPipeline = (f = {}) => ({ id: uid(), name: 'New pipeline', steps: [], ...f });
+export const newPipeline = (f = {}) => ({ id: uid(), name: 'New pipeline', label: '', tags: [], steps: [], ...f });
 const words = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const NAME = /^[A-Za-z_]\w*$/;
 export const askNames = (s) => [...new Set(words(s.ask))];

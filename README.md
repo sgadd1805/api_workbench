@@ -339,7 +339,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - Claude can't delete anything, and can't set or see passwords. A schedule can be turned off by asking.
   - For this, Claude is sent what the topic's project has set up, without passwords and with the names of your variables only. *See what's sent* shows it, and *Settings → What Claude is
     sent* leaves it out.
-- **You allow each step:** Claude can ask to send a request, search a log, look up log groups, look for files by name in the code folder or change the setup. Nothing runs before you press the button,
+- **Run your tasks and pipelines:** ask for one by name, or for all with a tag, such as *run everything tagged smoke*. The card shows the commands and steps first.
+  They run one after another, those of the topic's project or of no project. Claude then gets how each went and the last lines of its output, and can say what went wrong.
+  - A service is done once it is ready, and runs on. **Stop** ends what is running and starts no more.
+  - A script that asks for a password asks you, in the app. Claude never gets it.
+- **You allow each step:** Claude can ask to send a request, search a log, look up log groups, look for files by name in the code folder, run a task or pipeline or change the setup. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
@@ -473,6 +477,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     (`-s`), with or without a project. A task can name another. A command with its own `-s` keeps it, and Maven run by a script is not changed.
   - A task is ready when a log regex matches or a health URL answers, and sends wait for it.
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
+  - **Labels and tags:** give a task or pipeline a label that says what it is for, and tags such as `smoke`. Click a tag above the list to see only those.
+    Claude can run one by its name, or all with a tag, [in a topic](#claude-chat) or [from Claude Code](#mcp-server-claude-code-claude-desktop-).
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
@@ -612,13 +618,16 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     only goes to hosts the project's saved requests or URL variables already use (so does the URL
     of a request saved with `save_request`);
   - run a folder or feature (`run_collection`);
-  - read History and the log lines of running tasks and log sources (`history`, `find_logs`).
+  - read History and the log lines of running tasks and log sources (`history`, `find_logs`);
+  - list your tasks and pipelines with their labels, tags and state, and read their last output (`list_tasks`, `get_task`).
 - **Who can connect:** the server listens on `127.0.0.1` only, and every call needs the token shown
   in Settings. Calls from a web page are refused: the Host and Origin are checked.
 - **Hide credentials** (on by default): credential headers, the app's secret values, and passwords,
   tokens and keys in URLs and bodies are removed from everything a client sees.
 - **Allow changes** (off by default) adds `save_request`, which creates or updates saved requests.
   Those edits can be undone with ⌘Z.
+- **Allow running tasks** (off by default) adds `run_task`, which runs a task or pipeline by name, or all with a tag. The app doesn't
+  ask you again, so leave it off unless your client asks before it uses a tool. A pipeline that asks for a password isn't run.
 - **Setting it up:** Settings shows what to paste.
   - **Claude Code:** `claude mcp add --transport http api-workbench http://127.0.0.1:3920/mcp --header
     "Authorization: Bearer <token>"`.
@@ -1212,6 +1221,7 @@ renderer/
     verify.js           Assertions, snapshot and spec checks on a finished send (app and command line)
     tokens.js           Token sources, JWT inspection
     tasks.js            Task / log state in the renderer
+    runnables.js        Tasks and pipelines by name or tag, for Claude
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables

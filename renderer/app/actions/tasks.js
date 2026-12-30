@@ -1,11 +1,12 @@
 // Tasks page: run local services and follow log sources.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
+import { parseTags } from '../../shared/notesview.js';
 import { S, saveDB, currentPlace, GENERAL, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { newTask, newLogSource, taskDef, startDef, taskState, logIdsFor, sourceDef, sourceParts, SEARCHABLE } from '../tasks.js';
-import { renderPage, renderStatusBar } from '../views/index.js';
-import { refreshLogView, searchResultsHtml } from '../views/tasks.js';
+import { renderPage, renderSideView, renderStatusBar } from '../views/index.js';
+import { refreshLogView, refreshTaskLists, searchResultsHtml } from '../views/tasks.js';
 import { markSeen } from '../logwatch.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
@@ -62,6 +63,7 @@ export const taskActions = {
       p().tasks = p().tasks.filter((t) => t !== sel.item); S.tasks.id = null; saveDB(); renderPage('tasks');
     } });
   },
+  'task-tag'(d) { S.tasks.tag = S.tasks.tag === d.tag ? '' : d.tag; renderPage('tasks'); },
   'task-edit-toggle'() { S.tasks.editing = !S.tasks.editing; },
   async 'task-detect'(_d, el) {
     const proj = p(), sel = selected(); if (sel?.kind !== 'task') return;
@@ -156,6 +158,7 @@ export function onTaskInput(el) {
   if (sel.kind === 'task' && el.id?.startsWith('task-')) {
     const key = el.id.slice(5);
     if (!(key in sel.item)) return false;
+    if (key === 'tags') { sel.item.tags = parseTags(el.value); saveDB(); refreshTaskLists(); renderSideView(); return true; }
     sel.item[key] = el.type === 'checkbox' ? el.checked : el.value;
     saveDB(); return true;
   }

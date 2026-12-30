@@ -2,7 +2,7 @@
 // here because the data, variables and send pipeline live in the app window). Each tool returns a plain
 // object that the client sees as JSON. With "Hide credentials" on (the default) credential headers, secret
 // values the app holds, and passwords / tokens / keys in URLs and bodies are removed from what it returns.
-import { DB, S, currentProject, findReq, allRequests, newReq, saveDB } from './store.js';
+import { DB, S, currentProject, findReq, allRequests, newReq, saveDB, general, GENERAL } from './store.js';
 import { send, buildRequest } from './http.js';
 import { attachValidation } from './verify.js';
 import { recordHistory, historyEntries } from './history.js';
@@ -11,7 +11,9 @@ import { searchItems, searchApi } from './search.js';
 import { specAnalysis, ensureProjectSpecs } from './openapi/registry.js';
 import { fieldRows } from './openapi/docs.js';
 import { deref } from './openapi/spec.js';
-import { logIdsFor } from './tasks.js';
+import { logIdsFor, logLines } from './tasks.js';
+import { lastRun } from './pipelines.js';
+import { outcomeText, runnablesOf, stateText, wantedOf, whatRuns } from './runnables.js';
 import { applyConfig } from './config.js';
 import { secretKeys } from './auth.js';
 import { redactCredentials } from '../shared/redact.js';
@@ -116,6 +118,11 @@ async function sendLoc(loc, { env, vars } = {}) {
   recordHistory(loc, res, { envId: env?.id ?? loc.p.activeEnv });
   return res;
 }
+
+// ---- tasks and pipelines: a project's and those of no project, which is also where to look while there is no project
+const RUN_WAIT = 120_000; // main/mcp.js gives up on a call after 3 minutes
+const taskPlace = (ref) => (ref || DB.projects.length ? projectFor(ref) : general());
+function wanted(p, what) { const { list, problem } = wantedOf(p, what); if (problem) throw new Error(problem); return list; }
 
 // ---- the tools
 
@@ -223,6 +230,21 @@ const TOOLS = {
     return { project: p.name, sources: groups.map((g) => ({ source: g.name, lines: g.lines.slice(0, 200).map((l) => clean(l.text)) })),
       ...(!groups.length && { note: 'No matches in the log lines of running tasks and followed log sources (the app keeps the recent lines of each).' }) };
   },
+  list_tasks({ project, tag }) {
+    const p = taskPlace(project), list = tag ? wanted(p, { tag }) : runnablesOf(p);
+    return { project: p.id === GENERAL ? null : p.name, tasks: list.map((x) => ({ name: x.item.name, kind: x.kind, ...(x.item.label && { label: clean(x.item.label) }), tags: x.item.tags, state: stateText(x), runs: whatRuns(x).map(clean), ...(x.p !== p && { project: null }) })) };
+  },
+  get_task({ name, kind, project }) {
+    const [x] = wanted(taskPlace(project), { name, kind }), run = x.kind === 'pipeline' ? lastRun(x.item.id) : null;
+    const lines = (l) => l.slice(-100).map((y) => clean(y.text));
+    return { name: x.item.name, kind: x.kind, state: stateText(x), ...(run ? { steps: run.steps.map((s) => ({ name: s.name, state: s.state, ...(s.message && { message: clean(s.message) }), ...(s.lines?.length && ['failed', 'running'].includes(s.state) && { lines: lines(s.lines) }) })) } : x.kind === 'task' ? { lines: lines(logLines(x.item.id)) } : {}) };
+  },
+  async run_task({ name, kind, tag, project }) {
+    if (!settings().allowRuns) throw new Error('run_task is turned off: allow running tasks in API Workbench → Settings → MCP server first.');
+    const list = wanted(taskPlace(project), { name, kind, tag }), { runAll } = await import('./actions/runnables.js'), { results, done } = runAll(list, { taskMs: RUN_WAIT }); let timer = 0;
+    const over = await Promise.race([done, new Promise((r) => { timer = setTimeout(r, RUN_WAIT, null); })]); clearTimeout(timer);
+    return { finished: !!over, result: clean(outcomeText(results)), ...(!over && { note: 'What is still running goes on, and the rest starts after it. Look again with get_task.' }) };
+  },
   save_request({ name, project, folder, method, url, headers, json, body, assertions }) {
     const p = projectFor(project);
     checkHost(p, url); // a saved request is sent later with the project's auth, and its host then counts as known
@@ -250,7 +272,7 @@ export function initMcp() {
     try { api.mcpResult({ id, ok: true, value: await callTool(name, args) }); } catch (err) { api.mcpResult({ id, ok: false, error: err.message }); }
   });
   const m = settings();
-  if (m.enabled && m.token) api.mcpStart({ port: m.port || 3920, token: m.token, allowEdits: !!m.allowEdits }).then((r) => { S.mcp = r; });
+  if (m.enabled && m.token) api.mcpStart({ port: m.port || 3920, token: m.token, allowEdits: !!m.allowEdits, allowRuns: !!m.allowRuns }).then((r) => { S.mcp = r; });
   else mcpIfAsked();
 }
 // Launched with --mcp (npm run start:mcp): switch it on, as the Settings checkbox would.

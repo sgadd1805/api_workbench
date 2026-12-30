@@ -18,10 +18,11 @@ const str = (description) => ({ type: 'string', description });
 const REQUEST_REF = str('A saved request: its id, "Folder/Request name", or a request name (unique in the project).');
 const PROJECT_REF = str('Project name or id. Default: the project selected in the app.');
 const ENV_REF = str('Environment name. Default: the project\'s active environment.');
+const TASK_KIND = { type: 'string', enum: ['task', 'pipeline'], description: 'Only when a task and a pipeline have the same name.' };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const RO = { readOnlyHint: true, openWorldHint: false };
 
-// name → { title, description, inputSchema, annotations, edits? (needs "Allow changes") }
+// name → { title, description, inputSchema, annotations, edits? (needs "Allow changes"), runs? (needs "Allow running tasks") }
 const TOOLS = {
   list_projects: { title: 'List projects', description: 'Projects in API Workbench, with their environments (active one marked), folders, request counts and attached API specs.',
     inputSchema: obj({}), annotations: RO },
@@ -49,6 +50,13 @@ const TOOLS = {
     inputSchema: obj({ request: REQUEST_REF, project: PROJECT_REF, limit: { type: 'integer', minimum: 1, maximum: 50 } }), annotations: RO },
   find_logs: { title: 'Find log lines', description: 'Searches the log lines of the project\'s running tasks and followed log sources (with stack traces) for a text, e.g. a request id or an exception name.',
     inputSchema: obj({ text: str('Text to find (6+ characters), e.g. an X-Request-Id or "NullPointerException".'), project: PROJECT_REF }, ['text']), annotations: RO },
+  list_tasks: { title: 'List tasks and pipelines', description: 'The tasks (services, jobs) and pipelines (scripts, tests, checks in order) of a project and those of no project: name, kind, label, tags, state, and what each runs.',
+    inputSchema: obj({ project: PROJECT_REF, tag: str('Only those with this tag.') }), annotations: RO },
+  get_task: { title: 'Get a task\'s output', description: 'The state of one task or pipeline and the last lines of its output, or of the steps of its last run.',
+    inputSchema: obj({ name: str('Its name, as in list_tasks.'), kind: TASK_KIND, project: PROJECT_REF }, ['name']), annotations: RO },
+  run_task: { title: 'Run a task or pipeline', description: 'Runs one task or pipeline by name, or all with a tag, one after another, on the user\'s computer. Returns how each went with its last lines; a service counts as done once it is ready, and runs on. After 2 minutes it returns with what is still running: look again with get_task. Only offered when "Allow running tasks" is on in the app\'s Settings.',
+    inputSchema: obj({ name: str('The name of one task or pipeline.'), kind: TASK_KIND, tag: str('Instead of name: all with this tag.'), project: PROJECT_REF }),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, runs: true },
   save_request: { title: 'Save a request', description: 'Creates a request, or updates the one with the same name in that folder; its URL must be on a host the project already uses. Only offered when "Allow changes" is on in the app\'s Settings.',
     inputSchema: obj({ name: str('Request name.'), project: PROJECT_REF, folder: str('Folder (created if missing). Default: the project root.'), method: { type: 'string' }, url: str('May use {{variables}}.'),
       headers: { type: 'object', additionalProperties: { type: 'string' } }, json: { description: 'A JSON body.' }, body: { type: 'string', description: 'A raw body.' },
@@ -58,17 +66,17 @@ const TOOLS = {
 
 const INSTRUCTIONS = 'API Workbench is the user\'s API client. Use list_projects / list_requests / search to find saved requests and API operations, '
   + 'send_request to run one as the app does (auth, variables, scripts), send_http for ad-hoc calls in a project\'s context, run_collection for a folder or feature, '
-  + 'and history / find_logs to investigate failures. Credentials are removed from what you see.';
+  + 'history / find_logs to investigate failures, and list_tasks / run_task / get_task for the user\'s own scripts, tests and services, by name or tag. Credentials are removed from what you see.';
 
 // ---- JSON-RPC / MCP messages
 
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
-const listTools = ({ allowEdits }) => Object.entries(TOOLS).filter(([, t]) => !t.edits || allowEdits)
+const listTools = ({ allowEdits, allowRuns }) => Object.entries(TOOLS).filter(([, t]) => (!t.edits || allowEdits) && (!t.runs || allowRuns))
   .map(([name, t]) => ({ name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { title: t.title, ...t.annotations } }));
 
-// options: { callTool(name, args) → Promise<result value>, allowEdits() → bool }
+// options: { callTool(name, args) → Promise<result value>, allowEdits() → bool, allowRuns() → bool }
 // → handle(message) → response object | null (for notifications)
-function createRpcHandler({ callTool, allowEdits = () => false }) {
+function createRpcHandler({ callTool, allowEdits = () => false, allowRuns = () => false }) {
   return async function handle(msg) {
     if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       return msg && 'id' in msg && !('result' in msg || 'error' in msg) ? rpcError(msg.id, -32600, 'Invalid request') : null;
@@ -82,12 +90,13 @@ function createRpcHandler({ callTool, allowEdits = () => false }) {
           serverInfo: { name: 'api-workbench', title: 'API Workbench', version: '1.0.0' }, instructions: INSTRUCTIONS });
       }
       case 'ping': return reply({});
-      case 'tools/list': return reply({ tools: listTools({ allowEdits: allowEdits() }) });
+      case 'tools/list': return reply({ tools: listTools({ allowEdits: allowEdits(), allowRuns: allowRuns() }) });
       case 'tools/call': {
         const name = msg.params?.name, args = msg.params?.arguments || {};
         const tool = TOOLS[name];
         if (!tool) return rpcError(msg.id, -32602, `Unknown tool: ${name}`);
         if (tool.edits && !allowEdits()) return reply({ content: [{ type: 'text', text: `${name} is turned off: allow changes in API Workbench → Settings → MCP server first.` }], isError: true });
+        if (tool.runs && !allowRuns()) return reply({ content: [{ type: 'text', text: `${name} is turned off: allow running tasks in API Workbench → Settings → MCP server first.` }], isError: true });
         try {
           const value = await callTool(name, args);
           return reply({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(value && typeof value === 'object' && !Array.isArray(value) && { structuredContent: value }) });
@@ -169,13 +178,13 @@ function installedBridge({ app = require('electron').app, exe = process.execPath
   return appImage ? { command: 'node', args: [file] } : { command: exe, args: [file], env: { ELECTRON_RUN_AS_NODE: '1' } };
 }
 
-async function start({ port = 3920, token, allowEdits = false }) {
+async function start({ port = 3920, token, allowEdits = false, allowRuns = false }) {
   await stop();
   if (!token || String(token).length < 24) throw new Error('A token of at least 24 characters is needed');
-  const handle = createRpcHandler({ callTool: callInWindow, allowEdits: () => !!running?.allowEdits });
+  const handle = createRpcHandler({ callTool: callInWindow, allowEdits: () => !!running?.allowEdits, allowRuns: () => !!running?.allowRuns });
   const server = createMcpServer({ port, token, handle, onActivity: (a) => { if (running) running.lastActivity = a; } });
   const actual = await server.listen();
-  running = { server, port: actual, token, allowEdits, lastActivity: null };
+  running = { server, port: actual, token, allowEdits, allowRuns, lastActivity: null };
   bridge = installedBridge();
   // For bin/api-workbench-mcp.js (stdio clients such as Claude Desktop).
   try { fs.writeFileSync(infoFile(), JSON.stringify({ url: `http://127.0.0.1:${actual}/mcp`, port: actual, token }), { mode: 0o600 }); } catch { /* the bridge then can't find it */ }
@@ -188,7 +197,7 @@ async function stop() {
   try { fs.rmSync(infoFile(), { force: true }); } catch { /* already gone */ }
   return status();
 }
-const status = () => (running ? { running: true, port: running.port, url: `http://127.0.0.1:${running.port}/mcp`, allowEdits: running.allowEdits, lastActivity: running.lastActivity, bridge } : { running: false });
+const status = () => (running ? { running: true, port: running.port, url: `http://127.0.0.1:${running.port}/mcp`, allowEdits: running.allowEdits, allowRuns: running.allowRuns, lastActivity: running.lastActivity, bridge } : { running: false });
 
 // Started with --mcp (npm run start:mcp) or API_WORKBENCH_MCP=1: the person launching the app asked for the
 // MCP server, so it's switched on (and stays on) without going through Settings. Asked for once.
@@ -203,6 +212,7 @@ function register(ipcMain) {
   ipcMain.handle('mcp-stop', async () => ({ ok: true, ...(await stop()) }));
   ipcMain.handle('mcp-status', () => status());
   ipcMain.handle('mcp-allow-edits', (_e, on) => { if (running) running.allowEdits = !!on; return status(); });
+  ipcMain.handle('mcp-allow-runs', (_e, on) => { if (running) running.allowRuns = !!on; return status(); });
   ipcMain.handle('mcp-result', (_e, { id, ok, value, error }) => {
     const p = pending.get(id); if (!p) return false;
     pending.delete(id); clearTimeout(p.timer);

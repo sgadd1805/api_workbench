@@ -896,6 +896,17 @@
           "name": {
             "type": "string"
           },
+          "label": {
+            "type": "string",
+            "description": "What it is for, in a few words. Shown in the app and told to Claude."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lower case, without #. Claude can run all tasks and pipelines with a tag."
+          },
           "command": {
             "type": "string",
             "description": "e.g. ./mvnw spring-boot:run, ./gradlew bootRun, java -jar target/app.jar"
@@ -1055,6 +1066,17 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "What it is for, in a few words. Shown in the app and told to Claude."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lower case, without #. Claude can run all tasks and pipelines with a tag."
           },
           "steps": {
             "type": "array",

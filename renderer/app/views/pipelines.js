@@ -7,6 +7,7 @@ import { showing } from '../groups.js';
 import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { keepingPlace } from './keep.js';
+import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 
 const P = () => S.pipelines;
 const MARK = { waiting: '○', running: '●', watching: '●', passed: '✓', failed: '✗', stopped: '■', skipped: '–', interrupted: '■' };
@@ -22,10 +23,10 @@ const listChip = (pl) => {
 };
 const rowButton = (pl) => { const on = lastRun(pl.id)?.state === 'running'; return `<button class="row-btn" data-action="${on ? 'pipeline-stop' : 'pipeline-run'}" data-id="${esc(pl.id)}" title="${on ? 'Stop' : 'Run'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button>`; };
 const rowEnd = (pl) => `<span class="pl-chip" data-pl-chip="${esc(pl.id)}">${listChip(pl)}${rowButton(pl)}</span>`;
-const rowsHtml = (p) => p.pipelines.map((pl) => `<div class="sidebar-item${S.tasks.id === pl.id ? ' active' : ''}" data-action="pipeline-select" data-id="${esc(pl.id)}"><span class="item-name" data-pl-name="${esc(pl.id)}" title="${esc(pl.name)}">${esc(pl.name)}</span>${rowEnd(pl)}</div>`).join('');
-export const pipelineListHtml = (p) => (!p.pipelines.length ? '' : `<h4 class="section-title pl-list-title">Pipelines</h4>${rowsHtml(p)}`);
+const rowsHtml = (p) => p.pipelines.filter((pl) => !shownTag(p) || pl.tags.includes(shownTag(p))).map((pl) => `<div class="sidebar-item tagged-item${S.tasks.id === pl.id ? ' active' : ''}" data-action="pipeline-select" data-id="${esc(pl.id)}"><span class="item-name" data-pl-name="${esc(pl.id)}" title="${esc(pl.label || pl.name)}">${esc(pl.name)}</span>${rowEnd(pl)}${tagsHtml(pl)}</div>`).join('');
+export const pipelineListHtml = (p) => { const rows = rowsHtml(p); return rows && `<h4 class="section-title pl-list-title">Pipelines</h4>${rows}`; };
 // The sidebar's Pipelines view (activity.js)
-export const pipelinesSideHtml = () => `${rowsHtml(currentPlace()) || '<p class="hint pad-8">No pipelines yet. A pipeline runs scripts, tests, queries and log checks one after another.</p>'}
+export const pipelinesSideHtml = () => `${tagBarHtml(currentPlace())}${rowsHtml(currentPlace()) || (shownTag(currentPlace()) && '<p class="hint pad-8">No pipeline has this tag.</p>') || '<p class="hint pad-8">No pipelines yet. A pipeline runs scripts, tests, queries and log checks one after another.</p>'}
   <div class="list-buttons"><button class="btn-ghost small" data-action="pipeline-new">+ Pipeline</button><button class="btn-ghost small" data-action="pipeline-import" title="Make a pipeline from .sh files you have">Import scripts…</button></div>`;
 // Only the words of the rows that are on screen: a run says something often, and a redraw would take a click with it.
 export function refreshChips() {
@@ -159,7 +160,7 @@ export function pipelineHtml(p) {
   const buttons = on ? button('pipeline-stop', `${icon('stop')} Stop`) : `${button('pipeline-run', `${icon('play')} ${tab === 'run' && r ? 'Run again' : 'Run'}`, 'btn-primary', pl.steps.length ? '' : 'disabled')}
     ${still && failedAt > 0 ? button('pipeline-run', `Run from step ${failedAt + 1}`, 'btn-ghost', `data-from="${failedAt}"`) : button('pipeline-run-from', 'Run from step…', 'btn-ghost', pl.steps.length ? '' : 'disabled')}`;
   const right = tab === 'steps' ? `${button('pipeline-duplicate', 'Duplicate')}${button('pipeline-delete', 'Delete')}` : shown ? `<span class="hint" id="pl-info">${esc(runInfo(shown))}</span>${shown.state === 'running' ? '' : button('pipeline-report', 'Save report…')}` : '';
-  const body = tab === 'steps' ? `<div class="spec-row"><label class="hint net-label" for="pl-name">Name</label><input type="text" id="pl-name" value="${esc(pl.name)}" class="grow" spellcheck="false"/></div>${stepsHtml(p, pl)}`
+  const body = tab === 'steps' ? `<div class="spec-row"><label class="hint net-label" for="pl-name">Name</label><input type="text" id="pl-name" value="${esc(pl.name)}" class="grow" spellcheck="false"/></div>${tagFieldsHtml('pl', pl)}${stepsHtml(p, pl)}`
     : tab === 'run' ? runHtml(r, 'It hasn\'t run since the app started. Earlier runs has the ones before.') : earlier ? `<div class="spec-row">${button('pipeline-earlier-close', '← All runs')}${chip(earlier.state, stateWord(earlier), warned(earlier))}</div>${runHtml(earlier)}` : earlierHtml(pl);
   return `<div class="spec-row"><b data-pl-name="${esc(pl.id)}">${esc(pl.name)}</b> ${buttons}<span class="grow"></span>${right}</div>
     <div class="tabs log-view-tabs">${[['steps', 'Steps'], ['run', 'Last run'], ['earlier', 'Earlier runs']].map(([k, l]) => `<button class="tab${tab === k ? ' active' : ''}" data-action="pipeline-tab" data-tab="${k}">${l}</button>`).join('')}</div>${body}`;

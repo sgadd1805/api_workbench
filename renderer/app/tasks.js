@@ -1,7 +1,7 @@
 // Tasks (local services under test) and log sources: their live state and log lines on this side,
 // fed by main/tasks.js and main/logs.js.
 //
-// Project.tasks: [{ id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
+// Project.tasks: [{ id, name, label, tags (runnables.js), command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
 //   preflight: id of the check that must pass before it starts (database.js),
 //   mavenSettings: the settings.xml for its Maven calls ('' = the one in the app's settings),
 //   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
@@ -41,7 +41,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
