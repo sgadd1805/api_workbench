@@ -6,6 +6,8 @@ const NAME = /(password|passwd|pwd|secret|token|api[-_]?key|apikey|access[-_]?ke
 
 const decodeURIComponentSafe = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
+export const isCredentialName = (name) => NAME.test(name);
+
 export function redactCredentials(text) {
   if (typeof text !== 'string' || !text) return text;
   return text

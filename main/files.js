@@ -46,11 +46,11 @@ function register(ipcMain) {
       return error ? { ok: false, error } : { ok: true, filePath };
     } catch (err) { return { ok: false, error: err.message }; }
   });
-  ipcMain.handle('pick-file', async (_e, { title, filters, from } = {}) => {
+  ipcMain.handle('pick-file', async (_e, { title, filters, from, many } = {}) => {
     // from: the folder to begin in, ~ being the home folder. The system's own choice when it isn't there.
     const start = from && from.replace(/^~(?=$|[\\/])/, () => os.homedir());
-    const { filePaths, canceled } = await dialog.showOpenDialog({ title, ...(start && fs.existsSync(start) && { defaultPath: start }), properties: ['openFile'], filters: filters || [{ name: 'All files', extensions: ['*'] }] });
-    return canceled ? null : filePaths[0];
+    const { filePaths, canceled } = await dialog.showOpenDialog({ title, ...(start && fs.existsSync(start) && { defaultPath: start }), properties: ['openFile', ...(many ? ['multiSelections'] : [])], filters: filters || [{ name: 'All files', extensions: ['*'] }] });
+    return canceled ? null : many ? filePaths : filePaths[0];
   });
   // Where to save: the system asks before a file that's there is replaced.
   ipcMain.handle('pick-save', async (_e, defaultPath) => {

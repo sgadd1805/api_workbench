@@ -187,6 +187,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onVscodeState: (cb) => { ipcRenderer.on('vscode-state', (_e, state) => cb(state)); },
   // main/pipelines.js
   pipelineShells: () => inv('pipeline-shells'),
+  pipelineScriptScan: (opts) => inv('pipeline-script-scan', opts),
   pipelineStepStart: (def) => inv('pipeline-step-start', def),
   pipelineRunSave: (run) => inv('pipeline-run-save', run),
   pipelineRunList: (opts) => inv('pipeline-run-list', opts),

@@ -214,20 +214,22 @@ function applyDatabases(p, cfg, base, count, warnings) {
 // A pipeline's steps in the file ↔ in the app. Per kind: [the file's key, the step's, what it names by name: a list of the project]
 const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
-  script: [['file'], ['args'], ['cwd'], ['shell']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
+  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
   logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
 };
 const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
 const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, own = key, list]) => ({ key, own, list }));
 const plainStep = (type) => newStep(type, { id: '' });
+// A script's variables: a list of 'NAME=value', or { NAME: value }
+const envText = (v) => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(String).join('\n') : Object.entries(v || {}).map(([k, x]) => `${k}=${x}`).join('\n')).trim();
 // As written in a file, in stepOut's form, so an unchanged one compares equal.
 function normalStep(c) {
   const type = Object.hasOwn(STEP_KINDS, c.type) ? c.type : 'script', plain = plainStep(type);
   return { type, ...Object.fromEntries(stepFields(type).flatMap(({ key, own }) => {
     if (c[key] === undefined) return [];
-    const v = key === 'patterns' ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
-    return v === plain[own] ? [] : [[key, v]];
+    const v = key === 'env' ? envText(c[key]) : ['patterns', 'ask', 'warnCodes', 'failOn', 'mustSay'].includes(key) ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
+    return v === plain[own] ? [] : [[key, key === 'env' ? v.split('\n') : v]];
   })) };
 }
 function stepOut(p, s, steps) {
@@ -247,7 +249,7 @@ function applyPipelines(p, cfg, base, count, warnings) {
       const from = normalStep(x), s = newStep(x.type);
       for (const { key, own, list } of stepFields(x.type)) {
         if (from[key] === undefined || key === 'until') continue;
-        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = from[key];
+        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = key === 'env' ? from[key].join('\n') : from[key];
       }
       return s;
     });

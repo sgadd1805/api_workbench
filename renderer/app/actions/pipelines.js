@@ -9,6 +9,7 @@ import { connectionDef, preflightDef, needsValue } from '../database.js';
 import { activeVars } from '../vars.js';
 import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
+import { isCredentialName } from '../../shared/redact.js';
 import { runCollection } from '../runner.js';
 import { send, newSendId, cancelSend } from '../http.js';
 import { attachValidation } from '../verify.js';
@@ -17,8 +18,8 @@ import { undoable } from '../undo.js';
 import { openModal } from '../modal.js';
 import { renderPage } from '../views/index.js';
 import { openMenu } from '../views/menu.js';
-import { refreshRun, refreshChips, runShown } from '../views/pipelines.js';
-import { KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
+import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
+import { scriptResult, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
@@ -50,20 +51,22 @@ function until(ready, signal) {
 const linesAfter = (id, n) => logLines(id).filter((l) => l.n > n);
 
 // → exec for startRun(), with prepare() and cleanup() around it. p: the project (or none's); steps: those that will run
-function executor(p, steps) {
+// asked: { NAME: value } typed for this run
+function executor(p, steps, asked = {}) {
   const marks = new Map(), problems = new Map(), missing = new Set(), started = [], toStop = new Set(); // marks: log id → the last line before the run
   const sources = [...new Set(steps.filter((s) => s.kind === 'logs' && !s.off).map((s) => s.sourceId))];
   const source = (id) => p.logSources.find((x) => x.id === id);
   const nameOf = (id) => (source(id) || p.tasks.find((t) => t.id === id))?.name || 'the log';
   const markNow = async (id) => (await api().logsLines(id, 0)).at(-1)?.n || 0;
 
-  // Runs a program and waits for its end. → { info, lines }
-  async function program(def, rec, signal) {
+  // Runs a program and waits for its end. onLine gets each of its lines, also those no longer kept. → { info, lines }
+  async function program(def, rec, signal, onLine = () => {}) {
     const id = `step-${uid()}`;
-    let over = null;
+    let over = null, seen = 0;
+    const look = () => { for (const l of linesAfter(id, seen)) { onLine(l); seen = l.n; } };
     const ended = new Promise((r) => { over = r; });
     const off = onTasksChanged((what) => {
-      if (what.log === id) { rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
+      if (what.log === id) { look(); rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
       if (what.task === id && ['stopped', 'failed'].includes(taskState(id))) over();
     });
     const halt = () => api().taskStop(id);
@@ -71,7 +74,7 @@ function executor(p, steps) {
       const r = await api().pipelineStepStart({ ...def, id, name: rec.name, cwd: inCode(p, def.cwd), base: p.codeFolder || '', vars: activeVars(p) });
       if (!r.ok) return { error: r.error };
       if (signal.aborted) halt(); else signal.addEventListener('abort', halt);
-      await ended; await wait(SETTLE);
+      await ended; await wait(SETTLE); look();
       return { info: taskInfo(id), lines: logLines(id).slice(-KEPT_LINES) };
     } finally {
       off(); signal.removeEventListener('abort', halt);
@@ -82,10 +85,16 @@ function executor(p, steps) {
 
   const RUN = {
     async script(s, rec, signal) {
-      const r = await program({ kind: 'script', file: s.file, args: s.args, cwd: s.cwd, shell: s.shell }, rec, signal);
+      const result = scriptResult(s), names = askNames(s);
+      const r = await program({ kind: 'script', file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
+        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, result.add);
       if (r.error) return { ok: false, message: r.error };
-      const ok = r.info.exitCode === 0, crlf = !ok && r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text));
-      return { ok, lines: r.lines, message: ok ? '' : `${exited(r.info)}${crlf ? '. The script has Windows line endings (CRLF): save it with LF' : ''}` };
+      const v = result.verdict(r.info.exitCode); if (v.ok || signal.aborted) return { ...v, lines: r.lines };
+      const has = (re) => r.lines.some((l) => re.test(l.text));
+      const why = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
+        : has(/declare: -A: invalid option/) ? 'It needs bash 4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
+          : r.lines.length < 20 && (await scanOf(p, s.file))?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
+      return { ...v, lines: r.lines, message: [v.message, why].filter(Boolean).join('. ') };
     },
     async tests(s, rec, signal) {
       const r = await program({ kind: 'tests', command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
@@ -237,6 +246,17 @@ const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: 
 
 export const pipelineRunning = () => running()?.run || null;
 
+// What a script takes, as main/pipelines.js reads it from its text → scan | null
+const scanOf = async (p, file) => { const r = await api().pipelineScriptScan({ file, base: p.codeFolder || '' }); return (r.ok && r.scan) || null; };
+
+// Asks for the values that steps want typed → { NAME: value } | null when canceled
+const askFor = (title, names) => new Promise((resolve) => {
+  let done = false; const end = (v) => { if (!done) { done = true; clearInterval(timer); resolve(v); } };
+  const spec = { title, ok: 'Run', hint: 'Handed to the scripts for this run only, and not saved.', fields: names.map((n) => ({ key: n, label: n, type: isCredentialName(n) ? 'password' : 'text' })), onOk: end };
+  openModal(spec);
+  const timer = setInterval(() => { if (S.modal !== spec) setTimeout(() => end(null)); }, 200); // closed without OK
+});
+
 // envId: an environment to use instead of the active one. unattended: a schedule started it (actions/schedules.js), so it leaves what is on
 // screen alone and says nothing. → { state, message }
 export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false } = {}) {
@@ -253,7 +273,13 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
     if (!unattended) { P().open.add(s.id); P().tab = 'steps'; renderPage('tasks'); }
     return refuse(`Step ${steps.indexOf(s) + 1}, ${stepName(p, s)}: ${why}`);
   }
-  const exec = executor(p, wanted);
+  const names = [...new Set(wanted.filter((s) => s.kind === 'script').flatMap(askNames))]; let asked = {};
+  if (names.length) {
+    if (unattended) return refuse(`It asks for ${names.join(', ')} when it runs, and nobody is there to type it. Use a saved database connection or a secret variable instead.`);
+    asked = await askFor(`Run ${pl.name}`, names); if (!asked) return { state: 'stopped', message: '' };
+    const started = running(); if (started) return refuse(`${started.run.name} is still running. One pipeline runs at a time.`);
+  }
+  const exec = executor(p, wanted, asked);
   let ready = null;
   const first = (fn) => async (...a) => { await (ready ||= exec.prepare()); return fn(...a); };
   const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle },
@@ -271,7 +297,7 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   const outcome = { state: r.run.state, message: bad < 0 ? '' : `step ${bad + 1}, ${r.run.steps[bad].name}, failed${r.run.steps[bad].message ? `: ${r.run.steps[bad].message}` : ''}` };
   if (unattended) return outcome;
   if (r.run.state === 'stopped') { notify(`${pl.name}: stopped`); return outcome; }
-  notify(bad < 0 ? `${pl.name}: passed in ${took}` : `${pl.name}: step ${bad + 1}, ${r.run.steps[bad].name}, failed`, bad < 0 ? 'info' : 'error', 8000,
+  notify(bad < 0 ? `${pl.name}: ${stateWord(r.run)} in ${took}` : `${pl.name}: step ${bad + 1}, ${r.run.steps[bad].name}, failed`, bad < 0 ? 'info' : 'error', 8000,
     showing('tasks') && S.tasks.id === pl.id ? undefined : { label: 'Show', run: () => { choosePlace(p); S.tasks.id = pl.id; P().tab = 'run'; setPage('tasks'); } });
   return outcome;
 }
@@ -322,6 +348,15 @@ export const pipelineActions = {
     pipelineActions['pipeline-select']({ id: pl.id }); $('pl-name')?.select();
   },
   // From the list, Run goes by the row and leaves what's open as it is, unless something in it isn't filled in yet.
+  // Scripts that are already there, as a pipeline: a step for each, with what it takes read from its text.
+  async 'pipeline-import'() {
+    const p = currentPlace(), files = await api().pickFile({ title: 'Scripts for a pipeline', many: true, ...(p.codeFolder && { from: p.codeFolder }), filters: SCRIPT_FILES }); if (!files?.length) return;
+    const steps = [];
+    for (const path of files) { const file = inside(p, path); steps.push(...stepsForScript(p, file, await scanOf(p, file) || { options: [], choices: [], env: [], secrets: [] })); }
+    const pl = newPipeline({ name: files.length === 1 ? files[0].split(/[\\/]/).pop().replace(/\.\w+$/, '') : 'Imported scripts', steps }); p.pipelines.push(pl); saveDB();
+    pipelineActions['pipeline-select']({ id: pl.id }); for (const s of steps.slice(0, 1)) P().open.add(s.id); renderPage('tasks'); loadScans();
+    notify(`${pl.name}: ${steps.length} step${steps.length === 1 ? '' : 's'}. Check their arguments and variables, then run it.`, 'info', 7000);
+  },
   'pipeline-run'(d) {
     const id = d.id || S.tasks.id, p = places().find((x) => x.pipelines.some((y) => y.id === id)); if (!p) return;
     choosePlace(p); selected(id); if (!showing('tasks')) setPage('tasks');
@@ -369,7 +404,8 @@ export const pipelineActions = {
       pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
     } })), el);
   },
-  'pl-open'(d) { const o = P().open; if (o.has(d.id)) o.delete(d.id); else o.add(d.id); renderPage('tasks'); },
+  'pl-more'(d) { const o = P().more; if (o.has(d.id)) o.delete(d.id); else o.add(d.id); renderPage('tasks'); },
+  'pl-open'(d) { const o = P().open; if (o.has(d.id)) o.delete(d.id); else { o.add(d.id); P().scans.clear(); } renderPage('tasks'); loadScans(); },
   'pl-menu'(d, el) {
     const at = stepAt(d); if (!at) return;
     const { pl, i, s } = at, p = currentPlace();
@@ -383,9 +419,10 @@ export const pipelineActions = {
   },
   async 'pl-browse'(d) {
     const at = stepAt(d), p = currentPlace(); if (!at) return;
-    const path = await api().pickFile({ title: 'Script', filters: [{ name: 'Shell scripts', extensions: ['sh', 'bash'] }, { name: 'All files', extensions: ['*'] }] }); if (!path) return;
-    const base = p.codeFolder.replace(/[/\\]$/, ''), inside = base && path.startsWith(base) && /[/\\]/.test(path[base.length]);
-    at.s.file = inside ? path.slice(base.length + 1).replace(/\\/g, '/') : path; changed();
+    const path = await api().pickFile({ title: 'Script', filters: SCRIPT_FILES }); if (!path) return;
+    const { s } = at; s.file = inside(p, path);
+    if (!s.env && !s.ask && !s.databaseId) { const scan = await scanOf(p, s.file); if (scan) Object.assign(s, scriptGiven(p, scan)); }
+    changed(); loadScans();
   },
   async 'pl-detect'(d, el) {
     const at = stepAt(d), p = currentPlace(); if (!at) return;
@@ -395,6 +432,22 @@ export const pipelineActions = {
     openMenu(cmds.map((c) => ({ label: c, run: () => { at.s.command = c; changed(); } })), el);
   },
 };
+
+const SCRIPT_FILES = [{ name: 'Shell scripts', extensions: ['sh', 'bash'] }, { name: 'All files', extensions: ['*'] }];
+// A chosen file, relative to the code folder when it is in it
+function inside(p, path) {
+  const base = p.codeFolder.replace(/[/\\]$/, '');
+  return base && path.startsWith(base) && /[/\\]/.test(path[base.length] || '') ? path.slice(base.length + 1).replace(/\\/g, '/') : path;
+}
+// What the open script steps take, for the line below their arguments (views/pipelines.js)
+export async function loadScans() {
+  const p = currentPlace(), pl = selectedPipeline(), files = pl ? pl.steps.filter((s) => s.kind === 'script' && P().open.has(s.id) && s.file.trim()).map((s) => s.file) : [];
+  const want = [...new Set(files)].filter((f) => !P().scans.has(`${p.codeFolder}|${f}`)); if (!want.length) return;
+  for (const f of want) P().scans.set(`${p.codeFolder}|${f}`, null);
+  await Promise.all(want.map(async (f) => P().scans.set(`${p.codeFolder}|${f}`, await scanOf(p, f))));
+  if (selectedPipeline() !== pl) return;
+  for (const s of pl.steps) { const el = document.getElementById(`pl-takes-${s.id}`); if (el) el.textContent = takesText(P().scans.get(`${p.codeFolder}|${s.file}`)); }
+}
 
 const FIELD = /^pls-([a-z\d]+)-(\w+)$/;
 const NUMBERS = new Set(['timeoutSec']);

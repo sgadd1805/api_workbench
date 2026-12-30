@@ -65,6 +65,7 @@ const IMPORT_ITEMS = () => [
   { label: 'Token source from file…', run: () => { ACTIONS_REF['open-tokens'](); ACTIONS_REF['ts-import'](); } },
   { label: 'Captured login-window traffic → requests…', run: () => import('./io.js').then((m) => m.importCapture()) },
   { label: 'HAR file into the Network list…', hint: 'from browser DevTools', run: () => ACTIONS_REF['import-har']() },
+  { label: 'Shell scripts as a pipeline…', hint: '.sh files', run: () => ACTIONS_REF['pipeline-import']() },
   { sep: true },
   { label: 'Restore from backup…', hint: 'pick what', run: () => ACTIONS_REF['backup-restore']() },
 ];

@@ -5,6 +5,9 @@
 // {{variables}} never become part of a command line, where a value could run something of its own: a Unix shell gets each as an
 // environment variable, and cmd and PowerShell only take values made of harmless characters.
 //
+// A script can also be given variables (its step's env), a saved database connection (connectionEnv) and what the person typed when the
+// run started (asked). None of it is in the command line or the log, and passwords among it are removed from the kept run.
+//
 // Runs are kept as userData/pipeline-runs/<pipeline id>/<run id>.json: { version, id, pipelineId, startedAt, endedAt, state, body }
 //   body: { name, steps: [{ id, kind, name, state, message, ms, lines: [{ level, text, cont }] }] }, encrypted when the app encrypts its
 //   secrets. Known secrets are removed first, and a database step's rows are never in it.
@@ -16,10 +19,12 @@ const { listShells } = require('./terminal');
 const { shq } = require('./serverlogs');
 const { clean } = require('./runs');
 const { replaceFile } = require('./fsutil');
+const { isSecretName } = require('./secrets');
 
 const KEEP = 30, LINES = 1000, TEXT = 4000;
 const WINDOWS_SHELLS = ['cmd', 'powershell', 'pwsh'];
 const HARMLESS = /^[\w .:/\\@,+=-]*$/;
+const given = new Set(); // passwords handed to steps since the app started, in memory only: save() removes them
 let store = null; // { dir, vault, secrets() → [known secret values] }, set by register()
 
 // ---- command lines
@@ -75,10 +80,65 @@ function commandOf(def, shells = listShells()) {
   return { command: `${shell === 'gitbash' ? 'bash' : shell} ${shq(shell === 'gitbash' ? file.replace(/\\/g, '/') : file)}${text.trim() ? ` ${text.trim()}` : ''}`, shell, cwd, env };
 }
 
+// 'NAME=value' lines, each value with its {{variables}} → [Row]. Nothing in a value is run.
+function envRows(text, vars = {}) {
+  return String(text || '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => {
+    const m = /^(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(l); if (!m) throw new Error(`Not a variable: ${l.split('=')[0].slice(0, 60)}. Write NAME=value`);
+    const v = m[2].replace(/^(["'])(.*)\1$/, '$2').replace(VAR, (_all, name) => {
+      if (!Object.hasOwn(vars, name)) throw new Error(`{{${name}}} has no value in the active environment`);
+      return String(vars[name] ?? '');
+    });
+    return { k: m[1], v, on: true };
+  });
+}
+
+// A saved connection as a script gets it: the names psql and other Postgres programs read, and the DB_ ones scripts often use.
+// PGOPTIONS makes the sessions of psql (and all that use libpq) read-only from their start. A script could still ask for more, so
+// a login with read-only rights is the strongest guard, as in main/db.js.
+async function connectionEnv(c) {
+  if (!c) return [];
+  const password = await require('./db').passwordFor(c) || '', port = String(c.port || 5432), ca = c.caFile ? home(c.caFile) : '';
+  const all = { DB_HOST: c.host, DB_PORT: port, DB_NAME: c.database, DB_USER: c.user, DB_SCHEMA: c.schema, DB_PASSWORD: password,
+    PGHOST: c.host, PGPORT: port, PGDATABASE: c.database, PGUSER: c.user, PGPASSWORD: password, PGOPTIONS: '-c default_transaction_read_only=on',
+    PGSSLMODE: { off: 'disable', 'no-verify': 'require' }[c.tls] || (ca ? 'verify-full' : 'require'), PGSSLROOTCERT: ca };
+  return Object.entries(all).filter(([, v]) => v).map(([k, v]) => ({ k, v: String(v), on: true }));
+}
+
 const NEVER = '(?!)'; // a step is never "ready", only over
-function start(def) {
+// connection: a database connection for the script; env: its own variables, as text; asked: { NAME: value } typed for this run
+async function start(def) {
   const { command, shell, cwd, env } = commandOf(def);
-  return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env, mavenSettings: def.mavenSettings || '', readyLog: NEVER });
+  const own = def.kind === 'script' ? [...await connectionEnv(def.connection), ...envRows(def.env, def.vars), ...Object.entries(def.asked || {}).map(([k, v]) => ({ k, v: String(v), on: true }))] : [];
+  for (const r of own) if (r.v && (isSecretName(r.k) || Object.hasOwn(def.asked || {}, r.k))) given.add(r.v);
+  return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env: [...own, ...env], mavenSettings: def.mavenSettings || '', readyLog: NEVER, noInput: true });
+}
+
+// ---- what a script takes, read from its text (it isn't run)
+
+const SCAN_BYTES = 1024 * 1024;
+// → { options: [{ name, value }], choices: ['before', 'after'] (its first word, from a Usage line), env: [names it reads when they are set],
+//     secrets: [those of env that are passwords], asks: it asks for input }
+function scanScript(text) {
+  const src = String(text).replace(/\r/g, ''), code = src.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const options = [], seen = new Set();
+  for (const m of code.matchAll(/^[ \t]*(-{1,2}[A-Za-z][\w-]*(?:[ \t]*\|[ \t]*-{1,2}[A-Za-z][\w-]*)*)\)([\s\S]*?);;/gm)) {
+    const names = m[1].split('|').map((x) => x.trim()), name = names.find((x) => x.startsWith('--')) || names[0];
+    if (seen.has(name) || names.includes('--help')) continue;
+    seen.add(name); options.push({ name, value: /\$\{?2\b|shift\s+2/.test(m[2]) });
+  }
+  const choices = /usage:\s*\S+\s+<?([a-z][\w-]*(?:\|[a-z][\w-]*)+)>?(?=\s|$)/im.exec(src)?.[1].split('|') || [];
+  // Read from outside when the first the script says of a name is a fallback for it: ${DB_HOST:-localhost}
+  const env = [...new Set([...code.matchAll(/\$\{([A-Z][A-Z\d_]*):?[-?=]/g)].map((m) => m[1]))].filter((n) => {
+    const first = code.search(new RegExp(`\\$\\{${n}:?[-?=]`)), set = code.search(new RegExp(`(?:^|[;&|\\s])(?:${n}=|(?:read|for|local|declare)\\b[^\\n;]*\\b${n}\\b)`, 'm'));
+    return n !== 'BASH_SOURCE' && (set < 0 || first <= set || new RegExp(`^\\s*(?:export\\s+)?${n}=["']?\\$\\{${n}:?-`, 'm').test(code));
+  });
+  return { options, choices, env, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code) };
+}
+function scan({ file, base }) {
+  const full = path.resolve(home(base || '') || os.homedir(), home(String(file || '').trim())), st = fs.statSync(full, { throwIfNoEntry: false });
+  if (!st?.isFile()) throw new Error(`Script not found: ${full}`);
+  if (st.size > SCAN_BYTES) throw new Error('The script is larger than 1 MB, so it isn\'t read');
+  return scanScript(fs.readFileSync(full, 'utf8'));
 }
 
 // ---- earlier runs
@@ -96,9 +156,9 @@ function list(pipelineId) {
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
-async function save({ id, pipelineId, name, startedAt, endedAt = null, state, steps }) {
+async function save({ id, pipelineId, name, startedAt, endedAt = null, state, warnings = 0, steps }) {
   await store.vault.ready();
-  const known = await store.secrets(), text = (s) => clean(String(s ?? '').slice(0, TEXT), known);
+  const known = [...await store.secrets(), ...given], text = (s) => clean(String(s ?? '').slice(0, TEXT), known);
   const failed = steps.find((s) => s.state === 'failed');
   let inKey = false; // a private key spans lines
   const line = (l) => {
@@ -106,10 +166,10 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, st
     inKey = hide && !ends;
     return { level: l.level || '', text: hide ? '[REDACTED]' : text(l.text), ...(l.cont && { cont: true }) };
   };
-  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, lines: (s.lines || []).slice(-LINES).map(line) })) };
+  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), lines: (s.lines || []).slice(-LINES).map(line) })) };
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
-  replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });
+  replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });
   for (const old of list(pipelineId).slice(KEEP)) fs.rmSync(fileOf(pipelineId, old.id), { force: true });
 }
 
@@ -128,6 +188,7 @@ const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn
 function register(ipcMain) {
   store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets };
   ipcMain.handle('pipeline-shells', guard(() => ({ shells: scriptShells() })));
+  ipcMain.handle('pipeline-script-scan', guard((opts) => ({ scan: scan(opts) })));
   ipcMain.handle('pipeline-step-start', guard((def) => start(def)));
   ipcMain.handle('pipeline-run-save', guard(async (run) => { await save(run); }));
   ipcMain.handle('pipeline-run-list', guard(({ pipelineId }) => ({ runs: list(pipelineId) })));
@@ -135,4 +196,4 @@ function register(ipcMain) {
   ipcMain.handle('pipeline-run-delete', guard(({ pipelineId }) => { remove(pipelineId); }));
 }
 
-module.exports = { scriptShells, fillIn, commandOf, start, save, list, open, remove, clearAll, KEEP, setStore: (s) => { store = s; }, register };
+module.exports = { scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, clearAll, KEEP, setStore: (s) => { store = s; }, register };

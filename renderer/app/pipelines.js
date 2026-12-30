@@ -3,7 +3,10 @@
 //
 // Project.pipelines: [{ id, name, steps: [Step] }]
 // Step: { id, kind, name, off, onFail: 'stop' | 'go' (go on, and the run still counts as failed), timeoutSec (0 = none), and by kind:
-//   script:   file (relative to the code folder), args, cwd, shell ('' = bash, or Git Bash on Windows)
+//   script:   file (relative to the code folder), args, cwd, shell ('' = bash, or Git Bash on Windows), and what it is given: env ('NAME=value'
+//             lines, with {{variables}}), databaseId (a connection, as DB_… and PG… variables; '' = none), ask ('NAME, NAME': typed when the
+//             run starts, never saved); and what else its result depends on: warnCodes ('1, 3': exit codes that pass with a warning),
+//             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each)
 //   tests:    command, cwd
 //   requests: folder: id of a folder of requests ('' = all of the project)
 //   db:       databaseId ('' = the query's own), queryId, column, op, value (as a preflight rule, database.js)
@@ -13,12 +16,16 @@
 //   task:     taskId, wait: 'ready' | 'end', stopAfter: stop it when the pipeline ends }
 //
 // Run: { id, pipelineId, name, startedAt, endedAt, state: 'running' | 'passed' | 'failed' | 'stopped' | 'interrupted' (only when read), steps:
-//   [{ id, kind, name, what, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table }] }
+//   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table }] }
 import { S, uid, currentPlace } from './store.js';
 import { OPS, needsValue } from './database.js';
+import { patternOf } from './logwatch.js';
+import { isCredentialName } from '../shared/redact.js';
+
+export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '' };
 
 export const KINDS = {
-  script: { label: 'Shell script', icon: 'commands', hint: 'Run a .sh file with arguments', make: { file: '', args: '', cwd: '', shell: '', timeoutSec: 600 } },
+  script: { label: 'Shell script', icon: 'commands', hint: 'Run a .sh file with arguments', make: { file: '', args: '', cwd: '', shell: '', ...SCRIPT_DEFAULTS, timeoutSec: 600 } },
   tests: { label: 'Tests', icon: 'check', hint: 'Maven, Gradle or any test command', make: { command: '', cwd: '', timeoutSec: 1800 } },
   requests: { label: 'Requests', icon: 'requests', hint: 'Send a folder of requests and check them', make: { folder: '', timeoutSec: 600 } },
   db: { label: 'Database query', icon: 'database', hint: 'Run a saved query and check its result', make: { databaseId: '', queryId: '', column: '', op: 'atMost', value: '', timeoutSec: 30 } },
@@ -27,6 +34,10 @@ export const KINDS = {
 };
 export const newStep = (kind, f = {}) => ({ id: uid(), kind, name: '', off: false, onFail: 'stop', ...KINDS[kind].make, ...f });
 export const newPipeline = (f = {}) => ({ id: uid(), name: 'New pipeline', steps: [], ...f });
+const words = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+const NAME = /^[A-Za-z_]\w*$/;
+export const askNames = (s) => [...new Set(words(s.ask))];
+const envLines = (text) => String(text || '').split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#')).map((x) => { const m = /^(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(x); return { text: x, name: m?.[1] || '', value: m?.[2] || '' }; });
 export const isWatch = (s) => s.kind === 'logs' && s.mode === 'watch';
 
 const nameIn = (list, id) => list.find((x) => x.id === id)?.name || '';
@@ -52,7 +63,17 @@ export function stepWhat(p, s) {
 // Why a step can't run yet, or ''
 export function stepProblem(p, s, steps = []) {
   const gone = (list, id, what) => (!id ? `Choose ${what}` : list.some((x) => x.id === id) ? '' : `Choose ${what}: the one it had was deleted`);
-  if (s.kind === 'script') return s.file.trim() ? '' : 'Choose the script';
+  if (s.kind === 'script') {
+    if (!s.file.trim()) return 'Choose the script';
+    for (const l of envLines(s.env)) {
+      if (!l.name) return `Write each variable as NAME=value: ${l.text.slice(0, 40)}`;
+      if (isCredentialName(l.name) && l.value && !l.value.includes('{{')) return `${l.name} is a password: use a {{variable}}, or ask for it when it runs`;
+    }
+    if (askNames(s).some((n) => !NAME.test(n))) return 'Ask for: write names of variables, with commas between';
+    if (words(s.warnCodes).some((c) => !/^\d+$/.test(c))) return 'Exit codes are numbers, with commas between';
+    try { [...words(s.failOn), ...words(s.mustSay)].forEach(patternOf); } catch (err) { return err.message; }
+    return s.databaseId ? gone(p.databases, s.databaseId, 'a database') : '';
+  }
   if (s.kind === 'tests') return s.command.trim() ? '' : 'Enter the command that runs the tests';
   if (s.kind === 'requests') return s.folder ? gone(p.folders, s.folder, 'a folder') : p.requests.length || p.folders.some((f) => f.requests.length) ? '' : 'There are no requests here';
   if (s.kind === 'db') return gone(p.queries, s.queryId, 'a query') || gone(p.databases, s.databaseId || p.queries.find((q) => q.id === s.queryId).databaseId, 'a database') || (needsValue(s.op) && !String(s.value).trim() ? 'Enter the value to compare with' : '');
@@ -78,7 +99,7 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   const watches = new Map(); // index → { ctrl, last, over: promise }
   const end = (why) => { if (ending) return; ending = why; current?.abort(why); };
 
-  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }) }); changed(); };
+  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }) }); changed(); };
   const attempt = async (fn) => { try { return await fn(); } catch (err) { return { ok: false, message: err.message }; } };
   const begin = (rec, state) => { Object.assign(rec, { state, startedAt: now() }); changed(); };
 
@@ -124,10 +145,53 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
     await closeWatches(Infinity);
     run.endedAt = now();
     run.state = ending === 'stop' ? 'stopped' : run.steps.some((x) => x.state === 'failed') ? 'failed' : 'passed';
+    run.warnings = run.steps.filter((x) => x.warn).length;
     changed();
     return run;
   }
   return { run, stop: () => end('stop'), done: Promise.resolve().then(all) };
+}
+
+// What a script's output and exit code say. s: its step → { add(line), verdict(exitCode) → { ok, warn, message } }
+// Counted are lines such as "PASS: …", "[WARN] …" and "health  FAIL  …"; lines that give totals ("WARN: 3 warned") count instead of them, and
+// a line "RESULT: …" is quoted.
+const PLURAL = { PASS: () => 'passed', WARN: (n) => `warning${n === 1 ? '' : 's'}`, FAIL: () => 'failed' };
+export function scriptResult(s) {
+  const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number);
+  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '';
+  return {
+    add({ text }) {
+      if (/^[▶■] /.test(text)) return; // the app's own lines
+      if (!hit) { const b = bad.find(([, re]) => re.test(text)); if (b) hit = `Its output has "${b[0]}": ${text.trim().slice(0, 300)}`; }
+      for (const [x, re] of need) if (re.test(text)) need.delete(x);
+      const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(text);
+      if (total) { sum[total[1]] += +total[2]; sums = true; return; }
+      const one = /^\s*(?:\[(PASS|WARN|FAIL)(?:ED|ING)?\]|(PASS|WARN|FAIL)(?:ED|ING)?\s*:)/.exec(text) || /^\s*[\w.-]+\s+(PASS|FAIL)\s+\S/.exec(text);
+      if (one) each[one[1] || one[2]]++;
+      const r = /^\W*RESULT\s*:\s*(\S.*)$/.exec(text); if (r) said = r[1].trim().slice(0, 200);
+    },
+    verdict(code) {
+      const n = sums ? sum : each, counts = Object.entries(n).filter(([, k]) => k).map(([w, k]) => `${k} ${PLURAL[w](k)}`).join(', ');
+      const warned = codes.includes(code), ran = code === 0 || warned, what = [counts, said].filter(Boolean).join('. ');
+      if (hit) return { ok: false, message: hit };
+      if (ran && need.size) return { ok: false, message: `It ended without the line "${[...need.keys()].join('", "')}"` };
+      if (!ran) return { ok: false, message: [code == null ? 'It was ended or couldn\'t be started' : `Exit code ${code}`, what].filter(Boolean).join('. ') };
+      return { ok: true, warn: warned || n.WARN > 0 || n.FAIL > 0, message: what || (warned ? `Exit code ${code}` : '') };
+    },
+  };
+}
+
+// Steps for a script that was just chosen. scan: what main/pipelines.js scanScript() read in it. One that works in phases (before|after)
+// becomes a step for each. Its database comes from the only saved connection there is; without one, a password that the script
+// would ask for is asked for when the run starts.
+export function stepsForScript(p, file, scan) {
+  const f = scriptGiven(p, scan), phases = scan.choices.length > 1 && scan.choices.length < 5 ? scan.choices : [''];
+  return phases.map((x) => newStep('script', { file, ...f, ...(x && { args: x, name: `${fileName(file)} ${x}` }) }));
+}
+const DB_NAMES = /^(DB|PG)_?(HOST|PORT|NAME|DATABASE|USER|PASSWORD|SCHEMA)$/;
+export function scriptGiven(p, scan) {
+  const databaseId = p.databases.length === 1 && scan.env.some((n) => DB_NAMES.test(n)) ? p.databases[0].id : '';
+  return { databaseId, ask: !scan.asks ? '' : scan.secrets.filter((n) => !(databaseId && DB_NAMES.test(n))).join(', ') };
 }
 
 // How many tests ran, from the output of Maven, Gradle, Jest, Vitest, pytest or node:test → { total, failed } | null
@@ -155,13 +219,14 @@ export const selectedPipeline = () => currentPlace().pipelines.find((x) => x.id 
 
 const duration = (ms) => (ms == null ? '' : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`);
 export { duration };
+export const stateWord = (r) => (r.state === 'passed' && (r.warn || r.warnings) ? 'passed with warnings' : STATE_WORDS[r.state]);
 export const STATE_WORDS = { waiting: 'waiting', running: 'running', watching: 'watching', passed: 'passed', failed: 'failed', stopped: 'stopped', skipped: 'not run', interrupted: 'interrupted' };
 
 // A finished run as Markdown
 export function reportOf(run) {
   const cell = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
   const bad = run.steps.filter((s) => s.state === 'failed' && s.lines?.length), fence = '```';
-  return `# ${run.name}: ${STATE_WORDS[run.state]}\n\nStarted ${new Date(run.startedAt).toLocaleString()}${run.endedAt ? `, took ${duration(run.endedAt - run.startedAt)}` : ''}\n\n`
-    + `| | Step | Kind | Result | Took | |\n|---|---|---|---|---|---|\n${run.steps.map((s, i) => `| ${i + 1} | ${cell(s.name)} | ${KINDS[s.kind].label} | ${STATE_WORDS[s.state]} | ${duration(s.ms)} | ${cell(s.message)} |`).join('\n')}\n`
+  return `# ${run.name}: ${stateWord(run)}\n\nStarted ${new Date(run.startedAt).toLocaleString()}${run.endedAt ? `, took ${duration(run.endedAt - run.startedAt)}` : ''}\n\n`
+    + `| | Step | Kind | Result | Took | |\n|---|---|---|---|---|---|\n${run.steps.map((s, i) => `| ${i + 1} | ${cell(s.name)} | ${KINDS[s.kind].label} | ${stateWord(s)} | ${duration(s.ms)} | ${cell(s.message)} |`).join('\n')}\n`
     + bad.map((s) => `\n## ${s.name}\n\n${fence}\n${s.lines.slice(-100).map((l) => l.text.replace(/```/g, '` ` `')).join('\n')}\n${fence}\n`).join('');
 }

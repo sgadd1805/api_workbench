@@ -143,7 +143,7 @@ export function taskListHtml({ side = false } = {}) {
       <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button></div>`;
   };
   return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}${pipelines ? pipelineListHtml(p) : ''}
-        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button>${pipelines ? '<button class="btn-ghost small" data-action="pipeline-new" title="Scripts, tests, queries and log checks that run one after another">+ Pipeline</button>' : ''}</div>
+        <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button>${pipelines ? '<button class="btn-ghost small" data-action="pipeline-new" title="Scripts, tests, queries and log checks that run one after another">+ Pipeline</button><button class="btn-ghost small" data-action="pipeline-import" title="Make a pipeline from .sh files you have">Import scripts…</button>' : ''}</div>
         ${p.id === GENERAL ? '<div class="hint pad-8">These belong to no project. Pick a project at the top to see its own.</div>' : `<div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`}`;
 }
 

@@ -5,7 +5,7 @@ import { S, currentPlace, allRequests, folder } from '../store.js';
 import { BUILT_IN, WIDTHS, shaped, ticks, numberText, labelText, pastLimit } from '../dashboard.js';
 import { whenText, timeText, nextTime } from '../schedules.js';
 import { watchName, watchWhat, watchState } from '../watches.js';
-import { lastRun, duration, STATE_WORDS } from '../pipelines.js';
+import { lastRun, duration, STATE_WORDS, stateWord } from '../pipelines.js';
 import { taskInfo } from '../tasks.js';
 import { hitsFor } from '../logwatch.js';
 import { historyEntries } from '../history.js';
@@ -61,7 +61,7 @@ const SHOWN_RUNS = 10;
 function pipelinesHtml(p) {
   const row = (pl) => {
     const now = lastRun(pl.id), kept = D().runs.get(pl.id) || [], last = now || kept[0], on = now?.state === 'running', at = on ? now.steps.findIndex((s) => s.state === 'running') : -1;
-    const done = kept.filter((r) => r.state !== 'running').slice(0, SHOWN_RUNS).reverse(), word = (r) => STATE_WORDS[r.state] || r.state;
+    const done = kept.filter((r) => r.state !== 'running').slice(0, SHOWN_RUNS).reverse(), word = (r) => stateWord(r) || r.state;
     const strip = `<span class="ds-strip" role="img" aria-label="${esc(done.length ? `Last runs, oldest first: ${done.map(word).join(', ')}` : 'No runs yet')}">${Array.from({ length: SHOWN_RUNS - done.length }, () => '<i class="none"></i>').join('')}${done.map((r) => `<i class="${r.state}" title="${esc(`${new Date(r.startedAt).toLocaleString()}: ${word(r)}`)}"></i>`).join('')}</span>`;
     return `<div class="ds-pipe"><button class="ds-name" data-action="dash-pipeline" data-id="${esc(pl.id)}">${esc(pl.name)}</button><span class="grow"></span>${on ? mark('running', at < 0 ? 'running' : `step ${at + 1} of ${now.steps.length}`) : last ? mark(last.state === 'running' ? 'interrupted' : last.state, last.state === 'running' ? 'interrupted' : word(last)) : '<span class="hint">not run</span>'}${strip}${button(on ? 'pipeline-stop' : 'dash-pipeline-run', pl.id, on ? 'stop' : 'play', on ? 'Stop' : 'Run')}</div>`;
   };

@@ -4,7 +4,8 @@
 // ready (a log line, or a health URL answering); their output goes to main/logs.js.
 //
 // Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass,
-//   mavenSettings: the settings.xml its Maven calls run with (main/maven.js) }
+//   mavenSettings: the settings.xml its Maven calls run with (main/maven.js),
+//   noInput: nothing can be typed into it, so a question ends at once instead of waiting for ever (main/pipelines.js) }
 // With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
 // snapshots (the id of a set) is chosen; recording carries what those need.
 // preflight: the id of a check that must pass first; pass: { runId, confirm } from it (main/preflight.js).
@@ -90,7 +91,7 @@ function start(def, allowed = null, run = null) {
   logs.addLine(logs.source(def.id), `▶ ${command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
   let proc;
-  try { proc = spawn(exe, args, { cwd, env: childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...extra }); }
+  try { proc = spawn(exe, args, { cwd, env: childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...(def.noInput && { stdio: ['ignore', 'pipe', 'pipe'] }), ...extra }); }
   catch (err) { return { ok: false, error: err.message }; }
   const t = { proc, state: 'starting', startedAt: Date.now(), readyAt: null, port: null, exitCode: null, def };
   running.set(def.id, t);
