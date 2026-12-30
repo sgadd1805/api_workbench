@@ -1298,7 +1298,7 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .md-page .nq { margin: 0 0 14px; } .md-page .nq .md-pre { margin: 0; border-radius: 0 0 var(--r-md) var(--r-md); } .md-page .nq .db-table :is(th, td) { font-size: 12px; }
 .md-live .nq-above + .md-code-first { border-radius: 0; }
 /* Dataview queries in a vault's notes (views/dataview.js) */
-.dv { font-size: 13.5px; line-height: 1.5; white-space: normal; overflow-wrap: break-word; word-break: normal; } .md-page .dv { margin: 0 0 14px; } .dv-live { padding: 4px 0 8px; }
+.dv { font-size: 13.5px; line-height: 1.5; white-space: normal; overflow-wrap: break-word; word-break: normal; } .md-page .dv { margin: 0 0 14px; } .dv-live { padding: 4px 0 8px; contain: inline-size; }
 .dv ul { margin: 0; padding-left: 22px; } .dv li { margin: 2px 0; } .dv li.dv-task { list-style: none; margin-left: -20px; } .dv-task > input { margin: 0 6px 0 0; vertical-align: -2px; } .dv-task.done > .dv-text { color: var(--text-muted); text-decoration: line-through; }
 .dv .md-table { margin: 0; max-height: 560px; overflow: auto; } .dv th { position: sticky; top: 0; background: var(--bg); } .dv td ul { padding-left: 16px; } .dv-text { cursor: pointer; } .dv-text:hover { text-decoration: underline; }
 .dv-group { margin: 10px 0 4px; font-weight: 600; } .dv-group:first-child { margin-top: 0; } .dv-group .hint { font-weight: 400; } .dv-field { padding: 0 6px; border-radius: 4px; background: var(--hover-2); font-size: .92em; } .dv-field b { font-weight: 500; color: var(--text-muted); }
