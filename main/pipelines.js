@@ -9,7 +9,7 @@
 // run started (asked). None of it is in the command line or the log, and passwords among it are removed from the kept run.
 //
 // Runs are kept as userData/pipeline-runs/<pipeline id>/<run id>.json: { version, id, pipelineId, startedAt, endedAt, state, body }
-//   body: { name, steps: [{ id, kind, name, state, message, ms, lines: [{ level, text, cont }] }] }, encrypted when the app encrypts its
+//   body: { name, steps: [{ id, kind, name, state, message, ms, lines: [{ level, text, cont }], checks: a script's own }] }, encrypted when the app encrypts its
 //   secrets. Known secrets are removed first, and a database step's rows are never in it.
 // Must not require Electron at load time (tests run it in plain Node).
 const fs = require('fs');
@@ -166,7 +166,7 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, wa
     inKey = hide && !ends;
     return { level: l.level || '', text: hide ? '[REDACTED]' : text(l.text), ...(l.cont && { cont: true }) };
   };
-  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), lines: (s.lines || []).slice(-LINES).map(line) })) };
+  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), ...(s.checks && { checks: s.checks.map((c) => ({ state: c.state, name: text(c.name), text: text(c.text) })) }), ...(s.checksCut && { checksCut: true }), lines: (s.lines || []).slice(-LINES).map(line) })) };
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
   replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });

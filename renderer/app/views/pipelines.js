@@ -7,6 +7,7 @@ import { showing } from '../groups.js';
 import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { keepingPlace } from './keep.js';
+import { GROUPS, summaryOf } from '../pipelinecompare.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 
 const P = () => S.pipelines;
@@ -143,7 +144,32 @@ export function refreshRun() {
   keepingPlace(box, () => { put('pl-run-steps', runStepsHtml(r)); put('pl-out', outHtml(r)); });
   const log = box.querySelector('[data-scroll]'); if (log && was) log.scrollTop = log.scrollHeight;
 }
-const runHtml = (r, note) => (!r ? `<p class="hint pad-8">${note}</p>` : `<div id="pl-run"><div id="pl-run-steps">${runStepsHtml(r)}</div><div id="pl-out">${outHtml(r)}</div></div>`);
+// ---- against an earlier run
+const when = (r) => new Date(r.startedAt).toLocaleString();
+const cmpOf = (r) => (r && P().cmp?.for === r.id ? P().cmp : null);
+function compareLineHtml(r) {
+  const c = cmpOf(r); if (!c || (!c.result && !c.error)) return '';
+  if (c.error) return `<p class="hint">It couldn't be compared with the run before: ${esc(c.error)}</p>`;
+  return `<div class="spec-row pl-since"><span class="grow">Since ${esc(when(c.result.before))}: ${summaryOf(c.result).parts.map((x) => (x.state ? `<span class="task-state ${x.state === 'failed' ? 'failed' : 'starting'}">${esc(x.text)}</span>` : esc(x.text))).join(', ')}</span><button class="btn-ghost small" data-action="pipeline-compare">Compare…</button></div>`;
+}
+const SHOWN_ROWS = 200;
+function compareHtml(r) {
+  const c = cmpOf(r), back = `<button class="btn-ghost small" data-action="pipeline-compare">${icon('back')} This run</button>`;
+  const pick = `<label class="hint" for="pl-compare">Compared with</label><select id="pl-compare">${c.runs.map((x) => `<option value="${esc(x.id)}" ${x.id === c.other ? 'selected' : ''}>${esc(`${when(x)}, ${stateWord(x)}`)}${x === c.runs[0] ? ' (the run before)' : ''}</option>`).join('')}</select>`;
+  const head = `<div class="spec-row wrap">${back}${pick}</div>`;
+  if (!c.result) return `${head}<p class="hint pad-8">${c.error ? esc(c.error) : 'Reading…'}</p>`;
+  const side = (state, word, text) => `<td><span class="task-state ${{ passed: 'ready', warned: 'starting', failed: 'failed' }[state] || 'stopped'}">${esc(word)}</span>${text ? `<div class="hint pl-cmp-text">${esc(text)}</div>` : ''}</td>`;
+  const step = (x) => `<td>${x.n ? `<span class="pl-n">${x.n}</span> ` : ''}${esc(x.step)}</td>`;
+  const group = ([g, title]) => {
+    const l = c.result.rows.filter((x) => x.group === g); if (!l.length) return '';
+    return `<h4 class="section-title mt-8">${title} (${l.length})</h4><table class="run-table pl-cmp"><thead><tr><th>Step</th><th>Check</th><th>Before</th><th>Now</th></tr></thead><tbody>${l.slice(0, SHOWN_ROWS).map((x) => `<tr>${step(x)}<td>${x.check ? esc(x.check) : '<span class="hint">the step itself</span>'}</td>${side(x.was, x.wasWord, x.wasText)}${side(x.is, x.isWord, x.isText)}</tr>`).join('')}</tbody></table>${l.length > SHOWN_ROWS ? `<p class="hint">${l.length - SHOWN_ROWS} more are in the report.</p>` : ''}`;
+  };
+  const s = summaryOf(c.result);
+  return `${head}<div class="pl-cmp-all" data-scroll="pl-cmp"><p>${esc(s.text[0].toUpperCase() + s.text.slice(1))}.</p>${c.result.notes.map((n) => `<p class="warn-text">${esc(n)}</p>`).join('')}${GROUPS.map(group).join('')}
+    <h4 class="section-title mt-8">All steps</h4><table class="run-table pl-cmp"><thead><tr><th>Step</th><th></th><th>Before</th><th>Now</th></tr></thead><tbody>${c.result.steps.map((x) => `<tr>${step(x)}<td class="hint">${KINDS[x.kind].label}</td>${side(x.was, x.wasWord, duration(x.wasMs))}${side(x.is, x.isWord, duration(x.isMs))}</tr>`).join('')}</tbody></table></div>`;
+}
+
+const runHtml = (r, note) => (!r ? `<p class="hint pad-8">${note}</p>` : cmpOf(r)?.open ? compareHtml(r) : `${compareLineHtml(r)}<div id="pl-run"><div id="pl-run-steps">${runStepsHtml(r)}</div><div id="pl-out">${outHtml(r)}</div></div>`);
 
 function earlierHtml(pl) {
   const l = P().list; if (l?.for !== pl.id) return '<p class="hint pad-8">Reading…</p>';
