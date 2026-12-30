@@ -135,10 +135,10 @@ You get the ticket from Rally, and the branch's changed files as diffs. Each lin
 
 ${LOOKED_AT}
 
-You get the ticket the work is for, the branch's changes as diffs, and what an earlier look at the acceptance criteria found.
+You get the ticket the work is for, the branch's changes as diffs, and what an earlier look at the acceptance criteria found. When the developer ran the tests, <tests> says how that went.
 
 - title: the ticket's ID and what the change does, in under 70 characters.
-- text: Markdown. First one or two sentences on what changes for the people who use it. Then "## Changes", a short list by what changed, not by file. Then "## How to check it", the steps or the tests that show it works; only tests that are in the changes. When criteria are still open, end with "## Still open" and list them. Say only what the changes show. No praise, no made-up numbers, nothing about Claude.`,
+- text: Markdown. First one or two sentences on what changes for the people who use it. Then "## Changes", a short list by what changed, not by file. Then "## How to check it", the steps or the tests that show it works; only tests that are in the changes. When there is a <tests>, say what it says here, with its numbers and nothing added. When criteria are still open, end with "## Still open" and list them. Say only what the changes show. No praise, no made-up numbers, nothing about Claude.`,
     schema: object({ title: text, text }),
   },
 };
