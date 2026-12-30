@@ -146,7 +146,7 @@ test('password-protected backups: AES-256-GCM with a PBKDF2 key; wrong password 
   const back = parseBackup(await decryptBackup(file, 'correct horse battery'));
   assert.deepEqual(back, JSON.parse(JSON.stringify(b)));
   await assert.rejects(decryptBackup(file, 'wrong'), /Wrong password/);
-  const tampered = JSON.parse(file); tampered.encrypted.data = btoa('x' + atob(tampered.encrypted.data).slice(1));
+  const tampered = JSON.parse(file); const sealed = atob(tampered.encrypted.data); tampered.encrypted.data = btoa(String.fromCharCode(sealed.charCodeAt(0) ^ 1) + sealed.slice(1));
   await assert.rejects(decryptBackup(JSON.stringify(tampered), 'correct horse battery'), /Wrong password, or the backup file is damaged/);
   await assert.rejects(encryptBackup(b, ''), /password is needed/);
   const again = JSON.parse(JSON.stringify(await encryptBackup(b, 'correct horse battery', { iterations: 1000 })));

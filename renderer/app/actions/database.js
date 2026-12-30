@@ -26,10 +26,10 @@ function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: 
 function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
 
 // Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
-export async function execute(item, work) {
+export async function execute(item, work, doing = 'Running…') {
   const st = D(); if (st.runId) return null;
   const runId = st.runId = uid();
-  st.result = null; st.confirm = '';
+  st.result = null; st.confirm = ''; st.doing = doing;
   rerender();
   let result;
   try { result = await work(runId); } catch (err) { result = { ok: false, outcome: 'refused', rules: [], error: err.message }; }
@@ -39,6 +39,9 @@ export async function execute(item, work) {
   rerender();
   return st.result;
 }
+
+// Why a query is slow: Postgres's plan, and with measure the query is run for it too (main/db.js explainQuery).
+export const explain = (item, { connection, sql, measure }) => execute(item, (id) => api().dbExplain({ id, connection, sql, vars: activeVars(p()), measure }), measure ? 'Running it to measure…' : 'Asking Postgres for its plan…');
 
 // The saved snapshots of the selected set; the two latest are offered for comparing.
 async function loadTaken({ latest = true } = {}) {
@@ -120,6 +123,12 @@ export const databaseActions = {
     if (!connection) return notify('Choose a connection for this query', 'error');
     await execute(sel.item, (id) => api().dbRun({ id, connection, sql: sel.item.sql, vars: activeVars(proj), limit: D().limit }));
   },
+  async 'db-explain'(o) {
+    const sel = selectedDb(); if (sel?.kind !== 'query') return;
+    const connection = connectionDef(p(), sel.item.databaseId);
+    if (!connection) return notify('Choose a connection for this query', 'error');
+    await explain(sel.item, { connection, sql: sel.item.sql, measure: !!o?.measure });
+  },
   'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage('database'); },
   'db-rule-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.splice(+d.index, 1); D().result = null; saveDB(); renderPage('database'); },
   'db-snap-query-add'() { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.push(newSnapshotQuery()); D().result = null; saveDB(); renderPage('database'); },
@@ -184,7 +193,7 @@ export function onDatabaseInput(el) {
   if (key === 'name') { const label = document.querySelector(':is(.tasks-list, .side-database) .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
   if (sel.kind === 'changelog') { if (key === 'name') { const h = document.querySelector('.lb-head h3'); if (h) h.textContent = el.value; } else { D().result = null; document.querySelector('.lb-result')?.remove(); } }
   if (key === 'file') { const b = document.querySelector('[data-action="lb-check"]'); if (b) b.disabled = !el.value.trim() || !p().databases.some((d) => d.id === sel.item.databaseId); }
-  if (key === 'sql') { const b = document.querySelector('[data-action="db-run"]'); if (b) b.disabled = !el.value.trim() || !sel.item.databaseId; }
+  if (key === 'sql') { for (const b of document.querySelectorAll('.db-main :is([data-action="db-run"], [data-action="db-explain"])')) b.disabled = !el.value.trim() || !sel.item.databaseId; }
   saveDB(); return true;
 }
 
