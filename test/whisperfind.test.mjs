@@ -56,7 +56,7 @@ test('the page tries them in turn, fills in only the one that works, and says wh
   const { DB, S, normalizeDB } = await import('../renderer/app/store.js'), { whisperHtml, whisperSet } = await import('../renderer/app/views/transcripts.js');
   const { findWhisper, transcriptActions, onWhisperInput } = await import('../renderer/app/actions/transcripts.js');
   const one = (program) => ({ name: `${program} <b>`, settings: { kind: 'python', program, model: 'base', url: '', language: 'en' } });
-  Object.assign(DB, normalizeDB({})); DB.settings.audio.whisper = { kind: 'cpp', program: 'mine', model: '', url: '', language: 'de' };
+  Object.assign(DB, normalizeDB({ projects: [] })); DB.settings.audio.whisper = { kind: 'cpp', program: 'mine', model: '', url: '', language: 'de' };
   steps = [{ text: 'Get it:', command: 'curl.exe "x<y"' }]; assert.equal(await findWhisper(), false);
   assert.equal(asked[0], 'de'); assert.equal(whisperSet().program, 'mine', 'nothing found changes nothing');
   assert.match(whisperHtml(), /No Whisper was found[\s\S]*in PowerShell[\s\S]*curl\.exe &quot;x&lt;y&quot;[\s\S]*data-action="copy-text"/); assert.match(whisperHtml(), />Look again</);
