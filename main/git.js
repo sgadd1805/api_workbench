@@ -111,7 +111,7 @@ async function repoStatus(folder) {
   const [local, remote, status, head] = await Promise.all([
     git(top, ['for-each-ref', `--format=${BRANCH_FORMAT}`, '--sort=-committerdate', 'refs/heads']),
     git(top, ['for-each-ref', `--format=${BRANCH_FORMAT}`, '--sort=-committerdate', 'refs/remotes']),
-    git(top, ['status', '--porcelain=v1', '--untracked-files=normal']),
+    git(top, ['--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=normal']),
     git(top, ['log', '-1', '--format=%h%x1f%s%x1f%an%x1f%aI']).catch(() => ''),
   ]);
   const [short, subject, author, date] = head.trim().split('\x1f');
