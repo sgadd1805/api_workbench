@@ -15,7 +15,7 @@ import { settings } from '../views/morning.js';
 import { startRally } from './rally.js';
 import { openInGitlab } from './gitlab.js';
 import { awsActions, onAwsReload } from './aws.js';
-import { revealSchedule } from './schedules.js';
+import { reveal as revealSchedule } from './schedules.js';
 import { setPage } from './core.js';
 
 const OLD = 10 * 60_000, LOOK = 60_000;

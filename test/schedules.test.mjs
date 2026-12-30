@@ -119,7 +119,7 @@ test('schedules come along switched off, pointing at the restored task', () => {
   restoreBackup(b, { projects: b.projects?.map((x) => x.id) || b.data?.projects.map((x) => x.id), settings: true, tokenSources: true, features: true, notes: true });
   const r = DB.projects[0]; assert.ok(r, 'restored');
   assert.deepEqual([r.schedules[0].on, r.schedules[0].targetId === r.tasks[0].id, r.dashboard.at(-1).queryId === r.queries[0].id], [false, true, true]);
-  assert.deepEqual(r.dashboard.slice(0, 2), firstPanels());
+  assert.deepEqual(r.dashboard.slice(0, firstPanels().length), firstPanels());
 });
 
 test('another environment for one run leaves the active one alone', () => {

@@ -444,6 +444,17 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     - With the app and VS Code open on the same data, each run is started by only one of them. Pipelines run one at a time: another that is due waits.
     - Schedules in an imported project or a restored backup are off until you turn them on.
   - **Pipelines:** the last 10 results of each, with buttons to run or stop it.
+  - **Alerts** (*+ Alert*, or *Tell me when one fails…* on the AWS Batch and GitLab pages): a notification when an AWS Batch job or a GitLab
+    pipeline you watch fails. Choose a job queue and what job names begin with, or a GitLab project, branch and only your own pipelines.
+    - It looks once a minute while the app or VS Code is open, and only reads. What had failed before you added the alert isn't told. What failed while
+      the app was closed is told at the next start, as one message.
+    - Clicking the notification opens the job with its log, or the pipeline. The status bar counts failures you haven't looked at.
+    - When the AWS sign-in expires or GitLab no longer takes the token, you are told once that nothing is watched, and the status bar and the panel say so until it works
+      again. After you sign in, failures from meanwhile are told. Pasted AWS credentials are gone when the app closes, so with those you sign in after each start; a profile doesn't need that.
+    - Schedules are listed too, with a switch for whether a failed run is told.
+    - With the app and VS Code open on the same data, each failure is told once. Notifications stay on this computer. macOS shows them only for a signed app: an
+      unsigned one bounces in the Dock instead and keeps the message in its window.
+    - Alerts in an imported project or a restored backup are off until you turn them on.
   - **Data panels** (*+ Panel*): a saved database query as a number, table, bar or line chart, read again as often as you choose while the page is shown,
     with values past a limit in red. Databases are only read. Or the flagged log lines, how the last sends of a folder's requests went, or a task's state.
   - **Arrange** moves panels by dragging and sets how wide each is.
@@ -1033,6 +1044,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
 | `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
 | `schedule-runs/` | When each schedule last ran and how it went (the last 20 runs, with the message of a failed one), not encrypted (readable by your user only). |
+| `alerts/` | What each alert last found: ids of failed jobs and pipelines, and the last 50 failures with their names and reasons, not encrypted (readable by your user only). |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
@@ -1072,6 +1084,7 @@ main/
   gitcompare.js         Comparing two branches, also between clones
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
+  alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
   update.js             Updates of the installed app from GitHub releases

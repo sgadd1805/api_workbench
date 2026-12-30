@@ -139,6 +139,7 @@ function serverModal(s = null, { url = s?.url || 'https://gitlab.com', token = '
       const r = await ask('connect', { id: s?.id || '', url: v.url, token: v.token, caFile: v.caFile.trim(), proxy: v.proxy.trim() });
       if (!r.ok) { notify(`Not saved. ${r.error}`, 'error', 10000); if (!S.modal) serverModal(s, v); return null; } // with what was typed
       notify(r.server.user ? `Connected as ${r.server.user}` : 'Connected without a token: only public projects can be read'); emit('connected', 'gitlab');
+      window.electronAPI.alertsCheck?.(); // alerts that waited for it go on
       return loadGitlab({ again: true });
     } });
 }
