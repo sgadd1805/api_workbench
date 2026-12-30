@@ -14,6 +14,9 @@ import { vaultOf, newNoteIn } from '../vault.js';
 import { isSql, forgetResults } from '../notequeries.js';
 import { queryBarHtml, queryResultHtml } from '../views/notequeries.js';
 import { onQueriesChanged } from './notequeries.js';
+import { isDataview, isDataviewJs, inlineQuery, forgetAnswers } from '../dataview.js';
+import { answerHtml, valueHtml, NOT_JS } from '../views/dataview.js';
+import { answerFor, askAgain, onAnswers } from './dataview.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
 const index = (op, opts) => window.electronAPI.fileIndex(op, opts);
@@ -49,11 +52,12 @@ async function placeOf(doc, target, wiki) {
 }
 const isThere = async (path) => { const r = path && await api('check', { paths: [path] }); return !!(r?.ok && r.now[0]); };
 
+export function openAt(path, heading) { openFile(path); const to = openFiles.get(path); if (to && heading) { if (to.view) goHeading(to, heading); else to.heading = heading; } }
 async function follow(doc, link, wiki) {
   if (/^https?:/i.test(link)) { window.open(link, '_blank', 'noopener'); return; }
   const { target, heading } = wiki ? readWiki(link) : readHref(link), path = await placeOf(doc, target, wiki);
   if (path === doc.path) { goHeading(doc, heading); return; }
-  if (await isThere(path)) { openFile(path); const to = openFiles.get(path); if (to && heading) { if (to.view) goHeading(to, heading); else to.heading = heading; } return; }
+  if (await isThere(path)) { openAt(path, heading); return; }
   if (!wiki && !isMarkdown(target)) { notify(`${target} was not found`, 'error'); return; }
   const { folder, file, vault } = homeOf(doc), name = isMarkdown(target) ? target : `${target}.md`;
   // In a vault, where Obsidian itself would put it
@@ -78,8 +82,15 @@ export const hooksFor = (doc) => (isMarkdown(doc.path) ? {
   follow: (link, wiki) => follow(doc, link, wiki), image: (src, wiki) => image(doc, src, wiki), menu: openMenu, missing: missing(doc),
   names: () => namesOf(doc), file: () => homeOf(doc).file,
   // A vault's SQL blocks can be run.
-  ...(homeOf(doc).vault && { query: (sql) => ({ above: queryBarHtml(doc.path, sql), below: queryResultHtml(doc.path, sql, { readOnly: !!doc.readOnly }) }) }),
+  ...(homeOf(doc).vault && { query: (sql) => ({ above: queryBarHtml(doc.path, sql), below: queryResultHtml(doc.path, sql, { readOnly: !!doc.readOnly }) }),
+    dataview: (text, inline = false) => { const a = answerFor(doc, text, inline); return !a ? '' : inline ? valueHtml(a, text, editor.renderCell) : answerHtml(a, text, doc.path, editor.renderCell); } }),
 } : null);
+// What the reading view puts around, or in place of, a code block of a vault's note
+const aroundFor = (doc) => {
+  const hooks = hooksFor(doc); if (!hooks?.query) return {};
+  return { around: (info, code) => (isDataviewJs(info) ? { above: NOT_JS, below: '' } : isDataview(info) ? { instead: hooks.dataview(code.trim()) } : isSql(info) && code.trim() ? hooks.query(code.trim()) : null),
+    value: (code) => { const q = inlineQuery(code); return q && hooks.dataview(q, true); } };
+};
 
 // ---- the reading view
 const topBlock = (el) => { const top = el.getBoundingClientRect().top; return [...el.querySelectorAll('[data-at]')].find((b) => b.getBoundingClientRect().bottom > top + 4); };
@@ -89,7 +100,7 @@ function draw(doc) {
   if (!doc.reading) { doc.reading = document.createElement('div'); doc.reading.className = 'md-read'; doc.reading.tabIndex = 0; }
   const el = doc.reading, page = document.createElement('div');
   page.className = 'md-page';
-  page.innerHTML = editor.renderMarkdown(doc.view.state.doc.toString(), { missing: missing(doc), tagged: !!homeOf(doc).vault, around: hooksFor(doc).query && ((info, code) => (isSql(info) && code.trim() ? hooksFor(doc).query(code.trim()) : null)) }) || '<p class="hint">This file is empty.</p>';
+  page.innerHTML = editor.renderMarkdown(doc.view.state.doc.toString(), { missing: missing(doc), tagged: !!homeOf(doc).vault, ...aroundFor(doc) }) || '<p class="hint">This file is empty.</p>';
   if (doc.readOnly) for (const b of page.querySelectorAll('[data-action="md-task"]')) b.disabled = true;
   // Pictures that are there already stay while the text around them is drawn again.
   const have = new Map([...el.querySelectorAll('img[data-src][src]')].map((i) => [i.dataset.src, i.src]));
@@ -125,6 +136,7 @@ export function markdownReady(doc) {
 }
 const refreshLinks = (doc) => { if (doc.mode === 'read') draw(doc); else if (doc.mode === 'live') editor.redrawLive(doc.view); };
 onQueriesChanged((doc) => { if (openFiles.get(doc.path) === doc && doc.view) refreshLinks(doc); else forgetResults(doc.path); });
+onAnswers((doc) => { if (openFiles.get(doc.path) === doc && doc.view) refreshLinks(doc); else forgetAnswers(doc.path); });
 export function markdownEdited(doc) { if (doc.mode !== 'read' || doc.redraw) return; doc.redraw = requestAnimationFrame(() => { doc.redraw = 0; if (doc.view && doc.mode === 'read') draw(doc); }); }
 // → whether the reading view took care of it
 export function arriveReading(doc) {
@@ -153,9 +165,9 @@ let timer = 0;
 export function markdownMoved(folder, listed) {
   if (listed) known.delete(folder);
   clearTimeout(timer);
-  timer = setTimeout(() => { for (const doc of openFiles.values()) if (doc.view && isMarkdown(doc.path) && doc.el?.isConnected) { loadBacklinks(doc); if (listed) namesOf(doc).then(() => doc.view && refreshLinks(doc)); } }, 300);
+  timer = setTimeout(() => { for (const doc of openFiles.values()) if (doc.view && isMarkdown(doc.path) && doc.el?.isConnected) { loadBacklinks(doc); askAgain(doc); if (listed) namesOf(doc).then(() => doc.view && refreshLinks(doc)); } }, 300);
 }
-export const markdownShown = (doc) => { if (doc.view && isMarkdown(doc.path)) loadBacklinks(doc); };
+export const markdownShown = (doc) => { if (doc.view && isMarkdown(doc.path)) { loadBacklinks(doc); askAgain(doc); } };
 
 const docOf = (el) => openFiles.get(el.closest('.file-pane')?.dataset.file || S.file);
 export const markdownActions = {
