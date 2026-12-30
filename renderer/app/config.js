@@ -217,7 +217,7 @@ const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
   script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
-  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
+  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']], batch: [['queue'], ['jobName']],
 };
 const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
 const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, own = key, list]) => ({ key, own, list }));

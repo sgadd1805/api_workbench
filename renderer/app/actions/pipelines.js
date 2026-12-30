@@ -6,7 +6,9 @@ import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, find
 import { showing } from '../groups.js';
 import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
 import { connectionDef, preflightDef, needsValue } from '../database.js';
-import { activeVars } from '../vars.js';
+import { activeVars, resolve } from '../vars.js';
+import { awsState, signInOf } from '../aws.js';
+import { batchMark, waitForBatch } from '../batchwait.js';
 import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
 import { isCredentialName } from '../../shared/redact.js';
@@ -25,6 +27,7 @@ import { scriptResult, scriptGiven, stepsForScript, askNames, stateWord, KINDS, 
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
+import { ask as askAws, awsActions } from './aws.js';
 
 const api = () => window.electronAPI;
 const P = () => S.pipelines;
@@ -53,8 +56,10 @@ function until(ready, signal) {
 const linesAfter = (id, n) => logLines(id).filter((l) => l.n > n);
 
 // → exec for startRun(), with prepare() and cleanup() around it. p: the project (or none's); steps: those that will run
-// asked: { NAME: value } typed for this run
-function executor(p, steps, asked = {}) {
+// asked: { NAME: value } typed for this run. before: the last run, which one that begins at a 'batch' step goes on from. tell: says something on screen
+function executor(p, steps, { asked = {}, before = null, tell = () => {} } = {}) {
+  const batch = new Map(), firstOne = steps.find((s) => !isWatch(s)); // batch: step id → { queue, name, after }
+  const askBatch = (op, args) => askAws(p, awsState(p.id), op, args), awsPage = () => { choosePlace(p); awsActions['open-aws'](); };
   const marks = new Map(), problems = new Map(), missing = new Set(), started = [], toStop = new Set(); // marks: log id → the last line before the run
   const sources = [...new Set(steps.filter((s) => s.kind === 'logs' && !s.off).map((s) => s.sourceId))];
   const source = (id) => p.logSources.find((x) => x.id === id);
@@ -189,9 +194,32 @@ function executor(p, steps, asked = {}) {
         return info ? { ok: info.exitCode === 0, lines: lines(), message: info.exitCode === 0 ? '' : exited(info) } : { ok: false, lines: lines(), message: 'Stopped' };
       } finally { off(); signal.removeEventListener('abort', halt); }
     },
+    // The job is started by somebody else: the app only reads from AWS.
+    async batch(s, rec, signal) {
+      const { mark, ...r } = await waitForBatch({ ask: askBatch, ...batch.get(s.id), going: s === firstOne, patient: p.aws.source !== 'env', signal,
+        seen(x) { Object.assign(rec, x); refreshSoon(); },
+        tell(what, text) {
+          if (what === 'start') tell(`Start the job now. This waits for ${text}`);
+          else notify(`${text}. The pipeline still waits for ${batch.get(s.id).name}, and goes on once you are signed in`, 'error', 15000, { label: 'Sign in', run: awsPage });
+        } });
+      rec.batch = { ...batch.get(s.id), after: mark };
+      return r;
+    },
   };
 
   return {
+    // Whether AWS can be asked is known before anything is run, and so is which jobs were there already.
+    async ready() {
+      for (const s of steps.filter((x) => x.kind === 'batch')) {
+        const missing = new Set(), of = (v) => resolve(v, activeVars(p), missing).trim(), queue = of(s.queue || p.aws.queue), name = of(s.jobName).replace(/\*$/, '');
+        if (missing.size || !queue || !name) return { id: s.id, message: missing.size ? `{{${[...missing][0]}}} has no value in the active environment` : 'The job queue or the job\'s name is empty' };
+        const r = await batchMark(askBatch, { queue, name });
+        if (!r.ok) return { id: s.id, message: `Nothing was run, as AWS can't be asked. ${r.error}${r.signIn ? '. Sign in on the AWS Batch page' : ''}` };
+        const was = s === firstOne && before?.steps.find((x) => x.id === s.id)?.batch;
+        batch.set(s.id, { queue, name, after: was && was.queue === queue && was.name === name ? was.after : r.after });
+      }
+      return null;
+    },
     // The logs that steps look at are followed from the start, so that a line written by an earlier step isn't missed.
     async prepare() {
       const followed = new Set(await api().logsRunning());
@@ -282,10 +310,10 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
     asked = await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
     const started = running(); if (started) return refuse(`${started.run.name} is still running. One pipeline runs at a time.`);
   }
-  const exec = executor(p, wanted, asked);
+  const exec = executor(p, wanted, { asked, before: lastRun(pl.id), tell: (text) => { if (!quiet) notify(`${pl.name}. ${text}`, 'info', 15000); } });
   let ready = null;
   const first = (fn) => async (...a) => { await (ready ||= exec.prepare()); return fn(...a); };
-  const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle },
+  const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle, ready: exec.ready },
     changed: () => { refreshChips(); refreshSoon(); runChanged(); } });
   runs.set(pl.id, r);
   if (!quiet) Object.assign(P(), { tab: 'run', pick: null, earlier: null });
@@ -401,6 +429,7 @@ export const pipelineActions = {
     } });
   },
   'pipeline-tab'(d) { Object.assign(P(), { tab: d.tab, earlier: null, pick: null }); renderPage('tasks'); if (d.tab === 'earlier') loadEarlier(S.tasks.id); },
+  'pipeline-job'(d) { awsActions['open-aws'](); return awsActions['aws-open']({ id: d.id }); },
   'pipeline-pick'(d) { P().pick = +d.i; renderPage('tasks'); },
   async 'pipeline-earlier-open'(d) {
     const pipelineId = S.tasks.id, r = await api().pipelineRunOpen({ pipelineId, id: d.id });
@@ -419,7 +448,7 @@ export const pipelineActions = {
     const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
     const only = (list) => (list.length === 1 ? list[0].id : '');
     openMenu(Object.entries(KINDS).filter(([k]) => k !== 'requests' || p.id !== GENERAL).map(([kind, k]) => ({ label: k.label, hint: k.hint, run: () => {
-      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
+      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'batch' && { jobName: p.aws.jobName }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
       pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
     } })), el);
   },

@@ -423,6 +423,7 @@ A pipeline can have a `label` and `tags`, as a task can.
 | `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
 | `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
 | `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
+| `batch` | `jobName`: what the name of an AWS Batch job begins with, and `queue` when it isn't the one in `aws`. `{{variables}}` work in both. You start the job; the step waits for the newest one started since the pipeline began, and passes when it has succeeded. `timeoutSec` is 14400 (4 hours) unless you set it. |
 
 A `script` step can also have:
 

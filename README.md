@@ -493,6 +493,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
     - **Start a task:** a service, until it is ready, or a job, until it has ended.
+    - **Wait for a Batch job:** put it between a script's `before` and `after` steps. Press Run, start the job in AWS when the pipeline says so, and the
+      `after` step runs by itself once the job has succeeded. If it fails, the pipeline stops with its exit code and reason. The app can't start or stop the job.
+      - It waits for the newest job whose name begins with what you enter, started since the pipeline began, and follows its log.
+      - It needs the sign-in of the *AWS Batch* page, which is checked before the first step runs. If that expires while it waits, sign in again and it goes on.
+      - After its time limit (4 hours unless you change it), *Run from step* picks the same job up again.
     - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
@@ -1222,6 +1227,7 @@ renderer/
     tokens.js           Token sources, JWT inspection
     tasks.js            Task / log state in the renderer
     runnables.js        Tasks and pipelines by name or tag, for Claude
+    batchwait.js        A pipeline's step that waits for an AWS Batch job
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
