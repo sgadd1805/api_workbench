@@ -71,7 +71,7 @@ function createGitlab({ store, remotes = async () => [] }) {
   const at = (path) => { if (typeof path !== 'string' || !path || path.length > 500) throw new Error('No project'); return `/projects/${encodeURIComponent(path)}`; };
   const words = (s) => String(s || '').trim().slice(0, 200);
   // What a list can be narrowed to. mine: what is yours or waits for you.
-  const listed = ({ state = '', search = '', labels = '', page: n = 1, mine = '' }, me) => ({ state: /^\w+$/.test(state) ? state : '', search: words(search), labels: words(labels), page: number(n), order_by: 'updated_at',
+  const listed = ({ state = '', search = '', labels = '', page: n = 1, mine = '', source = '' }, me) => ({ source_branch: words(source), state: /^\w+$/.test(state) ? state : '', search: words(search), labels: words(labels), page: number(n), order_by: 'updated_at',
     ...(mine && me ? { author: { author_username: me }, assigned: { assignee_username: me }, review: { reviewer_username: me } }[mine] : {}) });
 
   const ops = {
@@ -94,6 +94,29 @@ function createGitlab({ store, remotes = async () => [] }) {
     async project({ c, path }) { const p = await one(c, at(path)); return { project: { name: p.name_with_namespace, path: p.path_with_namespace, url: p.web_url, branch: p.default_branch } }; },
 
     async mrs({ c, path, ...q }) { const r = await page(c, `${at(path)}/merge_requests`, { scope: 'all', ...listed(q, c.user) }); return { list: r.list.map(mrOf), next: r.next, total: r.total }; },
+    // Open merge requests of every project that wait for the token's owner to review them. seen: how many more they have reviewed already.
+    async reviews({ c }) {
+      if (!c.user) return { list: [], seen: 0, more: false };
+      const r = await page(c, '/merge_requests', { scope: 'all', state: 'opened', reviewer_username: c.user, order_by: 'updated_at' }), list = []; let seen = 0;
+      for (let i = 0; i < r.list.length; i += 8) {
+        await Promise.all(r.list.slice(i, i + 8).map(async (m, k) => {
+          // How far the review is: only this says it, and older servers don't. Then the merge request is listed.
+          const all = await one(c, `/projects/${number(m.project_id)}/merge_requests/${number(m.iid)}/reviewers`).catch(() => null), mine = Array.isArray(all) ? all.find((x) => x.user?.username === c.user) : null;
+          if (mine && !['unreviewed', 'review_started', 'unapproved'].includes(mine.state || 'unreviewed')) { seen++; return; }
+          list[i + k] = { ...mrOf(m), path: String(m.references?.full || '').replace(/!\d+$/, ''), asked: mine?.created_at || m.created_at };
+        }));
+      }
+      return { list: list.filter(Boolean), seen, more: !!r.next };
+    },
+    // Pipelines that changed since a time: those of the default branch and the token owner's own, or everyone's on every branch.
+    async builds({ c, path, since, every: all = false }) {
+      const where = `${at(path)}/pipelines`, q = { updated_after: new Date(+since || 0).toISOString() };
+      if (all) { const r = await every(c, where, q); return { list: r.list.map(pipelineOf), branch: '', more: r.more }; }
+      const branch = (await one(c, at(path))).default_branch || '', none = { list: [], more: false };
+      const [main, mine] = await Promise.all([branch ? every(c, where, { ...q, ref: branch }) : none, c.user ? every(c, where, { ...q, username: c.user }) : none]);
+      const own = new Set(mine.list.map((p) => p.id));
+      return { list: [...new Map([...main.list, ...mine.list].map((p) => [p.id, { ...pipelineOf(p), mine: own.has(p.id) }])).values()].sort((a, b) => b.id - a.id), branch, more: main.more || mine.more };
+    },
     async mr({ c, path, iid }) {
       const m = await one(c, `${at(path)}/merge_requests/${number(iid)}`);
       return { item: { ...mrOf(m), text: m.description || '', sha: m.sha || '', assignees: people(m.assignees), reviewers: people(m.reviewers), milestone: m.milestone?.title || '', merged: m.merged_at || '', mergedBy: person(m.merge_user || m.merged_by), closed: m.closed_at || '', conflicts: !!m.has_conflicts, can: m.detailed_merge_status || m.merge_status || '', files: m.changes_count || '', pipeline: pipelineOf(m.head_pipeline || m.pipeline) } };

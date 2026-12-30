@@ -124,10 +124,10 @@ export function bringHome(win) {
 }
 export const otherGroup = (i) => (i === 0 ? 1 : 0);
 
-// Open tabs survive restarts. A history entry's page doesn't: which entry it showed isn't kept.
+// Open tabs survive restarts. A history entry's page and why a job failed don't: which one they showed isn't kept.
 export function remember() {
   const L = DB.settings.layout; if (!L) return;
-  const groups = S.groups.map((g) => ({ ...g, tabs: g.tabs.filter((k) => k !== 'p:history') })).filter((g) => g.tabs.length);
+  const groups = S.groups.map((g) => ({ ...g, tabs: g.tabs.filter((k) => k !== 'p:history' && k !== 'p:cause') })).filter((g) => g.tabs.length);
   if (JSON.stringify([groups, S.focus]) === JSON.stringify([L.groups, L.focus])) return;
   L.groups = groups; L.focus = S.focus; saveDB();
 }
