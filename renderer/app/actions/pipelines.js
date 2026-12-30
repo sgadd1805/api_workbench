@@ -147,9 +147,10 @@ function executor(p, steps, asked = {}) {
     async compare(s, _rec, signal) {
       const queries = s.of === 'queries', byId = (x) => p.queries.find((q) => q.id === x), [a, b] = sidesOf(p, s);
       const connection = connectionDef(p, s.databaseId || (queries ? byId(s.queryId)?.databaseId : '')); if (!connection) return { ok: false, message: 'Its connection was deleted' };
-      const id = uid(), halt = () => api().dbCancel(id), side = (name, q) => ({ name, ...(queries && { sql: byId(q).sql }) });
+      const id = uid(), halt = () => api().dbCancel(id), side = async (name, q) => ({ name, ...(queries && { sql: await currentSql(p, byId(q), connection.id) }) });
+      const left = await side(a, s.queryId), right = await side(b, s.otherId); if (signal.aborted) return { ok: false, message: 'Stopped' };
       signal.addEventListener('abort', halt);
-      const r = await api().dbCompareTables({ id, connection, left: side(a, s.queryId), right: side(b, s.otherId), keys: columnsOf(s.keys), ignore: columnsOf(s.ignore), where: queries ? '' : s.where, rows: s.rows, vars: activeVars(p) });
+      const r = await api().dbCompareTables({ id, connection, left, right, keys: columnsOf(s.keys), ignore: columnsOf(s.ignore), where: queries ? '' : s.where, rows: s.rows, vars: activeVars(p) });
       signal.removeEventListener('abort', halt);
       return r.ok ? { ok: r.same, message: r.message, table: { ...r.table, connection: connection.name } } : { ok: false, message: r.error };
     },
