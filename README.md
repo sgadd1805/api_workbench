@@ -412,6 +412,12 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
   read, their keys and the labels of their enum types. It never gets rows. Postgres checks the query before you see it, and
   when it refuses it, its message goes back to Claude once. **See what's sent** shows the list.
+- **Why is it slow?** (Database page, beside **Run** of a query, and under a query that Claude wrote): shows how Postgres runs the
+  query, which step takes the most, and what to do about it: a table read from start to end for a few rows, a join or
+  subquery that does so again and again, an index that finds too much, a condition that keeps an index from being used,
+  a sort that didn't fit in memory, statistics that are out of date. Where an index might help, its `CREATE INDEX` is there to
+  copy; the app can't create it. At first it only asks for the plan. **Run and measure** runs the query, for at most 30
+  seconds and as read-only as **Run** is, for the real times and row counts. Nothing of it is sent to Claude.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
@@ -823,6 +829,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     Enter to open any ticket.
   - **A ticket** shows its description, acceptance criteria, tasks with hours, defects and discussion, and **Your code**: branches and commits in the project's
     repository that name it. *New branch for this…* makes a branch on this computer, such as `feature/US1042-refund-reasons`.
+  - **Customize** (on a ticket) chooses what its page shows: tick or untick the fields at the top and the sections, move them with the arrows or by
+    dragging, and put a section in the other column. *Add a field from Rally* lists your workspace's other fields, its custom ones too, as Rally names
+    them. A field with formatted text becomes a section. The page follows at once. The choices hold for every story, defect and task, stay
+    on this computer, and go when Rally is removed from the app; *Reset* brings the usual page back.
   - **To-dos** tagged with a ticket are listed on it, and can be added there. In the to-do list, the tag shows how far the ticket is and opens it.
     The status bar names the ticket the checked-out branch is for.
 - **GitLab** (its icon in the left bar, or ⌘K → *GitLab*): the project's merge requests, pipelines and issues, from gitlab.com or your own
@@ -1133,7 +1143,7 @@ renderer/
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
-    rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
+    rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last

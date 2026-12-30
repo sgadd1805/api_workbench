@@ -11,6 +11,8 @@ import { openModal } from '../modal.js';
 import { renderPage, pageEl, renderStatusBar } from '../views/index.js';
 import { renderSideView } from '../views/activity.js';
 import { rallyListHtml, rallyStatusHtml } from '../views/rally.js';
+import { layoutOf } from '../rallypage.js';
+import { bindCustomize, customizeActions, onCustomizeInput } from './rallycustomize.js';
 import { keepingPlace } from '../views/keep.js';
 import { gitPageActions, newBranch, refreshGit } from './gitpage.js';
 import { setPage } from './core.js';
@@ -45,7 +47,7 @@ async function begin() {
   return at.workspace ? readPlace() : rerender();
 }
 async function readPlace() {
-  Object.assign(rally, { iterations: [], iteration: '' }); rally.list.items = null; rerender();
+  Object.assign(rally, { iterations: [], iteration: '', customizing: false }); rally.list.items = null; rerender();
   if (DB.settings.rally.team) {
     const r = await ask('iterations', here());
     if (r.ok) { rally.iterations = r.iterations; rally.iteration = currentIteration(r.iterations)?.id || ''; } else notify(`The iterations could not be read: ${r.error}`, 'error');
@@ -79,7 +81,7 @@ function connect() {
 }
 async function disconnect() {
   const r = await ask('disconnect', { id: rally.server.id }); if (!r.ok) return notify(r.error, 'error');
-  Object.assign(rally, { server: null, user: null, error: '', open: null, iterations: [] }); rally.list.items = null; rally.titles.clear(); delete DB.settings.rally; saveDB();
+  Object.assign(rally, { server: null, user: null, error: '', open: null, customizing: false, more: { workspace: 0, fields: null, reading: false, error: '', filter: '' }, iterations: [] }); rally.list.items = null; rally.titles.clear(); delete DB.settings.rally; saveDB();
   notify('Rally and its API key are removed from the app'); rerender(); return renderStatusBar();
 }
 async function chooseTeam(workspace) {
@@ -102,8 +104,8 @@ async function openTicket(id, { again = false } = {}) {
   const o = again && rally.open?.id === id ? rally.open : (rally.open = { id, item: null, error: '', code: null });
   rerender(); if (!again) pageEl('rally')?.querySelector('.rl-main')?.scrollTo(0, 0);
   readCode(o);
-  const r = await ask('item', { ...here(), id });
-  if (rally.open !== o) return null;
+  const asked = o.asked = {}, r = await ask('item', { ...here(), id, extra: layoutOf(DB.settings.rally.page).extra.map((f) => f.id) });
+  if (rally.open !== o || o.asked !== asked) return null;
   if (r.ok) { Object.assign(o, { item: r.item, error: '' }); rally.titles.set(r.item.id, { item: r.item, at: Date.now() }); } else if (o.item) notify(`Could not read it again: ${r.error}`, 'error'); else o.error = r.error;
   return rerender();
 }
@@ -144,8 +146,11 @@ export async function rallyParent(id) {
 const branchTicket = () => { const p = currentProject(); return ticketsIn((p?.codeFolder && gitPage(p.codeFolder).overview?.branch || '').replace(/[-_/]/g, ' '))[0]; };
 export function rallyStatusItem() { const id = rally.server && branchTicket(); if (!id) return ''; if (!rally.titles.has(id)) readTitles([id]); return rallyStatusHtml(id, titleOf(id)); }
 
+bindCustomize({ rerender, reread: () => (rally.open ? openTicket(rally.open.id, { again: true }) : null) });
+
 const load = () => (rally.server === undefined ? start() : rally.server && !rally.error && DB.settings.rally?.workspace && !rally.list.loading && Date.now() - rally.list.at > OLD ? readList() : rerender());
 export const rallyActions = {
+  ...customizeActions,
   'open-rally'() { setPage('rally'); return load(); },
   'rally-toggle'() { const open = viewOpen('rally'); showView('rally', { toggle: true }); if (!open) { if (!showing('rally')) setPage('rally'); return load(); } return null; },
   'rally-connect'() { connect(); },
@@ -162,7 +167,7 @@ export const rallyActions = {
 };
 
 export function onRallyInput(el) {
-  if (el.id === 'rl-todo') return true;
+  if (el.id === 'rl-todo' || onCustomizeInput(el)) return true;
   if (el.id !== 'rl-filter') return false;
   rally.filter = el.value; const list = $('rl-list'); if (list && rally.list.items) list.innerHTML = rallyListHtml();
   return true;
@@ -170,7 +175,7 @@ export function onRallyInput(el) {
 export function onRallyChange(el) {
   if (el.id === 'rl-mine') { DB.settings.rally.mine = el.value === 'mine'; saveDB(); readList(); return true; }
   if (el.id === 'rl-iteration') { rally.iteration = Number(el.value) || ''; readList(); return true; }
-  return ['rl-filter', 'rl-todo'].includes(el.id);
+  return ['rl-filter', 'rl-todo', 'rc-filter'].includes(el.id);
 }
 export function onRallyKey(e) {
   if (e.key !== 'Enter') return false;
