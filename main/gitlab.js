@@ -71,7 +71,7 @@ function createGitlab({ store, remotes = async () => [] }) {
   const at = (path) => { if (typeof path !== 'string' || !path || path.length > 500) throw new Error('No project'); return `/projects/${encodeURIComponent(path)}`; };
   const words = (s) => String(s || '').trim().slice(0, 200);
   // What a list can be narrowed to. mine: what is yours or waits for you.
-  const listed = ({ state = '', search = '', labels = '', page: n = 1, mine = '' }, me) => ({ state: /^\w+$/.test(state) ? state : '', search: words(search), labels: words(labels), page: number(n), order_by: 'updated_at',
+  const listed = ({ state = '', search = '', labels = '', page: n = 1, mine = '', source = '' }, me) => ({ source_branch: words(source), state: /^\w+$/.test(state) ? state : '', search: words(search), labels: words(labels), page: number(n), order_by: 'updated_at',
     ...(mine && me ? { author: { author_username: me }, assigned: { assignee_username: me }, review: { reviewer_username: me } }[mine] : {}) });
 
   const ops = {

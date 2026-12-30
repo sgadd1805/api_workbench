@@ -7,7 +7,7 @@ import { rally, stateKind, stateWord, currentIteration, isTicket } from '../rall
 import { isLong, layoutOf, nameIn, shown, valueText } from '../rallypage.js';
 import { customizeHtml } from './rallycustomize.js';
 import { cleanHtml, hasText } from '../richtext.js';
-import { storyCheckHtml } from './storycheck.js';
+import { storyPathHtml } from './storypath.js';
 import { btn, plural, when } from './gitpage.js';
 
 const place = () => DB.settings.rally || {};
@@ -87,7 +87,7 @@ function fieldsOf(x, layout) {
 }
 function sectionsOf(o, layout) {
   const x = o.item, site = `${rally.server.url}/`, text = (title, html, none = '') => (hasText(html) ? card(title, rich(html, site)) : none && card(title, `<p class="hint">${none}</p>`));
-  const out = { text: text('Description', x.text, 'No description.'), criteria: text('Acceptance criteria', x.criteria), notes: text('Notes', x.notes), check: storyCheckHtml(o), tasks: x.tasks.length ? tasksHtml(x) : '',
+  const out = { text: text('Description', x.text, 'No description.'), criteria: text('Acceptance criteria', x.criteria), notes: text('Notes', x.notes), path: storyPathHtml(o), tasks: x.tasks.length ? tasksHtml(x) : '',
     code: codeHtml(o), todos: todosHtml(x.id), defects: x.defects.length ? card('Defects', lines(x.defects), String(x.defects.length)) : '',
     talk: card('Discussion', x.talkError ? `<p class="hint">${esc(x.talkError)}</p>` : x.talk.map((t) => `<div class="rl-post"><b>${esc(t.who)}</b> <span class="hint">${t.at ? esc(when(t.at)) : ''}</span>${rich(t.text, site)}</div>`).join('') || '<p class="hint">Nobody has written anything.</p>', x.talk.length ? String(x.talk.length) : '') };
   for (const f of layout.extra) if (isLong(f)) out[f.id] = x.extra?.[f.id] === undefined ? '' : text(esc(f.name), x.extra[f.id], 'Nothing written.');
@@ -98,10 +98,10 @@ function ticketHtml() {
   if (!o) return '<div class="gp-pad hint">Choose a ticket from the list.</div>';
   if (!x) return `<div class="gp-pad">${o.error ? `<p class="error-text">${esc(o.error)}</p>` : `<p class="hint">Reading ${esc(o.id)}…</p>`}</div>`;
   const layout = layoutOf(place().page), fields = fieldsOf(x, layout), sections = sectionsOf(o, layout), column = (where) => shown(layout, where).map((id) => sections[id]).join('');
-  const empty = new Set([...layout.fields.filter((id) => !fields[id]), ...[...layout.left, ...layout.right].filter((id) => !sections[id])]);
-  const top = shown(layout, 'fields').filter((id) => fields[id]).map((id) => `<div><div class="hint">${esc(nameIn(layout, id))}</div><div>${fields[id]}</div></div>`).join(''), left = column('left'), right = column('right');
-  return `<div class="rl-ticket"><div class="rl-head"><code class="hint">${esc(x.id)}</code><h2 class="grow">${esc(x.name)}</h2>${btn('rally-copy', 'Copy ID')}${currentProject()?.codeFolder ? btn('rally-new-branch', 'New branch for this…', 'In your repository on this computer') : ''}<button class="btn-ghost small" id="rl-customize" data-action="rally-customize" aria-expanded="${rally.customizing}" title="Choose what this page shows, and in which order">Customize</button><a class="btn-ghost small" href="${esc(x.url)}" target="_blank" rel="noopener">Open in Rally ↗</a></div>
-    ${rally.customizing ? customizeHtml(layout, empty) : ''}${top ? `<div class="rl-facts">${top}</div>` : ''}
+  const empty = new Set([...layout.fields.filter((id) => !fields[id]), ...[...layout.top, ...layout.left, ...layout.right].filter((id) => !sections[id])]);
+  const top = shown(layout, 'fields').filter((id) => fields[id]).map((id) => `<div><div class="hint">${esc(nameIn(layout, id))}</div><div>${fields[id]}</div></div>`).join(''), across = column('top'), left = column('left'), right = column('right');
+  return `<div class="rl-ticket"><div class="rl-head"><code class="hint">${esc(x.id)}</code><h2 class="grow">${esc(x.name)}</h2>${btn('rally-copy', 'Copy ID')}${!across && currentProject()?.codeFolder ? btn('rally-new-branch', 'New branch for this…', 'In your repository on this computer') : ''}<button class="btn-ghost small" id="rl-customize" data-action="rally-customize" aria-expanded="${rally.customizing}" title="Choose what this page shows, and in which order">Customize</button><a class="btn-ghost small" href="${esc(x.url)}" target="_blank" rel="noopener">Open in Rally ↗</a></div>
+    ${rally.customizing ? customizeHtml(layout, empty) : ''}${top ? `<div class="rl-facts">${top}</div>` : ''}${across}
     <div class="rl-cols${left && right ? '' : ' rl-one'}">${left ? `<div>${left}</div>` : ''}${right ? `<div>${right}</div>` : ''}</div></div>`;
 }
 export function rallyPageHtml() {

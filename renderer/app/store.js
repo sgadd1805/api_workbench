@@ -191,7 +191,7 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) x.steps ||= []; p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) x.steps ||= []; p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.storyPath = { tests: null, branches: {}, ...p.storyPath }; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; }
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];

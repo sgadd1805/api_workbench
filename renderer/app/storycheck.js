@@ -40,10 +40,10 @@ export function ticketText(x) {
   return text.length > LONGEST ? `${text.slice(0, LONGEST)}\n(the rest is left out)` : text;
 }
 export const hasWords = (x) => !!(plainText(x.criteria) || plainText(x.text));
-const inside = (s) => String(s).replace(/<(\/?)(ticket|changes|file|found)\b/gi, '‹$1$2');
+const inside = (s) => String(s).replace(/<(\/?)(ticket|changes|file|found|tests)\b/gi, '‹$1$2');
 export const questionFor = (ch, { branch, main }) => `<ticket>\n${inside(ch.story)}\n</ticket>\n\n${reviewText(ch, { a: main, b: branch })}`;
 const WORDS = { done: 'done', risk: 'done, but', missing: 'not found', unclear: 'unclear' };
-export const mergeQuestion = (ch) => `${ch.read.asked}\n\n<found>\n${ch.points.map((p) => inside(`- ${p.title} (${WORDS[p.state]}) ${p.text}`)).join('\n')}\n</found>`;
+export const mergeQuestion = (ch, tests = '') => `${ch.read.asked}\n\n<found>\n${ch.points.map((p) => inside(`- ${p.title} (${WORDS[p.state]}) ${p.text}`)).join('\n')}\n</found>${tests ? `\n\n<tests>\n${inside(tests)}\n</tests>` : ''}`;
 
 // ---- what Claude answers
 export function readPoints(answer, files) {
