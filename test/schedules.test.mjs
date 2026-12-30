@@ -126,3 +126,14 @@ test('another environment for one run leaves the active one alone', () => {
   fresh(); const p = addProject('Shop'), a = { id: 'a', name: 'Dev', vars: [] }, b = { id: 'b', name: 'QA', vars: [] }; p.envs.push(a, b); p.activeEnv = a.id;
   const v = inEnv(p, 'b'); assert.deepEqual([v.activeEnv, p.activeEnv, v.name, v.envs === p.envs], ['b', a.id, 'Shop', true]);
 });
+
+test('how a run ended is kept without the credentials in it', async () => {
+  const electron = require.resolve('electron'), handlers = {}, before = require.cache[electron];
+  require.cache[electron] = { id: electron, filename: electron, loaded: true, exports: { app: { getPath: () => dir }, session: { defaultSession: {} } } };
+  try {
+    main.register({ handle: (name, fn) => { handlers[name] = fn; } }); const due = Date.now();
+    assert.equal((await handlers['schedule-claim'](null, { id: 'secret', due })).claimed, true);
+    assert.deepEqual(await handlers['schedule-finish'](null, { id: 'secret', due, state: 'failed', message: 'login failed for app with password=LEAK' }), { ok: true });
+    const said = JSON.stringify((await handlers['schedule-runs'](null, { ids: ['secret'] })).runs); assert.match(said, /login failed/); assert.doesNotMatch(said, /LEAK/);
+  } finally { main.setDir(dir); if (before) require.cache[electron] = before; else delete require.cache[electron]; }
+});
