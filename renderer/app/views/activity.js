@@ -33,7 +33,7 @@ const L = () => DB.settings.layout;
 // The bar's pages: the views above, and pages and panels without a list of their own. bar.js groups them; they can be rearranged (actions/bar.js).
 const view = ([id, title, name], action = 'show-view') => ({ id, title, name, action, on: () => viewOpen(id) });
 const PAIRED = { branches: 'branches-toggle', stories: 'stories-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', vault: 'vault-toggle', run: 'tasks-toggle', pipelines: 'pipelines-toggle', swagger: 'swagger-icon', claude: 'claude-icon' }; // views that open their page as well
-export const ICONS = [...VIEWS.slice(0, -2).flatMap((v) => [view(v, PAIRED[v[0]]), ...(v[0] === 'stories' ? [{ id: 'morning', title: 'Morning', name: 'morning', action: 'open-morning', on: () => showing('morning') }] : []), ...(v[0] === 'commands' ? [{ id: 'dashboard', title: 'Dashboard', name: 'dashboard', action: 'open-dashboard', on: () => showing('dashboard') }] : [])]),
+export const ICONS = [...VIEWS.slice(0, -2).flatMap((v) => [view(v, PAIRED[v[0]]), ...(v[0] === 'stories' ? [{ id: 'mdhistory', title: 'Markdown history', name: 'history', action: 'open-mdhistory', on: () => showing('mdhistory') }, { id: 'morning', title: 'Morning', name: 'morning', action: 'open-morning', on: () => showing('morning') }] : []), ...(v[0] === 'commands' ? [{ id: 'dashboard', title: 'Dashboard', name: 'dashboard', action: 'open-dashboard', on: () => showing('dashboard') }] : [])]),
   ...(hasEditor() ? [{ id: 'vscode', title: 'VS Code', name: 'plugins', action: 'open-vscode', on: () => showing('vscode') }] : []),
   { id: 'aws', title: 'AWS Batch', name: 'cloud', action: 'open-aws', on: () => showing('aws') },
   { id: 'cloudwatch', title: 'CloudWatch logs', name: 'cloudlogs', action: 'open-cloudwatch', on: () => showing('cloudwatch') },
@@ -55,7 +55,7 @@ export const pageOn = (id) => (id === 'notes' || !L().barOpen ? !!iconOf(id)?.on
 // The page a group's icon opens: the one it was on last. Notes is a panel at the side, so it isn't one to go back to.
 export const pageToOpen = (g) => g.pages.find((x) => x.id === L().barLast?.[g.id])?.id || g.pages.find((x) => x.id !== 'notes')?.id || g.pages[0].id;
 
-const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf' }; // under a pinned icon
+const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf', mdhistory: 'Markdown' }; // under a pinned icon
 const WHAT = { git: 'changed files', run: 'flagged log lines' };
 const badges = () => { const p = currentProject(); return { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length || 0 : 0, run: unseenCount(currentPlace().id) }; };
 const titled = (title, ids, badge) => { const some = ids.filter((id) => badge[id]); return title + (some.length ? ` (${some.map((id) => `${badge[id]} ${WHAT[id]}`).join(', ')})` : ''); };
@@ -101,7 +101,7 @@ const TOOLS = [
   ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-compose', 'Describe a request', 'edit']]],
   ['AWS', [['open-aws', 'AWS Batch', 'cloud'], ['open-cloudwatch', 'CloudWatch logs', 'cloudlogs']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
-  ['More', [['side-toggle-notes', 'Notes', 'edit'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse'], ...(hasEditor() ? [['open-vscode', 'VS Code and its plugins', 'plugins']] : [])]],
+  ['More', [['side-toggle-notes', 'Notes', 'edit'], ['open-mdhistory', 'Markdown history', 'history'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse'], ...(hasEditor() ? [['open-vscode', 'VS Code and its plugins', 'plugins']] : [])]],
 ];
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');

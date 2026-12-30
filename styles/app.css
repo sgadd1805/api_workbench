@@ -1322,6 +1322,9 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 .side-swagger #sw-list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 8px; }
 
 /* ---- Local history (views/localhistory.js) */
+.mh-row { display: flex; align-items: center; gap: 4px; max-width: 1100px; border-bottom: 1px solid var(--border); } .mh-row:hover, .mh-row:focus-within { background: var(--hover-2); }
+.mh-open { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 6px 8px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; } .mh-open svg, .mh-name, .mh-when, .mh-open .warn-text { flex: none; } .mh-name { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mh-when { font-variant-numeric: tabular-nums; } .mh-day { margin: 14px 0 4px; } #mh-filter { width: 220px; }
 .lh-day { padding: 8px 10px 3px; } .lh-version { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 10px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font-size: 12px; } .lh-version span:nth-child(2) { flex: 1; } .lh-version:hover, .lh-file:hover { background: var(--hover-2); } .lh-version.active { background: var(--active-bg); }
 .lh-file { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 900px; padding: 5px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; text-align: left; cursor: pointer; } .lh-file .item-name { flex: 1; }
 #set-history-days { flex: none; width: auto; }

@@ -1,10 +1,14 @@
 'use strict';
 // Runs inside the VS Code page (main/vscode.js puts it there): opens the files the app sends, and runs the commands of its Plugins menu, one JSON line each.
+// It adds the Markdown files opened there to the app's Markdown history (a line each, as main/mdhistory.js writes them).
+const fs = require('fs');
 const net = require('net');
 const vscode = require('vscode');
+const { followMarkdown } = require('./mdwatch');
 
 exports.activate = (context) => {
-  const { API_WORKBENCH_LINK: link = '' } = process.env, [host, port] = link.split(':');
+  const { API_WORKBENCH_LINK: link = '', API_WORKBENCH_MD_HISTORY: history } = process.env, [host, port] = link.split(':');
+  if (history) context.subscriptions.push(followMarkdown({ vscode, state: context.workspaceState, note: (file) => fs.appendFile(history, `${JSON.stringify({ path: file.replace(/^[a-z]:/, (d) => d.toUpperCase()), at: Date.now() })}\n`, { mode: 0o600 }, () => {}) }));
   if (!port) return;
   let socket = null, timer = null, over = false, seen = Date.now();
   // A plain socket: VS Code sends http requests through the proxy that is set, also those to this computer.

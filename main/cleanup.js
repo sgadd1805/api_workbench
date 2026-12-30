@@ -29,6 +29,7 @@ function createCleanup({ dir, use }) {
     runs: { size: () => total(dir, ['job-runs', 'preflight-runs.json', 'pipeline-runs']), clear: () => { use.runs.clearAll(); use.pipelines?.clearAll(); } },
     snapshots: { size: () => total(dir, ['db-snapshots']), clear: () => use.snapshots.clearAll(use.runs.snapshotsUsed()) },
     versions: { size: () => total(dir, ['local-history']), clear: () => use.versions().clear() },
+    mdhistory: { size: () => total(dir, ['md-history.jsonl']), clear: () => use.mdHistory().clear() },
     reads: { size: () => total(dir, ['story-reads']), clear: () => use.stories().clear() },
     chats: { size: () => listSize('chats.json'), clear: () => fs.promises.rm(path.join(dir, 'chats.json'), { force: true }) },
     recordings: { size: () => total(dir, ['recordings']), clear: () => use.recordings().clear() },
@@ -51,7 +52,7 @@ function register(ipcMain) {
   const cleanup = () => (made ||= createCleanup({ dir: app.getPath('userData'), use: {
     pages: async () => { await session.defaultSession.clearCache(); await session.defaultSession.clearCodeCaches({}); },
     logs: require('./logs'), traces: require('./otel'), runs: require('./runs'), pipelines: require('./pipelines'), snapshots: require('./dbsnapshots'),
-    versions: require('./localhistory').localHistory, stories: require('./stories').stories, recordings: require('./meetings').recordings,
+    versions: require('./localhistory').localHistory, stories: require('./stories').stories, mdHistory: require('./mdhistory').mdHistory, recordings: require('./meetings').recordings,
   } }));
   const guard = (fn) => async (_e, args) => { try { return { ok: true, ...await fn(args || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
   ipcMain.handle('cleanup-sizes', guard(() => cleanup().sizes()));
