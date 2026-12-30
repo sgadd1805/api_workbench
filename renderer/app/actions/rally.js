@@ -109,6 +109,8 @@ async function openTicket(id, { again = false } = {}) {
   if (r.ok) { Object.assign(o, { item: r.item, error: '' }); rally.titles.set(r.item.id, { item: r.item, at: Date.now() }); } else if (o.item) notify(`Could not read it again: ${r.error}`, 'error'); else o.error = r.error;
   return rerender();
 }
+let codeRead = () => {}; // actions/storypath.js reads on from there
+export const onCodeRead = (fn) => { codeRead = fn; };
 // Branches and commits that name it, in the project's repository on this computer (without a project: the one chosen for the check, storycheck.js)
 export async function readCode(o) {
   const folder = codeFolderFor(); if (!folder) return;
@@ -120,7 +122,7 @@ export async function readCode(o) {
     const local = refs.local.filter((b) => names(b.name, o.id)), away = refs.remote.filter((b) => names(b.name, o.id) && !local.some((l) => l.upstream === b.name));
     o.code = { branches: [...local, ...away], commits: commitsNaming(log.commits, o.id) };
   }
-  o.folder = folder; if (rally.open === o) rerender();
+  o.folder = folder; if (rally.open === o) { rerender(); codeRead(o); }
 }
 
 // ---- the to-do list's tags

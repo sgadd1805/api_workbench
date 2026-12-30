@@ -8,6 +8,7 @@ import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace,
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
 import { applyAppearance, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initWatches, watchStatusItem, initDashboard, followDashboard, morningFirst, initMorning, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, followFolder } from './actions/index.js';
+import { initStoryPath } from './actions/storypath.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { showFailures } from '../shared/failures.js';
 import { followGitlab } from './actions/gitlab.js';
@@ -94,7 +95,7 @@ renderAll();
 onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followPerf(); followVscode(); followGitlab(); followRally(); followStories(); followAws(); followCloudwatch(); followMenu(); followDashboard(); }); followFolder();
 initMenu();
 initLocalHistory();
-initStories();
+initStories(); initStoryPath();
 initFiles();
 initCommands();
 initMeetings();
