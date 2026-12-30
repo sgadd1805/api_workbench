@@ -69,7 +69,8 @@ test('the page: empty, by day, by file, filtered, and long', () => {
   const html = mdHistoryPageHtml(); assert.equal(html.match(/mh-row/g).length, ROWS); assert.match(html, /Show 5 more/);
 });
 
-test('VS Code: a file counts when it gets a tab, not when one comes back, moves or is renamed', () => {
+test('VS Code: a file counts when it gets a tab, not when one comes back, moves or is renamed', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
   const { followMarkdown } = createRequire(import.meta.url)('../main/vscode-link/mdwatch.js');
   const stored = new Map(), at = (p) => path.resolve(p), uri = (p, scheme = 'file') => ({ scheme, fsPath: at(p) });
   const run = (tabs) => {
@@ -80,7 +81,8 @@ test('VS Code: a file counts when it gets a tab, not when one comes back, moves 
   };
   const a = run(['/w/a.md', '/w/x.js']); assert.deepEqual(a.said.splice(0), [['first', at('/w/a.md')]]);
   a.show('/w/a.md', '/w/B.MD', { uri: uri('/w/old.md', 'git') }, { original: {}, modified: {} }, undefined); a.show('/w/a.md', '/w/B.MD', '/w/B.MD'); assert.deepEqual(a.said.splice(0), [at('/w/B.MD')]);
-  a.on.rename({ files: [{ oldUri: uri('/w'), newUri: uri('/v') }] }); a.show('/v/a.md', '/v/B.MD'); assert.deepEqual(a.said, []);
+  a.on.rename({ files: [{ oldUri: uri('/w'), newUri: uri('/v') }] }); a.show('/w/a.md', '/v/B.MD'); a.show('/v/a.md', '/v/B.MD'); assert.deepEqual(a.said, []);
+  t.mock.timers.tick(6000);
   a.show('/v/a.md'); a.show('/v/a.md', '/v/B.MD'); assert.deepEqual(a.said, [at('/v/B.MD')], 'closed and opened again');
   assert.deepEqual(run(['/v/a.md', '/v/B.MD', '/v/c.md']).said, [at('/v/c.md')], 'after a restart only the new one');
 });
