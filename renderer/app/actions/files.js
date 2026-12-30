@@ -23,6 +23,8 @@ import { noteRecent, recentMoved, forgetRecent, clearRecent } from '../recentfil
 import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 import { openVersions, versionsMoved } from './localhistory.js';
+import { openInVscode } from './vscode.js';
+import { hasEditor } from '../views/vscode.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
 const index = (op, opts) => window.electronAPI.fileIndex(op, opts);
@@ -397,11 +399,13 @@ function rowMenu(rel, isDir, place) {
     ...(isDir ? [] : [{ label: 'Open', run: () => openFile(path) }]),
     { label: 'New file…', run: () => make(dir) }, { label: 'New folder…', run: () => make(dir, true) },
     ...(isDir ? [{ label: 'Search in this folder', run: () => searchIn(dir) }] : [{ label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }]),
+    ...(isDir ? [] : openInItem(path)),
     { label: 'Open a terminal here', run: () => terminalIn(at(dir)) },
     { label: revealLabel(), run: () => api('reveal', { path }) },
     { sep: true }, { label: 'Copy path', run: () => say(path, 'Path') }, ...(rel ? [{ label: 'Copy path from the code folder', run: () => say(rel, 'Path') },
       { sep: true }, { label: 'Rename or move…', hint: 'F2', run: () => rename(rel, isDir) }, { label: 'Delete…', hint: trashName(), danger: true, run: () => trash(rel, isDir) }] : [{ label: 'Local history of all files', run: () => openVersions('') }, { label: 'Read again', run: () => refreshTree({ always: true }) }])], place);
 }
+const openInItem = (path) => (hasEditor() ? [{ label: 'Open in VS Code', hint: 'its page here', run: () => openInVscode(path, openFiles.get(path)?.view ? lineOf(openFiles.get(path)).number : 0) }] : []);
 const historyOf = (path) => showFileHistory(path, { full: true });
 
 export const fileActions = {
@@ -435,7 +439,7 @@ export const fileActions = {
     const path = el.closest('.file-pane').dataset.file, doc = openFiles.get(path);
     openMenu([{ label: 'Save', disabled: !doc?.dirty, run: () => saveFile(path) }, { label: 'Find in this file', hint: navigator.platform.startsWith('Mac') ? '⌘F' : 'Ctrl+F', disabled: !doc?.view, run: () => editor.openSearch(doc.view) },
       { label: `${DB.settings.editorWrap ? '✓ ' : ''}Wrap long lines`, run: () => { DB.settings.editorWrap = !DB.settings.editorWrap; saveDB(); renderAll(); } },
-      ...tableItem(doc), ...(/\.(json|ya?ml)$/i.test(path) ? [{ label: 'Read as API documentation', hint: 'Swagger, OpenAPI', run: () => openDoc({ type: 'file', location: path }) }] : []), { sep: true }, { label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
+      ...tableItem(doc), ...(/\.(json|ya?ml)$/i.test(path) ? [{ label: 'Read as API documentation', hint: 'Swagger, OpenAPI', run: () => openDoc({ type: 'file', location: path }) }] : []), { sep: true }, ...openInItem(path), { label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }, { label: 'Open a terminal in its folder', run: () => terminalIn(dirName(path)) }, { label: revealLabel(), run: () => api('reveal', { path }) }, { label: 'Copy path', run: () => say(path, 'Path') }], el);
   },
 };
 

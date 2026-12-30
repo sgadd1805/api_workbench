@@ -73,6 +73,7 @@ for (const mod of [
   require('./main/repofiles'),
   require('./main/serverlogs'),
   require('./main/perf'),
+  require('./main/vscode'),
   require('./main/gitlab'),
   require('./main/rally'),
   require('./main/aws'),
@@ -106,7 +107,7 @@ app.on('second-instance', (_e, _argv, _cwd, asked) => app.whenReady().then(() =>
   showMainWindow();
   if (asked?.mcp) require('./main/mcp').askWhileRunning();
 }));
-app.on('will-quit', () => require('./main/terminal').stopAll());
+app.on('will-quit', () => { require('./main/terminal').stopAll(); require('./main/vscode').stopAll(); });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

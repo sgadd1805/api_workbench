@@ -179,6 +179,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   mavenCommand: (opts) => inv('maven-command', opts),
   buildFix: (op, opts) => inv('build-fix', { ...opts, op }), // main/buildfix.js
   taskStates: () => inv('task-states'),
+  // main/vscode.js
+  vscode: (op, args) => inv('vscode', { ...args, op }),
+  onVscodeState: (cb) => { ipcRenderer.on('vscode-state', (_e, state) => cb(state)); },
   // main/pipelines.js
   pipelineShells: () => inv('pipeline-shells'),
   pipelineStepStart: (def) => inv('pipeline-step-start', def),

@@ -35,6 +35,7 @@ const P = {
   fakes: '<rect x="2" y="2.5" width="12" height="4.5" rx="1"/><rect x="2" y="9" width="12" height="4.5" rx="1" stroke-dasharray="2 1.6"/><path d="M4.5 4.75v.01M4.5 11.25v.01"/>',
   run: '<path d="M4.5 3v10l8-5z"/>',
   pipeline: '<circle cx="3" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13" cy="8" r="1.6"/><path d="M4.6 8h1.8M9.6 8h1.8"/>',
+  plugins: '<path d="M2.5 5.5h4v8h-4zM6.5 9.5h4v4h-4zM2.5 9.5h4M9.5 2.5h4v4h-4z"/>',
   code: '<path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/>',
   work: '<rect x="2" y="5" width="12" height="8.5" rx="1"/><path d="M5.5 5V2.8h5V5M2 9h12"/>',
   pin: '<path d="M6 2h4l-.6 5 2.1 2.5h-7L6.6 7zM8 9.5V14"/>',

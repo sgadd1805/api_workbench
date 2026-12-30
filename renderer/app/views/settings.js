@@ -5,6 +5,7 @@ import { DB, S } from '../store.js';
 import { historySettingsHtml } from './localhistory.js';
 import { setupSnippets } from '../actions/mcp.js';
 import { updateSettingsHtml } from '../update.js';
+import { vscodeSettingsHtml } from './vscode.js';
 
 // Prompt sections (DB.settings.aiPrompt), by button.
 export const AI_SECTIONS = [
@@ -88,13 +89,15 @@ export function settingsPageHtml() {
       ${historySettingsHtml()}
       <div class="spec-row"><span class="w-110 hint">Stored data</span><button class="btn-ghost small" data-action="open-space">Show what the app keeps…</button><button class="btn-ghost small" data-action="space-clear-caches">Clear caches and logs</button></div>
       ${updateSettingsHtml()}
+      ${vscodeSettingsHtml()}
       <h4 class="section-title">Privacy</h4>
       ${encryptionHtml(s)}
       <div class="spec-row"><span class="w-110 hint">Claude chat</span><span>${s.chat.on ? 'On' : 'Off'}</span><button class="btn-ghost small" data-action="chat-setup">${s.chat.on ? 'Connection…' : 'Set up…'}</button></div>
       <p class="hint">Off until you set it up. Claude then runs on Amazon Bedrock in your company's AWS account, not at Anthropic:
         ${s.chat.address ? 'only over the private address you filled in, never over the internet' : 'over the internet, unless you fill in a private address'}. It gets what you ask about, with credentials removed.
         The app contacts no service you haven't pointed it at, and there is no telemetry. It asks GitHub for new versions
-        only when you press Check now, or by itself if you turn that on under Updates.</p>
+        only when you press Check now, or by itself if you turn that on under Updates. The VS Code page, if you turn it on, downloads its editor from
+        GitHub and contacts the Open VSX store when you look for plugins; the plugins you install can go online by themselves.</p>
       ${s.chat.on ? `<h4 class="section-title">What Claude is sent</h4>${aiPromptHtml(s.aiPrompt || {})}` : ''}
       ${mcpHtml(s)}
     </div>`;

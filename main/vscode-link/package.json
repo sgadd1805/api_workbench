@@ -1,0 +1,12 @@
+{
+  "name": "link",
+  "displayName": "API Workbench",
+  "description": "Opens files that you send from API Workbench.",
+  "publisher": "api-workbench",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true } }
+}
