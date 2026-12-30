@@ -52,6 +52,7 @@ import { timelineActions } from './timeline.js';
 import { fakesActions } from './fakes.js';
 import { awsActions } from './aws.js';
 import { cloudwatchActions } from './cloudwatch.js';
+import { jobCauseActions } from './jobcause.js';
 import { chatActions } from './chat.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
@@ -85,7 +86,7 @@ export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...scheduleActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
+  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...scheduleActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...jobCauseActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -130,6 +131,7 @@ export { onAudioInput, onAudioChange } from './audio.js';
 export { onTimelineInput, onTimelineChange } from './timeline.js';
 export { onAwsInput, onAwsChange } from './aws.js';
 export { onCloudwatchInput, onCloudwatchChange } from './cloudwatch.js';
+export { onJobCauseInput, onJobCauseChange } from './jobcause.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';

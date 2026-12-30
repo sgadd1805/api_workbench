@@ -8,7 +8,7 @@ import { isUntitled } from './files.js';
 const MOST = 100;
 const list = () => (Array.isArray(DB.settings.tabHistory) ? DB.settings.tabHistory : []);
 // Which entry the page of a history entry showed isn't kept, and neither is a text without a name once it's closed.
-const kept = (key) => (isFile(key) ? !isUntitled(idOf(key)) : key !== 'p:history');
+const kept = (key) => (isFile(key) ? !isUntitled(idOf(key)) : key !== 'p:history' && key !== 'p:cause');
 
 // Can this tab be brought forward? A request or a Claude topic may have been deleted.
 export const canShow = (key) => (isReq(key) ? !!findReq(idOf(key)) : isFile(key) ? kept(key) || fileTabs().includes(idOf(key)) : isChat(key) ? chatExists(idOf(key)) : kept(key));

@@ -837,6 +837,18 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
   - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
     log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - **Find the cause**, on a failed job: a page of its own that brings together what there is to know about it. It works without a project too, and only reads.
+    - **Errors in its log:** those of every attempt, grouped by cause, with how often and when. A file of your code opens at its line, and *Open the log
+      at the first error* goes there.
+    - **Rows the errors name:** give it a pattern for the ids in your log and a saved query that uses `{{recordId}}`. It reads the rows of the records in the
+      errors and of the others in the log, and says what sets them apart, such as a column that is empty in all of the first and in none of the others. With
+      the column that says when a row changed, it says which changed since the job last passed. AWS doesn't record which rows a job changed.
+    - **Commits that were new in this run:** the image's tag of this run and of the last one that passed are looked up in your repository, as a git tag or as
+      a commit id. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
+      nothing it goes by time, and then calls nothing likely. The same image as before means it is probably not a commit.
+    - **Write it up:** with [Claude chat](#claude-chat) on, Claude writes the cause, how sure that is, what isn't known and what would settle it. *See what's
+      sent* shows it all first. The rows' values are left out unless you tick them.
+    - **What it reads** sets this for each job name. A date or id at the end of the name doesn't count.
   - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
 - **CloudWatch logs** (its icon in the left bar, or ⌘K → *CloudWatch logs*): any log group, not only those of Batch jobs, with the same AWS sign-in. Read-only too.
   - **Find** log groups by a part of their name, and keep the ones you use at the top of the project's list.
@@ -1051,6 +1063,8 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
+  joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
@@ -1132,6 +1146,7 @@ renderer/
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
+    jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

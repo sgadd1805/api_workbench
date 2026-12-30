@@ -230,6 +230,23 @@ async function runQuery({ id, connection, sql, vars, limit }) {
   } catch (err) { return { ok: false, error: err.message }; }
 }
 
+// The same query for each value of one variable, on one connection. → { ok, identity, columns, results: [{ value, rows, truncated }], left: values that weren't asked for, ms }
+const EACH = { values: 200, ms: 60_000 };
+async function runEach({ id, connection, sql, vars, name, values, limit }) {
+  const max = Math.min(LIMITS.rows, Math.max(1, Number(limit) || 20)), list = (values || []).slice(0, EACH.values), of = (value) => ({ ...vars, [name]: String(value) });
+  try {
+    bindVariables(checkStatement(sql), of(''));
+    return await withDatabase(connection, async ({ query, identity }) => {
+      const from = Date.now(), results = []; let columns = [];
+      for (const value of list) {
+        if (Date.now() - from > EACH.ms) break;
+        const r = await query(sql, of(value), max); columns = r.columns; results.push({ value, rows: r.rows, truncated: r.truncated });
+      }
+      return { ok: true, identity, columns, results, left: values.length - results.length, ms: Date.now() - from };
+    }, { id });
+  } catch (err) { return { ok: false, error: err.message }; }
+}
+
 // What can be read here, for a question in words: names, types and keys, never rows.
 const COLUMNS = `SELECT n.nspname, c.relname, c.relkind::text, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull::text
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -267,10 +284,11 @@ async function testConnection({ connection, id }) {
 
 function register(ipcMain) {
   ipcMain.handle('db-run', (_e, opts) => runQuery(opts || {}));
+  ipcMain.handle('db-each', (_e, opts) => runEach(opts || {}));
   ipcMain.handle('db-test', (_e, opts) => testConnection(opts || {}));
   ipcMain.handle('db-schema', (_e, opts) => readSchema(opts || {}));
   ipcMain.handle('db-check', (_e, opts) => checkQuery(opts || {}));
   ipcMain.handle('db-cancel', (_e, id) => cancel(id));
 }
 
-module.exports = { withDatabase, runQuery, readSchema, checkQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };
+module.exports = { withDatabase, runQuery, runEach, readSchema, checkQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };

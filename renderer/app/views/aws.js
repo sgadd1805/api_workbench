@@ -5,6 +5,7 @@ import { awsState, SHOW, STYLE, isOver, jobWord, logText } from '../aws.js';
 import { took } from '../gitlab.js';
 import { scrollButtons } from '../autoscroll.js';
 import { btn, when } from './gitpage.js';
+import { findCauseHtml } from './jobcause.js';
 
 const SIGN = { SUCCEEDED: '✓', FAILED: '✕', RUNNING: '●', STARTING: '●' };
 const badge = (s) => `<span class="gl-st gl-${STYLE[s] || 'waiting'}" title="${esc(jobWord(s))}">${SIGN[s] || '○'}</span>`;
@@ -64,7 +65,7 @@ function openHtml(st) {
   if (!o.item) return o.error ? `${back && `<div class="gp-bar">${back}</div>`}<p class="error-text gp-pad">${esc(o.error)}</p>` : '<p class="hint gp-pad">Reading…</p>';
   const j = o.item;
   return `<div class="gp-bar">${back}<b class="grow gl-head">${esc(j.name)}${j.index == null ? '' : ` #${j.index}`}</b>${chip(j.status)}${isOver(j.status) ? '' : '<span class="hint">Read again every 10 seconds</span>'}</div>
-    ${o.error ? `<p class="error-text gp-pad">${esc(o.error)}</p>` : ''}<div class="aws-facts" data-scroll="aws-facts">${factsHtml(j)}</div><div class="gl-log-box">${j.kind ? childrenHtml(o) : logHtml(o)}</div>`;
+    ${o.error ? `<p class="error-text gp-pad">${esc(o.error)}</p>` : ''}<div class="aws-facts" data-scroll="aws-facts">${factsHtml(j)}${findCauseHtml(j)}</div><div class="gl-log-box">${j.kind ? childrenHtml(o) : logHtml(o)}</div>`;
 }
 
 export function awsPageHtml() {
