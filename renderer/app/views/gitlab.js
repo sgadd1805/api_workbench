@@ -33,7 +33,7 @@ const stateNow = () => gitlabState(currentProject()?.id || '');
 const option = (value, label, now) => `<option value="${value}" ${value === now ? 'selected' : ''}>${label}</option>`;
 function narrowHtml(st) {
   const l = st.lists[st.tab], q = l.query, server = st.servers.find((s) => s.id === st.place.server);
-  if (st.tab === 'pipelines') return `<div class="gl-narrow"><input type="text" id="gl-ref" value="${esc(q.ref)}" placeholder="Branch or tag, then Enter" spellcheck="false"/><select id="gl-status" aria-label="Status">${[['', 'Any status'], ['running', 'Running'], ['failed', 'Failed'], ['success', 'Passed'], ['canceled', 'Canceled']].map(([v, t]) => option(v, t, q.status)).join('')}</select></div>`;
+  if (st.tab === 'pipelines') return `<div class="gl-narrow"><input type="text" id="gl-ref" value="${esc(q.ref)}" placeholder="Branch or tag, then Enter" spellcheck="false"/><select id="gl-status" aria-label="Status">${[['', 'Any status'], ['running', 'Running'], ['failed', 'Failed'], ['success', 'Passed'], ['canceled', 'Canceled']].map(([v, t]) => option(v, t, q.status)).join('')}</select>${btn('watch-new', 'Tell me when one fails…', 'Add an alert for these pipelines', { data: `data-kind="gitlab" data-server="${esc(st.place.server)}" data-path="${esc(st.place.path)}" data-ref="${esc(q.ref)}"` })}</div>`;
   const mr = st.tab === 'mrs';
   return `<div class="gl-narrow"><input type="text" id="gl-search" value="${esc(q.search)}" placeholder="Search titles and text, then Enter" spellcheck="false"/>
     <select id="gl-state" aria-label="State">${[['opened', 'Open'], ...(mr ? [['merged', 'Merged']] : []), ['closed', 'Closed'], ['', 'All']].map(([v, t]) => option(v, t, q.state)).join('')}</select>

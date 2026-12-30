@@ -77,6 +77,7 @@ for (const mod of [
   require('./main/gitlab'),
   require('./main/rally'),
   require('./main/aws'),
+  require('./main/alerts'),
   require('./main/chat'),
   require('./main/sessions'),
   require('./main/otel'),

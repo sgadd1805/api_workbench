@@ -63,7 +63,7 @@ function openMainWindow() {
 function showMainWindow() {
   const win = alive(windows.main);
   if (!win) return openMainWindow();
-  if (win.isMinimized()) win.restore();
+  if (win.isMinimized?.()) win.restore(); // (a VS Code tab has no such thing)
   win.show(); win.focus();
 }
 

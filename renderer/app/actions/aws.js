@@ -157,6 +157,7 @@ async function signIn(p, next, text = '') {
   p.aws = next; saveDB(); notify(r.who?.name ? `Signed in as ${r.who.name}` : 'Signed in to AWS');
   Object.assign(st, { me: { source: next.source, who: r.who, ready: true }, read: {}, queues: null, ...(!same && { open: null }) }); st.list.items = null;
   if (!same) Object.assign(st.logs, { open: null, groups: null });
+  window.electronAPI.alertsCheck?.(); // alerts that waited for it go on
   reload(); return r;
 }
 // The AWS command line opens the browser for it; then the profile is tried again.

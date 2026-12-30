@@ -4,6 +4,7 @@ import { icon } from '../../shared/icons.js';
 import { S, currentPlace, allRequests, folder } from '../store.js';
 import { BUILT_IN, WIDTHS, shaped, ticks, numberText, labelText, pastLimit } from '../dashboard.js';
 import { whenText, timeText, nextTime } from '../schedules.js';
+import { watchName, watchWhat, watchState } from '../watches.js';
 import { lastRun, duration, STATE_WORDS } from '../pipelines.js';
 import { taskInfo } from '../tasks.js';
 import { hitsFor } from '../logwatch.js';
@@ -35,6 +36,24 @@ function scheduleHtml(p) {
     : '<p class="hint">Nothing is scheduled yet. A schedule runs a task or a pipeline at the times you choose.</p>';
   return { sub: p.schedules.length ? `${p.schedules.filter((s) => s.on).length} on, ${p.schedules.filter((s) => !s.on).length} off` : '', body,
     foot: '<button class="btn-ghost small" data-action="schedule-new">+ Schedule</button><span class="hint">Schedules run while the app or VS Code is open and the computer is awake.</span>' };
+}
+
+// ---- alerts
+const SHOWN_FAILURES = 8;
+function alertsHtml(p) {
+  const now = Date.now(), at = (t) => timeText(t, now, { soon: false }), has = D().alerts;
+  const toggle = (action, id, on, name) => `<td class="ds-tight"><button class="ds-switch" role="switch" aria-checked="${on}" data-action="${action}" data-id="${esc(id)}" title="${on ? 'Turn off' : 'Turn on'}" aria-label="${esc(`${name}: ${on ? 'on' : 'off'}`)}"></button></td>`;
+  const row = (w) => {
+    const s = watchState(w, has[w.id], now, at), fix = w.on && w.kind === 'batch' && has[w.id]?.problem?.signIn;
+    return `<tr class="${w.on ? '' : 'off'}">${toggle('watch-toggle', w.id, w.on, watchName(w))}<td><button class="ds-name" data-action="watch-edit" data-id="${esc(w.id)}" title="Change this alert">${esc(watchName(w))}</button> <span class="hint">${esc(watchWhat(w))}</span></td>
+      <td class="ds-watch ${s.level === 'bad' ? 'ds-bad' : 'hint'}">${s.level === 'bad' ? `${icon('warning', { size: 12 })} ` : ''}${esc(s.text)}${fix ? ` <button class="link-btn" data-action="watch-sign-in" data-id="${esc(w.id)}">Sign in</button>` : ''}</td><td class="ds-tight">${button('watch-menu', w.id, 'more', 'More')}</td></tr>`;
+  };
+  const planned = (s) => { const name = targetOf(p, s)?.name || '(deleted)'; return `<tr class="${s.on ? '' : 'off'}">${toggle('watch-schedule', s.id, s.notify !== 'never', name)}<td><button class="ds-name" data-action="schedule-edit" data-id="${esc(s.id)}" title="Change this schedule">${esc(name)}</button> <span class="hint">schedule</span></td><td class="hint">${s.on ? 'when a run fails' : 'the schedule is off'}</td><td></td></tr>`; };
+  const failed = p.watches.flatMap((w) => (has[w.id]?.failures || []).map((f) => ({ w, f }))).sort((a, b) => b.f.at - a.f.at).slice(0, SHOWN_FAILURES);
+  const list = failed.length ? `<h4 class="section-title">Failed lately</h4><table class="ds-table"><tbody>${failed.map(({ w, f }) => `<tr><td><span class="ds-bad">${icon('close', { size: 11 })}</span> <button class="ds-name" data-action="watch-open" data-id="${esc(w.id)}" data-item="${esc(f.id)}">${esc(f.name)}</button></td><td class="hint ds-watch">${esc(f.why)}</td><td class="ds-next">${esc(f.at ? at(f.at) : '')}</td></tr>`).join('')}</tbody></table>` : '';
+  const rows = p.watches.map(row).join('') + p.schedules.map(planned).join('');
+  return { sub: 'when something fails', body: (rows ? `<table class="ds-table"><tbody>${rows}</tbody></table>` : '<p class="hint">Nothing is watched yet. An alert tells you when an AWS Batch job or a GitLab pipeline fails.</p>') + list,
+    foot: '<button class="btn-ghost small" data-action="watch-new">+ Alert</button><span class="hint">Checked every minute while the app or VS Code is open.</span>' };
 }
 
 // ---- pipelines
@@ -118,7 +137,7 @@ const PANELS = {
     return { sub: 'task', body: `<div class="ds-value ds-task">${stateChip(i.state)}</div><div class="hint">${on && i.startedAt ? `since ${esc(today(i.startedAt))}${i.port ? `, port ${esc(i.port)}` : ''}` : i.state === 'failed' && i.exitCode != null ? `exit code ${esc(i.exitCode)}` : '&nbsp;'}</div>`,
       foot: `<span class="hint">${esc(t.name)}</span><span class="grow"></span><button class="link-btn" data-action="task-select" data-id="${esc(t.id)}">Open</button>` };
   },
-  schedule: scheduleHtml, pipelines: pipelinesHtml,
+  schedule: scheduleHtml, pipelines: pipelinesHtml, alerts: alertsHtml,
 };
 export function panelName(p, x) {
   return BUILT_IN[x.source] || x.name || { query: () => p.queries.find((q) => q.id === x.queryId)?.name, logs: () => `Errors${x.sourceId ? ` in ${[...p.tasks, ...p.logSources].find((s) => s.id === x.sourceId)?.name || ''}` : ''}`,

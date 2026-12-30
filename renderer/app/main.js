@@ -7,7 +7,8 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace, rememberPlace, currentProject, currentPlace, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initDashboard, followDashboard, initOtel, loadShownPages, openPanel, refreshGit, initStories, initStoryPath, followStories, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initWatches, watchStatusItem, initDashboard, followDashboard, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, followFolder } from './actions/index.js';
+import { initStoryPath } from './actions/storypath.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { showFailures } from '../shared/failures.js';
 import { followGitlab } from './actions/gitlab.js';
@@ -70,6 +71,7 @@ initDashboard();
 initOtel();
 registerStatusItem(indexStatusItem);
 registerStatusItem(scheduleStatusItem);
+registerStatusItem(watchStatusItem);
 checkConfig().then((offered) => offered || checkOpenFolders());
 registerStatusItem(() => {
   const p = currentPlace(); if (!p.tasks.length) return '';
@@ -104,5 +106,6 @@ if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
 if (!showing('git')) refreshGit(); // the count on its icon
 initSchedules();
+initWatches();
 initOutside(); syncDB(); // what was saved while this was starting
 if (await ensureProjectSpecs(currentProject())) renderAll();
