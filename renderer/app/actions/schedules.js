@@ -51,6 +51,7 @@ async function begin(p, s, due) {
     return true;
   } finally { begun.delete(s.id); await readRuns(); show(); renderStatusBar(); }
 }
+export { reveal as revealSchedule };
 function reveal(p, s) {
   choosePlace(p); if (!targetOf(p, s)) return setPage('dashboard');
   if (s.kind === 'pipeline') { pipelineActions['pipeline-select']({ id: s.targetId }); return pipelineActions['pipeline-tab']({ tab: lastRun(s.targetId) ? 'run' : 'earlier' }); }

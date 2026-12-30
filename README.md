@@ -422,6 +422,15 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
+- **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
+  - **Failed:** AWS Batch jobs of the queue each project has chosen, GitLab pipelines of the default branch and your own, and your schedules, since 17:00 on the
+    last working day (on a Monday, since Friday) or in the last 24 hours or 7 days. It says what it checked, and what it couldn't.
+    A pipeline or schedule that has passed since moves down and doesn't count.
+  - **Waiting for your review:** open merge requests in every project of your GitLab servers that name you as reviewer and that you haven't reviewed yet.
+    One of a project you don't have here opens in your browser.
+  - **Your stories:** what is yours in the current Rally iteration and isn't done, with blocked ones first. **To-do:** tick off, edit and add to-dos.
+  - It opens by itself the first time you start the app each day. The menu at its top right turns that off, hides parts, and includes everyone's pipelines.
+  - It only reads, and only from the services you have connected, while the page is shown.
 - **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.

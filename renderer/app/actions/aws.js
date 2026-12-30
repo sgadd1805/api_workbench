@@ -3,7 +3,7 @@ import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
-import { awsState, isOver, logText, mergeJobs } from '../aws.js';
+import { awsState, isOver, logText, mergeJobs, signInOf as at } from '../aws.js';
 import { openModal } from '../modal.js';
 import { renderPage, pageEl } from '../views/index.js';
 import { keepingPlace } from '../views/keep.js';
@@ -11,7 +11,6 @@ import { scrollable } from '../autoscroll.js';
 import { setPage } from './core.js';
 
 export const now = () => awsState(currentPlace().id);
-const at = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, filesDir: p.aws.filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy });
 // Both pages show who is signed in. A field that is replaced while it has the focus says it changed: that isn't the reader's doing (isDrawing).
 let drawing = false; export const isDrawing = () => drawing;
 export function rerender(st) { drawing = true; try { redraw(st); } finally { drawing = false; } }

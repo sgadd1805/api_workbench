@@ -29,6 +29,7 @@ const CALLS = {
 const STATUSES = ['SUBMITTED', 'PENDING', 'RUNNABLE', 'STARTING', 'RUNNING', 'SUCCEEDED', 'FAILED'];
 const HOUR = 3600e3, SINCE = { day: 24 * HOUR, week: 7 * 24 * HOUR };
 const LOG_LINES = 5000, LOG_PAGES = 6; // a log is read back until it has so many lines, or after so many questions
+const FAILED_PAGES = 20; // of 100 jobs
 const SEARCH_PAGES = 12; // a search may answer several times with nothing before it finds something
 
 // ---- credentials
@@ -248,6 +249,16 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       let r = { next: text(next, 5000) }, jobs = [];
       for (let i = 0; i < 5 && !jobs.length && (!i || r.next); i++) { r = await page(at, { ...ask, ...(r.next && { nextToken: r.next }) }); jobs = r.jobs.filter((j) => (status ? j.status === status : j.created >= since)); }
       return { jobs, next: r.next };
+    },
+    // The jobs of a queue that failed since a time, by when they stopped: one can have been created long before. AWS sorts them by when they were created, so all are read.
+    async failed({ queue, name = '', since, ...at }) {
+      const jobQueue = text(queue), begins = text(name, 128).replace(/\*$/, '').toLowerCase(), from = Math.max(0, +since || 0), jobs = []; let nextToken = '';
+      if (!jobQueue) throw fail('Choose a job queue');
+      for (let i = 0; i < FAILED_PAGES && (!i || nextToken); i++) {
+        const r = await page(at, { jobQueue, jobStatus: 'FAILED', maxResults: 100, ...(nextToken && { nextToken }) }); nextToken = r.next;
+        jobs.push(...r.jobs.filter((j) => (j.stopped || j.created) >= from && j.name.toLowerCase().startsWith(begins)));
+      }
+      return { jobs, more: !!nextToken };
     },
     // The jobs of an array or the nodes of a parallel job. AWS lists them by one status at a time.
     async children({ job, kind, ...at }) {

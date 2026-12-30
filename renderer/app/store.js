@@ -2,7 +2,7 @@
 //
 // DB shape:
 //   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null, tabHistory: [{ key, at, closed? }] (tabhistory.js),
-//                 theme: 'dark' | 'light' | 'system', zoom, layout: LAYOUT_DEFAULTS (below),
+//                 theme: 'dark' | 'light' | 'system', zoom, morning: MORNING_DEFAULTS (morning.js), layout: LAYOUT_DEFAULTS (below),
 //                 chat: CHAT_DEFAULTS (Claude chat on, and its connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
@@ -47,6 +47,7 @@ import { recordVar } from './varlog.js';
 import { AWS_DEFAULTS } from './aws.js';
 import { SCHEDULE_DEFAULTS } from './schedules.js';
 import { firstPanels } from './dashboard.js';
+import { MORNING_DEFAULTS } from './morning.js';
 import { mergeDB, updateInPlace, same } from '../shared/merge.js';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -82,7 +83,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], epics: [],
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'claude'
+  page: 'request', // what the front group shows: 'request' | 'morning' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -168,6 +169,7 @@ export function normalizeDB(db) {
   db.settings.chat = { ...CHAT_DEFAULTS, ...db.settings.chat };
   delete db.settings.ai; // sent to Anthropic over the internet, up to version 1
   db.settings.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...db.settings.aiPrompt };
+  db.settings.morning = { ...MORNING_DEFAULTS, ...db.settings.morning };
   db.settings.theme ||= 'dark';
   db.settings.zoom ||= 1;
   db.settings.mavenSettings ??= ''; // the settings.xml Maven runs with where a task names none ('' = Maven's own)

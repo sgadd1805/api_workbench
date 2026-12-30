@@ -1,7 +1,8 @@
 // GitLab: reading lists and what is opened from them, keeping running pipelines up to date, and saving a merge request as Markdown.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, currentProject, saveDB, viewOpen } from '../store.js';
+import { emit } from '../../shared/bus.js';
+import { S, currentProject, choosePlace, saveDB, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { gitlabState, filesOf, isGoing } from '../gitlab.js';
 import { mergeRequestMd } from '../gitlabmd.js';
@@ -77,6 +78,12 @@ async function openItem(st, kind, n, { again = false, back = 0 } = {}) {
   rerender(st);
   if (again) await readPart(st, { again: true });
 }
+// From another page: a merge request or pipeline of the project p
+export async function openInGitlab(p, kind, n, url) {
+  choosePlace(p); if (!currentProject()) { window.open(url, '_blank', 'noopener'); return; }
+  now().tab = kind === 'pipeline' ? 'pipelines' : 'mrs'; setPage('gitlab'); await loadGitlab();
+  if (now().place) await openItem(now(), kind, n);
+}
 const PARTS = { changes: ['files', 'mrFiles'], commits: ['commits', 'mrCommits'], runs: ['runs', 'mrPipelines'] };
 async function readPart(st, { again = false } = {}) {
   const o = st.open, part = PARTS[o?.tab]; if (!part || (o[part[0]] && !again)) return;
@@ -131,7 +138,7 @@ function serverModal(s = null, { url = s?.url || 'https://gitlab.com', token = '
       notify('Asking GitLab…');
       const r = await ask('connect', { id: s?.id || '', url: v.url, token: v.token, caFile: v.caFile.trim(), proxy: v.proxy.trim() });
       if (!r.ok) { notify(`Not saved. ${r.error}`, 'error', 10000); if (!S.modal) serverModal(s, v); return null; } // with what was typed
-      notify(r.server.user ? `Connected as ${r.server.user}` : 'Connected without a token: only public projects can be read');
+      notify(r.server.user ? `Connected as ${r.server.user}` : 'Connected without a token: only public projects can be read'); emit('connected', 'gitlab');
       return loadGitlab({ again: true });
     } });
 }
