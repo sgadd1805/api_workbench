@@ -4,7 +4,7 @@ import { icon } from '../../shared/icons.js';
 import { S, currentPlace, GENERAL } from '../store.js';
 import { OPS, needsValue } from '../database.js';
 import { showing } from '../groups.js';
-import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
+import { DOES, KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { keepingPlace } from './keep.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
@@ -41,7 +41,8 @@ export function refreshChips() {
 export function takesText(scan) {
   if (!scan) return '';
   const some = (l) => (l.length > 12 ? `${l.slice(0, 12).join(', ')} and ${l.length - 12} more` : l.join(', '));
-  return [scan.choices.length && `First word: ${scan.choices.join(' or ')}.`, scan.options.length && `Arguments it knows: ${some(scan.options.map((o) => o.name))}.`, scan.env.length && `Variables it reads: ${some(scan.env)}.`, scan.writes?.length && `It has SQL that changes data (${scan.writes.join(', ')}).`].filter(Boolean).join(' ');
+  const does = (scan.does || []).map((d) => DOES[d]).join(' and ');
+  return [does && `It ${does}.`, scan.real && `Going by its name, ${scan.real} is what makes it run for real.`, !scan.real && scan.dry && `Going by its name, ${scan.dry} makes it a dry run.`, scan.choices.length && `First word: ${scan.choices.join(' or ')}.`, scan.options.length && `Arguments it knows: ${some(scan.options.map((o) => o.name))}.`, scan.env.length && `Variables it reads: ${some(scan.env)}.`, scan.writes?.length && `It has SQL that changes data (${scan.writes.join(', ')}).`].filter(Boolean).join(' ');
 }
 function settings(p, s, steps) {
   const id = (key) => `pls-${esc(s.id)}-${key}`;
@@ -68,6 +69,10 @@ function settings(p, s, steps) {
         ${row('env', 'Variables', `<textarea id="${id('env')}" rows="${Math.min(8, Math.max(2, s.env.split('\n').length))}" placeholder="API_URL={{baseUrl}}&#10;REPORT_DIR=reports" spellcheck="false" class="grow mono">${esc(s.env)}</textarea>`)}
         ${field('ask', 'Ask for', 'DB_PASSWORD  (variables you type each time it runs; never saved)', '', 'grow mono')}${cwd()}
         ${row('shell', 'Run with', shells && !shells.length ? '<span class="warn-text">Git Bash wasn\'t found. It runs .sh files on Windows and comes with Git for Windows.</span>' : select('shell', [['', shells ? `${shells[0].label} (found on this computer)` : 'bash'], ...(shells || []).slice(1).map((x) => [x.id, x.label])]))}
+        <div class="spec-row"><span class="hint net-label">Before it runs</span>${check('confirm', 'Ask me first')}</div>
+        <div class="spec-row"><span class="hint net-label">Dry run</span><label class="hint" for="${id('realArg')}">without</label>${input('realArg', '--yes', 'grow mono')}</div>
+        <div class="spec-row"><span class="net-label"></span><label class="hint" for="${id('dryArg')}">or with</label>${input('dryArg', '--dry-run', 'grow mono')}</div>
+        <p class="hint pl-note">When it asks, its dry run comes first and shows what it would do. A script that starts or stops work in AWS always asks, and schedules and Claude can't run one that asks.</p>
         ${P().more.has(s.id) || s.warnCodes || s.failOn || s.mustSay ? `${row('warnCodes', 'Exit codes', `${input('warnCodes', '1', 'pl-short')}<span class="hint">pass with a warning, besides 0</span>`)}
         ${field('failOn', 'Fails if it says', 'OutOfMemoryError, /timed? out/i', '', 'grow mono')}${field('mustSay', 'Has to say', 'Import finished', '', 'grow mono')}` : `<p class="pl-note">${button('pl-more', 'More checks…', 'Exit codes that are warnings, and what its output must or must not have')}</p>`}
         <p class="hint pl-note">Passes with exit code 0. Lines such as "PASS: …", "WARN: …" and "FAIL: …" are counted, and warnings show in the result.</p>`;
@@ -114,7 +119,7 @@ function pickOf(r) {
   return now >= 0 ? now : failed >= 0 ? failed : Math.max(0, r.steps.findLastIndex((s) => s.state !== 'skipped' && s.state !== 'waiting'));
 }
 function resultText(s) {
-  if (s.state === 'running') { const sec = Math.floor((Date.now() - s.startedAt) / 1000); return `running, ${sec} s`; }
+  if (s.state === 'running') { const sec = Math.floor((Date.now() - s.startedAt) / 1000); return s.ask ? s.now : `${s.now || 'running'}, ${sec < 60 ? `${sec} s` : duration(sec * 1000)}`; }
   if (s.state === 'watching') return 'watching, no errors';
   return ['passed', 'failed'].includes(s.state) && s.message ? s.message : stateWord(s);
 }
@@ -122,6 +127,14 @@ const runStepsHtml = (r) => `<div class="pl-steps">${r.steps.map((s, i) => `<but
   <span class="pl-n">${i + 1}</span>${icon(KINDS[s.kind].icon, { size: 15 })}<span class="pl-kind">${KINDS[s.kind].label}</span><b class="pl-step-name">${esc(s.name)}</b><span class="pl-what">${esc(s.what || '')}</span>
   ${s.ms != null && s.state !== 'skipped' ? `<span class="hint pl-ms">${duration(s.ms)}</span>` : ''}<span class="pl-result" title="${esc(resultText(s))}">${chip(s.state, resultText(s), warned(s))}</span></button>`).join('')}</div>`;
 
+// The question of a step that runs only after a yes, above what its dry run said
+function askHtml(s) {
+  const a = s.ask; if (!a) return '';
+  return `<div class="pl-ask"><p><b>Run it for real?</b> ${esc(a.why)}.</p><pre class="log-view small">${esc(a.command)}</pre>
+    ${a.job ? `<p class="warn-text">The run before this one submitted the AWS Batch job ${esc(a.job)}. Check that it is over, or two may run at once. <button class="link-btn" data-action="pipeline-job" data-id="${esc(a.job)}">Open the job</button></p>` : ''}
+    <p class="hint">${a.dry ? `Below is what its dry run said${a.code ? `, ending with exit code ${esc(a.code)}, which is usual for some` : ''}.` : 'It has no dry run that is known here, so only its command is shown.'}</p>
+    <div class="spec-row"><button class="btn-primary small" data-action="pipeline-yes">Run it for real</button><button class="btn-ghost small" data-action="pipeline-stop">Stop the pipeline</button></div></div>`;
+}
 function outHtml(r) {
   const s = r.steps[pickOf(r)]; if (!s) return '';
   const t = s.table, cell = (v) => (v === null ? '<span class="hint">NULL</span>' : esc(v));
@@ -129,8 +142,8 @@ function outHtml(r) {
   const rows = t?.columns ? `<div class="pl-table"><table class="run-table"><thead><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((x) => `<tr>${x.map((v) => `<td class="mono">${cell(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${t.more ? '<p class="hint">Only the first rows are shown.</p>' : ''}</div>` : '';
   const log = t ? `<pre class="log-view small">${esc(t.sql)}</pre>${rows}` : s.lines?.length || ['running', 'watching'].includes(s.state) ? `<div class="log-view" data-scroll="pl-log">${logEntriesHtml(s.lines || [])}</div>` : '<p class="hint">This step has no output.</p>';
   const p = currentPlace(), set = selectedPipeline()?.steps.find((x) => x.id === s.id), own = set && (set.kind === 'logs' ? set.sourceId : set.kind === 'task' && set.taskId);
-  const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>` : '';
-  return `<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${log}`;
+  const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>` : s.job ? `<span class="grow"></span><button class="btn-ghost small" data-action="pipeline-job" data-id="${esc(s.job)}" title="On the AWS Batch page">Open the job</button>` : '';
+  return `<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${askHtml(s)}${log}`;
 }
 const runInfo = (r) => `started ${new Date(r.startedAt).toLocaleString()}, ${r.endedAt ? `took ${duration(r.endedAt - r.startedAt)}` : r.state === 'running' ? duration(Date.now() - r.startedAt) : 'and was cut short'}`;
 

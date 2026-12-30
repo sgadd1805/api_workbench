@@ -6,7 +6,9 @@
 //   script:   file (relative to the code folder), args, cwd, shell ('' = bash, or Git Bash on Windows), and what it is given: env ('NAME=value'
 //             lines, with {{variables}}), databaseId (a connection, as DB_… and PG… variables; '' = none), ask ('NAME, NAME': typed when the
 //             run starts, never saved); and what else its result depends on: warnCodes ('1, 3': exit codes that pass with a warning),
-//             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each)
+//             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each); and how it is confirmed:
+//             confirm: ask before it runs (one that starts or stops work in AWS always asks, see confirmsWhy), realArg: the argument that makes it
+//             real, or dryArg: the one that keeps it from being real. With either, its dry run comes first and is shown with the question
 //   tests:    command, cwd
 //   requests: folder: id of a folder of requests ('' = all of the project)
 //   db:       databaseId ('' = the query's own), queryId, column, op, value (as a preflight rule, database.js)
@@ -16,13 +18,14 @@
 //   task:     taskId, wait: 'ready' | 'end', stopAfter: stop it when the pipeline ends }
 //
 // Run: { id, pipelineId, name, startedAt, endedAt, state: 'running' | 'passed' | 'failed' | 'stopped' | 'interrupted' (only when read), steps:
-//   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table }] }
+//   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table,
+//   now: what a running one is at, in words, job: id of the AWS Batch job it submitted, ask: it waits for a yes: { why, command, dry, code, job } }] }
 import { S, uid, currentPlace } from './store.js';
 import { OPS, needsValue } from './database.js';
 import { patternOf } from './logwatch.js';
 import { isCredentialName } from '../shared/redact.js';
 
-export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '' };
+export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '', confirm: false, realArg: '', dryArg: '' };
 
 export const KINDS = {
   script: { label: 'Shell script', icon: 'commands', hint: 'Run a .sh file with arguments', make: { file: '', args: '', cwd: '', shell: '', ...SCRIPT_DEFAULTS, timeoutSec: 600 } },
@@ -71,6 +74,7 @@ export function stepProblem(p, s, steps = []) {
     }
     if (askNames(s).some((n) => !NAME.test(n))) return 'Ask for: write names of variables, with commas between';
     if (words(s.warnCodes).some((c) => !/^\d+$/.test(c))) return 'Exit codes are numbers, with commas between';
+    if ([s.realArg, s.dryArg].some((a) => a.trim() && !/^-{1,2}[A-Za-z][\w-]*(=[\w.-]+)?$/.test(a.trim()))) return 'For the dry run, write one argument, such as --yes or --dry-run';
     try { [...words(s.failOn), ...words(s.mustSay)].forEach(patternOf); } catch (err) { return err.message; }
     return s.databaseId ? gone(p.databases, s.databaseId, 'a database') : '';
   }
@@ -89,7 +93,9 @@ export function stepProblem(p, s, steps = []) {
 // Runs the steps in order. steps: [Step] as they were when it began; from: the first one to run (log watches before it still cover the rest).
 // describe(step) → { name, what }
 // exec: { run(step, record, signal) → { ok, message, lines?, table? }, watch(step, record, signal) → the same once it ends: at its first
-//   matching line, or ok when the signal says that its last step is over; settle() waits for lines still on their way }
+//   matching line, or ok when the signal says that its last step is over; settle() waits for lines still on their way;
+//   ready() → null, or { id: a step, message } when that one can't work, so that nothing is started }
+// run() also gets limit: { off(), on() }, which stops its time limit and starts it anew, for a step that waits for a person
 // signal.reason: 'stop' (by the user), 'time' (the time limit), 'failed' (another step ended the run) or 'over' (a watch's last step ended)
 // → { run, stop(), done: promise of the run }. changed() is called whenever something in it did.
 export function startRun({ pipelineId, name, steps, from = 0, describe, exec, changed = () => {}, now = Date.now }) {
@@ -123,9 +129,10 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
     const s = steps[i], rec = run.steps[i]; let timer = 0;
     const ctrl = current = new AbortController();
     begin(rec, 'running');
-    if (s.timeoutSec > 0) timer = setTimeout(() => ctrl.abort('time'), s.timeoutSec * 1000);
-    let res = await attempt(() => exec.run(s, rec, ctrl.signal));
-    clearTimeout(timer); current = null;
+    const limit = { off: () => clearTimeout(timer), on() { clearTimeout(timer); if (s.timeoutSec > 0) timer = setTimeout(() => ctrl.abort('time'), s.timeoutSec * 1000); } };
+    limit.on();
+    let res = await attempt(() => exec.run(s, rec, ctrl.signal, limit));
+    limit.off(); current = null;
     const why = ctrl.signal.aborted ? ctrl.signal.reason : '';
     if (why && !res.ok) {
       if (why === 'time') res = { ...res, message: `${res.message && res.message !== 'Stopped' ? `${res.message}. ` : ''}It took longer than its limit of ${s.timeoutSec} s` };
@@ -136,9 +143,12 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   }
 
   async function all() {
+    const no = await attempt(async () => exec.ready?.()), at = no ? run.steps.find((x) => x.id === no.id) || run.steps[from] : null;
+    if (at && !ending) { at.startedAt = now(); finish(at, 'failed', no); ending = 'failed'; }
     for (let i = 0; i < steps.length; i++) {
       const s = steps[i], rec = run.steps[i];
       const covers = isWatch(s) && (steps.findIndex((x) => x.id === s.until) >= from || !s.until);
+      if (rec === at) continue;
       if (ending || s.off || (i < from && !covers)) { Object.assign(rec, { state: 'skipped', message: s.off ? 'Turned off' : '' }); changed(); } else if (isWatch(s)) watch(i); else await step(i);
       if (i >= from) await closeWatches(i);
     }
@@ -154,24 +164,28 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
 
 // What a script's output and exit code say. s: its step → { add(line), verdict(exitCode) → { ok, warn, message } }
 // Counted are lines such as "PASS: …", "[WARN] …" and "health  FAIL  …"; lines that give totals ("WARN: 3 warned") count instead of them, and
-// a line "RESULT: …" is quoted.
+// a line "RESULT: …" is quoted. "!! …" is a warning too. job() is the id of the AWS Batch job that it says it submitted, or ''.
 const PLURAL = { PASS: () => 'passed', WARN: (n) => `warning${n === 1 ? '' : 's'}`, FAIL: () => 'failed' };
 export function scriptResult(s) {
   const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number);
-  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '';
+  let marked = 0; // warnings that no total counts
+  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '', job = '';
   return {
     add({ text }) {
       if (/^[▶■] /.test(text)) return; // the app's own lines
       if (!hit) { const b = bad.find(([, re]) => re.test(text)); if (b) hit = `Its output has "${b[0]}": ${text.trim().slice(0, 300)}`; }
       for (const [x, re] of need) if (re.test(text)) need.delete(x);
+      job ||= /\bjob_?id\b["']?\s*[=:]\s*["']?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\b/i.exec(text)?.[1] || '';
+      if (/^\s*!!\s+\S/.test(text)) { each.WARN++; marked++; return; }
       const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(text);
       if (total) { sum[total[1]] += +total[2]; sums = true; return; }
       const one = /^\s*(?:\[(PASS|WARN|FAIL)(?:ED|ING)?\]|(PASS|WARN|FAIL)(?:ED|ING)?\s*:)/.exec(text) || /^\s*[\w.-]+\s+(PASS|FAIL)\s+\S/.exec(text);
       if (one) each[one[1] || one[2]]++;
       const r = /^\W*RESULT\s*:\s*(\S.*)$/.exec(text); if (r) said = r[1].trim().slice(0, 200);
     },
+    job: () => job,
     verdict(code) {
-      const n = sums ? sum : each, counts = Object.entries(n).filter(([, k]) => k).map(([w, k]) => `${k} ${PLURAL[w](k)}`).join(', ');
+      const n = sums ? { ...sum, WARN: sum.WARN + marked } : each, counts = Object.entries(n).filter(([, k]) => k).map(([w, k]) => `${k} ${PLURAL[w](k)}`).join(', ');
       const warned = codes.includes(code), ran = code === 0 || warned, what = [counts, said].filter(Boolean).join('. ');
       if (hit) return { ok: false, message: hit };
       if (ran && need.size) return { ok: false, message: `It ended without the line "${[...need.keys()].join('", "')}"` };
@@ -183,15 +197,33 @@ export function scriptResult(s) {
 
 // Steps for a script that was just chosen. scan: what main/pipelines.js scanScript() read in it. One that works in phases (before|after)
 // becomes a step for each. Its database comes from the only saved connection there is; without one, a password that the script
-// would ask for is asked for when the run starts. One that waits, or cleans up at its end, gets no time limit.
+// would ask for is asked for when the run starts. One that waits, starts work in AWS, or cleans up at its end, gets no time limit.
 export function stepsForScript(p, file, scan) {
   const f = scriptGiven(p, scan), phases = scan.choices.length > 1 && scan.choices.length < 5 ? scan.choices : [''];
-  return phases.map((x) => newStep('script', { file, ...f, ...(scan.long && { timeoutSec: 0 }), ...(x && { args: x, name: `${fileName(file)} ${x}` }) }));
+  return phases.map((x) => newStep('script', { file, ...f, ...((scan.long || scan.does?.length) && { timeoutSec: 0 }), ...(x && { args: x, name: `${fileName(file)} ${x}` }) }));
 }
 const DB_NAMES = /^(DB|PG)_?(HOST|PORT|NAME|DATABASE|USER|PASSWORD|SCHEMA)$/;
 export function scriptGiven(p, scan) {
   const databaseId = p.databases.length === 1 && scan.env.some((n) => DB_NAMES.test(n)) ? p.databases[0].id : '';
-  return { databaseId, ask: !scan.asks ? '' : scan.secrets.filter((n) => !(databaseId && DB_NAMES.test(n))).join(', ') };
+  return { databaseId, ask: !scan.asks ? '' : scan.secrets.filter((n) => !(databaseId && DB_NAMES.test(n))).join(', '), realArg: scan.real || '', dryArg: (!scan.real && scan.dry) || '', confirm: !!(scan.real || scan.does?.length || scan.writes?.length) };
+}
+
+// ---- a script that is run only after a person's yes
+const word = (arg) => `(^|\\s)${arg.replace(/\./g, '\\.')}(?=\\s|$)`;
+const has = (args, arg) => !!arg && new RegExp(word(arg)).test(args), without = (args, arg) => (arg ? args.replace(new RegExp(word(arg), 'g'), '') : args).trim();
+export const DOES = { jobs: 'submits AWS Batch jobs', aws: 'starts or stops work in AWS' };
+// Why a script step asks before it runs, or ''. scan: what is in the script now, or null when it couldn't be read
+export function confirmsWhy(s, scan) {
+  const dry = s.dryArg.trim() || scan?.dry;
+  if (has(s.args, dry) && !has(s.args, s.realArg.trim() || scan?.real)) return ''; // it is set to be a dry run
+  if (scan?.does.length) return `It ${scan.does.map((d) => DOES[d]).join(' and ')}`;
+  if (scan?.real && has(s.args, scan.real)) return `${scan.real} makes it change things`;
+  return s.confirm ? (scan?.writes.length ? 'It has SQL that changes data' : 'This step is set to ask first') : '';
+}
+// Its arguments → { dry: for a dry run (null when it isn't known how), real }
+export function argsOf(s) {
+  const real = s.realArg.trim(), dry = s.dryArg.trim(), plain = without(without(s.args, real), dry);
+  return { dry: real || dry ? `${plain} ${dry}`.trim() : null, real: real || dry ? `${plain} ${real}`.trim() : s.args };
 }
 
 // What Postgres says when a script tries to change data over a saved connection, which is read-only

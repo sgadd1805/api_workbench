@@ -120,13 +120,19 @@ const WRITES = /\b(INSERT(?=\s+INTO\s)|UPDATE(?=\s+(?:ONLY\s+)?[\w."$\{\}]+(?:\s
 // → { options: [{ name, value }], choices: ['before', 'after'] (its first word, from a Usage line), env: [names it reads when they are set],
 //     secrets: [those of env that are passwords], asks: it asks for input,
 //     long: it waits for something, or puts things back when it ends, so a time limit could cut it off half-way,
-//     writes: ['UPDATE', …]: what its own SQL would change data with. Only a hint: it can't be seen what a program it runs does }
+//     writes: ['UPDATE', …]: what its own SQL would change data with. Only a hint: it can't be seen what a program it runs does,
+//     does: ['jobs': it submits AWS Batch jobs, 'aws': it starts or stops other work in AWS], real: the argument without which it only says
+//     what it would do, dry: the one with which it does, both going by their names, or '' }
+const REAL = /^--(?:i-(?:understand|know|am-sure|really)[\w-]*|yes|apply|execute|for-real|no-dry-run|really[\w-]*)$/, DRY = /^--(?:dry-?run|preview|what-?if|no-?op|simulate)$/;
+// Commands of the AWS CLI that start or stop something
+const AWS_WORK = /\b(?:batch\s+(?:cancel|terminate)-job|stepfunctions\s+(?:start|stop)-(?:sync-)?execution|glue\s+(?:start-(?:job-run|crawler|workflow-run)|batch-stop-job-run)|ecs\s+(?:run|start|stop)-task|ecs\s+update-service|lambda\s+invoke|codebuild\s+(?:start|stop)-build|codepipeline\s+(?:start|stop)-pipeline-execution|emr\s+add-steps|ec2\s+(?:run|start|stop|reboot|terminate)-instances|sqs\s+send-message|sns\s+publish|events\s+put-events)\b/;
 function scanScript(text) {
   const src = String(text).replace(/\r/g, ''), code = src.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   const options = [], seen = new Set();
   for (const m of code.matchAll(/^[ \t]*(-{1,2}[A-Za-z][\w-]*(?:[ \t]*\|[ \t]*-{1,2}[A-Za-z][\w-]*)*)\)([\s\S]*?);;/gm)) {
     const names = m[1].split('|').map((x) => x.trim()), name = names.find((x) => x.startsWith('--')) || names[0];
     if (seen.has(name) || names.includes('--help')) continue;
+    if (names.filter((x) => x.startsWith('--')).length > 1 && !/\bshift\b/.test(m[2])) continue; // a check of several, before the one that reads them
     seen.add(name); options.push({ name, value: /\$\{?2\b|shift\s+2/.test(m[2]) });
   }
   const choices = /usage:\s*\S+\s+<?([a-z][\w-]*(?:\|[a-z][\w-]*)+)>?(?=\s|$)/im.exec(src)?.[1].split('|') || [];
@@ -136,7 +142,9 @@ function scanScript(text) {
     return n !== 'BASH_SOURCE' && (set < 0 || first <= set || new RegExp(`^\\s*(?:export\\s+)?${n}=["']?\\$\\{${n}:?-`, 'm').test(code));
   });
   const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]*\bEXIT\b)/m.test(code);
-  return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code) };
+  return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code),
+    does: [...(/\bbatch\s+(?:\\\n\s*)?submit-job\b/.test(code) ? ['jobs'] : []), ...(AWS_WORK.test(code.replace(/\\\n/g, ' ')) ? ['aws'] : [])],
+    real: options.find((o) => !o.value && REAL.test(o.name))?.name || '', dry: options.find((o) => !o.value && DRY.test(o.name))?.name || '' };
 }
 function scan({ file, base }) {
   const full = path.resolve(home(base || '') || os.homedir(), home(String(file || '').trim())), st = fs.statSync(full, { throwIfNoEntry: false });
@@ -170,7 +178,7 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, wa
     inKey = hide && !ends;
     return { level: l.level || '', text: hide ? '[REDACTED]' : text(l.text), ...(l.cont && { cont: true }) };
   };
-  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), lines: (s.lines || []).slice(-LINES).map(line) })) };
+  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), ...(s.job && { job: String(s.job).slice(0, 200) }), lines: (s.lines || []).slice(-LINES).map(line) })) };
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
   replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });

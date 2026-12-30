@@ -593,6 +593,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 #pl-out { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
 #pl-out pre { white-space: pre-wrap; flex: none; }
 .pl-said { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin-bottom: 8px; overflow-wrap: anywhere; } .pl-said.failed { border-color: var(--error); }
+.pl-ask { border: 1px solid var(--warning); border-radius: var(--r); padding: 8px 12px; margin-bottom: 8px; } .pl-ask p { margin: 0 0 6px; overflow-wrap: anywhere; } .pl-ask .log-view { height: auto; min-height: 0; max-height: 90px; margin-bottom: 6px; white-space: pre-wrap; }
 .pl-table { overflow: auto; }
 @container editor (max-width: 760px) { .pl-what, .pl-ran .pl-kind, .pl-toggle .pl-kind { display: none; } .pl-step-name { flex: 1; } }
 /* Dashboard (renderer/app/views/dashboard.js) */

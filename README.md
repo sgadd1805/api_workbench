@@ -488,6 +488,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
         time it runs, such as a password, which are never saved.
       - A script that tries to change data over one of your saved connections is ended there. Its settings say when its SQL would.
       - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, and what its output must or must not say.
+      - **Ask first:** a script that starts or stops work in AWS, such as submitting a Batch job, runs only after your yes, and *Before it runs* does the same for
+        any other. Name the argument that makes it real, or a dry run (*Import scripts…* fills in ones such as `--yes` and `--dry-run`), and the pipeline
+        does the dry run first, shows what it said, and waits. Schedules and Claude can't run such a script. Stopping the step doesn't end a job that was submitted: *Open the job* shows it.
     - **Import scripts…** makes a pipeline from `.sh` files you have, with a step for each. One that is run `before` and `after` something gets
       two steps, to put the job between. A step's settings list the arguments and variables its script takes.
       One that waits for something, or puts things back when it ends, gets no time limit.
