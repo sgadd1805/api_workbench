@@ -46,13 +46,15 @@ function tidy(ids, now = Date.now()) {
   for (const id of names) if (!ids.includes(id) && now - fs.statSync(path.join(dir, id)).mtimeMs > 30 * 86400000) fs.rmSync(path.join(dir, id), { recursive: true, force: true });
 }
 
-const guard = (fn) => (_e, opts) => { try { return { ok: true, ...fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
+const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
+// How a run ended can quote a line of a log.
+const cleaned = async (text) => require('./runs').clean(text, await require('./claude').knownSecrets());
 function register(ipcMain) {
   dir = path.join(require('electron').app.getPath('userData'), 'schedule-runs');
   ipcMain.handle('schedule-runs', guard(({ ids, page, all }) => ({ runs: list(ids, page, all ? 2 * KEEP : 1) })));
   ipcMain.handle('schedule-claim', guard((o) => ({ claimed: claim(o) })));
-  ipcMain.handle('schedule-finish', guard((o) => { finish(o); }));
+  ipcMain.handle('schedule-finish', guard(async (o) => { finish({ ...o, message: await cleaned(o.message) }); }));
   ipcMain.handle('schedule-tidy', guard(({ ids }) => { tidy(ids); }));
 }
 
-module.exports = { list, claim, finish, tidy, KEEP, setDir: (d) => { dir = d; }, register };
+module.exports = { cleaned, list, claim, finish, tidy, KEEP, setDir: (d) => { dir = d; }, register };

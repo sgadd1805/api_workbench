@@ -27,6 +27,8 @@ function knownSecrets() {
 const MAX_ENTRIES = 200;
 const MAX_BODY = 100 * 1024;
 
+// Only what is kept is gone through, and some more, so that a secret at the cut is still seen whole: a response can have 200 MB.
+const MARGIN = 64 * 1024, EDGE = 8 * 1024;
 const cut = (s) => (typeof s === 'string' && s.length > MAX_BODY ? { text: s.slice(0, MAX_BODY), truncated: true } : { text: s, truncated: false });
 
 // What's written to history.json: credential headers redacted, and the URL and both bodies with passwords,
@@ -37,8 +39,12 @@ function trimForDisk(entry, secrets = knownSecrets()) {
   // An API key can be under any name, so the entry says which.
   const key = entry.request?.auth?.type === 'apikey' ? entry.request.auth : null;
   const url = (u) => (key?.in === 'query' && u ? u.replace(/([?&])([^=&#]*)=[^&#]*/g, (m, sep, k) => (k === encodeURIComponent(key.name) ? `${sep}${k}=[REDACTED]` : m)) : u);
-  const req = cut(clean(entry.request?.body));
-  const res = entry.response && cut(clean(entry.response.body));
+  const kept = (s) => {
+    if (typeof s !== 'string' || s.length <= MAX_BODY + MARGIN) return cut(clean(s));
+    return { text: clean(s.slice(0, MAX_BODY + MARGIN)).slice(0, -EDGE).slice(0, MAX_BODY), truncated: true };
+  };
+  const req = kept(entry.request?.body);
+  const res = entry.response && kept(entry.response.body);
   // Multipart text parts are cleaned as "name=value" pairs, so a secret-named field is caught like a form field.
   const cleanPart = (p) => {
     if (p.file != null || typeof p.value !== 'string') return p;

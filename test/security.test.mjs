@@ -49,3 +49,30 @@ test('Tools history: credentials blanked', () => {
   ];
   for (const [input, want] of cases) assert.equal(redactCredentials(input), want, input);
 });
+
+// ---- scan of 30 December: text that kept the app busy for seconds, and credentials that got past the hiding
+test('redactText is quick on long lists and on text that nearly looks like an address or a tag', () => {
+  const { redactText } = require('../main/secrets.js');
+  const long = { ids: Array.from({ length: 20000 }, (_, i) => `ORDER${String(i).padStart(9, '0')}`).join('\n'), dots: 'a.'.repeat(100000), dashes: 'a-'.repeat(100000), inputs: '<input '.repeat(30000), names: `<a${' name="x"'.repeat(20000)}` };
+  for (const [name, text] of Object.entries(long)) { const from = performance.now(); assert.equal(redactText(text), text, name); const ms = performance.now() - from; assert.ok(ms < 1500, `${name}: ${Math.round(ms)} ms`); }
+});
+
+test('the end of a private key is still hidden without its first line, and a list before it stays', () => {
+  const { redactText } = require('../main/secrets.js'), end = '-----END RSA PRIVATE KEY-----';
+  assert.equal(redactText(`one two\nabcdefgh12\n  abcdefgh34==\n${end}\nabcdefgh56`), `one two\n[REDACTED]\n  [REDACTED]\n${end}\nabcdefgh56`);
+});
+
+test('passwords given to sshpass, mysql and redis-cli are hidden', () => {
+  const { redactText } = require('../main/secrets.js');
+  assert.equal(redactText('sshpass -p LEAK ssh me@host'), 'sshpass -p [REDACTED] ssh me@host');
+  assert.equal(redactText('mysql -h db -u me -pLEAK shop'), 'mysql -h db -u me -p[REDACTED] shop');
+  assert.equal(redactText("redis-cli -h db -a 'LEAK' ping"), "redis-cli -h db -a '[REDACTED]' ping");
+  for (const text of ['mysql -h db -p shop', 'mysql --port 3306', 'mkdir -p out/mysql']) assert.equal(redactText(text), text);
+});
+
+test('History goes through only what it keeps of a long response, and hides a secret at the cut', () => {
+  const { trimForDisk, MAX_BODY } = require('../main/history.js');
+  const body = `${'x '.repeat(MAX_BODY / 2 - 10)}{"password":"${'LEAK'.repeat(20)}"} ${'y '.repeat(20 * 1024 * 1024)}`, from = performance.now();
+  const kept = trimForDisk({ id: 'h', url: 'https://a.test', request: {}, response: { status: 200, headers: {}, body } }, []);
+  const text = JSON.stringify(kept); assert.doesNotMatch(text, /LEAK/); assert.ok(text.length < MAX_BODY + 2000); assert.ok(performance.now() - from < 1500);
+});
