@@ -172,6 +172,11 @@ test('Claude gets the errors, code, commits and column names; values only when t
   await jobCauseActions['jc-sent'](); assert.match(page(), /What Claude is sent/); assert.ok(onJobCauseChange({ dataset: { causePart: 'rows' }, checked: true })); await jobCauseActions['jc-write-again']();
   assert.match(asked.findLast(([op, a]) => op === 'job' && a.job === 'cause')[1].text, /<values>\n[\s\S]*GUEST/); assert.match(page(), /Row values were sent/);
 });
+test('a column named like a credential goes to Claude without its values, also when values are sent', async () => {
+  const c = await find(setUp()), secret = (r) => [...r, 'LEAK']; c.rows.columns = [...c.rows.columns, 'api_token']; c.rows.records = c.rows.records.map((r) => ({ ...r, rows: r.rows.map(secret) }));
+  c.rows.stand = [...c.rows.stand, { ...c.rows.stand[0], column: 'api_token', value: 'LEAK', empty: false }];
+  const text = J.partsOf(c).map((x) => x.text).join('\n'); assert.match(text, /GUEST.*\[REDACTED\]/); assert.doesNotMatch(text, /LEAK/);
+});
 test('Claude\'s answer is never surer of a commit than the page, and names only what it was shown', async () => {
   const c = await find(setUp()), read = (x) => J.readAnswer({ ...ANSWER, ...x }, c);
   assert.deepEqual([read({ commit: hashes['Read the export size from settings'].slice(0, 7) }).sure, read({ commit: 'abcdef1' }).commit, read({ commit: 'abcdef1' }).sure, read({}).sure], ['possible', '', 'possible', 'likely']);

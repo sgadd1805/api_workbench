@@ -113,8 +113,10 @@ test('GitLab: a pipeline that is run again and fails again is new; one that only
 
 test('the watches are read from what was saved', () => {
   const file = path.join(root, 'db.json'), places = savedPlaces(file); assert.deepEqual(places(), []);
-  fs.writeFileSync(file, JSON.stringify({ db: { projects: [{ id: 'a' }], general: { id: 'general' } } })); assert.deepEqual(places().map((p) => p.id), ['a', 'general']);
+  fs.writeFileSync(file, JSON.stringify({ db: { projects: [{ id: 'a', requests: [{ body: 'long' }], watches: [{ id: 'w' }] }, { id: 'b', watches: [] }], general: { id: 'general', name: 'General', watches: [{ id: 'v' }] } } }));
+  assert.deepEqual(places().map((p) => [p.id, p.watches.length, p.requests]), [['a', 1, undefined], ['general', 1, undefined]], 'only what is looked at is kept');
   fs.writeFileSync(file, '{"db":'); fs.utimesSync(file, 1, 1); assert.equal(places().length, 2, 'half written: what was there stays');
+  fs.writeFileSync(file, JSON.stringify({ db: { projects: [{ id: 'a', watches: [] }] } })); fs.utimesSync(file, 2, 2); assert.deepEqual(places(), []);
 });
 
 test('the Dashboard shows them, escaped, with and without a project; imported ones are off', () => {

@@ -134,12 +134,20 @@ function createWatcher({ dir, places, aws, gitlab, proxy = async (v) => v || '',
   return { look, states, seen, tidy };
 }
 
-// The projects as they were last saved, by any program. Read again only when the file has changed.
+// The projects as they were last saved, by any program, with only what is needed here. Read again only when the file has changed, and taken
+// apart only when there is an alert in it: that holds the app up, for a fifth of a second with many large requests.
 function savedPlaces(dbFile) {
   let read = { at: -1, places: [] };
   return () => {
     const at = mtime(dbFile);
-    if (at !== read.at) { const d = json(dbFile), db = d?.db || d; if (db && Array.isArray(db.projects)) read = { at, places: [...db.projects, db.general].filter(Boolean) }; }
+    if (at !== read.at) {
+      let text = ''; try { text = fs.readFileSync(dbFile, 'utf8'); } catch { /* being replaced */ }
+      if (/\}\s*$/.test(text.slice(-20)) && !/"watches"\s*:\s*\[\s*\{/.test(text)) read = { at, places: [] };
+      else {
+        let d = null; try { d = JSON.parse(text); } catch { /* half written */ }
+        const db = d?.db || d; if (db && Array.isArray(db.projects)) read = { at, places: [...db.projects, db.general].filter((p) => p?.watches?.length).map(({ id, name, aws, watches }) => ({ id, name, aws, watches })) };
+      }
+    }
     return read.places;
   };
 }
@@ -175,7 +183,7 @@ function register(ipcMain) {
   ipcMain.handle('alerts-check', guard(async () => { await watcher.look({ again: true }); return {}; }));
   ipcMain.handle('alerts-seen', guard(({ ids }) => { watcher.seen(Array.isArray(ids) ? ids : []); changed(); }));
   // A schedule's own message, which the page shows itself (renderer/app/actions/schedules.js)
-  ipcMain.handle('alerts-tell', guard(({ title, body, target }) => { tell({ title: String(title), body: String(body || ''), target, quiet: true }); }));
+  ipcMain.handle('alerts-tell', guard(async ({ title, body, target }) => { tell({ title: String(title), body: await require('./schedules').cleaned(body || ''), target, quiet: true }); }));
   const timer = setInterval(() => watcher.look(), TICK); timer.unref?.();
   setTimeout(() => { watcher.tidy(); watcher.look(); }, 5000).unref?.();
   app.on('before-quit', () => clearInterval(timer));

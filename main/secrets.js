@@ -167,7 +167,7 @@ function redactGroups(s) {
 function redactXml(s) {
   const lines = (v) => v.split('\n').map((l) => l.replace(/\S(?:.*\S)?/, HIDDEN)).join('\n');
   s = s.replace(/<([A-Za-z_][\w:.-]*)((?:\s[^<>]*)?)>([^<>]+)(?=<\/\1\s*>)/g, (all, name, attrs, v) => (isSecretName(name.replace(/^.*:/, '')) && v.trim() && !isVariable(v) ? `<${name}${attrs}>${lines(v)}` : all));
-  return s.replace(/(<[A-Za-z][^<>]*\s(?:name|key|id)\s*=\s*["'])([^"'<>]+)(["'][^<>]*>)(\s*<value>)?([^<>]*)/g, (all, start, name, end, inner = '', v) => {
+  return s.replace(/(<[A-Za-z][^<>]{0,2000}\s(?:name|key|id)\s*=\s*["'])([^"'<>]{1,300})(["'][^<>]{0,4000}>)(\s*<value>)?([^<>]*)/g, (all, start, name, end, inner = '', v) => {
     if (!isSecretName(name)) return all;
     const hide = (t) => t.replace(/(\s(?:default)?value\s*=\s*)(["'])[^"']+\2/i, `$1$2${HIDDEN}$2`);
     return hide(start) + name + hide(end) + inner + (/\/>$/.test(end) || /^<input/i.test(start) ? v : lines(v));
@@ -200,6 +200,8 @@ const CODE = [
   // curl -u me:x, jdbc:oracle:thin:me/x@host, _auth=x (.npmrc)
   [/(\s(?:-u|--user)[\s=]+["']?[^\s:"']+:)([^\s"']+)/g, 0, (m) => m[1] + HIDDEN],
   [/(\bjdbc:oracle:\w{1,20}:[^\s/@"']{1,100}\/)([^\s@"']{1,300})(?=@)/gi, 0, (m) => m[1] + HIDDEN],
+  // sshpass -p x, mysql -px, redis-cli -a x
+  [/(\bsshpass\s+-p\s*|\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]{0,300}?\s-p(?=\S)|\bredis-cli\b[^\n|;&]{0,300}?\s-a\s+)("[^"\n]*"|'[^'\n]*'|[^\s"']+)/g, 0, (m) => m[1] + hideHeld(m[2])],
   [/((?:^|[\s:])_auth\s*=\s*)(\S+)/gm, 0, (m) => m[1] + HIDDEN],
 ];
 const INSERT = /(\bINSERT\s+INTO\s+[^\s(]+\s*\()([^()]*)(\)\s*VALUES\s*)(\([^()]*\)(?:\s*,\s*\([^()]*\))*)/gi;
@@ -227,7 +229,15 @@ function redactBlocks(s) {
   }).join('\n');
 }
 // The lines of a private key whose first line isn't there, as in a diff.
-const redactKeyLines = (s) => s.replace(/(?:^[^\S\n]*[A-Za-z0-9+/]{60,76}={0,2}[^\S\n]*(?:\n|$)){3,}|(?:^[^\S\n]*[A-Za-z0-9+/=]{8,76}[^\S\n]*\n)+(?=[^\S\n]*-----END [A-Z ]*PRIVATE KEY)/gm, (all) => all.replace(/[^\s]+/g, HIDDEN));
+const KEY_END = /^[^\S\n]*-----END [A-Z ]*PRIVATE KEY/, KEY_LINE = /^[^\S\n]*(?:[A-Za-z0-9+/=]{8,76}|\[REDACTED\])[^\S\n]*$/;
+function redactKeyLines(s) {
+  const long = s.replace(/(?:^[^\S\n]*[A-Za-z0-9+/]{60,76}={0,2}[^\S\n]*(?:\n|$)){3,}/gm, (all) => all.replace(/[^\s]+/g, HIDDEN));
+  if (!long.includes('-----END ')) return long;
+  // Up from the last line of each key. Looking down from every line instead takes minutes for a long list of ids.
+  const lines = long.split('\n');
+  for (let i = 0; i < lines.length; i++) if (KEY_END.test(lines[i])) for (let k = i - 1; k >= 0 && KEY_LINE.test(lines[k]); k--) { if (lines[k].includes(HIDDEN)) continue; lines[k] = lines[k].replace(/\S+/, HIDDEN); }
+  return lines.join('\n');
+}
 
 // text with credentials replaced by [REDACTED]:
 // - every known secret value (from secretValues, test-account passwords, cached tokens; 4+ characters);
@@ -244,7 +254,7 @@ function redactText(text, known = []) {
   for (const re of SECRET_SHAPES) s = s.replace(re, HIDDEN);
   s = redactKeyLines(s);
   s = s.replace(/\b(Bearer|Basic|Token|Digest)(\s+)[A-Za-z0-9._~+/=-]{8,}/gi, (_m, scheme, sp) => scheme + sp + HIDDEN);
-  s = s.replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@"'<>]+:)(?!\d+\/|\{\{[\w.-]{1,100}\}\}@)[^\s@"'<>]{1,300}@/gi, `$1${HIDDEN}@`);
+  s = s.replace(/(\b[a-z][a-z0-9+.-]{0,40}:\/\/[^\s:/@"'<>]{1,300}:)(?!\d+\/|\{\{[\w.-]{1,100}\}\}@)[^\s@"'<>]{1,300}@/gi, `$1${HIDDEN}@`);
   s = redactGroups(redactXml(s));
   s = s.replace(NAME_FIRST, (all, a, name, b, v) => (isSecretName(name) ? a + name + b + hideHeld(v) : all)).replace(VALUE_FIRST, (all, a, v, b, name) => (isSecretName(name) ? a + hideHeld(v) + b + name : all));
   s = redactCode(s);
@@ -258,7 +268,7 @@ function redactText(text, known = []) {
   // name=value / name: value inside a line (query strings, form bodies, log messages, HTML attributes).
   s = redactFields(s, INLINE_FIELD, () => INLINE, (v) => (v.length > 1 ? v[1] + (v[2] || '') + HIDDEN + v[1] : hideQuoted(v[0])));
   // <input type="password" value="x"> and <input name="csrf_token" value="x">
-  s = s.replace(/<input\b[^>]*>/gi, (tag) => {
+  s = s.replace(/<input\b[^>]{0,4000}>/gi, (tag) => {
     const name = /\bname\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1] || '';
     if (!/\btype\s*=\s*["']?password\b/i.test(tag) && !isSecretName(name)) return tag;
     return tag.replace(/(\bvalue\s*=\s*)(["'])[\s\S]*?\2/i, `$1$2${HIDDEN}$2`);

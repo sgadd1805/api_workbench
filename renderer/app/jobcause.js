@@ -10,6 +10,7 @@
 // Ai: { id, state: 'idle' | 'reading' | 'asking' | 'done' | 'failed', view: 'answer' | 'sent', problem, parts: [{ key, title, sub, text }] | null, off: Set of keys left out, answer, sent: the keys that were sent }
 import { usesRecordId, scanOptions } from './logscan.js';
 import { parseTime } from './timeline.js';
+import { isCredentialName } from '../shared/redact.js';
 
 export const FIND_BY = [['tag', 'The image\'s tag is a git tag'], ['id', 'The image\'s tag holds a commit id'], ['time', 'By time']];
 export const JOB_FIELDS = { idPattern: '', queryId: '', changed: '', folder: '', findBy: 'tag' };
@@ -135,7 +136,7 @@ export function partsOf(c, zone) {
     const found = rows.records.filter((r) => r.failing && r.rows.length), ch = rows.changed ? changedSince(rows, rows.changed, job.started, zone) : null, since = rows.changed && last.item ? changedSince(rows, rows.changed, last.item.started, zone) : null;
     add('columns', 'What the rows have in common', 'column names, no values', [`Columns: ${rows.columns.join(', ')}`, `Rows were found for ${found.length} of ${rows.records.filter((r) => r.failing).length} records in the errors.`, ...(rows.stand.length ? rows.stand.map((x) => `${standoutText(x, false).join('')}.`) : ['No column tells the records in the errors from the others.']),
       ...(ch ? [`By ${rows.changed}, ${ch.after} of ${ch.known} changed after this run started.`] : []), ...(since ? [`By ${rows.changed}, ${since.after} of ${since.known} changed after the last run that passed had started.`] : [])].join('\n'));
-    add('rows', 'The rows\' values', `${found.length} records`, cut([rows.columns.join(' | '), ...found.slice(0, 20).flatMap((r) => r.rows.slice(0, 5)).map((r) => r.map((v) => (v === null ? 'NULL' : v.slice(0, 200))).join(' | ')), ...rows.stand.filter((x) => !x.empty).map((x) => `${standoutText(x).join('')}.`)].join('\n'), 12000));
+    add('rows', 'The rows\' values', `${found.length} records`, cut([rows.columns.join(' | '), ...found.slice(0, 20).flatMap((r) => r.rows.slice(0, 5)).map((r) => r.map((v, i) => (v === null ? 'NULL' : isCredentialName(rows.columns[i] || '') ? '[REDACTED]' : v.slice(0, 200))).join(' | ')), ...rows.stand.filter((x) => !x.empty && !isCredentialName(x.column)).map((x) => `${standoutText(x).join('')}.`)].join('\n'), 12000));
   }
   return out;
 }
