@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, onCommandKey, onZenKey, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onPipelineInput, onPipelineChange, wirePipelines, wireRallyCustomize, wireDashboard, onMorningInput, onMorningChange, onMorningKey, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onAskDbInput, onAskDbKey, onSuggestChange, onStoryCheckChange, onStoryPathInput, onStoryPathChange, onComposeInput, onComposeKey, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onCloudwatchInput, onCloudwatchChange, onJobCauseInput, onJobCauseChange, onChatInput, onChatChange, onChatKey, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVaultInput, onVersionsInput, onMdHistoryInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onReviewChange, onBuildFixChange, onBranchesKey, onStoriesChange, onStoriesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onPipelineInput, onPipelineChange, wirePipelines, wireRallyCustomize, wireDashboard, onMorningInput, onMorningChange, onMorningKey, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onAskDbInput, onAskDbKey, onSuggestChange, onStoryCheckChange, onStoryPathInput, onStoryPathChange, onComposeInput, onComposeKey, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onCloudwatchInput, onCloudwatchChange, onJobCauseInput, onJobCauseChange, onChatInput, onChatChange, onChatKey, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVaultInput, onMeetNotesInput, onMeetNotesChange, onVersionsInput, onMdHistoryInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onReviewChange, onBuildFixChange, onBranchesKey, onStoriesChange, onStoriesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { sides } from './groups.js';
@@ -89,6 +89,7 @@ function onInput(e) {
   if (S.page === 'load' && onLoadInput(el)) return;
   if (S.page === 'fuzz' && onFuzzInput(el)) return;
   if (S.page === 'audio' && onAudioInput(el)) return;
+  if (S.page === 'meetnotes' && onMeetNotesInput(el)) return;
   if (S.page === 'database' && (onAskDbInput(el) || onDatabaseInput(el))) return;
   if (S.page === 'compose' && onComposeInput(el)) return;
   if (S.page === 'timeline' && onTimelineInput(el)) return;
@@ -122,6 +123,7 @@ function onChange(e) {
   if (S.page === 'runner' && onRunnerChange(el)) return;
   if (S.page === 'fuzz' && onFuzzChange(el)) return;
   if (S.page === 'audio' && onAudioChange(el)) return;
+  if (S.page === 'meetnotes' && onMeetNotesChange(el)) return;
   if (S.page === 'database' && onDatabaseChange(el)) return;
   if (S.page === 'timeline' && onTimelineChange(el)) return;
   if (S.page === 'fakes' && onFakesChange(el)) return;

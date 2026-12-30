@@ -1,12 +1,13 @@
 // The Audio page's meetings (actions/meetings.js): recording one, and the list of what was recorded.
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
+import { clock } from '../../shared/time.js';
 import { DB, S } from '../store.js';
 import { elapsed } from '../meeting.js';
 import { waveHtml } from '../wave.js';
 import { transcriptHtml, whisperHtml } from './transcripts.js';
 
-export const clock = (seconds) => { const s = Math.max(0, Math.floor(seconds)), h = Math.floor(s / 3600); return `${h ? `${h}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export { clock };
 const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
 const when = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 export const titleOf = (m) => m.title || `Meeting, ${when(m.started)}`;
@@ -50,7 +51,7 @@ function listHtml() {
 
 export const meetingsHtml = () => `<section id="meetings">${meetingsInner()}</section>`;
 const meetingsInner = () => `<h4 class="section-title">Meetings</h4>${recordHtml()}<div class="meet-list">${listHtml()}</div>
-  <p class="hint">Recordings stay in this app's own folder on this computer and are not sent anywhere. They are not part of a backup.</p>${whisperHtml()}`;
+  <p class="hint">Recordings stay in this app's own folder on this computer. The sound is not sent anywhere, and a transcript only when you have Claude write its summary and to-dos. They are not part of a backup.</p>${whisperHtml()}`;
 export function renderMeetings() {
   const el = $('meetings'); if (!el) return;
   const top = $('transcript')?.scrollTop, on = document.activeElement?.closest?.('#meetings') ? document.activeElement.id : '';

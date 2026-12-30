@@ -9,6 +9,7 @@ import { renderStatusBar } from '../views/layout.js';
 import { renderMeetings, clock, titleOf, noSound, player, TRACK } from '../views/meetings.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
+import { setPage } from './core.js';
 import { askTranscribe, loadTranscript, onWhisperChange } from './transcripts.js';
 
 const M = S.meetings, set = () => DB.settings.audio;
@@ -87,6 +88,8 @@ async function listen(id, track, { at = 0, play = true } = {}) {
   if (play) player.play().catch(() => {});
   if (S.transcripts.open?.id !== id) loadTranscript(id);
 }
+// From another page: the recording, open on the Audio page and playing from there
+export async function listenAt(id, at) { setPage('audio'); if (!M.list) await loadMeetings(); if (M.list?.some((x) => x.id === id)) await listen(id, 'mix', { at }); else notify('This recording is no longer there', 'error'); }
 function rename(id) {
   const x = M.list?.find((m) => m.id === id); if (!x) return;
   openModal({ title: 'Rename recording', ok: 'Save', fields: [{ key: 'title', label: 'Name (empty: the date)', value: x.title }],

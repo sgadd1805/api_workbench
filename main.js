@@ -48,6 +48,7 @@ for (const mod of [
   require('./main/fileindex'),
   require('./main/projectfiles'),
   require('./main/obsidian'),
+  require('./main/meetingnotes'),
   require('./main/localhistory'),
   require('./main/stories'),
   require('./main/cleanup'),
