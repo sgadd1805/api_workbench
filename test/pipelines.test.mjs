@@ -195,6 +195,23 @@ test('a script step\'s fields: what is wrong with them, old steps, and the setup
   assert.ok(!riskyChanges(asObject, { codeFolder: '/w', project: q }).some((c) => c.kind === 'Pipeline'), 'the same, written another way');
 });
 
+test('a Compare tables step: its words, what is wrong with it, the setup file and a backup', () => {
+  fresh(); const p = addProject('Shop'); p.databases.push({ id: 'd', name: 'test db' }); p.queries.push({ id: 'q1', name: 'Old', databaseId: 'd', sql: 'select 1' }, { id: 'q2', name: 'New', databaseId: 'd', sql: 'select 2' });
+  const of = (f) => newStep('compare', { databaseId: 'd', left: 'orders', right: 'new_orders', keys: 'id, line', ...f }), why = (f) => stepProblem(p, of(f));
+  assert.deepEqual([stepName(p, of()), stepWhat(p, of()), why()], ['orders and new_orders', 'orders with new_orders, by id, line', '']);
+  assert.match(why({ right: ' ' }), /two tables/); assert.match(why({ right: 'orders' }), /different tables/); assert.match(why({ databaseId: '' }), /a database/); assert.match(why({ keys: '' }), /matched by/); assert.match(why({ rows: 'x' }), /is a number/);
+  const q = { of: 'queries', databaseId: '', queryId: 'q1', otherId: 'q2', left: '', right: '' };
+  assert.deepEqual([why(q), stepWhat(p, of(q))], ['', 'Old with New, by id, line']); assert.match(why({ ...q, otherId: 'q1' }), /different queries/); assert.match(why({ ...q, otherId: 'x' }), /second query: the one it had was deleted/);
+  fresh();
+  const steps = [{ type: 'compare', database: 'test db', left: 'orders', right: 'new_orders', keys: ['id', 'line'], where: 'id in ({{ids}})', ignore: 'at', rows: 5 }, { type: 'compare', of: 'queries', query: 'Not exported', against: 'Again', keys: 'id' }];
+  const cfg = { ...FILE, queries: [...FILE.queries, { name: 'Again', database: 'test db', sql: 'SELECT 2' }], pipelines: [{ name: 'S', steps }] };
+  assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
+  const { project: x } = applyConfig(cfg, { codeFolder: '/w' }), [s, t] = x.pipelines[0].steps;
+  assert.deepEqual([s.databaseId, s.keys, s.rows, t.queryId, t.otherId], [x.databases[0].id, 'id, line', '5', x.queries[0].id, x.queries[1].id]);
+  assert.deepEqual(exportConfig(x).config.pipelines[0].steps, [{ ...steps[0], keys: 'id, line', rows: '5' }, steps[1]]);
+  assert.ok(!riskyChanges(cfg, { codeFolder: '/w', project: x }).some((c) => c.kind === 'Pipeline'));
+});
+
 test('earlier runs: without secrets, sealed, and only the last ones', async () => {
   const dir = temp(), sealed = { ready: async () => {}, active: () => true, encrypt: async (s) => Buffer.from(s).toString('base64'), decrypt: async (s) => Buffer.from(s, 'base64').toString() };
   main.setStore({ dir, vault: sealed, secrets: async () => ['s3cr3t-value'] });

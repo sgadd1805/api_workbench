@@ -1093,10 +1093,11 @@
                     "tests",
                     "requests",
                     "db",
+                    "compare",
                     "logs",
                     "task"
                   ],
-                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. logs: watch a log, or wait for a line. task: start a task."
+                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. compare: two tables, or two queries, that should have the same rows. logs: watch a log, or wait for a line. task: start a task."
                 },
                 "name": {
                   "type": "string"
@@ -1111,7 +1112,7 @@
                 "timeoutSec": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, waiting for a log line 120, task 180."
+                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, compare 60, waiting for a log line 120, task 180."
                 },
                 "off": {
                   "type": "boolean",
@@ -1235,11 +1236,11 @@
                 },
                 "query": {
                   "type": "string",
-                  "description": "db: name of a query in queries[]."
+                  "description": "db, and compare of queries: name of a query in queries[]."
                 },
                 "database": {
                   "type": "string",
-                  "description": "db: name of a connection in databases[]; without it, the query's own. script: a connection it gets as DB_ and PG variables, read-only for psql."
+                  "description": "db: name of a connection in databases[]; without it, the query's own. compare: the one with both tables. script: a connection it gets as DB_ and PG variables, read-only for psql."
                 },
                 "column": {
                   "type": "string",
@@ -1263,6 +1264,64 @@
                     "boolean"
                   ],
                   "description": "db: what to compare with."
+                },
+                "of": {
+                  "enum": [
+                    "tables",
+                    "queries"
+                  ],
+                  "description": "compare: left and right (default), or query and against."
+                },
+                "left": {
+                  "type": "string",
+                  "description": "compare: a table, as table or schema.table."
+                },
+                "right": {
+                  "type": "string",
+                  "description": "compare: the table it should be the same as."
+                },
+                "against": {
+                  "type": "string",
+                  "description": "compare, of queries: name of the second query."
+                },
+                "keys": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "compare: the columns that rows are matched by."
+                },
+                "where": {
+                  "type": "string",
+                  "description": "compare, of tables: a condition on both, e.g. order_id in ({{orderIds}}), where the variable can be a list with commas."
+                },
+                "ignore": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "compare: columns left out."
+                },
+                "rows": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "description": "compare: how many rows each should have; without it, any number but none."
                 },
                 "log": {
                   "type": "string",

@@ -493,6 +493,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       One that waits for something, or puts things back when it ends, gets no time limit.
     - **Tests:** Maven, Gradle or any test command. **Requests:** a folder of requests with their own tests.
     - **Database query:** a saved query, and what its result should be. The database is only read.
+    - **Compare tables:** check that two tables, or two saved queries, have the same rows, such as what an old and a new version of a job wrote. You say which columns
+      match the rows and which may differ. The result lists each value that isn't the same. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
     - **Start a task:** a service, until it is ready, or a job, until it has ended.
     - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs.

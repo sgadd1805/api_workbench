@@ -148,3 +148,29 @@ test('rows are encrypted on disk when the app encrypts its secrets', async () =>
 test('ids can\'t lead outside the folder', async () => {
   for (const id of ['../x', 'a/b', '..', '']) { assert.throws(() => snaps.remove('set1', id), /Bad snapshot id/); assert.throws(() => snaps.remove(id, 'a'), /Bad snapshot id/); }
 });
+
+test('two tables at one moment, or two queries: the same, or what differs', async () => {
+  await pg.admin(`DROP TABLE IF EXISTS aw_test.new_job; CREATE TABLE aw_test.new_job AS SELECT * FROM aw_test.job; ALTER TABLE aw_test.new_job ADD COLUMN by text;`);
+  const go = (f = {}) => snaps.compareTables({ connection: pg.connection, left: { name: 'job' }, right: { name: 'aw_test.new_job' }, keys: ['id'], ignore: ['by'], ...f });
+  let r = await go(); assert.deepEqual([r.same, r.message, r.table.columns, r.table.more], [true, '3 rows, all the same', null, false]);
+  await assert.rejects(go({ ignore: [] }), /columns differ, only in aw_test\.new_job: by\. Leave out/); await assert.rejects(go({ ignore: ['by', 'nope'] }), /Neither has a column "nope"/);
+  await assert.rejects(go({ keys: [] }), /matched by/); await assert.rejects(go({ keys: ['BY'] }), /both matched by and left out/);
+  await pg.admin(`UPDATE aw_test.new_job SET status='X', note=NULL WHERE id=2; DELETE FROM aw_test.new_job WHERE id=3; INSERT INTO aw_test.new_job(id) VALUES (4)`);
+  r = await go({ rows: '4' });
+  assert.deepEqual([r.same, r.message], [false, 'job has 3 rows, not 4; aw_test.new_job has 3 rows, not 4; 1 row differs; 1 missing from aw_test.new_job; 1 missing from job; 1 the same']);
+  assert.deepEqual([r.table.columns, r.table.rows], [['id', 'column', 'job', 'aw_test.new_job'], [['2', 'status', 'N', 'X'], ['2', 'note', '', null], ['3', '(whole row)', 'there', 'missing'], ['4', '(whole row)', 'missing', 'there']]]);
+  // A list in one variable, bound value by value
+  r = await go({ where: 'id in ({{ids}})', vars: { ids: '1, 3' } }); assert.equal(r.message, '1 missing from aw_test.new_job; 1 the same');
+  r = await go({ where: 'id IN ( {{ids}} ) or false', vars: { ids: '1' }, rows: 1 }); assert.equal(r.same, true);
+  await assert.rejects(go({ where: 'status in ({{ids}})', vars: { ids: ' , ' } }), /is empty/); await assert.rejects(go({ where: 'id in ({{ids}})' }), /{{ids}} has no value/);
+  r = await go({ where: 'id > 10' }); assert.deepEqual([r.same, r.message], [false, 'Neither has any rows, so nothing was compared']);
+  assert.equal((await go({ where: 'id > 10', rows: '0' })).same, true);
+  assert.equal((await go({ where: 'id = 1', rows: '2' })).same, false, 'the same rows, but not as many as expected');
+  await assert.rejects(go({ where: "status in ({{s}})", vars: { s: "x'); drop table job; --" }, left: { name: 'job j; delete from job' } }), /isn't the name of a table/);
+  r = await go({ where: 'status in ({{s}})', vars: { s: "x'); drop table job; --" } }); assert.equal(r.same, false);
+  await assert.rejects(go({ left: { name: 'no_such' } }), /^Error: no_such: /);
+  const sql = (name, text) => ({ name, sql: text });
+  r = await go({ left: sql('Old', 'select id, status from job where id < 3'), right: sql('New', 'select id, status from new_job where id < 3'), ignore: [] });
+  assert.deepEqual([r.message, r.table.rows], ['1 row differs; 1 the same', [['2', 'status', 'N', 'X']]]);
+  await assert.rejects(go({ left: sql('Old', 'delete from job'), ignore: [] }), /Only queries/);
+});

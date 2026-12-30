@@ -21,7 +21,7 @@ import { renderPage, renderSideView } from '../views/index.js';
 import { refreshTaskLists } from '../views/tasks.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
-import { scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
+import { columnsOf, sidesOf, scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
@@ -141,6 +141,16 @@ function executor(p, steps, asked = {}) {
       const ok = x.status === 'pass' || x.status === 'show', col = s.column || 'The value', judged = x.status !== 'error' && needsValue(s.op);
       const message = !judged ? x.found : ok ? `${col} is ${x.found.replace(/ \(.*\)$/, '')}` : `${col} is ${x.found.replace(/ \(.*\)$/, '')}, but should be ${{ atMost: 'at most ', atLeast: 'at least ', oneOf: 'one of ' }[s.op] || ''}${s.value}`;
       return { ok, message, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
+    },
+    // main/dbsnapshots.js reads both at one moment and compares them.
+    async compare(s, _rec, signal) {
+      const queries = s.of === 'queries', byId = (x) => p.queries.find((q) => q.id === x), [a, b] = sidesOf(p, s);
+      const connection = connectionDef(p, s.databaseId || (queries ? byId(s.queryId)?.databaseId : '')); if (!connection) return { ok: false, message: 'Its connection was deleted' };
+      const id = uid(), halt = () => api().dbCancel(id), side = (name, q) => ({ name, ...(queries && { sql: byId(q).sql }) });
+      signal.addEventListener('abort', halt);
+      const r = await api().dbCompareTables({ id, connection, left: side(a, s.queryId), right: side(b, s.otherId), keys: columnsOf(s.keys), ignore: columnsOf(s.ignore), where: queries ? '' : s.where, rows: s.rows, vars: activeVars(p) });
+      signal.removeEventListener('abort', halt);
+      return r.ok ? { ok: r.same, message: r.message, table: { ...r.table, connection: connection.name } } : { ok: false, message: r.error };
     },
     async logs(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
@@ -423,7 +433,7 @@ export const pipelineActions = {
     const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
     const only = (list) => (list.length === 1 ? list[0].id : '');
     openMenu(Object.entries(KINDS).filter(([k]) => k !== 'requests' || p.id !== GENERAL).map(([kind, k]) => ({ label: k.label, hint: k.hint, run: () => {
-      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
+      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'compare' && { databaseId: only(p.databases) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
       pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
     } })), el);
   },

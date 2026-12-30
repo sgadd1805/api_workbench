@@ -421,6 +421,7 @@ A pipeline can have a `label` and `tags`, as a task can.
 | `tests` | `command`, `cwd`. Passes with exit code 0. `./mvnw` and `./gradlew` work on Windows too, as in `tasks[]`. |
 | `requests` | `folder`: a folder of requests; without it, the whole project. |
 | `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
+| `compare` | Passes when two tables have the same rows. `database`, `left` and `right` (as `table` or `schema.table`), and `keys`: the columns that rows are matched by. `where`: a condition on both, such as `order_id in ({{orderIds}})`, where the variable can be a list with commas. `ignore`: columns left out. `rows`: how many each should have; without it, any number but none. With `of` `queries`, it compares the saved queries `query` and `against`. The database is only read. |
 | `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
 | `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
 

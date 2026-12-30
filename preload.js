@@ -262,6 +262,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dbCheck: (opts) => inv('db-check', opts),
   dbExplain: (opts) => inv('db-explain', opts),
   dbCancel: (id) => inv('db-cancel', id),
+  dbCompareTables: (opts) => inv('db-compare-tables', opts),
   dbSnapshotTake: (opts) => inv('db-snapshot-take', opts),
   dbSnapshotList: (opts) => inv('db-snapshot-list', opts),
   dbSnapshotDelete: (opts) => inv('db-snapshot-delete', opts),
