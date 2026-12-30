@@ -654,6 +654,13 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Search in files:** Ctrl/⌘+Shift+F, as you type, with case, whole words, regular expressions, and folders or names to
     include and leave out. An index in the background keeps this fast in large projects; it leaves out what git ignores.
   - **Auto-scroll** (F8) works here as it does in diffs.
+- **Markdown history** (under *Code* in the left bar, or ⌘K → *Markdown history*): every Markdown file (`.md`, `.markdown`) you opened, from any folder, in the app,
+  on its VS Code page or in VS Code with the extension, and when. Works without a project, and nothing drops off the list by itself.
+  - **By day** lists each day's files with the times you opened them. **By file** lists each file once, with the last time and how often. Filter by name or folder.
+  - Click a file to open it again. A renamed file is followed if you rename it in the app or VS Code; one that is no longer on disk stays listed and says so.
+  - The × takes a file off the list and **Clear…** empties it. The files themselves stay.
+  - Dates start with the first version that has this page. Files still in *Recent files* then are listed under *Earlier*, without a date. Not listed: files that
+    VS Code shows only as a preview, without their text.
 - **Local history** (right-click a file, a file's ••• menu, or ⌘K → *Local history*): earlier versions of a file, without Git.
   - Each save here makes a version, and so does each change another program makes while the project is open. Quick saves
     within 10 seconds count as one. The text a file had before its first save here is kept too.
@@ -1010,6 +1017,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `file-index/` | A cache for searching in files. Safe to delete. |
 | `story-reads/` | Story changes: the files you ticked off and their text at the time, compressed but not encrypted (readable by your user only). |
 | `local-history/` | Earlier versions of files (Local history), compressed but not encrypted (readable by your user only). |
+| `md-history.jsonl` | Markdown history: the path of each Markdown file you opened and when, not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
 | `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
@@ -1067,6 +1075,7 @@ main/
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
   localhistory.js       Local history: versions of files on each save or change on disk
+  mdhistory.js          Markdown history: every Markdown file that was opened, and when
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
@@ -1129,6 +1138,7 @@ renderer/
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
+    mdhistory.js        Markdown history: its state, and the list by day and by file
     groups.js           The editor area: open tabs and the two sides
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services

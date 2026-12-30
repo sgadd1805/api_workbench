@@ -52,6 +52,7 @@ for (const mod of [
   require('./main/cleanup'),
   require('./main/projectcommands'),
   require('./main/history'),
+  require('./main/mdhistory'),
   require('./main/specs'),
   require('./main/git'),
   require('./main/gitrepo'),

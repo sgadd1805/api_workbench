@@ -20,6 +20,7 @@ import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdown
 import { places, lastEdit } from '../places.js';
 import { noteMoved } from '../tabhistory.js';
 import { noteRecent, recentMoved, forgetRecent, clearRecent } from '../recentfiles.js';
+import { noteMarkdown, markdownFilesMoved } from '../mdhistory.js';
 import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 import { openVersions, versionsMoved } from './localhistory.js';
@@ -44,7 +45,7 @@ export function openFile(where, { at = null, once = false, focus = true, keep = 
   }
   if (!known && once) preview.path = path; else if (!once && !keep && preview.path === path) preview.path = null;
   S.file = path; S.page = 'file';
-  if (!isUntitled(path)) noteRecent(path);
+  if (!isUntitled(path)) { noteRecent(path); if (!known) noteMarkdown(path); }
   reveal(path);
   renderAll();
   arrive(doc);
@@ -170,7 +171,7 @@ export async function saveAs(path = S.file) {
   Object.assign(doc, { seen: { mtimeMs: r.mtimeMs, size: r.size }, saved: text, outside: '', dirty: !doc.view.state.doc.eq(text) });
   if (doc.dirty) keepDraft(doc);
   else if (/\.(md|markdown)$/i.test(to) !== /\.(md|markdown)$/i.test(path)) { doc.mode = ''; reopen(doc); } // another kind of editor
-  noteRecent(to); versionsMoved(); renderAll();
+  noteRecent(to); noteMarkdown(to); versionsMoved(); renderAll();
   return !doc.dirty;
 }
 export async function saveAll() { for (const doc of [...openFiles.values()]) if (doc.dirty && !await saveFile(doc.path)) return; }
@@ -354,7 +355,7 @@ function rename(rel, isDir) {
           if (under === path) continue;
           movedTab(path, under ? onePath(joinPath(next, under)) : next);
         }
-        recentMoved(from, next);
+        recentMoved(from, next); markdownFilesMoved(from, next);
         const tree = treeOf(folderNow());
         if (isDir) for (const d of [...tree.open]) if (d === rel || d.startsWith(`${rel}/`)) { tree.open.delete(d); tree.kids.delete(d); tree.open.add(to + d.slice(rel.length)); }
         for (let i = to.indexOf('/'); i > 0; i = to.indexOf('/', i + 1)) tree.open.add(to.slice(0, i));

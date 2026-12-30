@@ -229,7 +229,7 @@ function createEditor({ dir, fetch, changed = () => {}, platform = process.platf
     const version = best(), root = at(version), f = await openFront(), token = crypto.randomBytes(24).toString('hex');
     replaceFile(at('token'), token, { mode: 0o600 });
     const link = path.join(root, 'extensions', 'api-workbench-link'); fs.mkdirSync(link, { recursive: true });
-    for (const n of ['package.json', 'extension.js']) fs.writeFileSync(path.join(link, n), fs.readFileSync(path.join(__dirname, 'vscode-link', n)));
+    for (const n of ['package.json', 'extension.js', 'mdwatch.js']) fs.writeFileSync(path.join(link, n), fs.readFileSync(path.join(__dirname, 'vscode-link', n)));
     const { ELECTRON_RUN_AS_NODE: _a, ELECTRON_NO_ATTACH_CONSOLE: _b, NODE_OPTIONS: _c, ...rest } = env;
     const p = run(path.join(root, platform === 'win32' ? 'node.exe' : 'node'), [path.join(root, 'out', 'server-main.js'), '--host', '127.0.0.1', '--port', '0', '--connection-token-file', at('token'),
       '--accept-server-license-terms', '--telemetry-level', 'off', '--enable-remote-auto-shutdown', '--server-data-dir', at('data'), '--extensions-dir', at('extensions')],
@@ -287,7 +287,7 @@ let editor = null;
 function register(ipcMain) {
   const { app, net: web, session } = require('electron');
   const { windows, alive } = require('./windows');
-  const get = () => (editor ||= createEditor({ dir: path.join(app.getPath('userData'), 'vscode'),
+  const get = () => (editor ||= createEditor({ dir: path.join(app.getPath('userData'), 'vscode'), env: { ...process.env, API_WORKBENCH_MD_HISTORY: path.join(app.getPath('userData'), 'md-history.jsonl') },
     fetch: (url, opts) => web.fetch(url, opts), // Chromium's: the system's proxy and certificates count
     changed: (state) => alive(windows.main)?.webContents.send('vscode-state', state) }));
   const OPS = {
