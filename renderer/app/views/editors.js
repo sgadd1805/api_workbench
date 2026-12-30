@@ -15,7 +15,7 @@ import { copyOf, branchLabel } from '../copies.js';
 import { keyLabel } from '../menus.js';
 
 // Every page a tab can show: its tab's title and icon.
-export const PAGE_INFO = { dashboard: ['Dashboard', 'dashboard'], compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'], swagger: ['Swagger viewer', 'book'],
+export const PAGE_INFO = { morning: ['Morning', 'morning'], dashboard: ['Dashboard', 'dashboard'], compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'], swagger: ['Swagger viewer', 'book'],
   settings: ['Settings', 'gear'], tokens: ['Token sources', 'key'], tasks: ['Tasks & logs', 'run'], runner: ['Collection runner', 'run'], load: ['Load test', 'gauge'], fuzz: ['Fuzz from spec', 'warning'],
   audio: ['Audio', 'audio'], database: ['Database', 'database'], timeline: ['Record timeline', 'timeline'], fakes: ['Fake services', 'fakes'], aws: ['AWS Batch', 'cloud'], cloudwatch: ['CloudWatch logs', 'cloudlogs'], cause: ['Why a job failed', 'search'], claude: ['Claude', 'chat'], compose: ['Describe a request', 'chat'], git: ['Git graph', 'git'], branches: ['Compare branches', 'branches'], stories: ['Story changes', 'layers'], versions: ['Local history', 'history'], space: ['Stored data', 'database'], performance: ['Performance', 'pulse'], vscode: ['VS Code', 'plugins'], gitlab: ['GitLab', 'gitlab'], rally: ['Rally', 'rally'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
 

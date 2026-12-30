@@ -8,6 +8,7 @@
 //   'open-accounts'       toolbar → app: show the accounts page
 //   'accounts-changed'    app → toolbar: re-render the Creds buttons
 //   'session-context'     app → toolbar: { envName, loginUrls: [{ label, url }] } for the active environment
+//   'connected'           Rally or GitLab page → Morning page: a server was connected, 'rally' | 'gitlab'
 //   'open-page'           the VS Code extension → app: a page picked in its side panel, { id, toggle } (actions/bar.js)
 export const emit = (name, detail) => window.dispatchEvent(new CustomEvent('app:' + name, { detail }));
 export const on = (name, fn) => window.addEventListener('app:' + name, (e) => fn(e.detail));

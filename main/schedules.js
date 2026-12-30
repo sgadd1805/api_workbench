@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { replaceFile } = require('./fsutil');
 
-const KEEP = 20;
+const KEEP = 20, KEEP_FAILED = 7 * 86400000; // the last runs, and before them up to as many that failed in a week
 let dir = null;
 
 const safe = (id) => { const s = String(id ?? ''); if (!/^[\w-]+$/.test(s)) throw new Error('Bad schedule id'); return s; };
@@ -21,7 +21,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (err) 
 function read(id, due, page) {
   let r; try { r = JSON.parse(fs.readFileSync(fileOf(id, due), 'utf8')); } catch { return { due, state: 'interrupted', message: '' }; } // cut short while it was written
   const { pid, page: by, ...run } = r;
-  if (run.state === 'running' && (pid === process.pid ? page !== undefined && by !== page : !alive(pid))) run.state = 'interrupted';
+  if (run.state === 'running' && (pid === process.pid ? page != null && by !== page : !alive(pid))) run.state = 'interrupted';
   return run;
 }
 const list = (ids, page, n = 1) => Object.fromEntries(ids.map((id) => [id, times(id).slice(0, n).map((due) => read(id, due, page))]));
@@ -31,7 +31,8 @@ function claim({ id, due, state = 'running', message = '', page = '' }) {
   const file = fileOf(id, due), now = Date.now();
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   try { fs.writeFileSync(file, JSON.stringify({ due, state, message, startedAt: now, endedAt: state === 'running' ? null : now, pid: process.pid, page }), { flag: 'wx', mode: 0o600 }); } catch (err) { if (err.code === 'EEXIST') return false; throw err; }
-  for (const old of times(id).slice(KEEP)) fs.rmSync(fileOf(id, old), { force: true });
+  let more = 0;
+  for (const old of times(id).slice(KEEP)) if (now - old > KEEP_FAILED || more >= KEEP || read(id, old).state !== 'failed') fs.rmSync(fileOf(id, old), { force: true }); else more++;
   return true;
 }
 function finish({ id, due, state, message = '' }) {
@@ -48,7 +49,7 @@ function tidy(ids, now = Date.now()) {
 const guard = (fn) => (_e, opts) => { try { return { ok: true, ...fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
 function register(ipcMain) {
   dir = path.join(require('electron').app.getPath('userData'), 'schedule-runs');
-  ipcMain.handle('schedule-runs', guard(({ ids, page }) => ({ runs: list(ids, page) })));
+  ipcMain.handle('schedule-runs', guard(({ ids, page, all }) => ({ runs: list(ids, page, all ? 2 * KEEP : 1) })));
   ipcMain.handle('schedule-claim', guard((o) => ({ claimed: claim(o) })));
   ipcMain.handle('schedule-finish', guard((o) => { finish(o); }));
   ipcMain.handle('schedule-tidy', guard(({ ids }) => { tidy(ids); }));
