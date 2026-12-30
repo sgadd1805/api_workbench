@@ -14,6 +14,7 @@ import { openMenu } from '../views/menu.js';
 import { renderPage } from '../views/index.js';
 import { refreshPanels, resultHtml, panelName } from '../views/dashboard.js';
 import { pipelineActions, runPipeline } from './pipelines.js';
+import { seenAlerts } from './watches.js';
 import { setPage } from './core.js';
 
 const D = () => S.dashboard, api = () => window.electronAPI;
@@ -48,6 +49,7 @@ let place = null, ended = '';
 // After each redraw of everything: another project may be in front now.
 export function followDashboard() {
   if (!showing('dashboard')) { place = null; return; }
+  seenAlerts();
   if (place === currentPlace().id) return;
   place = currentPlace().id; readEarlier(); readPanels();
 }
@@ -120,7 +122,7 @@ export const dashboardActions = {
     openMenu([
       ...(BUILT_IN[x.source] ? [] : [{ label: 'Change…', run: () => openPanelForm(x) }]),
       ...(x.source === 'query' ? [{ label: 'Refresh', run: () => readPanel(p, x) }, { label: 'Open its query', disabled: !p.queries.some((q) => q.id === x.queryId), run: () => import('./database.js').then((m) => m.databaseActions['db-select']({ kind: 'query', id: x.queryId })) }] : []),
-      ...(x.source === 'schedule' || x.source === 'pipelines' ? [] : [{ sep: true }]),
+      ...(BUILT_IN[x.source] ? [] : [{ sep: true }]),
       { label: 'Move back', disabled: !i, run: () => move(x, i - 1) }, { label: 'Move on', disabled: i === p.dashboard.length - 1, run: () => move(x, i + 1) }, { head: 'Width' },
       ...WIDTHS.map(([w, label]) => ({ label, hint: w === x.w ? 'now' : '', run: () => { x.w = w; saveDB(); renderPage('dashboard'); } })), { sep: true },
       { label: 'Remove panel', danger: true, hint: BUILT_IN[x.source] ? 'what it shows stays' : '', run: () => undoable(`Removed ${panelName(p, x)}`, () => { p.dashboard = p.dashboard.filter((y) => y.id !== x.id); }) },
