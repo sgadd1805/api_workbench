@@ -41,7 +41,7 @@ export function refreshChips() {
 export function takesText(scan) {
   if (!scan) return '';
   const some = (l) => (l.length > 12 ? `${l.slice(0, 12).join(', ')} and ${l.length - 12} more` : l.join(', '));
-  return [scan.choices.length && `First word: ${scan.choices.join(' or ')}.`, scan.options.length && `Arguments it knows: ${some(scan.options.map((o) => o.name))}.`, scan.env.length && `Variables it reads: ${some(scan.env)}.`].filter(Boolean).join(' ');
+  return [scan.choices.length && `First word: ${scan.choices.join(' or ')}.`, scan.options.length && `Arguments it knows: ${some(scan.options.map((o) => o.name))}.`, scan.env.length && `Variables it reads: ${some(scan.env)}.`, scan.writes?.length && `It has SQL that changes data (${scan.writes.join(', ')}).`].filter(Boolean).join(' ');
 }
 function settings(p, s, steps) {
   const id = (key) => `pls-${esc(s.id)}-${key}`;
@@ -64,7 +64,7 @@ function settings(p, s, steps) {
         ${field('args', 'Arguments', '--count 50 {{orderDate}}', '', 'grow mono')}
         <p class="hint pl-note" id="pl-takes-${esc(s.id)}">${esc(takesText(P().scans.get(`${p.codeFolder}|${s.file}`)))}</p>
         ${row('databaseId', 'Database', choose('databaseId', p.databases, 'None'))}
-        ${s.databaseId ? '<p class="hint pl-note">The script gets it as DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD and the PG… variables of psql, which starts read-only.</p>' : ''}
+        ${s.databaseId ? '<p class="hint pl-note">The script gets it as DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD and the PG… variables of psql, which starts read-only. A script that tries to change data is ended there.</p>' : ''}
         ${row('env', 'Variables', `<textarea id="${id('env')}" rows="${Math.min(8, Math.max(2, s.env.split('\n').length))}" placeholder="API_URL={{baseUrl}}&#10;REPORT_DIR=reports" spellcheck="false" class="grow mono">${esc(s.env)}</textarea>`)}
         ${field('ask', 'Ask for', 'DB_PASSWORD  (variables you type each time it runs; never saved)', '', 'grow mono')}${cwd()}
         ${row('shell', 'Run with', shells && !shells.length ? '<span class="warn-text">Git Bash wasn\'t found. It runs .sh files on Windows and comes with Git for Windows.</span>' : select('shell', [['', shells ? `${shells[0].label} (found on this computer)` : 'bash'], ...(shells || []).slice(1).map((x) => [x.id, x.label])]))}

@@ -21,7 +21,7 @@ import { renderPage, renderSideView } from '../views/index.js';
 import { refreshTaskLists } from '../views/tasks.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
-import { scriptResult, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
+import { scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
@@ -62,10 +62,10 @@ function executor(p, steps, asked = {}) {
   const markNow = async (id) => (await api().logsLines(id, 0)).at(-1)?.n || 0;
 
   // Runs a program and waits for its end. onLine gets each of its lines, also those no longer kept. → { info, lines }
-  async function program(def, rec, signal, onLine = () => {}) {
+  async function program(def, rec, signal, onLine = () => {}) { // onLine gives true to end it
     const id = `step-${uid()}`;
     let over = null, seen = 0;
-    const look = () => { for (const l of linesAfter(id, seen)) { onLine(l); seen = l.n; } };
+    const look = () => { for (const l of linesAfter(id, seen)) { seen = l.n; if (onLine(l) === true) halt(); } };
     const ended = new Promise((r) => { over = r; });
     const off = onTasksChanged((what) => {
       if (what.log === id) { look(); rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
@@ -87,15 +87,19 @@ function executor(p, steps, asked = {}) {
 
   const RUN = {
     async script(s, rec, signal) {
-      const result = scriptResult(s), names = askNames(s);
+      const result = scriptResult(s), names = askNames(s); let refused = '';
+      // Without its change, the rest of the script would work on data that isn't as it expects: it is ended there.
+      const line = (l) => { result.add(l); if (!s.databaseId || refused) return false; refused = refusedWrite(l.text); return !!refused; };
       const r = await program({ kind: 'script', file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
-        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, result.add);
+        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, line);
       if (r.error) return { ok: false, message: r.error };
+      if (refused) return { ok: false, lines: r.lines, message: `It was ended at its first change to the database (${refused}). A saved connection only reads` };
       const v = result.verdict(r.info.exitCode); if (v.ok || signal.aborted) return { ...v, lines: r.lines };
       const has = (re) => r.lines.some((l) => re.test(l.text));
       const why = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
         : has(/declare: -A: invalid option/) ? 'It needs bash 4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
-          : r.lines.length < 20 && (await scanOf(p, s.file))?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
+          : has(/\[@\]: unbound variable/) ? 'It needs bash 4.4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
+            : r.lines.length < 20 && !/\d (?:passed|warnings?|failed)\b/.test(v.message) && (await scanOf(p, s.file))?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
       return { ...v, lines: r.lines, message: [v.message, why].filter(Boolean).join('. ') };
     },
     async tests(s, rec, signal) {

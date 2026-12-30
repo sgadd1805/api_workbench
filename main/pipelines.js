@@ -116,8 +116,11 @@ async function start(def) {
 // ---- what a script takes, read from its text (it isn't run)
 
 const SCAN_BYTES = 1024 * 1024;
+const WRITES = /\b(INSERT(?=\s+INTO\s)|UPDATE(?=\s+(?:ONLY\s+)?[\w."$\{\}]+(?:\s+(?:AS\s+)?\w+)?\s+SET\s)|DELETE(?=\s+FROM\s)|MERGE(?=\s+INTO\s)|TRUNCATE(?=\s+(?:TABLE\s+)?[\w."$\{\}]+)|(?:CREATE|ALTER|DROP)(?=\s+TABLE\s))/g;
 // → { options: [{ name, value }], choices: ['before', 'after'] (its first word, from a Usage line), env: [names it reads when they are set],
-//     secrets: [those of env that are passwords], asks: it asks for input }
+//     secrets: [those of env that are passwords], asks: it asks for input,
+//     long: it waits for something, or puts things back when it ends, so a time limit could cut it off half-way,
+//     writes: ['UPDATE', …]: what its own SQL would change data with. Only a hint: it can't be seen what a program it runs does }
 function scanScript(text) {
   const src = String(text).replace(/\r/g, ''), code = src.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   const options = [], seen = new Set();
@@ -132,7 +135,8 @@ function scanScript(text) {
     const first = code.search(new RegExp(`\\$\\{${n}:?[-?=]`)), set = code.search(new RegExp(`(?:^|[;&|\\s])(?:${n}=|(?:read|for|local|declare)\\b[^\\n;]*\\b${n}\\b)`, 'm'));
     return n !== 'BASH_SOURCE' && (set < 0 || first <= set || new RegExp(`^\\s*(?:export\\s+)?${n}=["']?\\$\\{${n}:?-`, 'm').test(code));
   });
-  return { options, choices, env, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code) };
+  const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]*\bEXIT\b)/m.test(code);
+  return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code) };
 }
 function scan({ file, base }) {
   const full = path.resolve(home(base || '') || os.homedir(), home(String(file || '').trim())), st = fs.statSync(full, { throwIfNoEntry: false });
