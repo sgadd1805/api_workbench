@@ -330,7 +330,16 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
     button, play the message, press **Done**: the decoded text, verified by its SHA-256, goes into the message box. This takes no Whisper.
   - It stops listening when you leave the chat or cover it, and writes down what was said until then. **Cancel** forgets it.
-- **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
+- **Set things up by asking:** in a topic, say what you want, such as *add our Liquibase changelog* or *run the smoke test every weekday at 7*. Claude can add and change
+  tasks, pipelines, schedules, database connections, queries, preflight checks, snapshot sets, changelogs, log sources, environments and API specs, of the topic's project or
+  under **No project**.
+  - You see each change first, with what it was and what it becomes, and the commands that would run on your computer. Untick what you don't want, or use *Edit first…* when it
+    is one thing. Nothing changes before you press the button.
+  - **Undo** takes it back and leaves what you changed since. It is there until you close the app.
+  - Claude can't delete anything, and can't set or see passwords. A schedule can be turned off by asking.
+  - For this, Claude is sent what the topic's project has set up, without passwords and with the names of your variables only. *See what's sent* shows it, and *Settings → What Claude is
+    sent* leaves it out.
+- **You allow each step:** Claude can ask to send a request, search a log, look up log groups, look for files by name in the code folder or change the setup. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
@@ -1136,6 +1145,7 @@ main/
   soundlevel.js         How loud a recording is, for its wave
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
+  setuptool.js          The tools with which Claude looks for files and changes the setup when asked to
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one

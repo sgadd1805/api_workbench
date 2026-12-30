@@ -21,11 +21,17 @@ import { failureContext, responseFor } from './response.js';
 import { openSide } from './layout.js';
 import { showView } from './panel.js';
 import { setPage } from './core.js';
+import { changeSetup, onSetupTick, setupActions, setupFor, setupPlace, setupProblem, stillAsShown } from './setup.js';
 import { onWhisperChange, onWhisperInput } from './transcripts.js';
 
 const api = () => window.electronAPI;
 const call = (op, args) => api().claudeChat(op, args);
-const drawPage = () => { const el = pageEl('claude'), draw = () => renderPage('claude'); if (el && showing('claude')) keepingPlace(el, draw); else if (viewOpen('claude')) renderSideView(); };
+// A chat that is read at its end stays at its end, with what is new.
+const drawPage = () => {
+  const el = pageEl('claude'), log = () => el?.querySelector?.('.ai-page > [data-chat-log]'), had = log(), end = had && atEnd(had), id = had?.dataset.chatLog;
+  if (el && showing('claude')) keepingPlace(el, () => renderPage('claude')); else if (viewOpen('claude')) renderSideView();
+  const now = end && log(); if (now && now.dataset.chatLog === id) now.scrollTop = now.scrollHeight;
+};
 const listShown = () => showing('claude') || showing('chat') || viewOpen('claude');
 
 // ---- drawing. While an answer is being written only its text is drawn again, so that what is typed or selected below stays.
@@ -63,7 +69,7 @@ export const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(
 // ---- a place to talk
 function makeSpot(fields, chat = newChat()) {
   let s = null, wasBusy = false;
-  const talk = createConversation({ call, run: (t) => run(s, t), settings: () => DB.settings.chat, secrets: cachedTokenValues,
+  const talk = createConversation({ call, run: (t) => run(s, t), settings: () => DB.settings.chat, secrets: cachedTokenValues, check: (t) => (t.name === 'change_setup' ? setupProblem(s, t) : ''),
     changed: () => { for (const t of waiting(chat)) if (t.name === 'send_request') t.signedIn ??= signedInFor(s, t.input); const writing = chat.busy && wasBusy && chat.writing; if (wasBusy && !chat.busy && !cardsOf(s).length) s.unseen = true; wasBusy = chat.busy; changed(s, !writing); } }, chat);
   s = addSpot({ ...fields, talk }); return s;
 }
@@ -118,6 +124,8 @@ async function logLinesFor(s) {
   const out = logResult({ where: `${o.group}${o.stream ? ` (streams that begin with ${o.stream})` : ''}`, text: o.filter, minutes, lines: last.map((l, i) => [l[0], r.texts[i]]), first, more: !!o.next || last.length < lines.length });
   return { text: out.text, told() { for (const l of lines) s.seen.add(l[3]); last.slice(-out.shown).forEach((l, i) => s.ids.set(first + i, l[3])); } };
 }
+// The setup is told again when it changed since.
+async function setSetup(s) { const text = await setupFor(s); s.sections = [...(text ? [{ key: 'setup', title: TITLES.setup, text }] : []), ...(s.sections || []).filter((x) => x.key !== 'setup')]; }
 const setLines = (s, text) => { s.sections = [...(text ? [{ key: 'lines', title: TITLES.lines, text }] : []), ...(s.sections || []).filter((x) => x.key !== 'lines')]; };
 
 async function ask(s, text) {
@@ -125,11 +133,11 @@ async function ask(s, text) {
   if (!text.trim() || s.gathering || s.talk.chat.busy || s.talk.chat.items.some((x) => x.state === 'running')) return null;
   Object.assign(s, { draft: '', view: 'chat', shown: true, peek: null });
   try {
-    await gather(s);
+    await gather(s); if (s.kind === 'page') await setSetup(s);
     const news = s.kind === 'logs' && !s.off.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text);
-    const say = s.sections.filter((x) => !s.off.has(x.key) && (x.key === 'lines' ? news : !s.told.has(x.key)));
+    const say = s.sections.filter((x) => !s.off.has(x.key) && (x.key === 'lines' ? news : x.key === 'setup' ? x.text !== s.setupTold : !s.told.has(x.key)));
     const context = contextText(say, { titles: TITLES, instructions: s.told.has('instructions') ? '' : DB.settings.aiPrompt?.instructions || '' });
-    news?.told?.(); s.told.add('instructions'); for (const x of say) s.told.add(x.key);
+    news?.told?.(); s.told.add('instructions'); for (const x of say) { s.told.add(x.key); if (x.key === 'setup') s.setupTold = x.text; }
     changed(s, true);
     await s.talk.ask(text, context); if (listShown()) loadList();
   } catch (err) { s.draft = text; notify(`Claude wasn't asked. ${err.message}`, 'error', 8000); changed(s, true); }
@@ -166,8 +174,15 @@ const TOOLS = {
     const r = await cloudwatch(s, 'logGroups', { find: text, next: '' }); if (!r.ok) return wrong(r.error);
     return { text: r.groups.length ? `${r.groups.map((g) => g.name).join('\n')}${r.next ? '\n(there are more)' : ''}` : 'No log group has this in its name.', summary: `${r.groups.length}${r.next ? ' or more' : ''} found` };
   },
+  async find_files(s, { text }) {
+    const folder = setupPlace(s).codeFolder; if (!folder) return wrong('There is no code folder to look in. Ask the person for the full path.');
+    const r = await api().fileIndex('find', { folder, query: text.trim(), limit: 40 }); if (!r?.ok) return wrong(r?.error || 'The code folder couldn\'t be read');
+    const c = await call('clean', { texts: [r.paths.join('\n')], secrets: cachedTokenValues() }); if (!c.ok) return wrong(c.error);
+    return { text: c.texts[0] || 'No file fits this.', summary: `${r.of ?? r.paths.length} found` };
+  },
+  change_setup: changeSetup,
 };
-const run = (s, t) => TOOLS[t.name](s, t.input);
+const run = (s, t) => TOOLS[t.name](s, t.input, t);
 // The request the chat is about, with the environment it was sent in.
 function base(s) {
   const loc = s.kind === 'response' && s.reqId && findReq(s.reqId), url = s.res?.requestData?.url; if (!loc || !url) return null;
@@ -264,7 +279,7 @@ async function investigate() {
 const store = (s) => { s.talk.save(); draw(s); return loadList(); };
 const unfold = (id = '') => { const l = DB.settings.layout; if (l.chatFolded.includes(id)) { l.chatFolded = l.chatFolded.filter((x) => x !== id); saveDB(); } };
 // Another project has other logs, so Claude is told those.
-function moveTo(s, placeId) { if (s.talk.chat.placeId === placeId) return; s.talk.chat.placeId = placeId; if (s.kind === 'page') { s.sections = null; s.told.delete('sources'); } }
+function moveTo(s, placeId) { if (s.talk.chat.placeId === placeId) return; s.talk.chat.placeId = placeId; if (s.kind === 'page') { s.sections = null; s.setupTold = null; s.told.delete('sources'); } }
 const spot = (fn) => (d, el) => { const s = spotOf(d.chat); return s ? fn(s, d, el) : null; };
 export const focusBox = (s) => setTimeout(() => cardsOf(s)[0]?.querySelector('textarea')?.focus(), 0);
 function show(s, question) {
@@ -283,7 +298,8 @@ export const chatActions = {
   'chat-send': spot((s) => ask(s, s.draft)),
   'chat-next': spot((s, d) => ask(s, d.text)),
   'chat-stop': spot((s) => s.talk.stop()),
-  'chat-allow': spot((s, d) => s.talk.allow(d.id)),
+  'chat-allow': spot((s, d) => { const t = waiting(s.talk.chat).find((x) => x.id === d.id); if (t?.name === 'change_setup' && !stillAsShown(s, t)) return draw(s); return s.talk.allow(d.id); }),
+  ...setupActions((s) => draw(s)),
   'chat-refuse': spot((s, d) => s.talk.refuse(d.id)),
   'chat-retry': spot((s) => s.talk.retry()),
   'chat-sso': sso,
@@ -297,7 +313,7 @@ export const chatActions = {
   },
   'chat-sent': spot(async (s) => {
     s.view = s.view === 'sent' ? 'chat' : 'sent'; redrawCards(s); if (s.view !== 'sent') return;
-    try { await gather(s); const news = s.kind === 'logs' && !s.told.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text); } catch (err) { s.sections ||= []; notify(err.message, 'error', 8000); }
+    try { await gather(s); if (s.kind === 'page') await setSetup(s); const news = s.kind === 'logs' && !s.told.has('lines') && await logLinesFor(s); if (news) setLines(s, news.text); } catch (err) { s.sections ||= []; notify(err.message, 'error', 8000); }
     redrawCards(s);
   }),
   'chat-always'() { setPage('settings'); document.querySelector('[data-ai-section]')?.scrollIntoView({ block: 'center' }); },
@@ -381,9 +397,10 @@ export function onChatInput(el) {
 export const fit = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`; };
 export function onChatChange(el) {
   if (el.id?.startsWith('whisper-')) return onWhisperChange(el);
+  if (el.dataset?.setupItem) { onSetupTick(el, (s) => draw(s)); return true; }
   if (el.dataset?.chatSection) {
     const s = spotOf(el.dataset.chat), k = el.dataset.chatSection; if (!s) return true;
-    if (el.checked) s.off.delete(k); else { s.off.add(k); s.told.delete(k); s.talk.forget(TITLES[k] || k); if (k === 'lines') { s.seen = new Set(); s.ids.clear(); } }
+    if (el.checked) s.off.delete(k); else { s.off.add(k); s.told.delete(k); if (k === 'setup') s.setupTold = null; s.talk.forget(TITLES[k] || k); if (k === 'lines') { s.seen = new Set(); s.ids.clear(); } }
     draw(s); redrawCards(s); return true;
   }
   if (el.id === 'chat-model') { claudePage.other = !el.value; if (el.value) setField('model', el.value); drawPage(); return true; }

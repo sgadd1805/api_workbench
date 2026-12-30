@@ -1405,6 +1405,9 @@
             "commitAuthors": {
               "type": "boolean"
             },
+            "setup": {
+              "type": "boolean"
+            },
             "page": {
               "type": "boolean"
             },
