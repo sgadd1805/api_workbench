@@ -10,6 +10,10 @@ const DETAIL = { story: 'userstory', defect: 'defect', task: 'task' };
 const SHORT = 'FormattedID,Name,ObjectID,ScheduleState,State,PlanEstimate,Estimate,ToDo,Owner,DisplayName,Blocked,WorkProduct,LastUpdateDate';
 const LONG = `${SHORT},Description,Notes,AcceptanceCriteria,c_AcceptanceCriteria,Iteration,Release,Project,PortfolioItem,Parent,Requirement,BlockedReason,Priority,Severity,Resolution,Actuals,Tags,CreationDate`;
 
+// What the page can't show as a value (the ticket's tasks, defects and discussion have their own sections), and what it shows already.
+const NO_VALUE = new Set(['COLLECTION', 'BINARY_DATA', 'RAW', 'MAP']), SHOWN = new Set(['ObjectID', 'FormattedID', 'Name', 'Description', 'Notes', 'AcceptanceCriteria', 'c_AcceptanceCriteria', 'ScheduleState', 'State', 'PlanEstimate', 'Owner', 'Blocked', 'BlockedReason', 'Iteration', 'Release', 'Project', 'Priority', 'Severity']);
+const FIELD = /^[A-Za-z]\w{0,99}$/;
+
 const oid = (n) => { if (!Number.isSafeInteger(n) || n <= 0) throw new Error('Bad number'); return n; };
 const ticket = (id) => { const s = String(id || '').toUpperCase(); if (!/^[A-Z]{1,5}\d{1,12}$/.test(s)) throw new Error(`${s.slice(0, 40) || 'This'} is not a ticket ID`); return s; };
 // Rally's queries: every condition in brackets, and always two by two.
@@ -21,6 +25,14 @@ const idOfRef = (ref) => Number(/\/(\d+)(?:\?.*)?$/.exec(ref?._ref || '')?.[1]) 
 const nameOf = (x) => x?.DisplayName || x?.Name || x?._refObjectName || '';
 const kindOf = (x) => { const t = String(x?._type || '').toLowerCase(); return Object.keys(TYPES).find((k) => TYPES[k] === t) || 'other'; };
 const link = (x) => x && { id: x.FormattedID || '', name: nameOf(x) };
+// A field of any kind as one value: text, a number, true or false, null when it's empty.
+function plainValue(v) {
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v._tagsNameArray)) return v._tagsNameArray.map(nameOf).filter(Boolean).join(', ') || null;
+  if ('LinkID' in v) return v.DisplayString || v.LinkID || null; // a web link field
+  if ('Count' in v) return v.Count ? String(v.Count) : null;
+  return [v.FormattedID, nameOf(v)].filter(Boolean).join(' ') || null;
+}
 function itemOf(x) {
   const kind = kindOf(x);
   return { oid: x.ObjectID, id: x.FormattedID, kind, type: x._type || '', name: x.Name || '', state: x.ScheduleState || (typeof x.State === 'string' ? x.State : nameOf(x.State)) || '', defectState: kind === 'defect' ? x.State || '' : '', owner: nameOf(x.Owner), ownerId: idOfRef(x.Owner), points: x.PlanEstimate ?? null,
@@ -105,8 +117,24 @@ function createRally({ store }) {
       const wanted = new Set([...by.values()].flat());
       return { items: found.flatMap((r) => r.list).filter((x) => wanted.has(x.FormattedID)).map(itemOf) };
     },
-    async item({ c, workspace, id }) {
-      const want = ticket(id), where = { ...scope({ workspace }), fetch: LONG, query: is('FormattedID', want) };
+    // The other fields stories and defects have in this workspace, the custom ones too → [{ id, name, kind: Rally's AttributeType, custom, on: ['story', 'defect'] }]
+    async fields({ c, workspace }) {
+      const by = new Map(), where = scope({ workspace });
+      await Promise.all([['story', 'HierarchicalRequirement'], ['defect', 'Defect']].map(async ([kind, path]) => {
+        const def = (await find(c, 'typedefinition', { ...where, fetch: 'ObjectID,TypePath,Attributes', query: is('TypePath', path) }, { most: 20 })).list.find((x) => x.TypePath === path);
+        const at = /\/typedefinition\/(-?\d+)\/attributes$/i.exec(def?.Attributes?._ref || '')?.[1]; if (!at) throw new Error('Rally does not say which fields there are'); // Rally's own types have numbers below zero
+        for (const a of (await find(c, `typedefinition/${at}/Attributes`, { fetch: 'ElementName,Name,AttributeType,Custom,Hidden' })).list) {
+          const id = String(a.ElementName || ''), many = a.AttributeType === 'COLLECTION' && (a.Custom || id === 'Tags');
+          if (a.Hidden || SHOWN.has(id) || !FIELD.test(id) || (NO_VALUE.has(a.AttributeType) && !many)) continue;
+          if (by.has(id)) by.get(id).on.push(kind); else by.set(id, { id, name: a.Name || id, kind: a.AttributeType || '', custom: !!a.Custom, on: [kind] });
+        }
+      }));
+      return { fields: [...by.values()].map((f) => ({ ...f, on: ['story', 'defect'].filter((k) => f.on.includes(k)) })).sort((a, b) => b.custom - a.custom || a.name.localeCompare(b.name)) };
+    },
+    // extra: more fields to read, by Rally's names for them → item.extra, without those this kind of ticket doesn't have
+    async item({ c, workspace, id, extra }) {
+      const more = (Array.isArray(extra) ? extra : []).filter((f) => FIELD.test(f)).slice(0, 40);
+      const want = ticket(id), where = { ...scope({ workspace }), fetch: [...new Set([...LONG.split(','), ...more])].join(','), query: is('FormattedID', want) };
       // Rally may look at the number alone, so what comes back is checked. Teams can change the letters: then any kind is searched.
       const look = async (type) => (await find(c, type, where, { most: 20 })).list.find((x) => x.FormattedID === want);
       const usual = TYPES[PREFIX[/^[A-Z]+/.exec(want)[0]]], x = (usual && await look(usual)) || await look('artifact');
@@ -118,7 +146,7 @@ function createRally({ store }) {
         find(c, 'conversationpost', { ...scope({ workspace }), fetch: 'Text,User,DisplayName,CreationDate', query: is('Artifact.ObjectID', item.oid), order: 'CreationDate' }).then((r) => r, (err) => ({ list: [], error: err.message }))]);
       return { item: { ...item, url: `${c.url}/#/detail/${DETAIL[item.kind] || item.type.toLowerCase()}/${item.oid}`, text: x.Description || '', criteria: x.AcceptanceCriteria || x.c_AcceptanceCriteria || '', notes: x.Notes || '',
         iteration: x.Iteration ? { name: nameOf(x.Iteration), start: x.Iteration.StartDate || '', end: x.Iteration.EndDate || '' } : null, release: nameOf(x.Release), team: nameOf(x.Project), partOf: link(x.PortfolioItem || x.Parent || x.Requirement || x.WorkProduct), blockedWhy: x.BlockedReason || '',
-        priority: x.Priority || '', severity: x.Severity || '', resolution: x.Resolution || '', created: x.CreationDate || '',
+        priority: x.Priority || '', severity: x.Severity || '', resolution: x.Resolution || '', created: x.CreationDate || '', extra: Object.fromEntries(more.filter((f) => x[f] !== undefined).map((f) => [f, plainValue(x[f])])),
         tasks: tasks.list.map(itemOf), defects: defects.list.map(itemOf), talk: talk.list.map((p) => ({ who: nameOf(p.User) || 'Someone', at: p.CreationDate, text: p.Text || '' })), talkError: talk.error || '' } };
     },
   };
