@@ -23,7 +23,9 @@ const { plainText } = await import('../renderer/app/richtext.js');
 const { checkOf, sidesFor, ticketText, readPoints } = await import('../renderer/app/storycheck.js');
 const { readCode } = await import('../renderer/app/actions/rally.js');
 const { storyCheckActions, onStoryCheckChange } = await import('../renderer/app/actions/storycheck.js');
-const { storyCheckHtml } = await import('../renderer/app/views/storycheck.js');
+const { onStoryPathChange } = await import('../renderer/app/actions/storypath.js');
+const { pathOf } = await import('../renderer/app/storypath.js');
+const { storyPathHtml } = await import('../renderer/app/views/storypath.js');
 const { fileDoc } = await import('../renderer/app/files.js');
 const { fileTabs } = await import('../renderer/app/groups.js');
 
@@ -40,7 +42,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const ITEM = { id: 'US1042', kind: 'story', name: 'Refund an order', text: '<p>As an <b>agent</b> I refund orders</p>', criteria: '<ul><li>Only paid orders</li><li>Only an ADMIN</li></ul>', notes: '' };
 const point = (title, state, x = {}) => ({ title, state, text: `${title}.`, places: [], todo: '', ...x });
 const POINTS = [point('Only paid orders', 'done', { places: [{ file: 'Refund.java', line: 3 }, { file: 'Refund.java', line: 900 }, { file: '/etc/passwd', line: 1 }] }), point('Not twice', 'risk'), point('Only an ADMIN', 'missing', { todo: 'Let only an ADMIN refund' }), point('An email', 'unclear', { todo: 'Ask whether US1043 covers the email' })];
-const say = (points) => () => ({ ok: true, answer: { points } }), act = (n, d = {}) => storyCheckActions[n](d), jobs = () => calls.filter(([op]) => op === 'job').map(([, a]) => a), html = () => storyCheckHtml(rally.open);
+const say = (points) => () => ({ ok: true, answer: { points } }), act = (n, d = {}) => storyCheckActions[n](d), jobs = () => calls.filter(([op]) => op === 'job').map(([, a]) => a), html = (step = 'check') => { pathOf(dir, 'US1042').step = step; return storyPathHtml(rally.open); }, use = (key) => { p.storyPath.branches.US1042 = key; html(); };
 let p;
 beforeEach(async () => {
   Object.assign(DB, normalizeDB({ projects: [] })); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); DB.todos = []; p = addProject('Orders'); p.codeFolder = dir; S.projectId = p.id; S.page = 'rally'; calls.length = 0; answers = [];
@@ -56,25 +58,25 @@ test('Rally\'s text as plain text; what counts as a branch for it', () => {
   assert.equal(sidesFor({ local: [{ name: 'main', hash: '1', current: true }], remote: [] }, 'US7').likely, null); assert.deepEqual(readPoints({}, []), []);
 });
 test('checks the branch that names the ticket, shows where, and puts the open points on the to-do list', async () => {
-  assert.match(html(), /what feature\/US1042-refunds changes/); assert.match(html(), /other/); answers = [say(POINTS)]; await act('story-check');
+  assert.match(html(), /what feature\/US1042-refunds changes/); answers = [say(POINTS)]; await act('story-check');
   const [{ job, text }] = jobs(), h = html(); assert.equal(job, 'story'); assert.match(text, /- Only an ADMIN/); assert.match(text, /3\+ {5}if \(paid\(id\)\)/); assert.match(text, /RefundTest/); assert.doesNotMatch(text, /hunter2|b\.txt/);
   assert.match(h, /2 of 4 acceptance criteria are done/); assert.match(h, /feature\/US1042-refunds, 2 files/); assert.match(h, /Refund\.java:3</); assert.doesNotMatch(h, /900|passwd|has changed since/);
   await act('story-open', { i: '0', n: '0' }); assert.ok(fileTabs().includes(path.join(dir, 'Refund.java'))); assert.equal(fileDoc(path.join(dir, 'Refund.java')).goto.line, 3);
   act('story-todos'); act('story-todos'); assert.deepEqual(DB.todos.map((t) => [t.text, t.tickets]), [['Let only an ADMIN refund', ['US1042']], ['Ask whether US1043 covers the email', ['US1043', 'US1042']]]); assert.match(html(), /On your to-do list/);
   answers = [() => ({ ok: true, answer: { title: 'US1042 Refund paid orders', text: 'Agents can refund.\n\n## Changes\n- a <b>' } })]; await act('story-merge');
-  assert.equal(jobs()[1].job, 'merge'); assert.match(jobs()[1].text, /<found>\n- Only paid orders \(done\)/); assert.match(html(), /US1042 Refund paid orders/); assert.match(html(), /- a &lt;b&gt;/);
+  assert.equal(jobs()[1].job, 'merge'); assert.match(jobs()[1].text, /<found>\n- Only paid orders \(done\)/); assert.match(html('merge'), /US1042 Refund paid orders/); assert.match(html('merge'), /- a &lt;b&gt;/);
 });
 test('says when the branch or the ticket changed; files can be left out', async () => {
   await act('story-sent'); assert.match(html(), /What Claude is sent/); assert.match(html(), /ai-hidden/); assert.equal(jobs().length, 0); onStoryCheckChange({ dataset: { storyFile: 'RefundTest.java' }, checked: false });
   answers = [say(POINTS)]; await act('story-check'); assert.doesNotMatch(jobs()[0].text, /class RefundTest/); assert.match(html(), /, 1 file\./);
   rally.open.item = { ...ITEM, criteria: '<p>New</p>' }; assert.match(html(), /ticket has changed since/); rally.open.item = { ...ITEM };
   put('c.txt', 'c\n'); commit('c'); await readCode(rally.open); assert.match(html(), /branch has changed since/); run('reset', '-q', '--hard', 'HEAD~1');
-  onStoryCheckChange({ id: 'story-branch', value: 'local\nother', dataset: {} }); answers = [say([])]; await act('story-check'); assert.match(jobs()[1].text, /b\.txt/); assert.match(html(), /found no acceptance criteria/);
+  use('local\nother'); answers = [say([])]; await act('story-check'); assert.match(jobs()[1].text, /b\.txt/); assert.match(html(), /found no acceptance criteria/);
 });
 test('stopping, a failure, a branch without commits, no project, no chat', async () => {
   let go; answers = [() => new Promise((ok) => { go = ok; })]; const wait = act('story-check'); for (let i = 0; i < 300 && !go; i++) await new Promise((ok) => setTimeout(ok, 5)); assert.match(html(), /is comparing/); act('story-stop'); go(say(POINTS)()); await wait; assert.match(html(), /Is this ticket done/);
   answers = [() => ({ ok: false, kind: 'unreachable', error: 'No answer', unsent: true })]; await act('story-check'); assert.match(html(), /VPN is connected, then try again\. Nothing was sent/);
-  run('branch', 'empty', 'main'); await readCode(rally.open); onStoryCheckChange({ id: 'story-branch', value: 'local\nempty', dataset: {} }); await act('story-check'); assert.match(html(), /empty has no changes to read/); assert.equal(jobs().length, 2); run('branch', '-D', 'empty');
-  S.projectId = null; assert.match(html(), /wasn't checked/); const q = addProject('Other'); q.codeFolder = '/nowhere'; assert.match(html(), /Choose a project/); onStoryCheckChange({ id: 'story-project', value: dir, dataset: {} }); await readCode(rally.open); assert.match(html(), /story-branch/);
-  DB.settings.chat.on = false; assert.equal(html(), ''); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); rally.open.item = { ...ITEM, text: '', criteria: '' }; assert.equal(html(), '');
+  run('branch', 'empty', 'main'); await readCode(rally.open); use('local\nempty'); await act('story-check'); assert.match(html(), /empty has no changes to read/); assert.equal(jobs().length, 2); run('branch', '-D', 'empty');
+  S.projectId = null; assert.match(html(), /wasn't checked/); const q = addProject('Other'); q.codeFolder = '/nowhere'; assert.match(html(), /Choose a project/); onStoryPathChange({ id: 'story-project', value: dir, dataset: {} }); await readCode(rally.open); assert.match(html(), /class="sp-steps"/);
+  DB.settings.chat.on = false; assert.match(html(), /Set up Claude chat/); Object.assign(DB.settings.chat, { on: true, address: 'https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com' }); rally.open.item = { ...ITEM, text: '', criteria: '' }; assert.match(html(), /nothing to check/);
 });

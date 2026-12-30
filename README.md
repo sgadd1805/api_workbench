@@ -318,10 +318,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Suggest tests:** on a response, Claude suggests checks worth running after each send, with a reason for each. The app tries them on the response
   you have, in the sandbox that scripts run in, and says which ones fail. Tick the ones to keep; **Add** puts them in the request's
   script after the response. Claude gets the request, the response, the operation from the spec and the checks there are, with credentials removed.
-- **Is this ticket done?** On a story or defect on the **Rally** page, *Check my branch* has Claude compare the acceptance criteria with what your branch
-  changes: what is done, what can still go wrong, what is missing, each with the lines to look at. It takes the branch that names the ticket, or the one
-  you choose; only commits count. The open points can go on your to-do list, and Claude can write a merge request description for you to copy. Without a
-  project open, choose the one that has the code. Rally is only read.
+- **Is this ticket done?** In the third step on a ticket of the **Rally** page, *Check my branch* has Claude compare the acceptance criteria with what your
+  branch changes: what is done, what can still go wrong, what is missing, each with the lines to look at. Only commits count. The open points can go on
+  your to-do list, and Claude can write the title and description of the merge request, for you to change. Without a project open, choose the one that
+  has the code. Rally is only read.
 - **Speak instead of typing:** the microphone button beside the message listens until you press **Done** (ten minutes at most), and the
   [Whisper you have installed](#speech-to-text) writes down what you said, in the language you spoke. The text goes into the message box, for you to
   look at and send. Choose the Whisper under *Chat settings*; it is the same one the Audio page uses.
@@ -842,7 +842,15 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **The list** has what is assigned to you, or the whole team's work, in one iteration or everything not accepted yet. Type an ID and press
     Enter to open any ticket.
   - **A ticket** shows its description, acceptance criteria, tasks with hours, defects and discussion, and **Your code**: branches and commits in the project's
-    repository that name it. *New branch for this…* makes a branch on this computer, such as `feature/US1042-refund-reasons`.
+    repository that name it.
+  - **From here to the merge request:** four steps across a ticket's page, which you can take in any order.
+    1. **Branch:** makes one, such as `feature/US1042-refund-reasons`, from the main branch as it is on the server, and switches to it. Or use one you have.
+    2. **Tests:** runs a command or one of the project's pipelines and lists the tests that failed. The result is for the commit it ran on, and
+       the step says so when the branch has changed since. *Ask Claude why* opens a topic with the output, without passwords and tokens.
+    3. **Acceptance criteria:** Claude holds them against the branch ([Is this ticket done?](#claude-chat)).
+    4. **Merge request:** a title and description, written by Claude or started from your commits, and what is still open before you ask for a review.
+       *Push and open in GitLab* pushes the branch and opens GitLab's own page in your browser with all of it filled in; you press *Create* there. A
+       description that is too long for a link is copied, to paste. Then the step shows the merge request's pipeline and whether it can be merged.
   - **Customize** (on a ticket) chooses what its page shows: tick or untick the fields at the top and the sections, move them with the arrows or by
     dragging, and put a section in the other column. *Add a field from Rally* lists your workspace's other fields, its custom ones too, as Rally names
     them. A field with formatted text becomes a section. The page follows at once. The choices hold for every story, defect and task, stay
@@ -1161,6 +1169,7 @@ renderer/
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
+    storypath.js, storycheck.js   From a Rally ticket to its merge request: the four steps, and holding its acceptance criteria against a branch
     rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
