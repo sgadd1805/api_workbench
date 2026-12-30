@@ -602,7 +602,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .ds-body { flex: 1; min-width: 0; padding: 0 12px 10px; }
 .ds-panel > footer { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 12px; } .ds-panel > footer button { white-space: nowrap; }
 .ds-table { width: 100%; border-collapse: collapse; } .ds-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-muted); padding: 3px 10px 5px 0; } .ds-table td { padding: 6px 10px 6px 0; border-top: 1px solid var(--border); }
-.ds-next { white-space: nowrap; } .ds-table .ds-tight { width: 1px; white-space: nowrap; } .ds-table tr.off td { color: var(--text-muted); } .ds-ran { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-next { white-space: nowrap; } .ds-watch { overflow-wrap: anywhere; } .ds-table + .section-title { margin-top: 12px; } .ds-table .ds-tight { width: 1px; white-space: nowrap; } .ds-table tr.off td { color: var(--text-muted); } .ds-ran { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-scroll { max-height: 260px; overflow: auto; } .ds-scroll td { white-space: nowrap; } .ds-scroll th { position: sticky; top: 0; background: var(--panel-bg); }
 .ds-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .ds-name:hover { color: var(--accent); }
 .ds-switch { position: relative; width: 28px; height: 16px; border: 0; border-radius: 8px; background: var(--text-muted); cursor: pointer; vertical-align: middle; } .ds-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; transition: left .1s; }
@@ -954,7 +954,7 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .cp-hint { margin: 2px 10px 6px; } .cp-start { padding-top: 24px; } .cp-start p { margin: 6px 0; }
 .sc-card { margin: 0 0 14px; } .sc-card .ai-log { max-height: none; overflow: visible; } .sc-card .ai-row { flex-wrap: wrap; } .sc-points { margin: 0; padding: 0; list-style: none; } .sc-point { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); } .sc-point > div { min-width: 0; } .sc-sign { flex: none; width: 16px; text-align: center; font-weight: 700; } .sc-done .sc-sign { color: var(--success); } .sc-risk .sc-sign, .sc-unclear .sc-sign { color: var(--warning); } .sc-missing .sc-sign { color: var(--term-err); } .sc-places { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; } .sc-merge pre { margin-top: 8px; max-height: 360px; }
 .ask-db { margin-bottom: 14px; } .ask-db .ask-card { margin: 10px 0; } .ask-db .ai-log { overflow: visible; } .ask-db .db-sql { margin: 0; } .ask-db .ai-card pre { max-height: 360px; font-family: ui-monospace, Menlo, Consolas, monospace; }
-.db-sql { width: 100%; resize: vertical; margin-bottom: 6px; }
+.db-sql { flex: none; width: 100%; resize: vertical; margin-bottom: 6px; }
 .db-main .spec-row select.db-short { flex: none; width: auto; }
 .db-column { width: 180px; }
 .db-identity { margin: 8px 0 4px; }
@@ -962,6 +962,10 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-table table { border-collapse: collapse; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .db-table th { position: sticky; top: 0; background: var(--panel-bg); text-align: left; }
 .db-table th, .db-table td { padding: 3px 10px; border-bottom: 1px solid var(--border); white-space: pre; }
+.qp { flex: none; margin-top: 8px; } .qp p { margin: 4px 0; } .db-main .spec-row > button { white-space: nowrap; flex: none; } .qp-findings { margin: 8px 0; padding: 0; list-style: none; } .db-rule.qp-finding { padding-bottom: 8px; } .qp-title { display: flex; gap: 10px; align-items: baseline; }
+.qp-sql { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; } .qp-sql pre { flex: 1; min-width: 0; margin: 0; padding: 6px 10px; border-radius: var(--r); background: var(--input-bg); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; } .qp-sql button { flex: none; }
+.qp-steps { max-height: 55vh; } .qp-steps table { width: 100%; font: inherit; } .qp-steps :is(th, td) { vertical-align: top; } .qp-steps td:first-child { white-space: normal; } .qp-steps .qp-number { text-align: right; font-variant-numeric: tabular-nums; } .qp-steps .hint { font-size: 12px; }
+.qp-detail { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; } .qp-bar { display: inline-block; height: 8px; margin-right: 8px; border-radius: 4px; background: var(--accent); vertical-align: middle; } .qp-slow .qp-bar { background: var(--error); }
 .db-rule { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 8px 0; margin-bottom: 8px; }
 .lb-head h3 { font-size: 14px; }
 .lb-filter { margin: 12px 0 8px; gap: 6px; }

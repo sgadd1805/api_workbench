@@ -105,7 +105,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page(S.meetings.now ? 'Stop recording the meeting' : 'Record a meeting', () => { act('open-audio')(); act(S.meetings.now ? 'meet-stop' : 'meet-start')(); }, 'audio microphone system computer sound teams zoom call');
   page('Audio: speech to text with your own Whisper', () => { S.transcripts.setup = true; act('open-audio')(); }, 'transcribe transcript local model meeting');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
-  page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
+  page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only slow explain plan index rows compare before after diff');
   page('Liquibase: which changes have run', act('open-changelogs'), 'database changelog changeset migration pending not run databasechangelog');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
@@ -137,6 +137,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), 'task steps scripts tests query logs', 'Pipelines');
   page('Dashboard', act('open-dashboard'), 'schedule tasks pipelines panels data chart numbers query');
+  page('New alert', act('watch-new'), 'dashboard watch notify notification fail failed aws batch job gitlab pipeline');
   page('New schedule', act('schedule-new'), 'dashboard cron every day run task pipeline at a time');
   page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');

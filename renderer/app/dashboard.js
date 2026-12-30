@@ -2,7 +2,7 @@
 // Imports nothing: store.js uses it.
 //
 // Project.dashboard: [Panel], in the order they are shown. Panel: { id, source, w: how many of the page's 12 columns it takes, name, and by source:
-//   schedule, pipelines: the two built-in ones (their id is their source)
+//   schedule, pipelines, alerts: the built-in ones (their id is their source)
 //   query:    queryId, as: 'number' | 'table' | 'bar' | 'line', x, y (columns; '' = the first, and the last one), refreshSec (0 = only when asked)
 //             limitOp: '' | 'above' | 'below', limit: values past it are marked red
 //   logs:     sourceId ('' = all of the project's tasks and log sources): flagged lines (logwatch.js) since the app opened
@@ -12,9 +12,9 @@ export const SOURCES = [['query', 'Database query'], ['logs', 'Log errors'], ['r
 export const SHAPES = [['number', 'Number'], ['table', 'Table'], ['bar', 'Bar chart'], ['line', 'Line chart']];
 export const WIDTHS = [[3, 'Small'], [4, 'A third'], [6, 'Half'], [8, 'Two thirds'], [12, 'Full width']];
 export const REFRESH = [['30', 'Every 30 seconds while this page is shown'], ['60', 'Every minute while this page is shown'], ['300', 'Every 5 minutes while this page is shown'], ['3600', 'Every hour while this page is shown'], ['0', 'Only when I press Refresh']];
-export const BUILT_IN = { schedule: 'Schedule', pipelines: 'Pipelines' };
+export const BUILT_IN = { schedule: 'Schedule', pipelines: 'Pipelines', alerts: 'Alerts' };
 export const PANEL_DEFAULTS = { source: 'query', name: '', w: 6, queryId: '', as: 'number', x: '', y: '', refreshSec: 300, limitOp: '', limit: '', sourceId: '', folder: '', taskId: '' };
-export const firstPanels = () => [{ id: 'schedule', source: 'schedule', w: 8 }, { id: 'pipelines', source: 'pipelines', w: 4 }];
+export const firstPanels = () => [{ id: 'schedule', source: 'schedule', w: 8 }, { id: 'pipelines', source: 'pipelines', w: 4 }, { id: 'alerts', source: 'alerts', w: 8 }];
 
 const number = (v) => (v === null || v === undefined || String(v).trim() === '' ? NaN : Number(v));
 export function pastLimit(panel, v) {
