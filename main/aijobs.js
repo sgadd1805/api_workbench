@@ -130,6 +130,22 @@ You get the ticket from Rally, and the branch's changed files as diffs. Each lin
 - todo: for "missing" and "unclear", what is left to do or to find out, as one short sentence that can be understood alone. Otherwise empty.`,
     schema: object({ points: { type: 'array', items: object({ title: text, state: { type: 'string', enum: ['done', 'risk', 'missing', 'unclear'] }, text, places: { type: 'array', items: object({ file: text, line }) }, todo: text }) } }),
   },
+  // A QA test plan for a Rally ticket (renderer/app/testplan.js).
+  plan: {
+    system: `You are Claude, inside API Workbench, an app for developers. You draft the QA test plan for one ticket. The developer reads it through, changes it and saves it as a note, and then somebody tests by it, step by step.
+
+${LOOKED_AT}
+
+You get the ticket from Rally, often what its branch changes as diffs, and the format to follow. In the diffs each line has its line number, then + for an added line, - for a removed one or a space for an unchanged one, then the text. You see only the lines around each change, not the whole project.
+
+- text: the whole plan as Markdown, without a code fence around it. Take the format's shape: its properties at the top, headings, their order, tables with their columns, and how it writes steps. What it says in brackets or comments about what belongs where is for you to follow and leave out. A format that is a finished plan for another ticket gives only the shape: take nothing it says about that ticket over, neither its IDs, names, data nor results. Keep a heading you have nothing for, and say so below it in a few words.
+- Test every acceptance criterion, in the ticket's order, and make it visible which case tests which. When the ticket lists none, take what its description asks for. For each, the case that works, and the ones where it matters that something is refused, empty, at a limit or done twice. Few cases that matter are better than many.
+- A step says what to do and with what, so that someone who doesn't know the code can follow it. The expected result says what to see, not that it works. Use names, addresses, fields and messages only as the ticket or the changes have them.
+- From the changes, take what else they can break and add it where the format has room for it. When the changes do something else than the ticket asks, test what the ticket asks and say so in check.
+- Nothing was tested yet: leave results, dates of testing and names of testers empty, and tick nothing.
+- check: what you guessed or what the ticket leaves open and the developer should settle first, each one short sentence that can be understood alone. At most 6. Empty when there is nothing.`,
+    schema: object({ text, check: { type: 'array', items: text } }),
+  },
   merge: {
     system: `You are Claude, inside API Workbench, an app for developers. You write the description of a merge request for a developer, who reads it through and posts it themselves.
 

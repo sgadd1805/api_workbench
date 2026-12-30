@@ -28,6 +28,7 @@ import { composeActions } from './compose.js';
 import { suggestActions } from './suggest.js';
 import { storyCheckActions } from './storycheck.js';
 import { storyPathActions } from './storypath.js';
+import { testPlanActions } from './testplan.js';
 import { buildFixActions } from './buildfix.js';
 import { fileActions } from './files.js';
 import { markdownActions } from './markdown.js';
@@ -90,7 +91,7 @@ import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...testPlanActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...mdHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...jobCauseActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
@@ -154,6 +155,7 @@ export { onComposeInput, onComposeKey } from './compose.js';
 export { onSuggestChange } from './suggest.js';
 export { onStoryCheckChange } from './storycheck.js';
 export { onStoryPathInput, onStoryPathChange } from './storypath.js';
+export { onTestPlanInput, onTestPlanChange } from './testplan.js';
 export { onBuildFixChange } from './buildfix.js';
 export { initMdHistory, onMdHistoryInput } from './mdhistory.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
