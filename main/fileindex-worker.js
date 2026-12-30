@@ -2,16 +2,19 @@
 // The file index (main/fileindex.js starts this as a worker thread, so a large project never holds the app up): for each
 // folder in use, its files as git sees them (not the ignored ones), and a small filter per file that says which files
 // can hold a text (main/filesearch.js). Watches the folder, and keeps the filters on disk for the next start.
+// An Obsidian vault (vault: true) is listed as Obsidian does: every file, whatever Git ignores, but nothing in a hidden folder.
 const { parentPort, workerData } = require('worker_threads');
 const { execFile } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { filterOf, mayHold, compile, search, globs, rank, piecesOf } = require('./filesearch');
+const { tagsIn, hasTag } = require('./notetags');
 
 const MAX_FILES = 300000, MAX_TEXT = 3 * 1024 * 1024, AT_ONCE = 24, MAX_ROOTS = 6, MAX_WATCHES = 6000;
 const SKIP = new Set(['.git', 'node_modules', 'target', 'build', 'dist', 'out', '.gradle', '.idea', '.venv', 'venv', '__pycache__']);
-const roots = new Map(); // folder → Root, the most recently used last
+const hidden = (p) => p.split('/').some((x) => x[0] === '.' || x === 'node_modules'); // in a vault
+const roots = new Map(); // folder (and whether as a vault) → Root, the most recently used last
 
 const git = (cwd, args) => new Promise((resolve, reject) => {
   execFile('git', args, { cwd, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }, (err, out) => (err ? reject(err) : resolve(out.split('\0').filter(Boolean))));
@@ -23,8 +26,8 @@ async function inTurns(list, work, atOnce = AT_ONCE) {
 }
 
 // → { files: [path from the folder, with "/"], ignored: folders git ignores, ending in "/" (null outside a repository) }
-async function listFiles(root) {
-  try {
+async function listFiles(root, vault) {
+  if (!vault) try {
     const [files, gone, ignored] = await Promise.all([
       git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']), git(root, ['ls-files', '-z', '--deleted']),
       git(root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']),
@@ -39,7 +42,8 @@ async function listFiles(root) {
     await inTurns(dirs, async (dir) => {
       for (const d of await fs.promises.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => [])) {
         const rel = dir ? `${dir}/${d.name}` : d.name;
-        if (d.isDirectory()) { if (!SKIP.has(d.name)) next.push(rel); } else if (d.isFile()) files.push(rel);
+        if (vault ? hidden(d.name) : d.isDirectory() && SKIP.has(d.name)) continue;
+        if (d.isDirectory()) next.push(rel); else if (d.isFile()) files.push(rel);
       }
     });
     dirs = next;
@@ -48,17 +52,17 @@ async function listFiles(root) {
 }
 
 class Root {
-  constructor(folder) {
-    this.folder = folder;
+  constructor(folder, vault) {
+    this.folder = folder; this.vault = vault;
     this.files = new Map(); // path → { lower, size, mtime, filter: Uint8Array | null (not read yet), skip: binary or too large }
     this.ignored = null; this.watchers = new Map(); this.touched = new Set(); this.dirty = false; this.closed = false;
-    this.cache = path.join(workerData.dir, crypto.createHash('sha256').update(folder).digest('hex').slice(0, 24) + '.idx');
+    this.cache = path.join(workerData.dir, crypto.createHash('sha256').update(vault ? `${folder}\0vault` : folder).digest('hex').slice(0, 24) + '.idx');
     this.listed = this.list().then(() => { this.reading = this.read([...this.files.keys()], true); });
   }
 
   // Reads the list again → the files that are new or gone
   async list() {
-    const began = Date.now(), { files, ignored } = await listFiles(this.folder);
+    const began = Date.now(), { files, ignored } = await listFiles(this.folder, this.vault);
     this.ignored = ignored;
     const now = new Set(files), added = [], removed = [];
     for (const f of this.files.keys()) if (!now.has(f)) { this.files.delete(f); removed.push(f); }
@@ -141,7 +145,7 @@ class Root {
     this.touched.add(p);
     if (!this.timer) this.timer = setTimeout(() => this.update(), 250);
   }
-  isIgnored(p) { return this.ignored ? this.ignored.some((d) => p.startsWith(d) || p + '/' === d) : p.split('/').some((x) => SKIP.has(x)); }
+  isIgnored(p) { return this.vault ? hidden(p) : this.ignored ? this.ignored.some((d) => p.startsWith(d) || p + '/' === d) : p.split('/').some((x) => SKIP.has(x)); }
   async update() {
     // Something new or gone means asking git for the list again, though not over and over in a slow repository.
     const rest = this.listedAt + Math.min(10000, this.listTook * 4) - Date.now();
@@ -170,31 +174,43 @@ function textOf(buf) {
   return buf.subarray(0, 8000).includes(0) ? null : buf.toString('utf8');
 }
 
-async function rootOf(folder) {
-  const key = path.resolve(folder);
+async function rootOf(folder, vault = false) {
+  const at = path.resolve(folder), key = vault ? `${at}\0vault` : at;
   let r = roots.get(key);
-  if (!r) { if (!(await fs.promises.stat(key)).isDirectory()) throw new Error(`${folder} is not a folder`); r = roots.get(key) || new Root(key); }
+  if (!r) { if (!(await fs.promises.stat(at)).isDirectory()) throw new Error(`${folder} is not a folder`); r = roots.get(key) || new Root(at, vault); }
   roots.delete(key); roots.set(key, r);
   for (const [k, old] of roots) { if (roots.size <= MAX_ROOTS) break; old.close(); roots.delete(k); }
   await r.listed;
   return r;
 }
 
+// Each note's tags, read once for as long as the note stays the same.
+async function tagsOf(r, each) {
+  await inTurns([...r.files].filter(([p, f]) => MARKDOWN.test(p) && !f.skip), async ([p, f]) => {
+    const file = path.join(r.folder, p), st = await fs.promises.stat(file).catch(() => null); if (!st) return;
+    if (!f.tags || f.tags.size !== st.size || f.tags.mtime !== st.mtimeMs) {
+      const buf = st.size <= MAX_TEXT ? await fs.promises.readFile(file).catch(() => null) : null;
+      f.tags = { size: st.size, mtime: st.mtimeMs, list: tagsIn((buf && textOf(buf)) || '') };
+    }
+    if (f.tags.list.length) each(p, f.tags.list);
+  });
+}
+
 const MARKDOWN = /\.(md|markdown)$/i, LINKED = /\.(md|markdown|png|jpe?g|gif|webp|bmp|ico)$/i;
 let searching = 0;
 const OPS = {
-  async open({ folder }) { return (await rootOf(folder)).state(); },
+  async open({ folder, vault }) { return (await rootOf(folder, vault)).state(); },
   // Files whose path fits what was typed, best first → [path]
-  async find({ folder, query, limit = 60 }) {
-    const r = await rootOf(folder), q = query.toLowerCase().replace(/\\/g, '/').replace(/\s+/g, '');
+  async find({ folder, vault, query, limit = 60 }) {
+    const r = await rootOf(folder, vault), q = query.toLowerCase().replace(/\\/g, '/').replace(/\s+/g, '');
     if (!q) return { paths: [] };
     const out = [];
     for (const [p, f] of r.files) { const score = rank(p, f.lower, q); if (score >= 0) out.push([score, p]); }
     return { paths: out.sort((a, b) => b[0] - a[0] || (a[1] < b[1] ? -1 : 1)).slice(0, limit).map((x) => x[1]), of: out.length };
   },
   // Text in files. A newer search ends this one. → { found: [{ path, matches }], matches, more, looked (files read), ms }
-  async search({ folder, include, exclude, max = 2000, ...what }) {
-    const mine = ++searching, began = Date.now(), r = await rootOf(folder), { re, pieces } = compile(what);
+  async search({ folder, vault, include, exclude, max = 2000, ...what }) {
+    const mine = ++searching, began = Date.now(), r = await rootOf(folder, vault), { re, pieces } = compile(what);
     const yes = globs(include), no = globs(exclude), found = [];
     const paths = [...r.files].filter(([p, f]) => !f.skip && (!f.filter || mayHold(f.filter, pieces)) && (!yes || yes(p)) && !(no && no(p))).map(([p]) => p).sort();
     let matches = 0, looked = 0;
@@ -209,11 +225,23 @@ const OPS = {
     if (mine !== searching) return { canceled: true };
     return { found: found.sort((a, b) => (a.path < b.path ? -1 : 1)), matches, more: matches >= max, looked, ms: Date.now() - began, building: r.building || null };
   },
-  // The Markdown files and images, for what links and [[names]] mean → [path]
-  async names({ folder }) { const r = await rootOf(folder); return { paths: [...r.files.keys()].filter((p) => LINKED.test(p)) }; },
+  // The Markdown files and images (in a vault every file: a note can link to a PDF), for what links and [[names]] mean → [path]
+  async names({ folder, vault }) { const r = await rootOf(folder, vault); return { paths: [...r.files.keys()].filter((p) => vault || LINKED.test(p)) }; },
+  // How many notes have each tag, the most used first → { tags: [[tag, count]] }
+  async tags({ folder, vault }) {
+    const r = await rootOf(folder, vault), count = new Map();
+    await tagsOf(r, (_p, tags) => { for (const t of tags) { const k = t.toLowerCase(), n = count.get(k) || [t, 0]; n[1]++; count.set(k, n); } });
+    return { tags: [...count.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) };
+  },
+  // The notes with a tag, or one nested in it → [path]
+  async tagged({ folder, vault, tag }) {
+    const r = await rootOf(folder, vault), paths = [];
+    await tagsOf(r, (p, tags) => { if (hasTag(tags, tag)) paths.push(p); });
+    return { paths: paths.sort() };
+  },
   // Lines of Markdown files that hold a link and one of `texts`, outside code blocks → { found: [{ path, lines: [{ line, text }] }] }
-  async linking({ folder, texts }) {
-    const r = await rootOf(folder), low = texts.map((x) => x.toLowerCase()), pieces = low.map((x) => piecesOf([x])), found = [];
+  async linking({ folder, vault, texts }) {
+    const r = await rootOf(folder, vault), low = texts.map((x) => x.toLowerCase()), pieces = low.map((x) => piecesOf([x])), found = [];
     await inTurns([...r.files].filter(([p, f]) => MARKDOWN.test(p) && !f.skip && (!f.filter || pieces.some((x) => mayHold(f.filter, x)))).map(([p]) => p), async (p) => {
       const buf = await fs.promises.readFile(path.join(r.folder, p)).catch(() => null), text = buf && buf.length <= MAX_TEXT ? textOf(buf) : null; if (text == null) return;
       const lines = []; let fence = '', n = 0;
@@ -228,9 +256,9 @@ const OPS = {
     return { found: found.sort((a, b) => (a.path < b.path ? -1 : 1)) };
   },
   // What a folder holds, folders first → [{ name, dir, ignored }]
-  async children({ folder, dir = '' }) {
-    const r = await rootOf(folder);
-    const list = (await fs.promises.readdir(path.join(r.folder, dir), { withFileTypes: true })).filter((d) => d.name !== '.git' && d.name !== '.DS_Store');
+  async children({ folder, vault, dir = '' }) {
+    const r = await rootOf(folder, vault);
+    const list = (await fs.promises.readdir(path.join(r.folder, dir), { withFileTypes: true })).filter((d) => (vault ? !hidden(d.name) : d.name !== '.git' && d.name !== '.DS_Store'));
     const entries = await Promise.all(list.map(async (d) => {
       const p = dir ? `${dir}/${d.name}` : d.name, isDir = d.isDirectory() || (d.isSymbolicLink() && await fs.promises.stat(path.join(r.folder, p)).then((s) => s.isDirectory(), () => false));
       return { name: d.name, dir: isDir, ignored: isDir ? r.isIgnored(p) : r.ignored != null && !r.files.has(p) };

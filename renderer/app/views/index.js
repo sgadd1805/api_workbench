@@ -30,6 +30,7 @@ import { perfPageHtml } from './perf.js';
 import { vscodePageHtml } from './vscode.js';
 import { gitlabPageHtml } from './gitlab.js';
 import { rallyPageHtml } from './rally.js';
+import { vaultPageHtml } from './vault.js';
 import { renderSidebar, renderRequestRows } from './sidebar.js';
 import { idOf, isChat, syncGroups } from '../groups.js';
 import { renderTabBar, renderEditors, pageEl, visiblePages, restoreScroll, keepLogs, placeLogs, swappingFocus } from './editors.js';
@@ -52,7 +53,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

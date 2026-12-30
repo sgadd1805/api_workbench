@@ -19,19 +19,20 @@ import { swaggerSideHtml } from './swagger.js';
 import { topicsHtml } from './chat.js';
 import { gitlabSideHtml } from './gitlab.js';
 import { rallySideHtml } from './rally.js';
+import { vaultSideHtml } from './vault.js';
 import { keepingPlace } from './keep.js';
 import { inOrder, grouped, groupOf } from '../bar.js';
 import { showing } from '../groups.js';
 import { hasEditor } from './vscode.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['stories', 'Story changes', 'layers'], ['rally', 'Rally', 'rally'], ['gitlab', 'GitLab', 'gitlab'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['pipelines', 'Pipelines', 'pipeline'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['swagger', 'Swagger viewer', 'book'], ['claude', 'Claude chat', 'chat'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['stories', 'Story changes', 'layers'], ['rally', 'Rally', 'rally'], ['gitlab', 'GitLab', 'gitlab'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['pipelines', 'Pipelines', 'pipeline'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['vault', 'Obsidian vault', 'vault'], ['swagger', 'Swagger viewer', 'book'], ['claude', 'Claude chat', 'chat'], ['tools', 'Tools', 'tools']];
 // The views that hold a page's lists.
 export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', stories: 'stories', gitlab: 'gitlab', rally: 'rally', database: 'database', tasks: ['run', 'pipelines'], swagger: 'swagger', claude: 'claude' };
 const L = () => DB.settings.layout;
 
 // The bar's pages: the views above, and pages and panels without a list of their own. bar.js groups them; they can be rearranged (actions/bar.js).
 const view = ([id, title, name], action = 'show-view') => ({ id, title, name, action, on: () => viewOpen(id) });
-const PAIRED = { branches: 'branches-toggle', stories: 'stories-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', run: 'tasks-toggle', pipelines: 'pipelines-toggle', swagger: 'swagger-icon', claude: 'claude-icon' }; // views that open their page as well
+const PAIRED = { branches: 'branches-toggle', stories: 'stories-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', vault: 'vault-toggle', run: 'tasks-toggle', pipelines: 'pipelines-toggle', swagger: 'swagger-icon', claude: 'claude-icon' }; // views that open their page as well
 export const ICONS = [...VIEWS.slice(0, -2).flatMap((v) => [view(v, PAIRED[v[0]]), ...(v[0] === 'commands' ? [{ id: 'dashboard', title: 'Dashboard', name: 'dashboard', action: 'open-dashboard', on: () => showing('dashboard') }] : [])]),
   ...(hasEditor() ? [{ id: 'vscode', title: 'VS Code', name: 'plugins', action: 'open-vscode', on: () => showing('vscode') }] : []),
   { id: 'aws', title: 'AWS Batch', name: 'cloud', action: 'open-aws', on: () => showing('aws') },
@@ -54,7 +55,7 @@ export const pageOn = (id) => (id === 'notes' || !L().barOpen ? !!iconOf(id)?.on
 // The page a group's icon opens: the one it was on last. Notes is a panel at the side, so it isn't one to go back to.
 export const pageToOpen = (g) => g.pages.find((x) => x.id === L().barLast?.[g.id])?.id || g.pages.find((x) => x.id !== 'notes')?.id || g.pages[0].id;
 
-const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', aws: 'Batch', cloudwatch: 'Logs', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf' }; // under a pinned icon
+const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf' }; // under a pinned icon
 const WHAT = { git: 'changed files', run: 'flagged log lines' };
 const badges = () => { const p = currentProject(); return { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length || 0 : 0, run: unseenCount(currentPlace().id) }; };
 const titled = (title, ids, badge) => { const some = ids.filter((id) => badge[id]); return title + (some.length ? ` (${some.map((id) => `${badge[id]} ${WHAT[id]}`).join(', ')})` : ''); };
@@ -105,7 +106,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: filesViewHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, stories: storiesSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, database: databaseListHtml, run: () => taskListHtml({ side: true }), pipelines: pipelinesSideHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, claude: topicsHtml, tools: toolsHtml };
+const HTML = { files: filesViewHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, stories: storiesSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, vault: vaultSideHtml, database: databaseListHtml, run: () => taskListHtml({ side: true }), pipelines: pipelinesSideHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, claude: topicsHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'], pipelines: ['open-tasks', 'Open the Tasks page'], swagger: ['open-swagger', 'Show the document'] };
 
@@ -119,6 +120,6 @@ export function renderSideView() {
   const open = PAGE[view];
   keepingPlace(el, () => {
     el.innerHTML = `<div class="side-view-head"><span class="grow">${TITLE[view]}</span>${open ? `<button class="btn-ghost small" data-action="${open[0]}" title="${open[1]}">${view === 'git' ? 'Graph' : 'Open'}</button>` : ''}</div>
-      <div class="side-view-body side-${view}" ${['git', 'branches', 'stories', 'gitlab', 'rally', 'files', 'search'].includes(view) ? '' : `data-scroll="view-${view}"`}>${html()}</div>`;
+      <div class="side-view-body side-${view}" ${['git', 'branches', 'stories', 'gitlab', 'rally', 'files', 'search', 'vault'].includes(view) ? '' : `data-scroll="view-${view}"`}>${html()}</div>`;
   });
 }

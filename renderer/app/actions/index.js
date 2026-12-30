@@ -29,6 +29,8 @@ import { storyCheckActions } from './storycheck.js';
 import { buildFixActions } from './buildfix.js';
 import { fileActions } from './files.js';
 import { markdownActions } from './markdown.js';
+import { vaultActions } from './vault.js';
+import { noteQueryActions } from './notequeries.js';
 import { fileSearchActions } from './filesearch.js';
 import { tabHistoryActions } from './tabhistory.js';
 import { terminalActions } from '../terminal.js';
@@ -83,7 +85,7 @@ import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...fileActions, ...markdownActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...vscodeActions, ...pipelineActions, ...dashboardActions, ...scheduleActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
@@ -116,6 +118,7 @@ export { onSwaggerInput, onSwaggerChange } from './swagger.js';
 export { onTodoInput, submitTodo } from './todos.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
 export { initFiles, followFolder, saveFile, onFileTreeKey } from './files.js';
+export { onVaultInput } from './vault.js';
 export { onTabHistoryInput, onTabHistoryKey } from './tabhistory.js';
 export { openFinder, openFileSearch, onFinderInput, onFinderKey, onFileSearchInput } from './filesearch.js';
 export { initRuns } from './runs.js';

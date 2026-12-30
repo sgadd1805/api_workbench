@@ -1,14 +1,15 @@
 // The live view of a Markdown file: the editor shows headings, links, lists, images and tables as they will look, and the
 // Markdown itself only where the caret is. The text is the file's text throughout; nothing here rewrites it by itself.
 import { EditorView, Decoration, WidgetType, ViewPlugin, keymap } from '@codemirror/view';
-import { StateField, Prec } from '@codemirror/state';
+import { StateField, StateEffect, Prec } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { undo, redo } from '@codemirror/commands';
-import { propertiesEnd, calloutKind, CALLOUT, renderCell } from './mdrender.js';
+import { propertiesEnd, propertiesHtml, calloutKind, CALLOUT, renderCell } from './mdrender.js';
+import { sqlBlocks } from './notequeries.js';
 import { readWiki, isImage } from './mdlinks.js';
 import { parseTable, isTable, cellChange, changeTable } from './mdtable.js';
 
-// hooks: { follow(link, wiki), image(src, wiki) → Promise<data URL or ''>, menu(items, { x, y }), missing(target) }
+// hooks: { follow(link, wiki), image(src, wiki) → Promise<data URL or ''>, menu(items, { x, y }), missing(target), query(sql) → { above, below } HTML around a SQL block, or null for none }
 
 class Box extends WidgetType { // a task's checkbox
   constructor(on) { super(); this.on = on; }
@@ -174,6 +175,43 @@ function wireTable(view, el) {
   });
 }
 
+// ---- the properties at the top, as a table until the caret goes into them
+class Html extends WidgetType { // its buttons are data-action ones, which events.js handles
+  constructor(cls, html, click = null) { super(); Object.assign(this, { cls, html, click }); }
+  eq(o) { return o.cls === this.cls && o.html === this.html; }
+  toDOM(view) {
+    const el = document.createElement('div'); el.className = this.cls; el.innerHTML = this.html;
+    if (this.click) el.addEventListener('click', (e) => { if (!e.target.closest('[data-action]')) this.click(view); });
+    return el;
+  }
+  ignoreEvent() { return true; }
+}
+const intoProperties = (view) => { view.dispatch({ selection: { anchor: view.state.doc.line(2).from } }); view.focus(); };
+function propertiesField(hooks) {
+  const make = (state, open) => {
+    const end = propertiesEnd(state.doc.sliceString(0, 20000)), html = end && !open && propertiesHtml(state.doc.sliceString(0, end), { missing: hooks.missing, tagged: !!hooks.query });
+    return { open, end, shown: html ? Decoration.set([Decoration.replace({ widget: new Html('md-props-box', html, intoProperties), block: true }).range(0, state.doc.lineAt(Math.max(0, end - 1)).to)]) : Decoration.none };
+  };
+  return StateField.define({
+    create: (state) => make(state, false),
+    update(old, tr) {
+      const end = tr.docChanged ? propertiesEnd(tr.state.doc.sliceString(0, 20000)) : old.end, inside = tr.state.selection.ranges.some((r) => r.from < end);
+      const open = tr.selection || tr.docChanged ? inside && (old.open || !!tr.selection || !old.end) : old.open;
+      return tr.docChanged || open !== old.open || tr.effects.some((e) => e.is(again)) ? make(tr.state, open) : old;
+    },
+    provide: (f) => [EditorView.decorations.from(f, (v) => v.shown), EditorView.atomicRanges.of((v) => v.state.field(f).shown)],
+  });
+}
+// ---- SQL blocks that can be run: what goes above and below each
+const again = StateEffect.define();
+const queriesField = (hooks) => {
+  const make = (state) => Decoration.set(sqlBlocks(state.doc.toString()).flatMap(({ sql, from, to }) => {
+    const h = hooks.query(sql); if (!h) return [];
+    return [Decoration.widget({ widget: new Html('nq nq-above', h.above), side: -1, block: true }).range(from), ...(h.below ? [Decoration.widget({ widget: new Html('nq nq-below', h.below), side: 1, block: true }).range(to)] : [])];
+  }), true);
+  return StateField.define({ create: make, update: (old, tr) => (tr.docChanged || tr.effects.some((e) => e.is(again)) ? make(tr.state) : old), provide: (f) => EditorView.decorations.from(f) });
+};
+
 const tableField = (hooks) => StateField.define({
   create: (state) => findTables(state, hooks),
   update(old, tr) {
@@ -286,10 +324,10 @@ export function liveView(hooks) {
   const tables = tableField(hooks);
   const rest = ViewPlugin.fromClass(class {
     constructor(view) { this.decorations = draw(view, hooks); }
-    update(u) { if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = draw(u.view, hooks); }
+    update(u) { if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(again))) || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = draw(u.view, hooks); }
   }, { decorations: (p) => p.decorations });
   return [
-    tables, rest, EditorView.lineWrapping, EditorView.editorAttributes.of({ class: 'md-live' }),
+    tables, propertiesField(hooks), hooks.query ? queriesField(hooks) : [], rest, EditorView.lineWrapping, EditorView.editorAttributes.of({ class: 'md-live' }),
     Prec.high(keymap.of([{ key: 'ArrowDown', run: intoTable(tables, true) }, { key: 'ArrowUp', run: intoTable(tables, false) }])),
     EditorView.domEventHandlers({ mousedown(e, view) {
       const el = e.target.closest?.('.cm-line [data-link]'); if (!el || e.button || e.shiftKey || e.altKey) return false;
@@ -311,4 +349,4 @@ export function insertTable(view) {
   if (!focusCell(view, from, 0, 0)) view.focus();
 }
 // Draws again when what a link leads to is known, or has changed.
-export const redrawLive = (view) => view.dispatch({ selection: view.state.selection });
+export const redrawLive = (view) => view.dispatch({ effects: again.of(null) });

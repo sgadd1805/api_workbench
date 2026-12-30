@@ -8,7 +8,7 @@ import { HighlightStyle, syntaxHighlighting, StreamLanguage, LanguageDescription
 import { autocompletion, completionKeymap, completeAnyWord, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
 import { baseName, indentOf } from './files.js';
-import { isMarkdown, isImage, stem, wikiName } from './mdlinks.js';
+import { isMarkdown, isImage, stem, wikiName, propertiesEnd } from './mdlinks.js';
 import { obsidian } from './mdrender.js';
 import { liveView } from './mdlive.js';
 import { highlightTree } from '@lezer/highlight';
@@ -82,6 +82,8 @@ const looks = EditorView.theme({
 });
 
 const wrapping = new Compartment(), language = new Compartment(), look = new Compartment();
+// Where the caret starts in the live view: below the properties. Counted as the editor does, with one character per line end.
+const startOf = (text) => { const plain = text.slice(0, 40000).replace(/\r\n/g, '\n'); return Math.min(propertiesEnd(plain), plain.length); };
 const PROSE = new Set(['Markdown', 'Plain text']);
 
 // on: { change(view), place(view), md: for a Markdown file, mdlive.js's hooks and names() + file() for [[ ]] }. live: show it as it will look. eol: 'mixed' keeps each line's own end, as a character in the line.
@@ -89,7 +91,7 @@ export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
   const names = on.md && [{ autocomplete: linkNames(on.md) }]; // one and the same each time it's asked for
   const view = new EditorView({
     state: EditorState.create({
-      doc: text,
+      doc: text, ...(live && { selection: { anchor: startOf(text) } }),
       extensions: [
         eol === 'mixed' ? EditorState.lineSeparator.of('\n') : [],
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(),
@@ -116,7 +118,7 @@ export async function setLanguage(view, path) {
   view.dispatch({ effects: language.reconfigure(support) });
 }
 export const setWrap = (view, on) => view.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []) });
-export const setLive = (view, md) => view.dispatch({ effects: look.reconfigure(md ? liveView(md) : []) });
+export const setLive = (view, md) => { const end = md ? startOf(view.state.doc.toString()) : 0; view.dispatch({ effects: look.reconfigure(md ? liveView(md) : []), ...(view.state.selection.main.head < end && { selection: { anchor: end } }) }); };
 // After [[: the project's Markdown files, and its images after ![[
 const linkNames = (md) => async (cx) => {
   const m = cx.matchBefore(/!?\[\[[^[\]|#\n]*$/); if (!m) return null;

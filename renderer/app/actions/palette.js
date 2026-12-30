@@ -134,6 +134,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   }
   page('Project commands', act('open-view', { view: 'commands' }), 'vscode commands.json run shell build test sql endpoints services');
   page('To-do list', act('open-view', { view: 'todos' }), 'todo tasks rally ticket story defect add');
+  page('Obsidian vault: notes', act('vault-toggle'), 'obsidian markdown notes connect folder tags daily sql queries');
+  page('Obsidian vault: connect or disconnect', act('open-vault'), 'obsidian markdown notes folder');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
   for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), 'task steps scripts tests query logs', 'Pipelines');
   page('Dashboard', act('open-dashboard'), 'schedule tasks pipelines panels data chart numbers query');

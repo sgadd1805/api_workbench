@@ -70,12 +70,13 @@ export function openPreflightFor(t, { restart = false } = {}) {
 }
 
 // A query from elsewhere (Project Commands): saved with the queries of the project, or of none, once, and run if it's clear on which connection.
-export function runQuery({ name, sql, writtenFor = '' }) {
+// databaseId: the connection it must run on.
+export function runQuery({ name, sql, writtenFor = '', databaseId = '' }) {
   const proj = p();
-  let q = proj.queries.find((x) => x.sql.trim() === sql);
+  let q = proj.queries.find((x) => x.sql.trim() === sql && (!databaseId || x.databaseId === databaseId));
   if (!q) {
     const fit = proj.databases.filter((d) => d.database === writtenFor), one = fit.length === 1 ? fit[0] : proj.databases.length === 1 ? proj.databases[0] : null;
-    q = newQuery({ name, sql, databaseId: one?.id || '' });
+    q = newQuery({ name, sql, databaseId: databaseId || one?.id || '' });
     proj.queries.push(q); saveDB();
   }
   select('query', q.id); toFront();
