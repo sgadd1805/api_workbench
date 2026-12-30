@@ -32,7 +32,7 @@ function stripSourceSecrets(t) {
 }
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
-const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines', 'schedules'];
+const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines', 'schedules', 'watches'];
 export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || !!g.aws?.logGroups?.length || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
@@ -214,10 +214,10 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     // Restored schedules are off: the ones they came from may still be running, here or on another computer.
     const pipelineIds = new Map(), moveId = (x, k, map) => { if (x[k]) x[k] = map.get(x[k]) || x[k]; };
     for (const [was, x] of pipelinesWere) pipelineIds.set(was, x.id);
-    fresh(p.schedules); schedulesOff(p);
+    fresh(p.schedules); fresh(p.watches); schedulesOff(p);
     for (const x of p.schedules) { moveId(x, 'targetId', x.kind === 'task' ? taskIds : pipelineIds); moveId(x, 'envId', envIds); }
     for (const x of p.dashboard) { if (!BUILT_IN[x.id]) x.id = uid(); moveId(x, 'queryId', queryIds); moveId(x, 'folder', folderIds); moveId(x, 'sourceId', logIds); moveId(x, 'taskId', taskIds); }
-    count('schedules (off until you turn them on)', p.schedules.length);
+    count('schedules (off until you turn them on)', p.schedules.length); count('alerts (off until you turn them on)', p.watches.length);
     delete p.configHash;
     relinkFiles(p, moved, root);
 

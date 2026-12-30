@@ -33,7 +33,7 @@ function createConnections({ file, vault }) {
   const shown = ({ id, kind, url, caFile, proxy, user, token, unreadable }) => ({ id, kind, url, caFile, proxy, user, hasToken: !!token, unreadable: !!unreadable });
   return {
     list: async (kind) => (await load()).filter((c) => c.kind === kind).map(shown),
-    find: async (id) => { const c = (await load()).find((x) => x.id === id); if (!c) throw new Error('This server is no longer set up'); if (c.unreadable) throw new Error('The token was encrypted on another computer or for another user: enter it again'); return c; },
+    find: async (id) => { const c = (await load()).find((x) => x.id === id); if (!c) throw Object.assign(new Error('This server is no longer set up'), { gone: true }); if (c.unreadable) throw Object.assign(new Error('The token was encrypted on another computer or for another user: enter it again'), { gone: true }); return c; },
     // An empty token keeps the one there is, as long as the address stays the same.
     put: ({ id, kind, url, token = '', caFile = '', proxy = '', user = '', clearToken = false }) => inOrder(async () => {
       const list = await load(), old = list.find((c) => c.id === id);

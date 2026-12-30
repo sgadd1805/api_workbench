@@ -47,11 +47,12 @@ async function begin(p, s, due) {
     } catch (err) { r = { state: 'failed', message: err.message }; }
     await api().scheduleFinish({ id: s.id, due, state: r.state, message: r.message });
     const name = target?.name || 'A schedule', bad = r.state === 'failed';
+    if (s.notify !== 'never' && bad) api().alertsTell({ title: `${name} failed`, body: r.message || '', target: { place: p.id, kind: 'schedule', item: s.id } }); // where this window isn't the one in front
     if (s.notify === 'always' || (s.notify === 'fail' && bad)) notify(`${name}: ${bad ? r.message || 'failed' : r.state}`, bad ? 'error' : 'info', 10000, { label: 'Show', run: () => reveal(p, s) });
     return true;
   } finally { begun.delete(s.id); await readRuns(); show(); renderStatusBar(); }
 }
-function reveal(p, s) {
+export function reveal(p, s) {
   choosePlace(p); if (!targetOf(p, s)) return setPage('dashboard');
   if (s.kind === 'pipeline') { pipelineActions['pipeline-select']({ id: s.targetId }); return pipelineActions['pipeline-tab']({ tab: lastRun(s.targetId) ? 'run' : 'earlier' }); }
   S.tasks.id = s.targetId; return setPage('tasks');

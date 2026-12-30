@@ -24,7 +24,7 @@ export function signInHtml(st, what) {
   <p>Sign in to ${what}</p>${st.busy ? `<p class="hint" role="status">${esc(st.busy)}</p>` : ''}${st.signInError ? `<p class="error-text">${esc(st.signInError)}</p>` : ''}
   ${me.profiles.length ? `<h4 class="section-title">Profiles on this computer</h4><div class="aws-profiles">${me.profiles.map((x) => profileRow(st, x)).join('')}</div><p class="hint">From ${esc(me.files)} and the credentials file next to it.</p>` : `<p class="hint">No AWS profiles were found in ${esc(me.files)}.</p>`}
   <p>${btn('aws-sign-in', me.expired ? 'Paste new credentials…' : 'Other ways to sign in…', 'Paste temporary credentials, or use environment variables', { cls: me.profiles.length ? 'btn-ghost' : 'btn-primary' })} ${btn('aws-files', 'My AWS files are in another folder…')}</p>
-  <p class="hint">The app only reads: it can't change anything in your AWS account. It contacts AWS only for these pages.</p></div>`;
+  <p class="hint">The app only reads: it can't change anything in your AWS account. It contacts AWS only for these pages, and for alerts you add.</p></div>`;
 }
 // The bar above both pages. refresh: the action that reads the page again
 export const awsBarHtml = (p, st, refresh) => `<div class="gp-bar"><span class="grow gp-path">${whoHtml(p, st.me, st.sso ? 'Not signed in' : 'Signed in')}</span>${st.busy ? `<span class="hint" role="status">${esc(st.busy)}</span>` : st.sso ? btn('aws-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}${btn(refresh, '↻', 'Read again')}${btn('aws-sign-in', 'Change…', 'Other profile, credentials or region')}${p.aws.source === 'pasted' ? btn('aws-sign-out', 'Sign out', 'Forget the credentials now') : ''}</div>${st.signInError ? `<p class="error-text gp-pad">${esc(st.signInError)}</p>` : ''}`;
@@ -34,7 +34,7 @@ function listHtml(p, st) {
   const l = st.list, a = p.aws;
   return `<div class="gl-narrow"><input type="text" id="aws-queue" list="aws-queues" value="${esc(a.queue)}" placeholder="Job queue" aria-label="Job queue" spellcheck="false"/><datalist id="aws-queues">${(st.queues || []).map((q) => `<option value="${esc(q.name)}">${q.enabled ? '' : 'disabled'}</option>`).join('')}</datalist>
       <input type="text" id="aws-jobName" value="${esc(a.jobName)}" placeholder="Job names that begin with…" aria-label="Job name" spellcheck="false"/>
-      <select id="aws-show" aria-label="Show">${SHOW.map(([v, t]) => `<option value="${v}" ${v === st.show ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <select id="aws-show" aria-label="Show">${SHOW.map(([v, t]) => `<option value="${v}" ${v === st.show ? 'selected' : ''}>${t}</option>`).join('')}</select>${a.queue ? btn('watch-new', 'Tell me when one fails…', 'Add an alert for this queue', { data: `data-kind="batch" data-queue="${esc(a.queue)}" data-name="${esc(a.jobName)}"` }) : ''}</div>
     <div class="gp-scroll" data-scroll="aws-list">${st.queuesError ? `<p class="hint gp-pad">The queues couldn't be listed, so type the queue's name. ${esc(st.queuesError)}</p>` : ''}${!a.queue ? '<p class="hint gp-pad">Choose a job queue.</p>' : ''}
       ${l.error ? `<p class="error-text gp-pad">${esc(l.error)}</p>` : ''}${(l.items || []).map((j) => rowHtml(j, st.open)).join('')}
       ${l.loading ? '<p class="hint gp-pad">Reading…</p>' : l.next ? `<div class="gp-pad">${l.items?.length ? '' : '<p class="hint">None so far.</p>'}${btn('aws-more', 'Show more')}</div>` : l.items && !l.items.length && !l.error ? '<p class="hint gp-pad">No jobs.</p>' : ''}</div>`;
@@ -64,7 +64,7 @@ function openHtml(st) {
   const back = o.back ? btn('aws-open', '← All of them', 'Back to the job this one is part of', { data: `data-id="${esc(o.back)}"` }) : '';
   if (!o.item) return o.error ? `${back && `<div class="gp-bar">${back}</div>`}<p class="error-text gp-pad">${esc(o.error)}</p>` : '<p class="hint gp-pad">Reading…</p>';
   const j = o.item;
-  return `<div class="gp-bar">${back}<b class="grow gl-head">${esc(j.name)}${j.index == null ? '' : ` #${j.index}`}</b>${chip(j.status)}${isOver(j.status) ? '' : '<span class="hint">Read again every 10 seconds</span>'}</div>
+  return `<div class="gp-bar">${back}<b class="grow gl-head">${esc(j.name)}${j.index == null ? '' : ` #${j.index}`}</b>${chip(j.status)}${isOver(j.status) ? '' : '<span class="hint">Read again every 10 seconds</span>'}${o.back ? '' : btn('watch-new', 'Alert…', 'Tell me when a job with this name fails', { data: `data-kind="batch" data-queue="${esc(j.queue)}" data-name="${esc(j.name)}"` })}</div>
     ${o.error ? `<p class="error-text gp-pad">${esc(o.error)}</p>` : ''}<div class="aws-facts" data-scroll="aws-facts">${factsHtml(j)}${findCauseHtml(j)}</div><div class="gl-log-box">${j.kind ? childrenHtml(o) : logHtml(o)}</div>`;
 }
 
