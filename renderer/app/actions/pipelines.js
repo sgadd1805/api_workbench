@@ -494,7 +494,8 @@ export function onPipelineInput(el) {
   if (!s || !(m[2] in s) || el.matches('select, [type=checkbox], [type=radio]')) return false;
   s[m[2]] = NUMBERS.has(m[2]) ? Math.max(0, Math.round(+el.value) || 0) : el.value; saveDB();
   const p = currentPlace(), head = document.querySelector(`[data-step="${s.id}"]`);
-  if (head) { head.querySelector('.pl-step-name').textContent = stepName(p, s); head.querySelector('.pl-what').textContent = stepWhat(p, s); }
+  if (head) { head.querySelector('.pl-step-name').textContent = stepName(p, s); head.querySelector('.pl-what').textContent = stepWhat(p, s);
+    const said = head.querySelector('.pl-problem'), why = said && stepProblem(p, s, pl.steps.filter((x) => !x.off || x === s || x.id === s.until)); if (said) { said.textContent = why && `⚠ ${why}`; said.title = why; } }
   return true;
 }
 export function onPipelineChange(el) {
