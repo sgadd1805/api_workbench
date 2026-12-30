@@ -59,7 +59,7 @@ function queryHtml(p, q) {
     ${row('Connection', 'db-databaseId', `<select id="db-databaseId">${pick(p.databases, q.databaseId, 'Choose…')}</select>`)}
     <textarea id="db-sql" class="mono db-sql" rows="10" spellcheck="false" placeholder="SELECT count(*) FROM job WHERE status = {{status}}">${esc(q.sql)}</textarea>
     <p class="hint">One query (SELECT, WITH, VALUES or TABLE), in a read-only transaction that is always rolled back: it can't change the database. <code>{{variables}}</code> come from the active environment and are sent as values: don't put quotes around them.</p>
-    <div class="spec-row">${st.runId ? busy(st.doing) : `<button class="btn-primary small" data-action="db-run" ${q.sql.trim() && q.databaseId ? '' : 'disabled'}>${icon('play')} Run</button>
+    <div class="spec-row wrap">${st.runId ? busy(st.doing) : `<button class="btn-primary small" data-action="db-run" ${q.sql.trim() && q.databaseId ? '' : 'disabled'}>${icon('play')} Run</button>
       <button class="btn-ghost small" data-action="db-explain" ${q.sql.trim() && q.databaseId ? '' : 'disabled'} title="Shows how Postgres would run it, and which index might help. Doesn't run it.">Why is it slow?</button>
       <label class="hint" for="db-limit">Show up to</label><select id="db-limit" class="db-short">${options([['50', '50'], ['200', '200'], ['1000', '1,000'], ['5000', '5,000']], String(st.limit))}</select><span class="hint">rows</span>`}
       <span class="grow"></span><button class="btn-ghost small" data-action="db-delete">Delete</button></div>
