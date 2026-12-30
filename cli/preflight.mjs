@@ -8,7 +8,7 @@ import { connectionDef, preflightDef } from '../renderer/app/database.js';
 import { SetupError, useEnv, applyOverrides } from './load.mjs';
 import { painter, knownSecrets, redactDeep, writeFile } from './report.mjs';
 
-const { evaluate } = createRequire(import.meta.url)('../main/preflight.js');
+const require = createRequire(import.meta.url), { evaluate } = require('../main/preflight.js'), { readSqlFile } = require('../main/db.js');
 
 export const PASSWORD_VAR = 'AW_DB_PASSWORD';
 const LABEL = { pass: ['PASS ', 'green'], show: ['SHOW ', 'dim'], warn: ['WARN ', 'yellow'], block: ['BLOCK', 'red'], error: ['ERROR', 'red'] };
@@ -25,6 +25,10 @@ export async function runPreflight(only, args, { stdout, warn, warnings, process
   const { p, f } = find(args.check, only);
   const { env } = applyOverrides(p, useEnv(p, args.env), { vars: args.vars, processEnv, cwd });
   warnings.forEach(warn);
+  for (const q of p.queries.filter((x) => x.file && f.rules.some((r) => r.queryId === x.id))) {
+    const read = readSqlFile({ file: q.file, cwd: p.codeFolder || cwd }); if (!read.ok) throw new SetupError(`Query "${q.name}": ${read.error}`);
+    q.sql = read.sql;
+  }
   const connection = connectionDef(p, f.databaseId);
   if (!connection) throw new SetupError(`Preflight check "${f.name}" has no database connection`);
   if (processEnv[PASSWORD_VAR]) Object.assign(connection, { password: processEnv[PASSWORD_VAR], passwordCommand: '' });

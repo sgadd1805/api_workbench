@@ -256,6 +256,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   obsidian: (op, opts) => inv('obsidian', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
+  dbRunAll: (opts) => inv('db-run-all', opts),
+  dbFile: (opts) => inv('db-file', opts),
   dbEach: (opts) => inv('db-each', opts),
   dbTest: (opts) => inv('db-test', opts),
   dbSchema: (opts) => inv('db-schema', opts),

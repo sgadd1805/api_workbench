@@ -25,6 +25,7 @@ import { scriptResult, scriptGiven, stepsForScript, askNames, stateWord, KINDS, 
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
+import { currentSql } from './queryfiles.js';
 
 const api = () => window.electronAPI;
 const P = () => S.pipelines;
@@ -129,14 +130,14 @@ function executor(p, steps, asked = {}) {
     async db(s, _rec, signal) {
       const q = p.queries.find((x) => x.id === s.queryId), connection = q && connectionDef(p, s.databaseId || q.databaseId);
       if (!connection) return { ok: false, message: 'Its query or its connection was deleted' };
-      const id = uid(), halt = () => api().dbCancel(id);
+      const id = uid(), halt = () => api().dbCancel(id), sql = await currentSql(p, q, connection.id);
       signal.addEventListener('abort', halt);
-      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql: q.sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
+      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
       signal.removeEventListener('abort', halt);
       const x = r.rules?.[0]; if (!x) return { ok: false, message: r.error || 'The query couldn\'t be run' };
       const ok = x.status === 'pass' || x.status === 'show', col = s.column || 'The value', judged = x.status !== 'error' && needsValue(s.op);
       const message = !judged ? x.found : ok ? `${col} is ${x.found.replace(/ \(.*\)$/, '')}` : `${col} is ${x.found.replace(/ \(.*\)$/, '')}, but should be ${{ atMost: 'at most ', atLeast: 'at least ', oneOf: 'one of ' }[s.op] || ''}${s.value}`;
-      return { ok, message, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
+      return { ok, message, table: { sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
     },
     async logs(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };

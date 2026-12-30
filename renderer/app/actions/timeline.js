@@ -7,6 +7,7 @@ import { connectionDef } from '../database.js';
 import { activeVars } from '../vars.js';
 import { renderPage } from '../views/index.js';
 import { setPage } from './core.js';
+import { currentSql } from './queryfiles.js';
 
 const st = () => S.timeline;
 const api = () => window.electronAPI;
@@ -36,7 +37,8 @@ export async function showTimeline() {
     const connection = connectionDef(p, q.databaseId);
     if (!connection) { problems.push(`${name} wasn't run: it has no connection`); continue; }
     st().dbRunId = uid();
-    const r = await api().dbRun({ id: st().dbRunId, connection, sql: q.sql, vars: { ...activeVars(p), [RECORD_VAR]: recordId }, limit: ROWS });
+    let sql; try { sql = await currentSql(p, q); } catch (err) { problems.push(`${name}: ${err.message}`); continue; }
+    const r = await api().dbRun({ id: st().dbRunId, connection, sql, vars: { ...activeVars(p), [RECORD_VAR]: recordId }, limit: ROWS });
     if (n !== asked) return;
     if (!r.ok) { problems.push(`${name}: ${r.error}`); continue; }
     if (r.truncated) problems.push(`${name}: only the first ${ROWS} rows are shown`);

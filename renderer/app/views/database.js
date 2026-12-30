@@ -3,7 +3,8 @@
 // keeps and compares snapshots, main/preflight.js judges the checks.
 import { esc } from '../../shared/html.js';
 import { S, currentPlace, viewOpen } from '../store.js';
-import { TLS_MODES, OPS, needsValue, hasPairs } from '../database.js';
+import { TLS_MODES, OPS, needsValue, hasPairs, otherSchemas } from '../database.js';
+import { asReport } from '../dbreport.js';
 import { icon } from '../../shared/icons.js';
 import { changelogHtml } from './changelog.js';
 import { askDbHtml } from './askdb.js';
@@ -52,18 +53,61 @@ function connectionHtml(d) {
   return ask ? `${ask}<details class="task-editor" id="db-settings" ${st.settings || r?.for === d.id ? 'open' : ''}><summary class="section-title" style="cursor:pointer" data-action="db-settings">Connection settings</summary>${form}</details>` : form;
 }
 
+// The rows of one query: as a table, or as a report with headings and checked rows (dbreport.js).
+const LONG = 90; // a heading longer than this is a note
+function reportTable(x) {
+  return `<div class="db-table db-report"><table><thead><tr>${x.columns.map((c, i) => `<th${i ? ' class="num"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+    ${x.rows.map((r) => (r.kind === 'gap' ? `<tr class="db-gap"><td colspan="${x.columns.length}"></td></tr>`
+    : r.kind === 'heading' ? `<tr class="${r.name.length > LONG ? 'db-note' : 'db-heading'}"><td colspan="${x.columns.length}">${esc(r.name)}</td></tr>`
+      : `<tr${r.checked ? ' class="db-check"' : ''}><td>${esc(r.name)}</td>${r.values.map((v, i) => `<td class="num${r.off.includes(i) ? ' db-off' : ''}">${v === null ? '<span class="hint">NULL</span>' : esc(v)}</td>`).join('')}</tr>`)).join('')}</tbody></table></div>`;
+}
+// → { result, report: null when it is shown as a table, can: a report is possible } of the query on screen
+export function shownRows(q, r = S.database.result) {
+  const result = r?.results?.[S.database.part] || r?.results?.[0], report = result?.columns ? asReport(result, q.mark) : null;
+  return { result, can: !!report, report: report && (q.show ? q.show === 'report' : report.shaped) ? report : null };
+}
+const counted = (n) => `${n} row${n === 1 ? '' : 's'}`;
+export function queryRowsHtml(q) {
+  const { result: x, report, can } = shownRows(q); if (!x) return '';
+  if (x.error) return errorLine(x.error);
+  const want = q.mark.value.trim() || '0', off = report?.off || [], bad = off.reduce((n, r) => n + r.off.length, 0);
+  const verdict = !report || !q.mark.rows.trim() ? '' : !report.checked ? `<p class="hint">No row starts with "${esc(q.mark.rows.trim())}".</p>`
+    : !bad ? `<p class="assert-pass">✓ ${report.checked === 1 ? 'The checked row is' : `All ${report.checked} checked rows are`} ${esc(want)}</p>`
+      : `<p class="warn-text">⚠ ${bad} value${bad === 1 ? ' isn\'t' : 's aren\'t'} ${esc(want)}: ${esc(off.slice(0, 3).map((r) => `${r.name.trim()} (${r.off.map((i) => report.columns[i + 1]).join(', ')})`).join('; '))}${off.length > 3 ? ' …' : ''}</p>`;
+  return `<p class="${x.truncated ? 'warn-text' : 'hint'}">${x.truncated ? `⚠ Only the first ${counted(x.rows.length)}: there are more` : counted(x.rows.length)} · ${x.ms} ms</p>${verdict}
+    ${report ? reportTable(report) : rowsTable(x)}
+    <div class="spec-row wrap"><button class="btn-ghost small" data-action="db-copy" title="Paste it as a table into an email, a document or a spreadsheet">Copy</button><button class="btn-ghost small" data-action="db-csv">Save as CSV…</button>
+      ${can ? `<label class="hint" for="db-show">Show as</label><select id="db-show" class="db-short">${options([['table', 'a table'], ['report', 'a report']], report ? 'report' : 'table')}</select>` : ''}</div>`;
+}
+function queryResultHtml(q, r) {
+  const st = S.database, many = r.results.length > 1, at = r.results[st.part] ? st.part : 0;
+  const tabs = !many ? '' : `<div class="tabs db-parts">${r.results.map((x, i) => `<button class="tab${i === at ? ' active' : ''}" data-action="db-part" data-index="${i}">${i + 1}. ${esc(x.title || 'Query')} <span class="${x.error ? 'assert-fail' : 'hint'}">${x.error ? 'failed' : `${x.rows.length}${x.truncated ? '+' : ''}`}</span></button>`).join('')}</div>`;
+  const { report } = shownRows(q, r);
+  return `${identityLine(r.identity)}${tabs}
+    ${report ? `<div class="spec-row wrap"><label class="hint" for="db-markRows">Check the rows that start with</label><input type="text" id="db-markRows" value="${esc(q.mark.rows)}" placeholder="nothing is checked" class="db-column" spellcheck="false"/><label class="hint" for="db-markValue">Their values should be</label><input type="text" id="db-markValue" value="${esc(q.mark.value)}" placeholder="0" class="db-value" spellcheck="false"/></div>` : ''}
+    <div id="db-rows">${queryRowsHtml(q)}</div>`;
+}
+
+const SECONDS = [[30, '30 seconds'], [120, '2 minutes'], [300, '5 minutes'], [900, '15 minutes']];
 function queryHtml(p, q) {
-  const st = S.database, r = st.result;
-  const count = (n) => `${n} row${n === 1 ? '' : 's'}`;
+  const st = S.database, r = st.result, on = p.databases.find((d) => d.id === q.databaseId), ready = q.sql.trim() && q.databaseId && !st.fileError ? '' : 'disabled';
+  const schemas = otherSchemas(q, on).map((x) => `<div class="spec-row wrap db-schema"><span>${q.file ? 'The file' : 'This query'} names the schema <b>${esc(x.name)}</b>, but ${esc(on.name)} uses <b>${esc(x.to)}</b>.</span>
+      <select data-schema="${esc(x.name)}" id="db-schema" aria-label="Schema to read for ${esc(x.name)}" class="db-short">${options([['swap', `Read ${x.to} instead`], ['keep', `Read ${x.name}, as written`]], x.swap ? 'swap' : 'keep')}</select>
+      ${x.swap && x.quoted ? `<span class="warn-text">⚠ Quoted text in it names ${esc(x.name)} too. That part stays as written.</span>` : ''}</div>`).join('');
+  const sec = SECONDS.some(([n]) => n === q.sec) ? SECONDS : [...SECONDS, [q.sec, `${q.sec} seconds`]];
   return `${text('name', 'Name', q.name)}
     ${row('Connection', 'db-databaseId', `<select id="db-databaseId">${pick(p.databases, q.databaseId, 'Choose…')}</select>`)}
-    <textarea id="db-sql" class="mono db-sql" rows="10" spellcheck="false" placeholder="SELECT count(*) FROM job WHERE status = {{status}}">${esc(q.sql)}</textarea>
-    <p class="hint">One query (SELECT, WITH, VALUES or TABLE), in a read-only transaction that is always rolled back: it can't change the database. <code>{{variables}}</code> come from the active environment and are sent as values: don't put quotes around them.</p>
-    <div class="spec-row wrap">${st.runId ? busy(st.doing) : `<button class="btn-primary small" data-action="db-run" ${q.sql.trim() && q.databaseId ? '' : 'disabled'}>${icon('play')} Run</button>
-      <button class="btn-ghost small" data-action="db-explain" ${q.sql.trim() && q.databaseId ? '' : 'disabled'} title="Shows how Postgres would run it, and which index might help. Doesn't run it.">Why is it slow?</button>
-      <label class="hint" for="db-limit">Show up to</label><select id="db-limit" class="db-short">${options([['50', '50'], ['200', '200'], ['1000', '1,000'], ['5000', '5,000']], String(st.limit))}</select><span class="hint">rows</span>`}
-      <span class="grow"></span><button class="btn-ghost small" data-action="db-delete">Delete</button></div>
-    ${r?.for === q.id ? (r.plan ? planHtml(r, { action: 'db-explain', identityLine, busy: !!st.runId }) : r.ok ? `${identityLine(r.identity)}<p class="${r.truncated ? 'warn-text' : 'hint'}">${r.truncated ? `⚠ Only the first ${count(r.rows.length)}: there are more` : count(r.rows.length)} · ${r.ms} ms</p>${rowsTable(r)}` : errorLine(r.error)) : ''}`;
+    ${q.file ? `${row('SQL file', 'db-file', `<input type="text" id="db-file" value="${esc(q.file)}" class="grow" spellcheck="false" autocomplete="off"/><button class="btn-ghost small" data-action="db-file-pick">Choose…</button><button class="btn-ghost small" data-action="db-file-edit">Edit</button><button class="btn-ghost small" data-action="db-file-drop" title="Keep the text here, and stop reading the file">Write it here instead</button>`)}
+      ${st.fileError ? errorLine(st.fileError) : `<details class="db-source"><summary class="hint">SQL</summary><pre class="log-view small">${esc(q.sql)}</pre></details>`}`
+    : `<textarea id="db-sql" class="mono db-sql" rows="10" spellcheck="false" placeholder="SELECT count(*) FROM job WHERE status = {{status}}">${esc(q.sql)}</textarea>`}
+    ${schemas}
+    <p class="hint">${q.file ? 'The file is read again at each run. All of its queries run' : 'One or more queries (SELECT, WITH, VALUES or TABLE) with <code>;</code> between them,'} in a read-only transaction that is always rolled back: it can't change the database. <code>{{variables}}</code> come from the active environment and are sent as values: don't put quotes around them.</p>
+    <div class="spec-row wrap">${st.runId ? busy(st.doing) : `<button class="btn-primary small" data-action="db-run" ${ready}>${icon('play')} Run</button>
+      <button class="btn-ghost small" data-action="db-explain" ${ready} title="Shows how Postgres would run it, and which index might help. Doesn't run it.">Why is it slow?</button>
+      <label class="hint" for="db-limit">Show up to</label><select id="db-limit" class="db-short">${options([['50', '50'], ['200', '200'], ['1000', '1,000'], ['5000', '5,000']], String(st.limit))}</select><span class="hint">rows</span>
+      <label class="hint" for="db-sec">Stop a query after</label><select id="db-sec" class="db-short">${options(sec.map(([n, l]) => [String(n), l]), String(q.sec))}</select>`}
+      <span class="grow"></span>${q.file ? '' : '<button class="btn-ghost small" data-action="db-file-pick">Use a .sql file…</button>'}<button class="btn-ghost small" data-action="db-delete">Delete</button></div>
+    ${r?.for === q.id ? (r.plan ? planHtml(r, { action: 'db-explain', identityLine, busy: !!st.runId }) : r.ok ? queryResultHtml(q, r) : errorLine(r.error)) : ''}`;
 }
 
 function ruleHtml(p, r, i) {
@@ -183,7 +227,7 @@ export function databaseListHtml() {
   const sel = selectedDb(p);
   const list = ([kind, key, title]) => `<div class="section-title">${title}</div>
     ${p[key].map((x) => `<div class="sidebar-item${sel?.item === x ? ' active' : ''}" data-action="db-select" data-kind="${kind}" data-id="${esc(x.id)}"><span class="item-name">${esc(x.name)}</span></div>`).join('')}
-    <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', changelog: 'Changelog', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>`;
+    <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', changelog: 'Changelog', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>${kind === 'query' ? '<button class="btn-ghost small db-new" data-action="db-open-sql" title="Run a .sql file and see its rows">Open .sql file…</button>' : ''}`;
   return LISTS.map(list).join('');
 }
 
