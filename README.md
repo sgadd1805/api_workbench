@@ -493,7 +493,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
     - **Start a task:** a service, until it is ready, or a job, until it has ended.
-    - **Wait for a Batch job:** put it between a script's `before` and `after` steps. Press Run, start the job in AWS when the pipeline says so, and the
+    - **AWS Batch job:** wait for one to finish. Put it between a script's `before` and `after` steps. Press Run, start the job in AWS when the pipeline says so, and the
       `after` step runs by itself once the job has succeeded. If it fails, the pipeline stops with its exit code and reason. The app can't start or stop the job.
       - It waits for the newest job whose name begins with what you enter, started since the pipeline began, and follows its log.
       - It needs the sign-in of the *AWS Batch* page, which is checked before the first step runs. If that expires while it waits, sign in again and it goes on.

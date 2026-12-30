@@ -34,7 +34,7 @@ export const KINDS = {
   db: { label: 'Database query', icon: 'database', hint: 'Run a saved query and check its result', make: { databaseId: '', queryId: '', column: '', op: 'atMost', value: '', timeoutSec: 30 } },
   logs: { label: 'Watch logs', icon: 'cloudlogs', hint: 'Fail on errors, or wait for a line', make: { sourceId: '', mode: 'watch', levels: true, patterns: '', until: '', text: '', since: 'run', timeoutSec: 120 } },
   task: { label: 'Start a task', icon: 'run', hint: 'Start a service and wait until it is ready', make: { taskId: '', wait: 'ready', stopAfter: false, timeoutSec: 180 } },
-  batch: { label: 'Wait for a Batch job', icon: 'cloud', hint: 'You start it in AWS; go on when it has succeeded', make: { queue: '', jobName: '', timeoutSec: 14400 } },
+  batch: { label: 'AWS Batch job', icon: 'cloud', hint: 'You start it; wait until it has succeeded', make: { queue: '', jobName: '', timeoutSec: 14400 } },
 };
 export const newStep = (kind, f = {}) => ({ id: uid(), kind, name: '', off: false, onFail: 'stop', ...KINDS[kind].make, ...f });
 export const newPipeline = (f = {}) => ({ id: uid(), name: 'New pipeline', label: '', tags: [], steps: [], ...f });
