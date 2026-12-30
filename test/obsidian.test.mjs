@@ -15,7 +15,7 @@ import { renderMarkdown } from '../renderer/app/mdrender.js';
 
 const require = createRequire(import.meta.url);
 const obsidian = require('../main/obsidian.js'), { tagsIn, hasTag } = require('../main/notetags.js'), { createIndex } = require('../main/fileindex.js');
-globalThis.window ??= { electronAPI: { saveDB: async () => ({ ok: true }) } };
+globalThis.window ??= { electronAPI: { storageSet: async () => ({ ok: true }) } };
 
 const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'awb-vault-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 const put = (dir, files) => { for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); } };
