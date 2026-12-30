@@ -71,7 +71,7 @@ export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sid
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
   request: true, requestBody: true, response: true, responseBody: true, spec: true, warnings: true, timing: true,
-  logs: true, lastGood: true, commits: true, commitAuthors: true, page: true, console: true, network: true, networkBodies: true,
+  logs: true, lastGood: true, commits: true, commitAuthors: true, setup: true, page: true, console: true, network: true, networkBodies: true,
   instructions: '',
 };
 

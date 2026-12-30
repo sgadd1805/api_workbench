@@ -14,6 +14,7 @@ export const AI_SECTIONS = [
     ['spec', 'Spec check'], ['warnings', 'Client warnings'], ['timing', 'Timing'], ['logs', 'Server log lines'],
     ['lastGood', 'Last successful response'], ['commits', 'Recent commits'], ['commitAuthors', 'Commit author names'],
   ]],
+  ['Topics', [['setup', 'What the project has set up: tasks, pipelines, databases … (no passwords, no values of variables)']]],
   ['“Investigate” (login page)', [['page', 'Page HTML'], ['console', 'Console logs'], ['network', 'Network calls'], ['networkBodies', 'Network response bodies']]],
 ];
 

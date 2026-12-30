@@ -1391,6 +1391,11 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 .ai-did { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; } .ai-did b { color: var(--text); font-weight: 600; } .ai-did .icon { flex: none; margin-top: 2px; }
 .ai-ask, .ai-problem { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--hover-1); }
 .ai-ask { border-left: 3px solid var(--accent); } .ai-problem { border-left: 3px solid var(--warning); } .ai-problem .icon { color: var(--warning); }
+.su-item { display: flex; align-items: flex-start; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); } .su-item > input { flex: none; margin: 4px 0 0; } .su-item > div { flex: 1; min-width: 0; } .su-off > div { opacity: .5; }
+.su-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; } .su-head b { overflow-wrap: anywhere; } .su-kind { padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: 11px; line-height: 18px; }
+.su-fields { display: grid; grid-template-columns: minmax(80px, 130px) 1fr; gap: 3px 12px; margin: 6px 0 0; font-size: 12px; } .su-fields dt { color: var(--text-muted); overflow-wrap: anywhere; } .su-fields dd { min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .su-fields :is(s, span) { display: block; } .su-fields s { color: var(--text-muted); }
+.su-note { margin-top: 6px; font-size: 12px; }
+.su-ask { container-type: inline-size; } @container (max-width: 380px) { .su-fields { grid-template-columns: 1fr; gap: 0; } .su-fields dd { margin-bottom: 6px; } }
 .ai-req { display: flex; gap: 8px; overflow-wrap: anywhere; font-size: 12px; }
 .ai-peek { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .ai-foot { flex: none; padding: 8px 12px; border-top: 1px solid var(--border); } .ai-page > .ai-foot > * { max-width: 820px; margin-inline: auto; }

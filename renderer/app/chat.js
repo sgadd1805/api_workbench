@@ -7,14 +7,15 @@
 //     | { who: 'tool', id, name, input, state: 'asked' | 'running' | 'done' | 'failed' | 'refused', summary? }
 import { normalizeProject, normalizeRequest, effectiveAuth, activeEnv, uid } from './store.js';
 
-const MAX_TITLE = 80;
+const MAX_TITLE = 80, MOST_WRONG = 4;
 export const newChat = () => ({ id: uid(), title: '', at: Date.now(), placeId: null, items: [], messages: [], busy: false, writing: '', problem: null, pending: null });
 export const waiting = (chat) => chat.items.filter((x) => x.who === 'tool' && x.state === 'asked');
 const running = (chat) => chat.items.some((x) => x.who === 'tool' && x.state === 'running');
 
 // call(op, args) → main/chat.js's answer. run(item) → { text, summary, failed? } does what Claude asked for. settings() → DB.settings.chat.
-// secrets() → values only the page knows. changed(): the conversation looks different now.
-export function createConversation({ call, run, settings, secrets = () => [], changed = () => {} }, chat = newChat()) {
+// secrets() → values only the page knows. check(item) → why a call can't be run, told to Claude, or ''. changed(): the conversation looks different now.
+export function createConversation({ call, run, settings, secrets = () => [], changed = () => {}, check = () => '' }, chat = newChat()) {
+  let wrongs = 0; // how many answers in a row asked for something that can't be run
   const results = new Map(); // tool call id → its tool_result, until every call of the answer has one
   const note = (text) => chat.items.push({ who: 'note', text });
   const save = () => { if (chat.messages.length) call('save', { chat: { id: chat.id, title: chat.title, at: chat.at, placeId: chat.placeId, items: chat.items, messages: chat.messages }, secrets: secrets() }); };
@@ -50,7 +51,10 @@ export function createConversation({ call, run, settings, secrets = () => [], ch
     }
     save(); changed();
     // A call that can't be run needs no question to the person.
-    for (const t of waiting(chat)) { const wrong = badInput(t.name, t.input); if (wrong) { Object.assign(t, { state: 'failed', summary: wrong }); results.set(t.id, { type: 'tool_result', tool_use_id: t.id, content: wrong, is_error: true }); } }
+    let bad = false;
+    for (const t of waiting(chat)) { const wrong = badInput(t.name, t.input) || check(t); if (wrong) { bad = true; Object.assign(t, { state: 'failed', summary: wrong }); results.set(t.id, { type: 'tool_result', tool_use_id: t.id, content: wrong, is_error: true }); } }
+    wrongs = bad ? wrongs + 1 : 0;
+    if (wrongs >= MOST_WRONG) { wrongs = 0; note('Claude didn\'t get this right after several tries. Say it in another way, or do it yourself.'); save(); changed(); return; }
     await answerCalls();
   }
   const takeResults = () => { const l = [...results.values()]; results.clear(); return l; };
@@ -126,6 +130,8 @@ const parsed = (url) => { try { const u = new URL(url); return /^https?:$/.test(
 export function badInput(name, i) {
   const str = (...keys) => keys.every((k) => typeof i?.[k] === 'string');
   if (name === 'find_log_groups') return str('text') ? '' : 'The text to look for is missing';
+  if (name === 'find_files') return str('text') && i.text.trim() ? '' : 'The text to look for is missing';
+  if (name === 'change_setup') return i?.changes && typeof i.changes === 'object' ? '' : 'The changes are missing';
   if (name === 'search_logs') return !str('where', 'text') || !i.where.trim() ? 'Say which log to search' : Number.isInteger(i.minutes) && i.minutes >= 1 && i.minutes <= 10080 ? '' : 'minutes has to be a whole number from 1 to 10080';
   if (name !== 'send_request') return `There is no tool ${name}`;
   if (!str('method', 'url') || !METHODS.has(i.method)) return 'The method or the address is missing';
