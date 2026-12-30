@@ -324,7 +324,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   has the code. Rally is only read.
 - **Speak instead of typing:** the microphone button beside the message listens until you press **Done** (ten minutes at most), and the
   [Whisper you have installed](#speech-to-text) writes down what you said, in the language you spoke. The text goes into the message box, for you to
-  look at and send. Choose the Whisper under *Chat settings*; it is the same one the Audio page uses.
+  look at and send. The first time, it finds your Whisper by itself; it is also under *Chat settings*, and it is the same one the Audio page uses.
   - No file is saved: the sound is only in memory, goes from there to your Whisper on this computer, and is then forgotten. Claude gets only the text you send.
     One exception is yours to avoid: whisper.cpp's `whisper-server` makes a temporary file itself when it was started with `--convert`, which isn't needed here.
   - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
@@ -965,7 +965,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
       started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
     - With speakers, the microphone also hears the others. A headset keeps the two tracks apart.
-  - <a id="speech-to-text"></a>**Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
+  - <a id="speech-to-text"></a>**Speech to text** writes down a recording with the Whisper you have installed. On the Audio page (or in *Chat settings*), press **Find my Whisper**.
+    - It looks for whisper.cpp, the Python command and their models in the usual folders, tests what is there, and fills in the first that works. Others that it
+      found are listed, to use instead. It only tries a model that is already on the computer, so that nothing is downloaded.
+    - When there is none, or a part is missing, it shows the commands to get it, with a copy button. You run them yourself, then press **Look again**.
+    - Is yours somewhere else? Fill in the settings by hand, and press **Test**.
     - It can be [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with a model file, the Python `whisper` command
       (or one that takes the same options, or a `python` that has it), or a server running on this computer: whisper.cpp's
       `whisper-server`, or one that works like OpenAI's `/v1/audio/transcriptions`.
@@ -1180,6 +1184,7 @@ main/
   projectcommands.js    Finds .vscode command files and Spring services below a folder
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
+  whisperfind.js        Finds the Whisper on this computer and its models, and has the commands to get one
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
   dictate.js            Speaking to the Claude chat: listens and has Whisper write it down, in memory only
   yaml.js               Reading YAML: text that repeats its parts too many times is refused
