@@ -3,13 +3,14 @@
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { markdown } from '../../shared/markdown.js';
-import { DB, project, viewOpen } from '../store.js';
+import { DB, general, project, viewOpen } from '../store.js';
 import { clock } from './meetings.js';
 import { whisperHtml } from './transcripts.js';
 import { waveHtml } from '../wave.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
 import { claudePage, modelName, spotAt, spotOf, topicGroups, isPrivateWay, offlineHint, wayName, voice } from '../chats.js';
 import { btn, when } from './gitpage.js';
+import { setupAskHtml, setupDidHtml } from './setup.js';
 
 const mac = globalThis.navigator?.platform?.startsWith('Mac');
 const lineWord = (a, b) => (b && +b !== +a ? `lines ${a}-${b}` : `line ${a}`);
@@ -31,14 +32,17 @@ const ASKS = {
     hint: `${onlyReads(t.input) ? 'It only reads.' : '<span class="warn-text">It can change data.</span>'} ${t.signedIn ? 'It uses this request\'s headers and sign-in.' : s.kind === 'response' ? 'It goes to another server, so your sign-in isn\'t sent.' : 'No sign-in is sent.'} Claude will see the response.` }),
   search_logs: (t) => ({ title: 'Search this log?', yes: 'Search', no: 'Don\'t search', what: `<div>${searchOf(t.input)}</div>`, hint: 'Claude will see the lines found, without passwords and tokens.' }),
   find_log_groups: (t) => ({ title: 'Look up log groups?', yes: 'Look up', no: 'Don\'t', what: `<div>Names with “${esc(t.input.text)}”</div>`, hint: 'Claude will see the names found.' }),
+  find_files: (t) => ({ title: 'Look for files?', yes: 'Look', no: 'Don\'t', what: `<div>Files like “${esc(t.input.text)}” in the code folder</div>`, hint: 'Claude will see their names, not what is in them.' }),
 };
 const DID = {
   send_request: (i) => `sending <span class="mono">${esc(i.method)} ${esc(i.url)}</span>`,
   search_logs: (i) => `a search of ${searchOf(i)}`,
   find_log_groups: (i) => `looking up log groups with “${esc(i.text)}”`,
+  find_files: (i) => `looking for files like “${esc(i.text)}”`,
 };
 function toolHtml(t, s) {
   const id = s.talk.chat.id;
+  if (t.name === 'change_setup') return t.state === 'asked' ? setupAskHtml(t, id, project(s.talk.chat.placeId) || general()) : setupDidHtml(t, id);
   if (!ASKS[t.name]) return '';
   if (t.state === 'asked') { const a = ASKS[t.name](t, s); return `<section class="ai-ask" aria-label="${esc(a.title)}"><b>${a.title}</b>${a.what}<div class="hint">${a.hint}</div><div class="ai-row">${btn('chat-allow', a.yes, '', { cls: 'btn-primary', data: `data-chat="${id}" data-id="${esc(t.id)}"` })}${btn('chat-refuse', a.no, '', { data: `data-chat="${id}" data-id="${esc(t.id)}"` })}</div></section>`; }
   let what; try { what = DID[t.name](t.input); } catch { what = esc(t.name); } // it can be anything when it was refused as wrong
@@ -97,7 +101,7 @@ function voiceHtml(id) {
   return `<div class="ai-voice"><span class="hint grow" role="status">${voice.state === 'writing' ? 'Writing it down…' : 'Turning on the microphone…'}</span>${cancel}</div>`;
 }
 
-const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic…' };
+const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic, or say what to set up…' };
 // where: sets the fields of the same chat apart when it is on screen twice
 export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;

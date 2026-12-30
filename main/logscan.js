@@ -18,6 +18,16 @@ const FRAME = /^\s*at\s+(?:async\s+)?([^()\s][^()]*)\(([^()]*)\)/;
 const STAMP = /\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?/;
 const LEVELS = /\b(?:FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE)\b/;
 
+const LEVEL = /\b(FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE)\b/;
+// Lines that continue the previous entry: an exception header right after a log line
+// ("java.lang.IllegalStateException: boom"), stack frames, "Caused by", "... 12 more", indented lines.
+const CONTINUATION = /^(\s+at\s|\s*Caused by:|\s*\.\.\. \d+ more|\s*Suppressed:|\t|\s{4,}\S|[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)*\.[\w$]*(Exception|Error|Throwable)\b)/;
+// What a line of a log is, after the one before it → { text, level, cont: it continues that one }
+function lineOf(prev, text, stream = '') {
+  const cont = !!prev && CONTINUATION.test(text);
+  return { text, level: cont ? prev.level : (LEVEL.exec(text)?.[1].replace('WARNING', 'WARN') || (stream === 'stderr' ? 'STDERR' : '')), cont };
+}
+
 const plain = (s) => String(s)
   .replace(new RegExp(STAMP, 'g'), '<time>')
   .replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, '<id>')
@@ -88,7 +98,7 @@ function compile({ patterns = [], idPattern = '', packages = [] } = {}) {
   return { ids, tests, packages: packages.map((p) => (/[.$]$/.test(p) ? p : `${p}.`)) };
 }
 
-// → { add(entry), result() }; an entry is a log line with the lines that continue it: [{ at, level, text }]
+// → { add(entry) (→ whether it counts), result() }; an entry is a log line with the lines that continue it: [{ at, level, text }]
 function scanner(options) {
   const { ids, tests, packages } = compile(options), groups = new Map();
   let entries = 0, matched = 0, untracked = 0;
@@ -100,14 +110,14 @@ function scanner(options) {
     const found = exceptions(json ? [json.message, ...json.stack] : [said.message, ...entry.slice(1).map((l) => l.text)]);
     const failed = /^(ERROR|FATAL)$/.test(first.level);
     const rule = failed || found.length ? '' : tests.find(([, re]) => re.test(first.text))?.[0];
-    if (!failed && !found.length && rule === undefined) return;
+    if (!failed && !found.length && rule === undefined) return false;
     matched++;
     const cause = found.at(-1), frame = ownFrame(found, packages);
     const message = (cause ? cause.message : said.message).slice(0, LIMITS.line), where = frame ? frame.name : said.logger;
     const key = JSON.stringify(cause && frame ? [cause.type, where] : [cause?.type || '', where, plain(message)]);
     let g = groups.get(key);
     if (!g) {
-      if (groups.size >= LIMITS.tracked) { untracked++; return; }
+      if (groups.size >= LIMITS.tracked) { untracked++; return true; }
       g = { type: cause?.type || '', where, source: frame?.at || '', level: first.level, rule: rule || '', count: 0, first: null, last: null, messages: new Set(), ids: new Set(),
         example: json && json.stack.length ? [json.message, ...json.stack] : entry.map((l) => l.text) };
       g.more = Math.max(0, g.example.length - LIMITS.example); g.example = g.example.slice(0, LIMITS.example);
@@ -117,6 +127,7 @@ function scanner(options) {
     g.last = { at: first.at, stamp: stampOf(first.text) }; g.first ||= g.last;
     if (g.messages.size < LIMITS.variants) g.messages.add(plain(message).slice(0, 500));
     if (ids) for (const { text } of entry) for (const id of idsIn(text, ids)) g.ids.add(id);
+    return true;
   }
 
   function result() {
@@ -135,4 +146,4 @@ function entriesOf(lines, fn) {
 }
 function scanLines(lines, options) { const scan = scanner(options); entriesOf(lines, scan.add); return scan.result(); }
 
-module.exports = { scanner, scanLines, entriesOf, idPatternFrom, idsIn, stampOf, LIMITS };
+module.exports = { lineOf, CONTINUATION, scanner, scanLines, entriesOf, idPatternFrom, idsIn, stampOf, LIMITS };

@@ -13,6 +13,10 @@ import { readCode, rerenderRally } from './rally.js';
 import { openFile } from './files.js';
 import { openSetup } from './chat.js';
 
+// What the ticket's path knows (actions/storypath.js): how the tests went, and how to open its last step
+let pathFact = () => '', toMerge = () => {};
+export const bindPath = (x) => { pathFact = x.testsFact; toMerge = x.toMerge; };
+
 const call = (op, args) => window.electronAPI.claudeChat(op, args);
 const failed = (kind, text, unsent = true) => Object.assign(new Error(text), { kind, unsent });
 const problemOf = (err) => ({ text: err.message, kind: err.kind || '', unsent: !!err.unsent });
@@ -54,18 +58,19 @@ async function start() {
     const files = given(ch); if (!files.length) throw failed('empty', `${got.branch.name} has no changes to read that ${got.main.name} doesn't have. Only what you have committed counts`);
     ch.state = 'asking'; rerenderRally();
     const asked = questionFor(ch, { branch: got.branch.name, main: got.main.name }), answer = await ask(ch, id, 'story', asked); if (!mine()) return null;
-    Object.assign(ch, { state: 'done', points: readPoints(answer, files), read: { ...got, files: files.length, asked }, added: null, merge: null });
+    Object.assign(ch, { state: 'done', points: readPoints(answer, files), read: { ...got, files: files.length, asked }, added: null }); // a description that was written stays: it may have been changed by hand
   } catch (err) { if (!mine()) return null; Object.assign(ch, { state: 'failed', problem: problemOf(err) }); }
   rerenderRally(); return null;
 }
 // The description is written from the same lines that were checked.
 async function describe() {
+  const was = now()?.ch.merge || null;
   const at = now(); if (!at || working(at.ch) || !at.ch.read) return null;
-  const { ch } = at, id = `merge:${uid()}`, merge = { state: 'asking', title: '', text: '' }; Object.assign(ch, { id, merge, problem: null }); rerenderRally();
+  const { ch } = at, id = `merge:${uid()}`, merge = { state: 'asking', title: '', text: '', was }; Object.assign(ch, { id, merge, problem: null }); rerenderRally();
   try {
-    const answer = await ask(ch, id, 'merge', mergeQuestion(ch)); if (ch.merge !== merge) return null;
+    const answer = await ask(ch, id, 'merge', mergeQuestion(ch, pathFact())); if (ch.merge !== merge) return null;
     Object.assign(merge, { state: 'done', title: String(answer.title || '').trim(), text: String(answer.text || '').trim() });
-  } catch (err) { if (ch.merge !== merge) return null; Object.assign(ch, { merge: null, problem: problemOf(err) }); }
+  } catch (err) { if (ch.merge !== merge) return null; Object.assign(ch, { merge: was, problem: problemOf(err) }); }
   rerenderRally(); return null;
 }
 const copy = async (text) => { await navigator.clipboard.writeText(text); notify('Copied'); };
@@ -74,7 +79,7 @@ export const storyCheckActions = {
   'story-check': start,
   'story-stop'() {
     const at = now(); if (!at) return; const { ch } = at, { id } = ch;
-    if (ch.merge?.state === 'asking') Object.assign(ch, { id: '', merge: null }); else Object.assign(ch, { id: '', state: ch.read ? 'done' : 'idle' });
+    if (ch.merge?.state === 'asking') Object.assign(ch, { id: '', merge: ch.merge.was }); else Object.assign(ch, { id: '', state: ch.read ? 'done' : 'idle' });
     call('stop', { id }); rerenderRally();
   },
   async 'story-sent'() {
@@ -92,14 +97,13 @@ export const storyCheckActions = {
     for (const p of [...list].reverse()) addTodo(p.todo || p.title, [o.id]); // each goes on top
     ch.added = list.length; saveDB(); rerenderRally(); if (viewOpen('todos')) renderSideView();
   },
-  'story-merge': describe,
+  'story-merge'() { toMerge(); return describe(); },
   'story-copy-title'() { return copy(now().ch.merge.title); },
   'story-copy-text'() { return copy(now().ch.merge.text); },
 };
 export function onStoryCheckChange(el) {
-  if (el.id === 'story-project') { rally.folder = el.value; const { open } = rally; Object.assign(open, { refs: null }); readCode(open); rerenderRally(); return true; }
-  const file = el.dataset?.storyFile; if (el.id !== 'story-branch' && file === undefined) return false;
+  const file = el.dataset?.storyFile; if (file === undefined) return false;
   const at = now(); if (!at) return true; const { ch } = at;
-  if (file !== undefined) { if (el.checked) ch.off.delete(file); else ch.off.add(file); } else { ch.branch = el.value; ch.off.clear(); if (!working(ch)) { ch.key = ''; ch.files = null; } }
+  if (el.checked) ch.off.delete(file); else ch.off.add(file);
   rerenderRally(); return true;
 }

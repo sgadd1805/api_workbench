@@ -150,6 +150,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitFetch: (folder) => inv('git-fetch', folder),
   // main/aws.js
   aws: (op, args) => inv('aws', { ...args, op }),
+  jobLogScan: (opts) => inv('job-log-scan', opts), // main/joblog.js
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),
   // main/rally.js
@@ -249,6 +250,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
+  dbEach: (opts) => inv('db-each', opts),
   dbTest: (opts) => inv('db-test', opts),
   dbSchema: (opts) => inv('db-schema', opts),
   dbCheck: (opts) => inv('db-check', opts),
