@@ -180,8 +180,10 @@ async function withDatabase(c, work, { id = null } = {}) {
     if (identity.schema !== c.schema) throw new Error(`Schema ${c.schema} doesn't exist in ${identity.database}, or ${identity.user} can't use it`);
 
     const seen = new Set();
-    // plan: only asks Postgres whether it can run
-    const query = async (sql, vars = {}, max = LIMITS.rows, { plan = false } = {}) => {
+    // plan: only asks Postgres whether it can run. explain: → { plan: how Postgres would run it }, or with 'measure' how it
+    // did: that runs the query. EXPLAIN ANALYZE would let SELECT … INTO make its table even in a read-only transaction, and
+    // a cursor takes only a query that reads, so one is opened on it first.
+    const query = async (sql, vars = {}, max = LIMITS.rows, { plan = false, explain = '' } = {}) => {
       const { text, values } = bindVariables(checkStatement(sql), vars);
       await client.query('SAVEPOINT aw');
       // The server's own timeout can be changed by a query (set_config), so there's one here too.
@@ -189,6 +191,13 @@ async function withDatabase(c, work, { id = null } = {}) {
       try {
         await checkFunctions(client, text, values, seen);
         if (plan) return {};
+        if (explain) {
+          const measure = explain === 'measure';
+          if (measure) await read(client, `DECLARE aw_reads NO SCROLL CURSOR FOR ${text}`, values, 1);
+          if (measure) await read(client, 'CLOSE aw_reads', [], 1);
+          const { rows } = await read(client, `EXPLAIN (FORMAT JSON, VERBOSE${measure ? ', ANALYZE, BUFFERS' : ''}) ${text}`, values, Infinity);
+          return { plan: JSON.parse(rows.map((x) => x[0]).join('\n'))[0] };
+        }
         const t1 = Date.now();
         return { ...await read(client, text, values, max), ms: Date.now() - t1 };
       } catch (err) {
@@ -261,6 +270,40 @@ async function checkQuery({ id, connection, sql }) {
   try { return await withDatabase(connection, async ({ query }) => { try { await query(sql, {}, 1, { plan: true }); } catch (err) { wrong = !/^(Canceled|Timed out)$/.test(err.message); throw err; } return { ok: true }; }, { id }); } catch (err) { return { ok: false, wrong, error: err.message }; }
 }
 
+// What Postgres knows of the tables in a plan: size, when it last looked at their values, columns (type, how many different
+// values) and indexes. No values. root: the partitioned table that a partition belongs to.
+const FACTS = `WITH RECURSIVE asked AS (SELECT c.oid FROM json_array_elements({{tables}}::json) t JOIN pg_namespace n ON n.nspname = t->>0 JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = t->>1),
+    up AS (SELECT oid, oid AS top, 0 AS level FROM asked UNION ALL SELECT up.oid, i.inhparent, up.level + 1 FROM up JOIN pg_inherits i ON i.inhrelid = up.top JOIN pg_class k ON k.oid = i.inhparent AND k.relkind = 'p'),
+    root AS (SELECT DISTINCT ON (oid) oid, top FROM up ORDER BY oid, level DESC),
+    every AS (SELECT oid FROM asked UNION SELECT top FROM root)
+  SELECT json_build_object('schema', n.nspname, 'name', c.relname, 'partitioned', c.relkind = 'p', 'rows', c.reltuples, 'bytes', pg_relation_size(c.oid),
+    'root', (SELECT json_build_array(rn.nspname, rc.relname) FROM root r JOIN pg_class rc ON rc.oid = r.top JOIN pg_namespace rn ON rn.oid = rc.relnamespace WHERE r.oid = c.oid AND r.top <> c.oid),
+    'analyzed', greatest(s.last_analyze, s.last_autoanalyze), 'changed', s.n_mod_since_analyze, 'live', s.n_live_tup,
+    'columns', (SELECT json_agg(json_build_array(a.attname, format_type(a.atttypid, NULL), p.n_distinct) ORDER BY a.attnum) FROM pg_attribute a
+       LEFT JOIN pg_stats p ON p.schemaname = n.nspname AND p.tablename = c.relname AND p.attname = a.attname AND p.inherited = (c.relkind = 'p') WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped),
+    'indexes', (SELECT json_agg(json_build_object('name', ic.relname, 'method', am.amname, 'valid', i.indisvalid, 'partial', i.indpred IS NOT NULL,
+         'keys', (SELECT json_agg(pg_get_indexdef(i.indexrelid, k, true) ORDER BY k) FROM generate_series(1, i.indnatts::int) k)))
+       FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_am am ON am.oid = ic.relam WHERE i.indrelid = c.oid))::text
+  FROM every e JOIN pg_class c ON c.oid = e.oid JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid`;
+const tablesIn = (node, found = new Map()) => {
+  if (node['Relation Name']) found.set(JSON.stringify([node.Schema, node['Relation Name']]), [node.Schema, node['Relation Name']]);
+  for (const x of node.Plans || []) tablesIn(x, found);
+  return [...found.values()];
+};
+// Why a query is slow: how Postgres would run it, and with measure how it did, which runs the query like runQuery does; its rows
+// are left on the server. → { ok, identity, plan (EXPLAIN's JSON), tables: [FACTS], measured, unmeasured: why measuring failed | '' }
+async function explainQuery({ id, connection, sql, vars, measure }) {
+  try {
+    bindVariables(checkStatement(sql), vars);
+    return await withDatabase(connection, async ({ query, identity }) => {
+      let { plan } = await query(sql, vars, 1, { explain: 'plan' }), unmeasured = '', measured = false;
+      const facts = await query(FACTS, { tables: JSON.stringify(tablesIn(plan.Plan)) }, LIMITS.rows).catch(() => ({ rows: [] })); // the plan alone still says a lot
+      if (measure) try { ({ plan } = await query(sql, vars, 1, { explain: 'measure' })); measured = true; } catch (err) { if (err.message === 'Canceled') throw err; unmeasured = err.message; }
+      return { ok: true, identity, plan, tables: facts.rows.map((x) => JSON.parse(x[0])), measured, unmeasured };
+    }, { id });
+  } catch (err) { return { ok: false, error: err.message }; }
+}
+
 async function testConnection({ connection, id }) {
   try { return await withDatabase(connection, async ({ identity }) => ({ ok: true, identity }), { id }); } catch (err) { return { ok: false, error: err.message }; }
 }
@@ -270,7 +313,8 @@ function register(ipcMain) {
   ipcMain.handle('db-test', (_e, opts) => testConnection(opts || {}));
   ipcMain.handle('db-schema', (_e, opts) => readSchema(opts || {}));
   ipcMain.handle('db-check', (_e, opts) => checkQuery(opts || {}));
+  ipcMain.handle('db-explain', (_e, opts) => explainQuery(opts || {}));
   ipcMain.handle('db-cancel', (_e, id) => cancel(id));
 }
 
-module.exports = { withDatabase, runQuery, readSchema, checkQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };
+module.exports = { withDatabase, runQuery, readSchema, checkQuery, explainQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };
