@@ -183,16 +183,19 @@ export function scriptResult(s) {
 
 // Steps for a script that was just chosen. scan: what main/pipelines.js scanScript() read in it. One that works in phases (before|after)
 // becomes a step for each. Its database comes from the only saved connection there is; without one, a password that the script
-// would ask for is asked for when the run starts.
+// would ask for is asked for when the run starts. One that waits, or cleans up at its end, gets no time limit.
 export function stepsForScript(p, file, scan) {
   const f = scriptGiven(p, scan), phases = scan.choices.length > 1 && scan.choices.length < 5 ? scan.choices : [''];
-  return phases.map((x) => newStep('script', { file, ...f, ...(x && { args: x, name: `${fileName(file)} ${x}` }) }));
+  return phases.map((x) => newStep('script', { file, ...f, ...(scan.long && { timeoutSec: 0 }), ...(x && { args: x, name: `${fileName(file)} ${x}` }) }));
 }
 const DB_NAMES = /^(DB|PG)_?(HOST|PORT|NAME|DATABASE|USER|PASSWORD|SCHEMA)$/;
 export function scriptGiven(p, scan) {
   const databaseId = p.databases.length === 1 && scan.env.some((n) => DB_NAMES.test(n)) ? p.databases[0].id : '';
   return { databaseId, ask: !scan.asks ? '' : scan.secrets.filter((n) => !(databaseId && DB_NAMES.test(n))).join(', ') };
 }
+
+// What Postgres says when a script tries to change data over a saved connection, which is read-only
+export const refusedWrite = (text) => /cannot execute ([A-Z][A-Z ]*?) in a read-only transaction/.exec(text)?.[1] || '';
 
 // How many tests ran, from the output of Maven, Gradle, Jest, Vitest, pytest or node:test → { total, failed } | null
 export function testCounts(lines) {

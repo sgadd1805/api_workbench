@@ -15,7 +15,7 @@ const noop = () => {};
 globalThis.window = { electronAPI: new Proxy({ storageSet: noop }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }) };
 globalThis.navigator ||= { platform: 'MacIntel' };
 const { DB, S, normalizeDB, addProject, addFolder, addRequest, newReq } = await import('../renderer/app/store.js');
-const { scriptResult, stepsForScript, stateWord, askNames, newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
+const { scriptResult, refusedWrite, stepsForScript, stateWord, askNames, newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
 const { applyConfig, exportConfig, riskyChanges } = await import('../renderer/app/config.js');
 const { buildBackup, restoreBackup } = await import('../renderer/app/backup.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
@@ -142,12 +142,18 @@ done
 if [[ -z "\${DB_PASSWORD:-}" ]]; then read -rsp "Password: " DB_PASSWORD; fi
 echo "\${COUNT:-0} \${BASH_SOURCE[0]}"
 `);
-  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true });
+  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true, long: false, writes: [] });
   const p = { databases: [] }, steps = stepsForScript(p, 'checks/check-stock.sh', s);
   assert.deepEqual(steps.map((x) => [x.name, x.args, x.ask, x.databaseId]), [['check-stock.sh before', 'before', 'DB_PASSWORD', ''], ['check-stock.sh after', 'after', 'DB_PASSWORD', '']]);
   assert.deepEqual(stepsForScript({ databases: [{ id: 'd' }] }, 'a.sh', { ...s, choices: [] }).map((x) => [x.name, x.args, x.ask, x.databaseId]), [['', '', '', 'd']]);
   assert.equal(stepsForScript(p, 'a.sh', { ...s, choices: [], asks: false })[0].ask, '', 'one that never asks may well do without');
-  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false });
+  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false, long: false, writes: [] });
+  const writes = (t) => main.scanScript(t).writes, long = (t) => main.scanScript(t).long;
+  assert.deepEqual(writes('psql -c "UPDATE $SCHEMA.app_setting SET v=1"\npsql -c "DELETE FROM ${SCHEMA}.new_orders\n WHERE id IN ($IDS)"\npsql -c "UPDATE orders o SET x=1"'), ['UPDATE', 'DELETE']);
+  assert.deepEqual(writes('# DELETE FROM orders\necho "UPDATE the README and SET it"\npsql -c "SELECT last_update FROM orders FOR UPDATE"\ncreate_table orders'), []);
+  assert.deepEqual([long('while true; do sleep 5; done'), long('sleep "$POLL"'), long('trap restore EXIT'), long('trap - EXIT'), long('echo sleep well\n# sleep 5')], [true, true, true, false, false]);
+  assert.deepEqual([stepsForScript(p, 'a.sh', { ...s, long: true })[0].timeoutSec, steps[0].timeoutSec], [0, 600]);
+  assert.deepEqual([refusedWrite('ERROR:  cannot execute UPDATE in a read-only transaction'), refusedWrite('psql:a.sql:3: ERROR:  cannot execute DROP TABLE in a read-only transaction'), refusedWrite('UPDATE 3')], ['UPDATE', 'DROP TABLE', '']);
   assert.throws(() => main.scan({ file: 'none.sh', base: temp() }), /not found/);
 });
 
