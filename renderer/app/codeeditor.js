@@ -137,7 +137,7 @@ export async function colourCode(root) {
   }));
 }
 export { toggleTask, insertTable, redrawLive } from './mdlive.js';
-export { renderMarkdown } from './mdrender.js';
+export { renderMarkdown, renderCell } from './mdrender.js';
 export const asText = (view, s) => view.state.toText(s);
 // Undo stops at a save.
 export const endStep = (view) => view.dispatch({ annotations: isolateHistory.of('full') });

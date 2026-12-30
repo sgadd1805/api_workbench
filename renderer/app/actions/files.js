@@ -28,6 +28,7 @@ import { openInVscode } from './vscode.js';
 import { vaultNow } from '../vault.js';
 import { vaultMoved } from './vault.js';
 import { forgetResults } from '../notequeries.js';
+import { forgetAnswers } from '../dataview.js';
 import { hasEditor } from '../views/vscode.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
@@ -109,7 +110,7 @@ function forget(path) {
   scrollable(`file:${path}`, null);
   clearTimeout(doc.keeping); clearTimeout(doc.saveIn);
   doc.view?.destroy(); doc.el?.remove();
-  openFiles.delete(path); forgetResults(path);
+  openFiles.delete(path); forgetResults(path); forgetAnswers(path);
   if (preview.path === path) preview.path = null;
 }
 

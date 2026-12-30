@@ -746,7 +746,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **SQL in notes:** a <code>```sql</code> block gets a **Run** button. Choose one of your **Database** connections for the note, and the rows show below the block,
     the first 200. Nothing runs until you press Run, and it can only read, like on the Database page. The rows aren't saved in the note unless you press
     **Put in the note as a table**.
-  - Obsidian's own query blocks (Dataview, `query`) are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
+  - **Dataview queries:** a <code>```dataview</code> block shows its result, without the Dataview plugin: `TABLE`, `LIST`, `TASK` and `CALENDAR` with `FROM`, `WHERE`,
+    `SORT`, `GROUP BY`, `FLATTEN` and `LIMIT`, its functions, and `` `= this.due` `` within a sentence. Results follow the vault's files as they change. **Edit
+    query** shows the block's text; a click on a task opens its note at that line. If the vault has Dataview's settings, its date formats and column names are used.
+    The app only reads: a task is ticked in its own note. `dataviewjs` blocks are JavaScript, so they are shown as text and never run. `FROM csv(…)` isn't there yet.
+  - Obsidian's own `query` blocks are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -1171,7 +1175,8 @@ main/
   localhistory.js       Local history: versions of files on each save or change on disk
   mdhistory.js          Markdown history: every Markdown file that was opened, and when
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
-  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags
+  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags;
+                        dataview/: Dataview queries (parse.js reads them, notes.js a note's fields and tasks, engine.js answers in the file index's thread)
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
@@ -1225,7 +1230,7 @@ renderer/
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
-    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes
+    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes; dataview.js: Dataview queries
     bar.js              The left bar's icons: their order
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents

@@ -52,6 +52,7 @@
     "@xterm/xterm": "^6.0.0",
     "electron-updater": "^6.8.12",
     "js-yaml": "^4.1.0",
+    "luxon": "^3.7.2",
     "node-forge": "^1.5.0",
     "pg": "^8.23.1",
     "pg-cursor": "^2.22.1",
