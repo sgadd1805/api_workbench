@@ -50,6 +50,14 @@ test('one ticket', async () => {
   await assert.rejects(ask('item', { ...W, id: 'US1") OR (Name != "' }), /not a ticket ID/);
 });
 
+test('the workspace\'s other fields are found, not known beforehand', async () => {
+  const { fields } = await ask('fields', W);
+  assert.deepEqual(fields.map((f) => [f.id, f.on.join()]), [['c_Channels', 'story'], ['c_Contact', 'story,defect'], ['c_FoundBy', 'defect'], ['c_Mockup', 'story'], ['c_NeedsTraining', 'story'], ['c_ReviewNotes', 'story'], ['c_RiskScore', 'story'], ['c_TargetDate', 'story'], ['CreationDate', 'story,defect'], ['Resolution', 'defect'], ['Tags', 'story,defect']]); // no hidden ones, none the page has already
+  const { extra } = (await ask('item', { ...W, id: 'US1042', extra: ['c_ReviewNotes', 'c_NeedsTraining', 'c_Channels', 'c_Contact', 'c_RiskScore', 'c_Mockup', 'c_FoundBy', 'x,Owner&y'] })).item;
+  assert.deepEqual(extra, { c_ReviewNotes: '<b>Ask support</b> to try it<script>x</script>', c_NeedsTraining: true, c_Channels: 'Web, Phone', c_Contact: 'Tom Becker', c_RiskScore: null, c_Mockup: 'Refund dialog' });
+  assert.ok(!lab.calls.at(-1).query.fetch?.includes('&')); assert.deepEqual((await ask('item', { ...W, id: 'US1042' })).item.extra, {});
+});
+
 test('titles for tagged to-dos', async () => {
   const { items } = await ask('titles', { ...W, ids: ['US1042', 'DE207', 'US1', 'DE1038', ...Array.from({ length: 30 }, (_, i) => `US${2000 + i}`)] }); assert.deepEqual(ids(items).sort(), ['DE207', 'US1042']);
   assert.ok(lab.calls.every((c) => c.method === 'GET'));

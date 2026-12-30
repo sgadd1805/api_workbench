@@ -135,6 +135,7 @@ export { onJobCauseInput, onJobCauseChange } from './jobcause.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';
+export { wireRallyCustomize } from './rallycustomize.js';
 export { onGitlabInput, onGitlabChange, onGitlabKey } from './gitlab.js';
 export { onBranchesInput, onBranchesChange, onBranchesKey } from './branches.js';
 export { onStoriesChange, onStoriesKey, initStories, followStories } from './stories.js';
