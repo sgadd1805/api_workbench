@@ -412,6 +412,12 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
   read, their keys and the labels of their enum types. It never gets rows. Postgres checks the query before you see it, and
   when it refuses it, its message goes back to Claude once. **See what's sent** shows the list.
+- **Why is it slow?** (Database page, beside **Run** of a query, and under a query that Claude wrote): shows how Postgres runs the
+  query, which step takes the most, and what to do about it: a table read from start to end for a few rows, a join or
+  subquery that does so again and again, an index that finds too much, a condition that keeps an index from being used,
+  a sort that didn't fit in memory, statistics that are out of date. Where an index might help, its `CREATE INDEX` is there to
+  copy; the app can't create it. At first it only asks for the plan. **Run and measure** runs the query, for at most 30
+  seconds and as read-only as **Run** is, for the real times and row counts. Nothing of it is sent to Claude.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
@@ -429,6 +435,17 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     - With the app and VS Code open on the same data, each run is started by only one of them. Pipelines run one at a time: another that is due waits.
     - Schedules in an imported project or a restored backup are off until you turn them on.
   - **Pipelines:** the last 10 results of each, with buttons to run or stop it.
+  - **Alerts** (*+ Alert*, or *Tell me when one fails…* on the AWS Batch and GitLab pages): a notification when an AWS Batch job or a GitLab
+    pipeline you watch fails. Choose a job queue and what job names begin with, or a GitLab project, branch and only your own pipelines.
+    - It looks once a minute while the app or VS Code is open, and only reads. What had failed before you added the alert isn't told. What failed while
+      the app was closed is told at the next start, as one message.
+    - Clicking the notification opens the job with its log, or the pipeline. The status bar counts failures you haven't looked at.
+    - When the AWS sign-in expires or GitLab no longer takes the token, you are told once that nothing is watched, and the status bar and the panel say so until it works
+      again. After you sign in, failures from meanwhile are told. Pasted AWS credentials are gone when the app closes, so with those you sign in after each start; a profile doesn't need that.
+    - Schedules are listed too, with a switch for whether a failed run is told.
+    - With the app and VS Code open on the same data, each failure is told once. Notifications stay on this computer. macOS shows them only for a signed app: an
+      unsigned one bounces in the Dock instead and keeps the message in its window.
+    - Alerts in an imported project or a restored backup are off until you turn them on.
   - **Data panels** (*+ Panel*): a saved database query as a number, table, bar or line chart, read again as often as you choose while the page is shown,
     with values past a limit in red. Databases are only read. Or the flagged log lines, how the last sends of a folder's requests went, or a task's state.
   - **Arrange** moves panels by dragging and sets how wide each is.
@@ -674,6 +691,18 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Linked from** at the bottom lists the lines in other files that link here.
   - Pictures from the web are shown as links, so opening a file never contacts another computer. HTML in a file is shown as
     text. Renaming a file doesn't change the links to it.
+- **Obsidian vault** (Work → **Obsidian vault**, or ⌘K → "vault"): connect the folder of an [Obsidian](https://obsidian.md) vault, then read, search and edit
+  its notes. It works with or without a project, and more than one vault can be connected.
+  - The page lists the vaults Obsidian knows on this computer, or choose a folder. The app uses the files as they are: Obsidian needs no plugin and
+    doesn't have to be open, and nothing is sent anywhere.
+  - The sidebar has the vault's folders, its tags, and a search in names and text; `#tag` finds the notes with that tag or one nested in it. **Today's daily
+    note** opens it, or makes it with the folder, name and template set in Obsidian. A new note goes where Obsidian's own setting says.
+  - Notes open in the Markdown editor, with their properties at the top. If a note changes in Obsidian while you are editing it here, nothing is
+    overwritten until you choose which version to keep. **Open in Obsidian** shows a note there.
+  - **SQL in notes:** a <code>```sql</code> block gets a **Run** button. Choose one of your **Database** connections for the note, and the rows show below the block,
+    the first 200. Nothing runs until you press Run, and it can only read, like on the Database page. The rows aren't saved in the note unless you press
+    **Put in the note as a table**.
+  - Obsidian's own query blocks (Dataview, `query`) are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -814,6 +843,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     Enter to open any ticket.
   - **A ticket** shows its description, acceptance criteria, tasks with hours, defects and discussion, and **Your code**: branches and commits in the project's
     repository that name it. *New branch for this…* makes a branch on this computer, such as `feature/US1042-refund-reasons`.
+  - **Customize** (on a ticket) chooses what its page shows: tick or untick the fields at the top and the sections, move them with the arrows or by
+    dragging, and put a section in the other column. *Add a field from Rally* lists your workspace's other fields, its custom ones too, as Rally names
+    them. A field with formatted text becomes a section. The page follows at once. The choices hold for every story, defect and task, stay
+    on this computer, and go when Rally is removed from the app; *Reset* brings the usual page back.
   - **To-dos** tagged with a ticket are listed on it, and can be added there. In the to-do list, the tag shows how far the ticket is and opens it.
     The status bar names the ticket the checked-out branch is for.
 - **GitLab** (its icon in the left bar, or ⌘K → *GitLab*): the project's merge requests, pipelines and issues, from gitlab.com or your own
@@ -1014,6 +1047,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
 | `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
 | `schedule-runs/` | When each schedule last ran and how it went (the last 20 runs, with the message of a failed one), not encrypted (readable by your user only). |
+| `alerts/` | What each alert last found: ids of failed jobs and pipelines, and the last 50 failures with their names and reasons, not encrypted (readable by your user only). |
 | `specs/` | Attached spec documents. |
 | `proxy-ca/` | The proxy's local CA and its key, encrypted (readable by your user only). |
 | `restored-files/` | Files a backup restore copied here because their original path was missing. |
@@ -1053,6 +1087,7 @@ main/
   gitcompare.js         Comparing two branches, also between clones
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
+  alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
   connections.js        Servers with a token: kept sealed, and asked over HTTPS (certificate, proxy, size limits)
   update.js             Updates of the installed app from GitHub releases
@@ -1068,6 +1103,7 @@ main/
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
   localhistory.js       Local history: versions of files on each save or change on disk
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
+  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
@@ -1119,12 +1155,13 @@ renderer/
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
+    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes
     bar.js              The left bar's icons: their order
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
-    rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
+    rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last

@@ -25,7 +25,7 @@ export function stripSecrets(p) {
   return p;
 }
 // Whoever imports a project decides themselves what runs by itself on their computer.
-export const schedulesOff = (p) => { for (const x of p.schedules || []) x.on = false; };
+export const schedulesOff = (p) => { for (const x of [...(p.schedules || []), ...(p.watches || [])]) x.on = false; };
 const shareable = (p, includeSecrets) => {
   const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); if (copy.aws) copy.aws.filesDir = '';
   return includeSecrets ? copy : stripSecrets(copy);
@@ -101,6 +101,7 @@ function reId(p) {
   const envIds = new Map(p.envs.map((e) => [e.id, (e.id = uid())]));
   p.activeEnv = envIds.get(p.activeEnv) ?? p.envs[0]?.id ?? null;
   schedulesOff(p); for (const x of p.schedules) { x.id = uid(); x.envId = envIds.get(x.envId) || ''; }
+  for (const x of p.watches) x.id = uid();
   const folderIds = new Map(p.folders.map((f) => [f.id, (f.id = uid())]));
   for (const x of p.dashboard) if (x.folder) x.folder = folderIds.get(x.folder) || x.folder;
   for (const r of [...p.requests, ...p.folders.flatMap((f) => f.requests)]) r.id = uid();

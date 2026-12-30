@@ -602,7 +602,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .ds-body { flex: 1; min-width: 0; padding: 0 12px 10px; }
 .ds-panel > footer { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 12px; } .ds-panel > footer button { white-space: nowrap; }
 .ds-table { width: 100%; border-collapse: collapse; } .ds-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-muted); padding: 3px 10px 5px 0; } .ds-table td { padding: 6px 10px 6px 0; border-top: 1px solid var(--border); }
-.ds-next { white-space: nowrap; } .ds-table .ds-tight { width: 1px; white-space: nowrap; } .ds-table tr.off td { color: var(--text-muted); } .ds-ran { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-next { white-space: nowrap; } .ds-watch { overflow-wrap: anywhere; } .ds-table + .section-title { margin-top: 12px; } .ds-table .ds-tight { width: 1px; white-space: nowrap; } .ds-table tr.off td { color: var(--text-muted); } .ds-ran { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-scroll { max-height: 260px; overflow: auto; } .ds-scroll td { white-space: nowrap; } .ds-scroll th { position: sticky; top: 0; background: var(--panel-bg); }
 .ds-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .ds-name:hover { color: var(--accent); }
 .ds-switch { position: relative; width: 28px; height: 16px; border: 0; border-radius: 8px; background: var(--text-muted); cursor: pointer; vertical-align: middle; } .ds-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; transition: left .1s; }
@@ -954,7 +954,7 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .cp-hint { margin: 2px 10px 6px; } .cp-start { padding-top: 24px; } .cp-start p { margin: 6px 0; }
 .sc-card { margin: 0 0 14px; } .sc-card .ai-log { max-height: none; overflow: visible; } .sc-card .ai-row { flex-wrap: wrap; } .sc-points { margin: 0; padding: 0; list-style: none; } .sc-point { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); } .sc-point > div { min-width: 0; } .sc-sign { flex: none; width: 16px; text-align: center; font-weight: 700; } .sc-done .sc-sign { color: var(--success); } .sc-risk .sc-sign, .sc-unclear .sc-sign { color: var(--warning); } .sc-missing .sc-sign { color: var(--term-err); } .sc-places { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; } .sc-merge pre { margin-top: 8px; max-height: 360px; }
 .ask-db { margin-bottom: 14px; } .ask-db .ask-card { margin: 10px 0; } .ask-db .ai-log { overflow: visible; } .ask-db .db-sql { margin: 0; } .ask-db .ai-card pre { max-height: 360px; font-family: ui-monospace, Menlo, Consolas, monospace; }
-.db-sql { width: 100%; resize: vertical; margin-bottom: 6px; }
+.db-sql { flex: none; width: 100%; resize: vertical; margin-bottom: 6px; }
 .db-main .spec-row select.db-short { flex: none; width: auto; }
 .db-column { width: 180px; }
 .db-identity { margin: 8px 0 4px; }
@@ -962,6 +962,10 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-table table { border-collapse: collapse; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .db-table th { position: sticky; top: 0; background: var(--panel-bg); text-align: left; }
 .db-table th, .db-table td { padding: 3px 10px; border-bottom: 1px solid var(--border); white-space: pre; }
+.qp { flex: none; margin-top: 8px; } .qp p { margin: 4px 0; } .db-main .spec-row > button { white-space: nowrap; flex: none; } .qp-findings { margin: 8px 0; padding: 0; list-style: none; } .db-rule.qp-finding { padding-bottom: 8px; } .qp-title { display: flex; gap: 10px; align-items: baseline; }
+.qp-sql { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; } .qp-sql pre { flex: 1; min-width: 0; margin: 0; padding: 6px 10px; border-radius: var(--r); background: var(--input-bg); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; } .qp-sql button { flex: none; }
+.qp-steps { max-height: 55vh; } .qp-steps table { width: 100%; font: inherit; } .qp-steps :is(th, td) { vertical-align: top; } .qp-steps td:first-child { white-space: normal; } .qp-steps .qp-number { text-align: right; font-variant-numeric: tabular-nums; } .qp-steps .hint { font-size: 12px; }
+.qp-detail { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; } .qp-bar { display: inline-block; height: 8px; margin-right: 8px; border-radius: 4px; background: var(--accent); vertical-align: middle; } .qp-slow .qp-bar { background: var(--error); }
 .db-rule { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 8px 0; margin-bottom: 8px; }
 .lb-head h3 { font-size: 14px; }
 .lb-filter { margin: 12px 0 8px; gap: 6px; }
@@ -1264,7 +1268,7 @@ circle.gc0 { fill: #4a9eff; } circle.gc1 { fill: #e0823d; } circle.gc2 { fill: #
 /* SQL blocks of a vault's notes that can be run (views/notequeries.js) */
 .nq { font-size: 12.5px; line-height: 1.5; white-space: normal; } .nq-above { padding-top: 6px; } .nq-below { padding-bottom: 8px; }
 .nq-bar, .nq-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .nq-bar { padding: 6px 8px 6px 12px; background: var(--hover-2); border-radius: var(--r-md) var(--r-md) 0 0; } .nq-foot .grow { flex: 1 1 180px; }
-.nq-safe { display: inline-flex; align-items: center; gap: 4px; } .nq-result { padding: 6px 0; } .nq-result .db-table { max-height: 340px; }
+.nq-safe { display: inline-flex; align-items: center; gap: 4px; } .nq-bar button:disabled { opacity: .45; cursor: default; } .nq-result { padding: 6px 0; } .nq-result .db-table { max-height: 340px; }
 .md-page .nq { margin: 0 0 14px; } .md-page .nq .md-pre { margin: 0; border-radius: 0 0 var(--r-md) var(--r-md); } .md-page .nq .db-table :is(th, td) { font-size: 12px; }
 .md-live .nq-above + .md-code-first { border-radius: 0; }
 
@@ -1368,6 +1372,11 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 .rl-card { margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--r-md); } .rl-card h3 { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 13px; } .rl-card h3 .hint { font-weight: 400; } .rl-card-body { padding: 10px 12px; } .rl-card h4 { margin: 12px 0 6px; font-size: 13px; } .rl-card-body > .hint:not(:first-child) { margin-top: 8px; }
 .rl-table { width: 100%; border-collapse: collapse; font-size: 13px; } .rl-table th { padding: 2px 8px 6px 0; text-align: left; font-weight: 400; color: var(--text-muted); } .rl-table td { padding: 6px 8px 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .rl-table td:is(:first-child, :nth-child(3)) { white-space: nowrap; } .rl-table .num { text-align: right; white-space: nowrap; } .rl-table tbody tr { cursor: pointer; } .rl-table tbody tr:hover { background: var(--hover-1); }
 .rl-post + .rl-post { margin-top: 12px; } .rl-todo { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; } .rl-todo.done span { color: var(--text-muted); text-decoration: line-through; } #rl-todo { width: 100%; }
+/* Its Customize panel (views/rallycustomize.js) */
+.rl-cols.rl-one { grid-template-columns: minmax(0, 1fr); } .rl-head { flex-wrap: wrap; } .rl-head h2 { flex-basis: 240px; } .rc-panel { margin-top: 14px; border-color: var(--accent); } .rl-card.rc-panel h3 { display: flex; align-items: center; gap: 8px; } .rc-panel h3 .grow { flex: 1; }
+.rc-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0 20px; align-items: start; }
+.rc-list { margin: 0; padding: 0; list-style: none; } .rc-row { display: flex; align-items: center; gap: 2px; min-height: 28px; border-radius: var(--r); } .rc-row:hover { background: var(--hover-1); } .rc-row label { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; margin-left: 4px; font-size: 13px; overflow-wrap: anywhere; cursor: pointer; } .rc-row .btn-ghost { flex: none; border-color: transparent; padding: 2px 5px; background: none; } .rc-row .btn-ghost:hover { background: var(--hover-3); } .rc-row [aria-disabled=true] { opacity: .35; cursor: default; }
+.rc-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); } .rc-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); } #rc-filter { width: 100%; } .rc-more { max-height: 320px; margin-top: 6px; overflow: auto; } .rc-more .hint { flex: none; font-size: 12px; }
 /* ---- AWS Batch and CloudWatch logs (views/aws.js, views/cloudwatch.js); lists and logs look like GitLab's */
 .aws-page .gl-log-box { min-height: 0; } .aws-facts { flex: none; max-height: 45%; overflow: auto; padding: 8px 14px 0; border-bottom: 1px solid var(--border); } .aws-facts .mono { overflow-wrap: anywhere; } .aws-more { margin: -4px 0 8px; } .aws-more summary { cursor: pointer; } .aws-sign-in { max-width: 560px; padding: 24px; overflow: auto; } .aws-sign-in > * + * { margin-top: 10px; } .aws-profiles { margin: 6px 0; border: 1px solid var(--border); border-radius: var(--r-md); max-height: 320px; overflow: auto; } .aws-profiles .gl-row:last-child { border-bottom: 0; } .cw-ask { flex-wrap: wrap; } .cw-ask input[type=text] { flex: 1 1 160px; min-width: 0; } .aws-page .gp-bar select { max-width: 260px; }
 .secret-text { -webkit-text-security: disc; }
