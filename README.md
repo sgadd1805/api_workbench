@@ -821,6 +821,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     Enter to open any ticket.
   - **A ticket** shows its description, acceptance criteria, tasks with hours, defects and discussion, and **Your code**: branches and commits in the project's
     repository that name it. *New branch for this…* makes a branch on this computer, such as `feature/US1042-refund-reasons`.
+  - **Customize** (on a ticket) chooses what its page shows: tick or untick the fields at the top and the sections, move them with the arrows or by
+    dragging, and put a section in the other column. *Add a field from Rally* lists your workspace's other fields, its custom ones too, as Rally names
+    them. A field with formatted text becomes a section. The page follows at once. The choices hold for every story, defect and task, stay
+    on this computer, and go when Rally is removed from the app; *Reset* brings the usual page back.
   - **To-dos** tagged with a ticket are listed on it, and can be added there. In the to-do list, the tag shows how far the ticket is and opens it.
     The status bar names the ticket the checked-out branch is for.
 - **GitLab** (its icon in the left bar, or ⌘K → *GitLab*): the project's merge requests, pipelines and issues, from gitlab.com or your own
@@ -1133,7 +1137,7 @@ renderer/
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
-    rally.js, richtext.js   Rally page: its state, and making other people's HTML safe to show
+    rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last

@@ -1,5 +1,5 @@
 // Rally's state for the session (reading: main/rally.js; drawing: views/rally.js; doing: actions/rally.js). Where to look is kept in
-// DB.settings.rally: { workspace: { id, name }, team: { id, name } | null, mine }.
+// DB.settings.rally: { workspace: { id, name }, team: { id, name } | null, mine, page: rallypage.js }.
 import { DB, currentProject } from './store.js';
 
 export const rally = {
@@ -8,6 +8,8 @@ export const rally = {
   iteration: null,              // the chosen one's id, '' = any
   list: { items: null, loading: false, error: '', at: 0 }, filter: '',
   open: null,                   // the ticket on the page: { id, item, error, code: { branches, commits } | null, refs: gitRepo('overview') | null }
+  customizing: false,           // the ticket's page shows its Customize panel
+  more: { workspace: 0, fields: null, reading: false, error: '', filter: '' }, // the workspace's fields that can be added there
   folder: '',                   // the code folder to check against, chosen while no project with one is open
   titles: new Map(),            // ticket → { item | null when there's none, at }, for the to-do list
 };
