@@ -16,7 +16,7 @@ export const wayName = () => (isPrivateWay() ? 'Private AWS connection' : 'Amazo
 export const offlineHint = (kind) => (kind !== 'unreachable' ? '' : ` Check ${isPrivateWay() ? 'that your VPN is connected' : 'your internet connection or VPN'}, then try again.`);
 export const modelName = (id) => { if (/^arn:.*inference-profile\//.test(id || '') && !/claude-/.test(id)) return `your inference profile ${id.split('/').at(-1)}`; const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id || ''); return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id || 'Claude'; };
 
-export const TITLES = { request: 'Request', requestBody: 'Request body', response: 'Response', responseBody: 'Response body', spec: 'Spec check', warnings: 'Warnings', timing: 'Timing', logs: 'Server log', lastGood: 'Last response that worked', commits: 'Recent commits',
+export const TITLES = { runnables: 'Tasks and pipelines', request: 'Request', requestBody: 'Request body', response: 'Response', responseBody: 'Response body', spec: 'Spec check', warnings: 'Warnings', timing: 'Timing', logs: 'Server log', lastGood: 'Last response that worked', commits: 'Recent commits',
   setup: 'Setup', page: 'Page', console: 'Console', network: 'Network calls', lines: 'Log lines', sources: 'Logs it can ask to search',
   note: 'Note from the review', changes: 'Changes in the file', output: 'Output', files: 'Source files', fix: 'What Claude suggested' };
 

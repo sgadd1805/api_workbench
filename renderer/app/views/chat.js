@@ -10,6 +10,7 @@ import { waveHtml } from '../wave.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
 import { claudePage, modelName, spotAt, spotOf, topicGroups, isPrivateWay, offlineHint, wayName, voice } from '../chats.js';
 import { btn, when } from './gitpage.js';
+import { signature, stateText, wantedOf, whatRuns } from '../runnables.js';
 import { setupAskHtml, setupDidHtml } from './setup.js';
 
 const mac = globalThis.navigator?.platform?.startsWith('Mac');
@@ -32,21 +33,33 @@ const ASKS = {
     hint: `${onlyReads(t.input) ? 'It only reads.' : '<span class="warn-text">It can change data.</span>'} ${t.signedIn ? 'It uses this request\'s headers and sign-in.' : s.kind === 'response' ? 'It goes to another server, so your sign-in isn\'t sent.' : 'No sign-in is sent.'} Claude will see the response.` }),
   search_logs: (t) => ({ title: 'Search this log?', yes: 'Search', no: 'Don\'t search', what: `<div>${searchOf(t.input)}</div>`, hint: 'Claude will see the lines found, without passwords and tokens.' }),
   find_log_groups: (t) => ({ title: 'Look up log groups?', yes: 'Look up', no: 'Don\'t', what: `<div>Names with “${esc(t.input.text)}”</div>`, hint: 'Claude will see the names found.' }),
+  run_task: (t, s) => {
+    const { list, problem } = wantedOf(placeOf(s), t.input); shownRuns.set(t, signature(list));
+    if (problem) return { title: 'This can\'t be run any more', yes: '', no: 'Tell Claude', what: `<div>${esc(problem.split('\n')[0])}</div>`, hint: '' };
+    const one = list.length === 1, all = one ? '' : ` tagged “${esc(t.input.tag)}”`;
+    return { title: one ? `Run this ${list[0].kind}?` : `Run these ${list.length}${all}?`, yes: one ? 'Run it' : `Run all ${list.length}`, no: 'Don\'t run',
+      what: list.map((x) => `<div><div class="su-head"><span class="su-kind">${x.kind}</span><b>${esc(x.item.name)}</b>${x.kind === 'task' && ['starting', 'ready'].includes(stateText(x)) ? '<span class="hint">already running, so it isn\'t started again</span>' : ''}</div>${x.item.label ? `<div class="hint">${esc(x.item.label)}</div>` : ''}<pre class="md-code">${esc(whatRuns(x).join('\n'))}</pre></div>`).join(''),
+      hint: `<span class="warn-text">${one ? 'It runs' : 'They run'} on your computer${one ? '' : ', one after another'}.</span> Claude will see how ${one ? 'it' : 'each'} went and the last lines of the output, without passwords and tokens.` };
+  },
   find_files: (t) => ({ title: 'Look for files?', yes: 'Look', no: 'Don\'t', what: `<div>Files like “${esc(t.input.text)}” in the code folder</div>`, hint: 'Claude will see their names, not what is in them.' }),
 };
+const placeOf = (s) => project(s.talk.chat.placeId) || general();
+const shownRuns = new WeakMap(); // call → what its card said would run
+export const runAsShown = (t, p) => shownRuns.get(t) === signature(wantedOf(p, t.input).list);
 const DID = {
   send_request: (i) => `sending <span class="mono">${esc(i.method)} ${esc(i.url)}</span>`,
   search_logs: (i) => `a search of ${searchOf(i)}`,
   find_log_groups: (i) => `looking up log groups with “${esc(i.text)}”`,
+  run_task: (i) => `running ${i.tag?.trim() ? `what is tagged <b>${esc(i.tag.trim())}</b>` : `<b>${esc(i.name)}</b>`}`,
   find_files: (i) => `looking for files like “${esc(i.text)}”`,
 };
 function toolHtml(t, s) {
   const id = s.talk.chat.id;
   if (t.name === 'change_setup') return t.state === 'asked' ? setupAskHtml(t, id, project(s.talk.chat.placeId) || general()) : setupDidHtml(t, id);
   if (!ASKS[t.name]) return '';
-  if (t.state === 'asked') { const a = ASKS[t.name](t, s); return `<section class="ai-ask" aria-label="${esc(a.title)}"><b>${a.title}</b>${a.what}<div class="hint">${a.hint}</div><div class="ai-row">${btn('chat-allow', a.yes, '', { cls: 'btn-primary', data: `data-chat="${id}" data-id="${esc(t.id)}"` })}${btn('chat-refuse', a.no, '', { data: `data-chat="${id}" data-id="${esc(t.id)}"` })}</div></section>`; }
+  if (t.state === 'asked') { const a = ASKS[t.name](t, s); return `<section class="ai-ask" aria-label="${esc(a.title)}"><b>${a.title}</b>${a.what}<div class="hint">${a.hint}</div><div class="ai-row">${a.yes ? btn('chat-allow', a.yes, '', { cls: 'btn-primary', data: `data-chat="${id}" data-id="${esc(t.id)}"` }) : ''}${btn('chat-refuse', a.no, '', { data: `data-chat="${id}" data-id="${esc(t.id)}"` })}</div></section>`; }
   let what; try { what = DID[t.name](t.input); } catch { what = esc(t.name); } // it can be anything when it was refused as wrong
-  if (t.state === 'running') return `<div class="ai-did" role="status">You allowed ${what}…</div>`;
+  if (t.state === 'running') return `<div class="ai-did" role="status">You allowed ${what}…${t.name === 'run_task' ? ` ${btn('chat-run-stop', 'Stop', 'End what is running, and start no more', { data: `data-id="${esc(t.id)}"` })}` : ''}</div>`;
   if (t.state === 'refused') return `<div class="ai-did">You didn't allow ${what}</div>`;
   return `<div class="ai-did">${icon(t.state === 'failed' ? 'warning' : 'check')}<span>${t.state === 'failed' ? 'Tried' : 'You allowed'} ${what}${t.summary ? `<span class="hint">: ${esc(t.summary)}</span>` : ''}</span></div>`;
 }

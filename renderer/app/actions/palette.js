@@ -139,7 +139,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Obsidian vault: notes', act('vault-toggle'), 'obsidian markdown notes connect folder tags daily sql queries');
   page('Obsidian vault: connect or disconnect', act('open-vault'), 'obsidian markdown notes folder');
   page('Tasks & logs', act('open-tasks'), 'services java spring recorded job runs');
-  for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), 'task steps scripts tests query logs', 'Pipelines');
+  for (const pl of currentPlace().pipelines) page(`Run pipeline: ${pl.name}`, act('pipeline-run', { id: pl.id }), `task steps scripts tests query logs ${pl.label} ${pl.tags.join(' ')}`, 'Pipelines');
   page('Dashboard', act('open-dashboard'), 'schedule tasks pipelines panels data chart numbers query');
   page('New alert', act('watch-new'), 'dashboard watch notify notification fail failed aws batch job gitlab pipeline');
   page('New schedule', act('schedule-new'), 'dashboard cron every day run task pipeline at a time');

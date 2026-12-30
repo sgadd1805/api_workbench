@@ -132,6 +132,7 @@ export function badInput(name, i) {
   if (name === 'find_log_groups') return str('text') ? '' : 'The text to look for is missing';
   if (name === 'find_files') return str('text') && i.text.trim() ? '' : 'The text to look for is missing';
   if (name === 'change_setup') return i?.changes && typeof i.changes === 'object' ? '' : 'The changes are missing';
+  if (name === 'run_task') return ['name', 'kind', 'tag'].some((k) => i?.[k] !== undefined && typeof i[k] !== 'string') || !i?.name?.trim() === !i?.tag?.trim() ? 'Give either a name or a tag' : '';
   if (name === 'search_logs') return !str('where', 'text') || !i.where.trim() ? 'Say which log to search' : Number.isInteger(i.minutes) && i.minutes >= 1 && i.minutes <= 10080 ? '' : 'minutes has to be a whole number from 1 to 10080';
   if (name !== 'send_request') return `There is no tool ${name}`;
   if (!str('method', 'url') || !METHODS.has(i.method)) return 'The method or the address is missing';

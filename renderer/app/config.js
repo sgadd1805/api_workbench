@@ -18,6 +18,7 @@ import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
 import { setKind } from './protocols.js';
+import { parseTags } from '../shared/notesview.js';
 import { joinPath as join, relPath as rel, isInsideRel } from '../shared/paths.js';
 import { safeRepoSubdir } from './repo.js';
 
@@ -238,11 +239,15 @@ function stepOut(p, s, steps) {
 }
 // until: a later step, by its place in the list (from 1) or its name
 const untilStep = (steps, v) => (v === undefined || v === '' ? undefined : steps[Number(v) - 1] || steps.find((x) => x.name === v));
+// What a task or pipeline is for, and its tags
+function applyTags(x, c) { if (c.label !== undefined) x.label = String(c.label); if (c.tags !== undefined) x.tags = parseTags([].concat(c.tags).join(',')); }
+const tagsOut = (x) => ({ ...(x.label && { label: x.label }), ...(x.tags?.length && { tags: [...x.tags] }) });
 function applyPipelines(p, cfg, base, count, warnings) {
   for (const c of cfg.pipelines || []) {
     if (!c.name) { warnings.push('A pipeline without a name was skipped'); continue; }
     let pl = p.pipelines.find((x) => x.name === c.name);
     if (!pl) { pl = newPipeline({ name: c.name }); p.pipelines.push(pl); count('pipelines'); }
+    applyTags(pl, c);
     if (!c.steps) continue;
     const known = c.steps.filter((x) => { const ok = Object.hasOwn(STEP_KINDS, x.type); if (!ok) warnings.push(`Pipeline "${c.name}": unknown step type "${x.type}"`); return ok; });
     pl.steps = known.map((x) => {
@@ -419,6 +424,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (!tc.name) continue;
     let t = p.tasks.find((x) => x.name === tc.name);
     if (!t) { t = newTask({ name: tc.name }); p.tasks.push(t); count('tasks'); }
+    applyTags(t, tc);
     for (const k of ['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl']) if (tc[k] !== undefined) t[k] = tc[k];
     if (tc.waitForReady !== undefined) t.waitForReady = !!tc.waitForReady;
     if (tc.preflight !== undefined) {
@@ -730,7 +736,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);
@@ -750,7 +756,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
     if (field) { const parts = Object.fromEntries(Object.entries(s[field] || {}).filter(([, v]) => v !== '' && v != null)); if (Object.keys(parts).length) out[s.type] = parts; }
     return out;
   });
-  if (p.pipelines.length) cfg.pipelines = p.pipelines.map((pl) => ({ name: pl.name, steps: pl.steps.map((s) => { const c = stepOut(p, s, pl.steps); return { ...c, ...(c.file && { file: rel(base, c.file) }) }; }) }));
+  if (p.pipelines.length) cfg.pipelines = p.pipelines.map((pl) => ({ name: pl.name, ...tagsOut(pl), steps: pl.steps.map((s) => { const c = stepOut(p, s, pl.steps); return { ...c, ...(c.file && { file: rel(base, c.file) }) }; }) }));
   const notes = DB.notes.filter((n) => n.projectId === p.id && n.title);
   if (notes.length) cfg.notes = notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }) }));
   if (accounts.length) cfg.accounts = accounts.map((a) => ({ label: a.label, user: a.user, ...(a.env && { env: a.env }) }));

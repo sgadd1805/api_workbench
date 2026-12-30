@@ -56,7 +56,8 @@ function mcpHtml(s) {
       can connect (127.0.0.1), and only with the token.</p>
     ${m.enabled ? `<div class="spec-row"><span class="w-110 hint">Port</span><input type="text" id="set-mcp-port" class="w-70" value="${esc(m.port || 3920)}"/>
         <label class="ml-12"><input type="checkbox" id="set-mcp-redact" ${m.redact !== false ? 'checked' : ''}/> Hide credentials from clients</label>
-        <label class="ml-12"><input type="checkbox" id="set-mcp-edits" ${m.allowEdits ? 'checked' : ''}/> Allow changes (save requests)</label></div>
+        <label class="ml-12"><input type="checkbox" id="set-mcp-edits" ${m.allowEdits ? 'checked' : ''}/> Allow changes (save requests)</label>
+        <label class="ml-12"><input type="checkbox" id="set-mcp-runs" ${m.allowRuns ? 'checked' : ''}/> Allow running tasks and pipelines</label></div>
       <div class="spec-row"><span class="w-110 hint">Token</span><code class="mcp-token">${esc((m.token || '').slice(0, 6))}••••••••••••</code>
         <button class="btn-ghost small" data-action="mcp-copy-token">Copy</button><button class="btn-ghost small" data-action="mcp-new-token">New token</button></div>
       ${copyRow('claudeCode', 'Claude Code: run this in a terminal', snip.claudeCode.replace(m.token, (m.token || '').slice(0, 6) + '…'))}

@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   mcpStatus: () => inv('mcp-status'),
   mcpLaunchRequest: () => inv('mcp-launch-request'),
   mcpAllowEdits: (on) => inv('mcp-allow-edits', on),
+  mcpAllowRuns: (on) => inv('mcp-allow-runs', on),
   mcpResult: (msg) => inv('mcp-result', msg),
   onMcpCall: (cb) => { ipcRenderer.on('mcp-call', (_e, call) => cb(call)); },
   notesToMain: (msg) => inv('notes-to-main', msg),

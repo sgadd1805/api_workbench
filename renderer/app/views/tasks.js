@@ -7,10 +7,12 @@ import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
+import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 import { pipelineHtml, pipelineListHtml } from './pipelines.js';
 import { buildFixHtml } from './buildfix.js';
 import { logScanHtml } from './logscan.js';
 import { icon } from '../../shared/icons.js';
+import { keepingPlace } from './keep.js';
 import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RANK } from '../../shared/logview.js';
 
 export { stateChip, logEntriesHtml, searchResultsHtml, LEVEL_RANK };
@@ -37,7 +39,7 @@ function taskEditor(t) {
   const home = currentPlace().codeFolder;
   const field = (key, label, ph, extra = '') => `<div class="spec-row"><label class="hint net-label" for="task-${key}">${label}</label><input type="text" id="task-${key}" value="${esc(t[key] || '')}" placeholder="${esc(ph)}" spellcheck="false" class="grow" ${extra}/></div>`;
   return `<details class="task-editor"${S.tasks.editing || !t.command ? ' open' : ''}><summary class="section-title" style="cursor:pointer" data-action="task-edit-toggle">Settings</summary>
-    ${field('name', 'Name', 'e.g. pets-service')}
+    ${field('name', 'Name', 'e.g. pets-service')}${tagFieldsHtml('task', t)}
     <div class="spec-row"><label class="hint net-label" for="task-command">Command</label><input type="text" id="task-command" value="${esc(t.command)}" placeholder="./mvnw spring-boot:run" spellcheck="false" class="grow mono"/>
       <button class="btn-ghost small" data-action="task-detect" title="Suggest a command from the folder">Detect…</button></div>
     ${field('cwd', 'Folder', currentPlace().id !== GENERAL ? 'relative to the project\'s code folder, or absolute (empty = code folder)' : home ? `empty = ${home}` : 'full path (empty = your home folder)')}
@@ -134,17 +136,22 @@ export function taskListHtml({ side = false } = {}) {
   const pipelines = !side || DB.settings.layout.barHidden.includes('pipelines'); // in the sidebar they have a view of their own
   const p = currentPlace();
   const all = inList(p), sel = chosen(all);
-  const row = ({ kind, item }) => {
+  const tag = shownTag(p), row = ({ kind, item }) => {
     const state = kind === 'task' ? taskInfo(item.id).state : item.running ? 'ready' : 'stopped';
     const on = !['stopped', 'failed'].includes(state);
     const port = kind === 'task' && taskInfo(item.id).port ? `<span class="hint">:${taskInfo(item.id).port}</span>` : '';
-    return `<div class="sidebar-item${sel?.item === item ? ' active' : ''}" data-action="task-select" data-id="${esc(item.id)}">
+    return `<div class="sidebar-item tagged-item${sel?.item === item ? ' active' : ''}" data-action="task-select" data-id="${esc(item.id)}"${item.label ? ` title="${esc(item.label)}"` : ''}>
       <span class="item-name">${kind === 'source' ? `<span class="hint">${esc({ ssh: 'SSH', kubernetes: 'K8s', docker: 'Docker', file: 'File', command: 'Cmd' }[item.type] || '')}</span> ` : ''}${esc(item.name)}</span>${kind === 'task' && on ? runsInHtml(p, item) : ''}${port}${stateChip(state)}
-      <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button></div>`;
+      <button class="row-btn" data-action="${on ? 'list-stop' : 'list-start'}" data-id="${esc(item.id)}" title="${on ? 'Stop' : kind === 'source' ? 'Follow' : item.preflight ? 'Check and start' : 'Start'}">${icon(on ? 'stop' : 'play', { size: 12 })}</button>${tagsHtml(item)}</div>`;
   };
-  return `${all.map(row).join('') || '<p class="hint pad-8">No tasks yet.</p>'}${pipelines ? pipelineListHtml(p) : ''}
+  return `${tagBarHtml(p)}${all.filter(({ item }) => !tag || item.tags?.includes(tag)).map(row).join('') || (tag ? '' : '<p class="hint pad-8">No tasks yet.</p>')}${pipelines ? pipelineListHtml(p) : ''}
         <div class="list-buttons"><button class="btn-ghost small" data-action="task-new">+ Task</button><button class="btn-ghost small" data-action="ls-new">+ Log source</button>${pipelines ? '<button class="btn-ghost small" data-action="pipeline-new" title="Scripts, tests, queries and log checks that run one after another">+ Pipeline</button><button class="btn-ghost small" data-action="pipeline-import" title="Make a pipeline from .sh files you have">Import scripts…</button>' : ''}</div>
         ${p.id === GENERAL ? '<div class="hint pad-8">These belong to no project. Pick a project at the top to see its own.</div>' : `<div class="hint pad-8">Requests are tagged with <code>X-Request-Id</code> and <code>traceparent</code>${p.correlation ? '' : ' <b>(off for this project)</b>'}; a response's <b>Logs</b> tab shows the lines carrying them.</div>`}`;
+}
+
+// The page's list alone (the sidebar's is renderSideView), while a tag is typed: the page would take the caret with it.
+export function refreshTaskLists() {
+  for (const el of document.querySelectorAll('.tasks-list')) keepingPlace(el, () => { el.innerHTML = taskListHtml(); });
 }
 
 export function tasksPageHtml() {

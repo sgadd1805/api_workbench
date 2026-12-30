@@ -809,6 +809,8 @@ button .icon + * { margin-left: 2px; }
 /* Notes tags (shared/notesview.js) and the popped-out Notes window (notes.html). */
 .note-tags { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .note-tag { font-size: 12px; padding: 0 6px; border-radius: 8px; background: var(--active-bg); color: var(--accent); }
+/* Tasks and pipelines with tags (views/runnables.js) */
+.tagged-item { flex-wrap: wrap; } .tagged-item > .item-name { flex: 1 1 60px; min-width: 60px; } .task-tagbar { padding: 4px 10px 6px; }
 .note-tagbar { display: flex; flex-wrap: wrap; gap: 4px; }
 .note-tag-btn { font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border); background: none; color: var(--text-muted); cursor: pointer; }
 .note-tag-btn:hover { color: var(--text); }
