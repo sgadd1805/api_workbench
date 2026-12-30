@@ -650,6 +650,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
     divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
     of it that comes alive when you click it.
+  - **Windows of their own:** drag a tab out of the window, or right-click it → Move to its own window, and put it on another
+    screen. More tabs can be dragged into that window, and any tab back. Sending, unsaved text and live logs go on as before.
+    Closing such a window moves its tabs back to the main one; after a restart the windows are where they were. A request in
+    a window you aren't in is a picture until you click it. The VS Code page loads again when it moves, and VS Code's
+    own extension has no such windows: there, VS Code moves its editors itself.
   - The **bottom panel** (Ctrl+J / ⌘J) has the terminal, live logs, recorded runs, the requests sent, and the app's
     messages.
   - Open tabs, sides, sidebar view and panel come back when the app restarts.
@@ -1194,7 +1199,8 @@ renderer/
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
-    groups.js           The editor area: open tabs and the two sides
+    groups.js           The editor area: open tabs, the two sides and the windows of tabs
+    tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given

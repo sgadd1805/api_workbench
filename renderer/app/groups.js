@@ -1,4 +1,5 @@
-// The editor area's layout: one or two groups side by side, each with its own strip of tabs. A tab is a request, a page,
+// The editor area's layout: one or two groups side by side, then one for each window of tabs (win: its id, at: where it is on the
+// screen; tabwindows.js), each with its own strip of tabs. A tab is a request, a page,
 // a file or a Claude topic; every tab is open once, in one group. S.page, S.req, S.file (with S.page 'file') and S.chat (with 'chat') stay the source of truth for what the focused group shows:
 // the rest of the app sets those, and syncGroups() (called by renderAll) finds or adds the tab and brings its group forward.
 import { DB, S, saveDB, tabFor, activateTab, closeTab } from './store.js';
@@ -13,7 +14,12 @@ export const isChat = (key) => !!key?.startsWith('c:');
 export const isReq = (key) => !!key?.startsWith('r:');
 export const idOf = (key) => key.slice(2);
 
-const group = () => ({ tabs: [], active: null });
+const group = (more) => ({ tabs: [], active: null, ...more });
+// The groups in the main window. They come first in S.groups.
+export const sides = () => S.groups.filter((g) => !g.win);
+let lastSide = 0; // the side of the main window that was in front last
+export const mainSide = () => Math.max(0, Math.min(lastSide, sides().length - 1));
+function front(i) { S.focus = i; if (!S.groups[i]?.win) lastSide = i; }
 export const currentKey = () => (S.page === 'file' ? fileKey(S.file) : S.page === 'chat' ? chatKey(S.chat) : S.page !== 'request' ? pageKey(S.page) : S.req ? reqKey(S.req.id) : null);
 const groupWith = (key) => S.groups.findIndex((g) => g.tabs.includes(key));
 
@@ -26,7 +32,7 @@ function insert(g, key, at = g.active ? g.tabs.indexOf(g.active) + 1 : g.tabs.le
 
 // Makes a tab the current one.
 function adopt(key) {
-  if (!key) { S.page = 'request'; return; }
+  if (!key) { S.page = 'request'; S.req = null; return; } // the tabs that are left are in windows of their own
   if (isReq(key)) { activateTab(idOf(key)); S.page = 'request'; } else if (isFile(key)) { S.file = idOf(key); S.page = 'file'; } else if (isChat(key)) { S.chat = idOf(key); S.page = 'chat'; } else S.page = idOf(key);
 }
 
@@ -42,11 +48,11 @@ export function syncGroups() {
     focused.active = now;
   }
   for (const g of S.groups) if (!g.tabs.includes(g.active)) g.active = g.tabs.at(-1) || null;
-  // A group without tabs closes, unless it's the only one.
-  const kept = S.groups.filter((g) => g.tabs.length);
-  S.groups = kept.length ? kept : [focused];
+  // A group without tabs closes, unless it's the main window's only one.
+  const main = sides(), kept = main.filter((g) => g.tabs.length);
+  S.groups = [...(kept.length ? kept : [main.includes(focused) ? focused : main[0] || group()]), ...S.groups.filter((g) => g.win && g.tabs.length)];
   if (!S.groups.includes(focused)) focused = S.groups[0];
-  S.focus = S.groups.indexOf(focused);
+  front(S.groups.indexOf(focused));
   // The last request closed or was deleted, but other tabs are open.
   if (currentKey() !== focused.active) adopt(focused.active);
   // With a page in front, S.req is still the request on screen beside it.
@@ -61,7 +67,7 @@ export function syncGroups() {
 export function focusGroup(i) {
   const g = S.groups[i]; if (!g || i === S.focus) return false;
   const before = S.req;
-  S.focus = i; adopt(g.active);
+  front(i); adopt(g.active);
   return S.req !== before;
 }
 
@@ -72,7 +78,7 @@ export function closeKey(key) {
   g.tabs.splice(at, 1);
   if (g.active === key) g.active = g.tabs[Math.min(at, g.tabs.length - 1)] || null;
   const tab = isReq(key) ? closeTab(idOf(key)) : null;
-  if (i === S.focus) adopt(g.active || S.groups.find((x) => x !== g)?.active || null);
+  if (i === S.focus) adopt(g.active || sides().find((x) => x !== g)?.active || null);
   if (!S.tabs.length) S.req = null;
   return tab;
 }
@@ -88,35 +94,56 @@ export const chatTabs = () => S.groups.flatMap((g) => g.tabs).filter(isChat).map
 export const fileTabs = () => S.groups.flatMap((g) => g.tabs).filter(isFile).map(idOf);
 export function closePage(name) { closeKey(pageKey(name)); if (S.page === name) S.page = 'request'; }
 
-// Moves a tab within its strip or to another group; to one past the last group opens a new one.
+// Moves a tab within its strip or to another group: `to` is its place in S.groups, 'side' for a new second side, or
+// { win, at } for a window of its own.
 export function moveKey(key, to, index) {
-  const from = S.groups[groupWith(key)]; if (!from || to >= MAX_GROUPS) return false;
-  if (to >= S.groups.length) { if (from.tabs.length < 2) return false; S.groups.push(group()); }
-  const target = S.groups[to], at = from.tabs.indexOf(key);
+  const from = S.groups[groupWith(key)]; if (!from) return false;
+  let target = S.groups[to];
+  if (!target) {
+    const own = typeof to === 'object', alone = from.tabs.length < 2;
+    if (own ? from.win && alone : sides().length >= MAX_GROUPS || (!from.win && alone)) return false;
+    target = group(own ? { win: to.win, at: to.at } : {});
+    S.groups.splice(own ? S.groups.length : sides().length, 0, target);
+  }
+  const at = from.tabs.indexOf(key);
   from.tabs.splice(at, 1);
   if (from !== target && from.active === key) from.active = from.tabs[Math.min(at, from.tabs.length - 1)] || null;
   insert(target, key, index ?? target.tabs.length);
   target.active = key;
-  S.focus = to; adopt(key);
+  front(S.groups.indexOf(target)); adopt(key);
   return true;
+}
+// A window's tabs go to the main window, the one in front there too.
+export function bringHome(win) {
+  const g = S.groups.find((x) => x.win === win); if (!g) return;
+  const to = S.groups[mainSide()];
+  S.groups = S.groups.filter((x) => x !== g);
+  to.tabs.push(...g.tabs);
+  to.active = g.active;
+  front(S.groups.indexOf(to)); adopt(to.active);
 }
 export const otherGroup = (i) => (i === 0 ? 1 : 0);
 
 // Open tabs survive restarts. A history entry's page and why a job failed don't: which one they showed isn't kept.
-function remember() {
+export function remember() {
   const L = DB.settings.layout; if (!L) return;
-  const groups = S.groups.map((g) => ({ tabs: g.tabs.filter((k) => k !== 'p:history' && k !== 'p:cause'), active: g.active })).filter((g) => g.tabs.length);
+  const groups = S.groups.map((g) => ({ ...g, tabs: g.tabs.filter((k) => k !== 'p:history' && k !== 'p:cause') })).filter((g) => g.tabs.length);
   if (JSON.stringify([groups, S.focus]) === JSON.stringify([L.groups, L.focus])) return;
   L.groups = groups; L.focus = S.focus; saveDB();
 }
 
-// After restoreTabs(). pages: the page names this version knows.
-export function restoreGroups(pages) {
-  const { groups, focus } = DB.settings.layout, seen = new Set();
+// After restoreTabs(). pages: the page names this version knows. windows: whether tabs can have windows of their own here.
+export function restoreGroups(pages, { windows = false } = {}) {
+  const seen = new Set(), saved = (Array.isArray(DB.settings.layout.groups) ? DB.settings.layout.groups : []).filter((g) => Array.isArray(g?.tabs));
   const known = (k) => typeof k === 'string' && !seen.has(k) && (isReq(k) ? !!tabFor(idOf(k)) : isFile(k) || isChat(k) ? k.length > 2 : pages.includes(idOf(k))) && !!seen.add(k);
-  S.groups = (Array.isArray(groups) ? groups : []).slice(0, MAX_GROUPS).map((g) => ({ tabs: (g?.tabs || []).filter(known), active: g?.active })).filter((g) => g.tabs.length);
-  for (const g of S.groups) if (!g.tabs.includes(g.active)) g.active = g.tabs[0];
-  S.focus = S.groups[focus] ? focus : 0;
+  const side = (list, more) => list.map((g) => ({ tabs: g.tabs.filter(known), active: g.active, ...more?.(g) })).filter((g) => g.tabs.length);
+  const main = side(saved.filter((g) => !g.win).slice(0, MAX_GROUPS)), own = side(saved.filter((g) => g.win), (g) => ({ win: String(g.win), at: g.at }));
+  if (!windows && own.length) { main[0] ||= group(); main[0].tabs.push(...own.splice(0).flatMap((g) => g.tabs)); }
+  if (own.length && !main.length) main.push(group());
+  S.groups = [...main, ...own];
+  for (const g of S.groups) if (!g.tabs.includes(g.active)) g.active = g.tabs[0] || null;
+  const { focus } = DB.settings.layout; // the app starts in the main window
+  front(main[focus] ? focus : 0);
   if (S.groups.length) adopt(S.groups[S.focus].active);
   syncGroups();
 }

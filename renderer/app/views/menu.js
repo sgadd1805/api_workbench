@@ -6,7 +6,7 @@ import { S } from '../store.js';
 // at: an element (menu opens below it) or { x, y } (e.g. a right-click position).
 export function openMenu(items, at) {
   let x, y;
-  if (at instanceof Element) { const r = at.getBoundingClientRect(); x = r.left; y = r.bottom + 2; } else ({ x, y } = at);
+  if (at?.getBoundingClientRect) { const r = at.getBoundingClientRect(); x = r.left; y = r.bottom + 2; } else ({ x, y } = at);
   S.menu = { items, x, y };
   renderMenu();
 }
@@ -23,7 +23,7 @@ export function renderMenu() {
       <span>${esc(it.label)}</span>${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ''}</button>`;
   }).join('')}</div>`;
   // Keep it on screen.
-  const el = root.firstElementChild, r = el.getBoundingClientRect();
+  const el = root.firstElementChild, r = el.getBoundingClientRect(), { innerWidth, innerHeight } = root.ownerDocument?.defaultView || window;
   el.style.left = Math.max(4, Math.min(S.menu.x, innerWidth - r.width - 4)) + 'px';
   el.style.top = Math.max(4, S.menu.y + r.height > innerHeight ? S.menu.y - r.height - 4 : S.menu.y) + 'px';
   el.querySelector('.menu-item:not([disabled])')?.focus();

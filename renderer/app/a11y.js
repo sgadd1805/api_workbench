@@ -5,6 +5,7 @@
 //   placeholder get it as their label;
 // - clickable rows that aren't buttons ([data-action] on a div / tr) are focusable and work with
 //   Enter / Space.
+import { onTabWindow, tabWindows } from './tabwindows.js';
 import { startRename, rowMenu } from './actions/sidebar.js';
 
 const NATIVE = 'button, a, input, select, textarea, summary, option, label';
@@ -118,10 +119,11 @@ export function wireA11y() {
     if (list) new MutationObserver(() => decorateTree(list)).observe(list, { childList: true });
   }
   let pending = false;
-  new MutationObserver(() => {
+  const seen = new MutationObserver(() => {
     if (pending) return;
     pending = true;
-    setTimeout(() => { pending = false; label(document.body); }, 60); // batched: streams and traffic update often
-  }).observe(document.body, { childList: true, subtree: true });
-  label(document.body);
+    setTimeout(() => { pending = false; for (const w of [window, ...tabWindows()]) label(w.document.body); }, 60); // batched: streams and traffic update often
+  });
+  const watch = (body) => { seen.observe(body, { childList: true, subtree: true }); label(body); };
+  watch(document.body); onTabWindow(({ doc }) => watch(doc.body));
 }

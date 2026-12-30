@@ -109,6 +109,8 @@ function register(ipcMain) {
 
   handle('meeting-arm', async ({ mic, computer }, e) => {
     if (mic && process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone'))) throw new Error('macOS doesn\'t let this app use the microphone. Allow it in System Settings → Privacy & Security → Microphone.');
+    // A page may ask for the computer's sound only just after a click in it; this one can have been in a window of tabs.
+    if (computer) await e.sender.executeJavaScript('undefined', true);
     capture.allow({ page: e.sender.id, mic: !!mic, computer: !!computer, until: Date.now() + ARMED_MS });
     session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
       // The computer's sound only comes with a picture: the app's own window, which is dropped at once and needs no screen permission.

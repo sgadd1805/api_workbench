@@ -3,11 +3,12 @@
 import { $ } from '../../shared/html.js';
 import { markAllSeen, clearNotifications } from '../../shared/notify.js';
 import { DB, S, saveDB, project, currentProject, viewOpen } from '../store.js';
-import { isReq, moveKey, otherGroup, focusGroup, liveGroup } from '../groups.js';
+import { isReq, moveKey, otherGroup, focusGroup, liveGroup, sides, mainSide, bringHome } from '../groups.js';
+import { canPopOut, newWindowId, onTabWindow, onFront, outside, raise } from '../tabwindows.js';
 import { renderAll, renderTopbar, renderSidebar, renderPage, renderStatusBar, renderPanel, renderSideView, swappingFocus } from '../views/index.js';
 import { renderActivityBar } from '../views/activity.js';
 import { refreshPanelLog, panelShows } from '../views/panel.js';
-import { openMenu } from '../views/menu.js';
+import { openMenu, closeMenu } from '../views/menu.js';
 import { showTerminal } from '../terminal.js';
 import { closeTabs, setPage } from './core.js';
 import { loadRuns, runActions } from './runs.js';
@@ -81,8 +82,12 @@ export const panelActions = {
   // ---- tabs and the two sides
   'tab-other-side'(d) {
     const from = +d.group, key = S.groups[from]?.active;
-    if (key && moveKey(key, S.groups.length > 1 ? otherGroup(from) : from + 1)) renderAll();
+    if (key && moveKey(key, sides().length > 1 ? otherGroup(from) : 'side')) renderAll();
   },
+  // The tab in front, or all the tabs that are in windows of their own
+  'tab-window'() { const key = S.groups[S.focus]?.active; if (key) popOut(key); },
+  'tab-home'(_d, el) { const g = S.groups[+(el?.dataset?.group ?? el?.closest?.('.editor-group')?.dataset.group ?? S.focus)]; if (g?.win && moveKey(g.active, mainSide())) renderAll(); },
+  'tabs-home'() { for (const g of S.groups.filter((x) => x.win)) bringHome(g.win); renderAll(); },
 };
 
 // id: null for no project
@@ -102,28 +107,38 @@ export function onPanelChange(el) {
   S.panel.level = el.value; refreshPanelLog(); return true;
 }
 
+// at: where on the screen the tab was dropped; without it the window opens over the main one.
+function popOut(key, at = null) {
+  if (!canPopOut()) return;
+  const el = document.querySelector('#editors .editor-group'), width = Math.min(1100, Math.max(640, el?.offsetWidth || 900)), height = Math.min(800, Math.max(480, el?.offsetHeight || 700));
+  const place = at ? { x: at.screenX - 80, y: at.screenY - 20 } : { x: window.screenX + 60, y: window.screenY + 60 };
+  if (moveKey(key, { win: newWindowId(), at: { ...place, width, height } })) renderAll();
+}
+
 function tabMenu(key, at) {
   const i = S.groups.findIndex((g) => g.tabs.includes(key)), g = S.groups[i]; if (!g) return;
-  const right = g.tabs.slice(g.tabs.indexOf(key) + 1), two = S.groups.length > 1;
+  const right = g.tabs.slice(g.tabs.indexOf(key) + 1), two = sides().length > 1;
   openMenu([{ label: 'Close', run: () => closeTabs([key]) },
     { label: 'Close the others', disabled: g.tabs.length < 2, run: () => closeTabs(g.tabs.filter((k) => k !== key)) },
     { label: 'Close those to the right', disabled: !right.length, run: () => closeTabs(right) },
     { sep: true },
-    { label: two ? 'Move to the other side' : 'Move to a new side', disabled: !two && g.tabs.length < 2, run: () => { if (moveKey(key, two ? otherGroup(i) : i + 1)) renderAll(); } }], at);
+    ...(g.win ? [{ label: 'Move back to the main window', run: () => { if (moveKey(key, mainSide())) renderAll(); } }]
+      : [{ label: two ? 'Move to the other side' : 'Move to a new side', disabled: !two && g.tabs.length < 2, run: () => { if (moveKey(key, two ? otherGroup(i) : 'side')) renderAll(); } }]),
+    ...(canPopOut() ? [{ label: 'Move to its own window', disabled: !!g.win && g.tabs.length < 2, run: () => popOut(key) }] : [])], at);
 }
 
 // Brings a group forward. A page keeps its elements, so a click on it goes through; a still copy of a request is
 // swapped for the live editor first, and the click is then passed to what's now under the pointer.
 export function focusSide(i, at = null) {
   if (i < 0 || i === S.focus || !S.groups[i]) return;
-  const still = isReq(S.groups[i].active) && liveGroup() !== i;
+  const key = S.groups[i].active, still = !key || (isReq(key) && liveGroup() !== i); // no tab: a request in another window is a picture meanwhile
   if (!still) {
     focusGroup(i);
-    for (const el of document.querySelectorAll('.editor-group')) el.classList.toggle('focused', +el.dataset.group === i);
+    for (const el of document.querySelectorAll('#editors .editor-group')) el.classList.toggle('focused', +el.dataset.group === i);
     if (viewOpen('claude')) renderSideView(); // it marks the topic in front
-    return;
+    raise(); return;
   }
-  swappingFocus(() => { focusGroup(i); renderAll(); });
+  swappingFocus(key, () => { focusGroup(i); renderAll(); });
   if (!at) return;
   addEventListener('mouseup', (e) => {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('#workspace :is(button, input, select, textarea, summary, label, [data-action])');
@@ -132,9 +147,29 @@ export function focusSide(i, at = null) {
   }, { once: true });
 }
 
-// Middle-click closes a tab, right-click opens its menu; tabs drag along a strip, to the other one, or onto a side.
+// Middle-click closes a tab, right-click opens its menu; tabs drag along a strip, to the other one, onto a side,
+// into another window, or out of all of them into a new one.
 export function wireEditorTabs() {
-  const root = $('editors');
+  wireStrips($('editors'));
+  onTabWindow(({ doc }) => wireStrips(doc.body));
+  onFront(comesForward);
+}
+function comesForward(id, e) {
+  if (e) dragged = null;
+  // Letting go of a tab over a window brings that forward first. Drawn again now, what is under the pointer would be gone before the drop.
+  if (dragged) { late = id; return; }
+  if (S.menu) closeMenu();
+  const i = id ? S.groups.findIndex((g) => g.win === id) : mainSide();
+  // A press on something else than a request's picture is drawn after it, so that what was pressed is still there for the click.
+  if (!e || e.target.closest?.('.still')) focusSide(i, e && { x: e.clientX, y: e.clientY });
+  else if (i >= 0 && focusGroup(i)) addEventListener('pointerup', () => setTimeout(renderAll), { once: true });
+}
+export function tabsHome(win) { bringHome(win); renderAll(); }
+let dragged = null; // the tab's key, in whichever window the pointer is now
+let late; // the window that came forward meanwhile
+const endDrag = () => { const key = dragged, id = late; dragged = null; late = undefined; clear(); return () => { if (key && id !== undefined) comesForward(id); }; };
+const clear = () => { for (const el of document.querySelectorAll('.drop-side')) el.classList.remove('drop-side', 'drop-half'); };
+function wireStrips(root) {
   const groupAt = (e) => { const el = e.target.closest?.('.editor-group'); return el ? +el.dataset.group : -1; };
   root.addEventListener('mousedown', (e) => { if (e.target.closest('.editor-body')) focusSide(groupAt(e), { x: e.clientX, y: e.clientY }); }, true);
   root.addEventListener('focusin', (e) => { if (e.target.closest('.editor-body') && !e.target.closest('.still')) focusSide(groupAt(e)); });
@@ -146,15 +181,14 @@ export function wireEditorTabs() {
     const tab = e.target.closest('.req-tab'); if (!tab) return;
     e.preventDefault(); tabMenu(tab.dataset.key, { x: e.clientX, y: e.clientY });
   });
-  let dragged = null;
-  const clear = () => { for (const el of root.querySelectorAll('.drop-side')) el.classList.remove('drop-side', 'drop-half'); };
   // With one group, dropping on its right third opens the second.
   const target = (e) => {
     const i = groupAt(e); if (i < 0) return null;
     if (e.target.closest('.tab-bar')) return { to: i, over: e.target.closest('.req-tab')?.dataset.key };
     const box = e.target.closest('.editor-group').getBoundingClientRect();
-    if (S.groups.length === 1) return e.clientX > box.left + box.width * 0.6 && S.groups[0].tabs.length > 1 ? { to: 1, half: true } : null;
-    return { to: i };
+    const here = S.groups[i].tabs.includes(dragged);
+    if (!S.groups[i].win && sides().length === 1 && S.groups[0].tabs.length > (here ? 1 : 0) && e.clientX > box.left + box.width * 0.6) return { to: 'side', half: true };
+    return here ? null : { to: i };
   };
   root.addEventListener('dragstart', (e) => { dragged = e.target.closest?.('.req-tab')?.dataset.key || null; if (dragged) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); } });
   root.addEventListener('dragover', (e) => {
@@ -164,12 +198,15 @@ export function wireEditorTabs() {
     e.preventDefault();
     if (!e.target.closest('.tab-bar')) { const el = e.target.closest('.editor-group').querySelector('.editor-body'); el.classList.add('drop-side'); el.classList.toggle('drop-half', !!t.half); }
   });
-  root.addEventListener('dragend', () => { dragged = null; clear(); });
+  root.addEventListener('dragend', (e) => {
+    const key = dragged, settle = endDrag();
+    if (key && outside(e)) popOut(key, e); else settle();
+  });
   root.addEventListener('drop', (e) => {
-    const t = dragged && target(e), key = dragged; dragged = null; clear();
-    if (!t) return;
+    const t = dragged && target(e), key = dragged, settle = endDrag();
+    if (!t) return settle();
     e.preventDefault();
-    if (t.over === key) return;
-    if (moveKey(key, t.to, t.over ? S.groups[t.to].tabs.indexOf(t.over) : undefined)) renderAll();
+    if (t.over === key) return settle();
+    if (moveKey(key, t.to, t.over ? S.groups[t.to].tabs.indexOf(t.over) : undefined)) renderAll(); else settle();
   });
 }

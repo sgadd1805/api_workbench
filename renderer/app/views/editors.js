@@ -4,7 +4,7 @@ import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S, findReq, tabFor, methodLabel, currentPlace } from '../store.js';
 import { causeTitle } from '../jobcause.js';
-import { isReq, isFile, isChat, isOpen, idOf, liveGroup, reqKey } from '../groups.js';
+import { isReq, isFile, isChat, isOpen, idOf, liveGroup, reqKey, sides } from '../groups.js';
 import { chatTitle, spotOfTab } from '../chats.js';
 import { waiting } from '../chat.js';
 import { baseName, dirName, isDirty, openFiles, preview } from '../files.js';
@@ -13,6 +13,7 @@ import { welcomeHtml } from './welcome.js';
 import { scrollsOf, applyScrolls } from './keep.js';
 import { copyOf, branchLabel } from '../copies.js';
 import { keyLabel } from '../menus.js';
+import { syncWindows, closeWindows, windowOf, raise } from '../tabwindows.js';
 
 // Every page a tab can show: its tab's title and icon.
 export const PAGE_INFO = { morning: ['Morning', 'morning'], dashboard: ['Dashboard', 'dashboard'], compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'], swagger: ['Swagger viewer', 'book'],
@@ -57,19 +58,31 @@ function tabHtml(key, active, differ) {
       <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="req-tab-name">${esc(r.name)}</span>${differ && copy ? `<span class="req-tab-copy">${esc(copy.name)}</span>` : ''}${status}${closeBtn(key)}</div>`;
 }
 
+// A tab in words, for the title of its window.
+const nameOf = (key) => (isReq(key) ? findReq(idOf(key))?.r.name : isFile(key) ? baseName(idOf(key)) : isChat(key) ? chatTitle(idOf(key)) : PAGE_INFO[idOf(key)]?.[0]) || '';
+
+// The two sides of the main window, then the group of each window of tabs → [{ g: the group, or undefined, i: its place in S.groups, el, w }]
+function places() {
+  const two = [...document.querySelectorAll('#editors .editor-group')].map((el, i) => ({ g: sides()[i], i, el }));
+  return [...two, ...S.groups.flatMap((g, i) => { const w = g.win && windowOf(g.win); if (!w) return []; w.el.dataset.group = i; return [{ g, i, el: w.el, w }]; })];
+}
+
+const drawn = new WeakMap(); // strip → its markup
 export function renderTabBar() {
-  const differ = copiesDiffer();
-  for (const [i, el] of [...document.querySelectorAll('#editors .tab-bar')].entries()) {
-    const g = S.groups[i], strip = el.querySelector('.tab-strip');
+  const differ = copiesDiffer(), two = sides().length > 1;
+  for (const { g, i, el: group, w } of places()) {
+    const el = group.querySelector('.tab-bar'), strip = el.querySelector('.tab-strip');
     el.style.display = g?.tabs.length ? '' : 'none';
-    if (!g) { strip.innerHTML = ''; continue; }
-    strip.innerHTML = g.tabs.map((k) => tabHtml(k, k === g.active, differ)).join('') + `<button class="req-tab-new" data-action="new-tab" data-group="${i}" title="New request">+</button>`;
-    const two = S.groups.length > 1, move = el.querySelector('[data-action="tab-other-side"]');
-    move.title = two ? 'Move this tab to the other side' : 'Split: move this tab to its own side';
-    move.innerHTML = icon('split', { size: 15 }); move.setAttribute('aria-label', move.title);
+    if (!g) { strip.innerHTML = ''; drawn.delete(strip); continue; }
+    const html = g.tabs.map((k) => tabHtml(k, k === g.active, differ)).join('') + `<button class="req-tab-new" data-action="new-tab" data-group="${i}" title="New request">+</button>`;
+    if (drawn.get(strip) !== html) { strip.innerHTML = html; drawn.set(strip, html); } // a tab being dragged has to stay the same element
+    if (w) w.doc.title = [nameOf(g.active), 'API Workbench'].filter(Boolean).join(' – ');
+    const move = el.querySelector(w ? '[data-action="tab-home"]' : '[data-action="tab-other-side"]');
+    move.title = w ? 'Move this tab back to the main window' : two ? 'Move this tab to the other side' : 'Split: move this tab to its own side';
+    move.innerHTML = icon(w ? 'back' : 'split', { size: 15 }); move.setAttribute('aria-label', move.title);
     const past = el.querySelector('[data-action="tab-history"]');
     past.title = `Tab history (${keyLabel('Ctrl+Alt+H', mac)})`; past.setAttribute('aria-label', 'Tab history'); past.innerHTML ||= icon('history', { size: 15 });
-    move.disabled = !two && g.tabs.length < 2;
+    move.disabled = !w && !two && g.tabs.length < 2;
     strip.querySelector('.req-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
@@ -109,7 +122,7 @@ export function stillCopy(id, draw) {
 }
 
 export function renderEditors(draw) {
-  const groups = document.querySelectorAll('#editors .editor-group'), live = liveGroup(), two = S.groups.length > 1;
+  const leaving = syncWindows(), live = liveGroup(), two = sides().length > 1, all = places();
   const wanted = S.groups.map((g, i) => {
     if (!g.active) return $('welcome');
     if (isReq(g.active)) return i === live ? $('workspace') : stillCopy(idOf(g.active), draw);
@@ -118,11 +131,13 @@ export function renderEditors(draw) {
   });
   $('group-handle').style.display = two ? '' : 'none';
   const ratio = Math.min(0.85, Math.max(0.15, DB.settings.layout.groupRatio));
-  for (const [i, el] of groups.entries()) {
-    el.style.display = S.groups[i] ? '' : 'none';
-    el.style.flex = two ? `${i ? 1 - ratio : ratio} 1 0` : '';
-    el.classList.toggle('focused', two && i === S.focus);
-    const body = el.querySelector('.editor-body'), want = wanted[i];
+  for (const { g, i, el, w } of [...leaving.map((x) => ({ el: x.el, w: x })), ...all]) {
+    if (!w) {
+      el.style.display = g ? '' : 'none';
+      el.style.flex = two ? `${i ? 1 - ratio : ratio} 1 0` : '';
+      el.classList.toggle('focused', two && i === S.focus);
+    }
+    const body = el.querySelector('.editor-body'), want = g && wanted[i];
     for (const old of [...body.children]) {
       if (old === want) continue;
       if (old.dataset.still) {
@@ -135,22 +150,33 @@ export function renderEditors(draw) {
       if (host) { host.top = old.scrollTop; keepLogs(old); old.innerHTML = ''; }
       $('parked').append(old);
     }
-    if (want && want.parentElement !== body) { if (want.dataset.file && want.closest('.editor-body')) fileLeaves(want); body.append(want); if (want.dataset.file) fileEnters(want); }
+    if (want && want.parentElement !== body) {
+      const from = want.closest('.editor-body'), host = from && hosts.get(want.dataset.page);
+      if (from && want.dataset.file) fileLeaves(want);
+      if (host) { host.top = want.scrollTop; keepLogs(want); }
+      const at = w && !w.ready ? scrollsOf(want) : [], top = host?.top;
+      body.append(want);
+      if (want.dataset.file) fileEnters(want);
+      // Before a new window has its styles, nothing in it scrolls.
+      if (w && !w.ready) w.later.push(() => { if (want.dataset.file) fileEnters(want); else { applyScrolls(want, at); if (top) want.scrollTop = top; placeLogs(want); } });
+    }
   }
+  closeWindows(leaving); raise();
   for (const [key, { el }] of hosts) if (isChat(key) && !isOpen(key)) { el.remove(); hosts.delete(key); }
-  const welcome = !S.groups[0]?.active;
-  if (welcome) $('welcome').innerHTML = welcomeHtml();
+  if (!S.groups[0]?.active) $('welcome').innerHTML = welcomeHtml();
 }
 
 // Puts a page back where it was scrolled to, once it has its content again.
 export function restoreScroll(page) { const h = hosts.get(page); if (h?.top) { h.el.scrollTop = h.top; h.top = 0; } }
 
 // The two sides' copies swap when focus moves between two requests: keep both where they were scrolled to.
-export function swappingFocus(change) {
-  const still = document.querySelector('.workspace.still'), ws = $('workspace');
+// key: the request that comes alive.
+export function swappingFocus(key, change) {
+  const copyOfReq = (k) => [...document.querySelectorAll('.workspace.still')].find((x) => reqKey(x.dataset.still) === k);
+  const still = copyOfReq(key), ws = $('workspace');
   const a = still && scrollsOf(still), b = scrollsOf(ws), was = S.req && reqKey(S.req.id);
   change();
   if (a) applyScrolls(ws, a);
-  const now = document.querySelector('.workspace.still');
-  if (now && reqKey(now.dataset.still) === was) applyScrolls(now, b);
+  const now = was && copyOfReq(was);
+  if (now) applyScrolls(now, b);
 }

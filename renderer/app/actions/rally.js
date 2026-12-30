@@ -1,5 +1,5 @@
 // Rally: connecting, choosing where to look, reading the list and tickets, and what a ticket has in your code. Nothing is written to Rally.
-import { $ } from '../../shared/html.js';
+import { $, copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
 import { DB, currentProject, saveDB, viewOpen } from '../store.js';
@@ -159,7 +159,7 @@ export const rallyActions = {
   'rally-choose'() { choose(); },
   async 'rally-refresh'() { if (rally.error || !rally.user) await start(); else await readList(); if (rally.open) await openTicket(rally.open.id, { again: true }); },
   'rally-open'(d) { return openTicket(d.id); },
-  async 'rally-copy'() { const { id } = rally.open.item; await navigator.clipboard.writeText(id); notify(`Copied ${id}`); },
+  async 'rally-copy'() { const { id } = rally.open.item; await copyText(id); notify(`Copied ${id}`); },
   async 'rally-new-branch'() {
     const o = rally.open; if (!o?.item) return;
     if (!gitPage(currentProject().codeFolder).overview) await refreshGit();

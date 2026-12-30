@@ -1,4 +1,5 @@
 // Checking a branch against a Rally ticket's acceptance criteria (storycheck.js, views/storycheck.js, main/aijobs.js). Rally is only read.
+import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, saveDB, uid, viewOpen } from '../store.js';
 import { chatOn } from '../chats.js';
@@ -73,7 +74,7 @@ async function describe() {
   } catch (err) { if (ch.merge !== merge) return null; Object.assign(ch, { merge: was, problem: problemOf(err) }); }
   rerenderRally(); return null;
 }
-const copy = async (text) => { await navigator.clipboard.writeText(text); notify('Copied'); };
+const copy = async (text) => { await copyText(text); notify('Copied'); };
 
 export const storyCheckActions = {
   'story-check': start,
