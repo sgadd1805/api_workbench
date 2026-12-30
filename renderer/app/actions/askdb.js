@@ -9,7 +9,7 @@ import { askOf, canAsk, keyOf, questionText, schemaText, working } from '../askd
 import { renderPage } from '../views/index.js';
 import { selectedDb } from '../views/database.js';
 import { openSetup } from './chat.js';
-import { databaseActions, execute } from './database.js';
+import { databaseActions, execute, explain } from './database.js';
 
 const api = () => window.electronAPI;
 const call = (op, args) => api().claudeChat(op, args);
@@ -61,6 +61,10 @@ export const askDbActions = {
     const at = now(); if (!at?.a.sql.trim()) return;
     const { d, a } = at, connection = connectionDef(currentPlace(), d.id);
     await execute({ id: resultId(d) }, (id) => api().dbRun({ id, connection, sql: a.sql, vars: activeVars(currentPlace()), limit: S.database.limit }));
+  },
+  async 'ask-explain'(o) {
+    const at = now(); if (!at?.a.sql.trim()) return;
+    await explain({ id: resultId(at.d) }, { connection: connectionDef(currentPlace(), at.d.id), sql: at.a.sql, measure: !!o.measure });
   },
   'ask-save'() {
     const { d, a } = now(), p = currentPlace(), q = newQuery({ name: a.title || a.question.slice(0, 60), databaseId: d.id, sql: a.sql });

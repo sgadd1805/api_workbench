@@ -412,6 +412,12 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
   read, their keys and the labels of their enum types. It never gets rows. Postgres checks the query before you see it, and
   when it refuses it, its message goes back to Claude once. **See what's sent** shows the list.
+- **Why is it slow?** (Database page, beside **Run** of a query, and under a query that Claude wrote): shows how Postgres runs the
+  query, which step takes the most, and what to do about it: a table read from start to end for a few rows, a join or
+  subquery that does so again and again, an index that finds too much, a condition that keeps an index from being used,
+  a sort that didn't fit in memory, statistics that are out of date. Where an index might help, its `CREATE INDEX` is there to
+  copy; the app can't create it. At first it only asks for the plan. **Run and measure** runs the query, for at most 30
+  seconds and as read-only as **Run** is, for the real times and row counts. Nothing of it is sent to Claude.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),

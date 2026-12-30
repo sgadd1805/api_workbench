@@ -105,7 +105,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page(S.meetings.now ? 'Stop recording the meeting' : 'Record a meeting', () => { act('open-audio')(); act(S.meetings.now ? 'meet-stop' : 'meet-start')(); }, 'audio microphone system computer sound teams zoom call');
   page('Audio: speech to text with your own Whisper', () => { S.transcripts.setup = true; act('open-audio')(); }, 'transcribe transcript local model meeting');
   page('Audio: record, play and decode text as sound', act('open-audio'), 'microphone record recording sound wav modem audiomodem decode message speakers');
-  page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only rows compare before after diff');
+  page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only slow explain plan index rows compare before after diff');
   page('Liquibase: which changes have run', act('open-changelogs'), 'database changelog changeset migration pending not run databasechangelog');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
