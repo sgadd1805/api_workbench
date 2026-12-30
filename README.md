@@ -478,6 +478,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
   - **Pipelines** (*+ Pipeline*): steps you put in the order you like, run with one button. Each step can stop the pipeline when it fails.
     - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
+      - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each
+        time it runs, such as a password, which are never saved.
+      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, and what its output must or must not say.
+    - **Import scripts…** makes a pipeline from `.sh` files you have, with a step for each. One that is run `before` and `after` something gets
+      two steps, to put the job between. A step's settings list the arguments and variables its script takes.
     - **Tests:** Maven, Gradle or any test command. **Requests:** a folder of requests with their own tests.
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.

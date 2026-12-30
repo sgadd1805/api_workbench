@@ -143,6 +143,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Dashboard', act('open-dashboard'), 'schedule tasks pipelines panels data chart numbers query');
   page('New alert', act('watch-new'), 'dashboard watch notify notification fail failed aws batch job gitlab pipeline');
   page('New schedule', act('schedule-new'), 'dashboard cron every day run task pipeline at a time');
+  page('Import scripts as a pipeline', act('pipeline-import'), 'import sh bash shell validation steps');
   page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');

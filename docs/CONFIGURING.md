@@ -404,6 +404,7 @@ Steps that run one after another from **Tasks & logs**. A step that fails stops 
 "pipelines": [{ "name": "Check the export", "steps": [
   { "type": "logs", "name": "No errors", "log": "orders-service" },
   { "type": "script", "file": "scripts/load-orders.sh", "args": "--count 50" },
+  { "type": "script", "file": "scripts/check-orders.sh", "args": "after", "database": "Orders test", "env": ["REPORT_DIR=reports", "API_KEY={{apiKey}}"], "warnCodes": "1" },
   { "type": "tests", "command": "./mvnw test -Dtest=ExportTest", "onFail": "go" },
   { "type": "logs", "mode": "wait", "log": "orders.log", "text": "Export finished", "timeoutSec": 120 },
   { "type": "db", "query": "Orders not exported", "op": "atMost", "value": 0 },
@@ -413,12 +414,26 @@ Steps that run one after another from **Tasks & logs**. A step that fails stops 
 
 | `type` | Fields |
 |---|---|
-| `script` | `file` (a `.sh` file, relative to the code folder), `args`, `cwd`, `shell`. On Windows it runs in Git Bash. Passes with exit code 0. |
+| `script` | `file` (a `.sh` file, relative to the code folder), `args`, `cwd`, `shell`. On Windows it runs in Git Bash. Passes with exit code 0. More below. |
 | `tests` | `command`, `cwd`. Passes with exit code 0. `./mvnw` and `./gradlew` work on Windows too, as in `tasks[]`. |
 | `requests` | `folder`: a folder of requests; without it, the whole project. |
 | `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
 | `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
 | `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
+
+A `script` step can also have:
+
+| Field | |
+|---|---|
+| `env` | Variables for the script, as a list of `NAME=value` or an object. `{{variables}}` work in the values. A password has to be a `{{variable}}`, or be asked for. |
+| `database` | A connection of `databases[]`. The script gets it as `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, and as the `PG…` variables that `psql` reads. `PGOPTIONS` starts its sessions read-only; a script can undo that, so use a login with read-only rights. |
+| `ask` | Names of variables that are typed each time the pipeline runs, such as `DB_PASSWORD`. They are never saved. A schedule can't run such a pipeline. |
+| `warnCodes` | Exit codes besides 0 that pass, with a warning, such as `"1"`. |
+| `failOn`, `mustSay` | Text or `/regex/i`, with commas between. The step fails when a line of its output has one of `failOn`, or when one of `mustSay` never came. |
+
+Lines of its output such as `PASS: …`, `[WARN] …` and `FAIL: …` are counted for the step's result, or their totals (`WARN: 3 warned`) when it
+prints those. The exit code decides whether it passed; warnings show as *passed with warnings*. Nothing can be typed into a script while it
+runs, so one that asks for something gets no answer.
 
 Every step can have `name`, `onFail`, `timeoutSec` (0 for no limit) and `off`. `{{variables}}` in `args` and `command` come from the
 active environment. The values are handed over as data, so nothing in them is run. Applying a file lists changed steps for review first.

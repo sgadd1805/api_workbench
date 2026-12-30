@@ -46,6 +46,7 @@
 import { recordVar } from './varlog.js';
 import { AWS_DEFAULTS } from './aws.js';
 import { SCHEDULE_DEFAULTS } from './schedules.js';
+import { SCRIPT_DEFAULTS } from './pipelines.js';
 import { WATCH_DEFAULTS } from './watches.js';
 import { firstPanels } from './dashboard.js';
 import { MORNING_DEFAULTS } from './morning.js';
@@ -99,7 +100,7 @@ export const S = {
   tasks: { id: null, filter: '', level: 'all', follow: true, editing: false, view: 'live',
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
   runs: { for: null, list: null, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
-  pipelines: { tab: 'steps', open: new Set(), pick: null, shells: null, list: null, earlier: null }, // Tasks page, a pipeline (actions/pipelines.js): open: the steps whose settings show; pick: the step of a run whose output shows; list: its earlier runs ({ for, runs }); earlier: the one opened
+  pipelines: { tab: 'steps', open: new Set(), more: new Set(), scans: new Map(), pick: null, shells: null, list: null, earlier: null }, // Tasks page, a pipeline (actions/pipelines.js): open: the steps whose settings show; more: the script steps whose checks show; scans: what scripts take, by 'code folder|file'; pick: the step of a run whose output shows; list: its earlier runs ({ for, runs }); earlier: the one opened
   dashboard: { arrange: false, rows: new Set(), data: new Map(), runs: new Map(), ran: {}, alerts: {} }, // Dashboard page (actions/dashboard.js): rows: charts shown as a table; data: panel id → its result; runs: pipeline id → its earlier runs; ran: schedule id → its last run (actions/schedules.js); alerts: watch id → what main/alerts.js knows of it
   scan: { for: '', busy: false, error: '', result: null, open: [], rows: null, editing: false }, // Tasks page: the errors in a live log or a recorded run by cause, and the rows of a record they name (actions/logscan.js)
   timeline: { recordId: '', runId: '', runs: null, busy: false, dbRunId: null, result: null, open: [], editing: false }, // Record timeline page (actions/timeline.js): the record asked for, the recorded run whose log is read ('' = live logs), and what was found ({ for: project id, recordId, events, problems })
@@ -194,7 +195,7 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) x.steps ||= []; p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   p.storyPath = { tests: null, branches: {}, ...p.storyPath };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; }
   for (const f of p.preflights) f.rules ||= [];

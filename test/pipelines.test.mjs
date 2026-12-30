@@ -15,7 +15,7 @@ const noop = () => {};
 globalThis.window = { electronAPI: new Proxy({ storageSet: noop }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }) };
 globalThis.navigator ||= { platform: 'MacIntel' };
 const { DB, S, normalizeDB, addProject, addFolder, addRequest, newReq } = await import('../renderer/app/store.js');
-const { newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
+const { scriptResult, stepsForScript, stateWord, askNames, newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
 const { applyConfig, exportConfig, riskyChanges } = await import('../renderer/app/config.js');
 const { buildBackup, restoreBackup } = await import('../renderer/app/backup.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
@@ -105,6 +105,88 @@ test('a script runs with its arguments, and its exit code is known', { skip: !ma
   await main.start({ id: 'step-1', name: 'Load', kind: 'script', file: 'my scripts/load.sh', base: dir, args: '{{date}} "two words" 3', vars: { date: '2026-12-29 & x' } });
   const s = await ended('step-1');
   assert.equal(s.exitCode, 3); assert.ok(logs.linesSince('step-1', 0).some((l) => l.text === `got 2026-12-29 & x and two words in ${path.basename(dir)}`), JSON.stringify(logs.linesSince('step-1', 0)));
+});
+
+const run = async (id, def) => { const r = await main.start({ id, name: id, kind: 'script', ...def }); assert.ok(r.ok, r.error); const s = await ended(id); return { ...s, lines: logs.linesSince(id, 0).map((l) => l.text) }; };
+test('a script gets its variables, a connection and what was typed; a question ends instead of waiting', { skip: !main.scriptShells(listShells()).length }, async () => {
+  const dir = temp(), names = ['REPORT', 'QUOTED', 'DB_HOST', 'DB_NAME', 'PGUSER', 'PGPASSWORD', 'PGOPTIONS', 'PGSSLMODE', 'TYPED'];
+  fs.writeFileSync(path.join(dir, 'env.sh'), `${names.map((n) => `echo "${n}=[$${n}]"`).join('\n')}\nread -rp "Name: " x || echo "no answer"\n`);
+  const connection = { host: 'db.example.test', database: 'shop', user: 'reader', password: 'pw-from-connection', schema: 'orders', tls: 'off' };
+  const r = await run('step-env', { file: 'env.sh', base: dir, connection, vars: { v: '$(echo hurt) "x"' }, env: '# a note\nREPORT={{v}}/out\nQUOTED="two words"\n\n', asked: { TYPED: 'typed-value-1' } });
+  for (const l of ['REPORT=[$(echo hurt) "x"/out]', 'QUOTED=[two words]', 'DB_HOST=[db.example.test]', 'DB_NAME=[shop]', 'PGUSER=[reader]', 'PGPASSWORD=[pw-from-connection]', 'PGOPTIONS=[-c default_transaction_read_only=on]', 'PGSSLMODE=[disable]', 'TYPED=[typed-value-1]', 'no answer']) assert.ok(r.lines.includes(l), `${l}\n${r.lines.join('\n')}`);
+  assert.ok(!/typed-value|pw-from/.test(r.lines[0]), 'not in the command line');
+  // What was handed over is removed from the kept run, though it is saved nowhere
+  main.setStore({ dir: temp(), vault: { ready: async () => {}, active: () => false }, secrets: async () => [] });
+  await main.save({ id: 'r', pipelineId: 'pl', name: 'P', startedAt: 1, endedAt: 2, state: 'passed', warnings: 1, steps: [{ id: 's', kind: 'script', name: 'x', state: 'passed', warn: true, lines: r.lines.map((text) => ({ text })) }] });
+  const kept = await main.open('pl', 'r'); assert.ok(!/typed-value-1|pw-from-connection/.test(JSON.stringify(kept)));
+  assert.deepEqual([kept.steps[0].warn, main.list('pl')[0].warnings], [true, 1]);
+  assert.throws(() => main.envRows('A={{none}}', {}), /no value/); assert.throws(() => main.envRows('a b', {}), /NAME=value/);
+  await assert.rejects(main.start({ id: 'x', name: 'x', kind: 'script', file: 'env.sh', base: dir, env: 'nope' }), /NAME=value/);
+});
+
+test('what a script takes is read from its text', () => {
+  const s = main.scanScript(`#!/usr/bin/env bash
+# Usage: ./check-stock.sh before|after --host HOST [--strict]
+# \${IN_A_COMMENT:-x}
+HOST="\${DB_HOST:-}"
+PORT="\${DB_PORT:-5432}"
+COUNT=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --host) HOST="$2"; shift 2 ;;
+    -s|--strict) STRICT=1; shift ;;
+    -h|--help) exit 0 ;;
+    *) exit 2 ;;
+  esac
+done
+if [[ -z "\${DB_PASSWORD:-}" ]]; then read -rsp "Password: " DB_PASSWORD; fi
+echo "\${COUNT:-0} \${BASH_SOURCE[0]}"
+`);
+  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true });
+  const p = { databases: [] }, steps = stepsForScript(p, 'checks/check-stock.sh', s);
+  assert.deepEqual(steps.map((x) => [x.name, x.args, x.ask, x.databaseId]), [['check-stock.sh before', 'before', 'DB_PASSWORD', ''], ['check-stock.sh after', 'after', 'DB_PASSWORD', '']]);
+  assert.deepEqual(stepsForScript({ databases: [{ id: 'd' }] }, 'a.sh', { ...s, choices: [] }).map((x) => [x.name, x.args, x.ask, x.databaseId]), [['', '', '', 'd']]);
+  assert.equal(stepsForScript(p, 'a.sh', { ...s, choices: [], asks: false })[0].ask, '', 'one that never asks may well do without');
+  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false });
+  assert.throws(() => main.scan({ file: 'none.sh', base: temp() }), /not found/);
+});
+
+test('a script\'s result: counts, totals, its own words, exit codes and lines', () => {
+  const of = (text, code = 0, f = {}) => { const r = scriptResult(newStep('script', f)); for (const t of text.split('\n')) r.add({ text: t }); return r.verdict(code); };
+  assert.deepEqual(of('hello'), { ok: true, warn: false, message: '' });
+  assert.deepEqual(of('PASS: row 1\n[WARN] row 2\nWARN  c.e.Orders - a log line'), { ok: true, warn: true, message: '1 passed, 1 warning' });
+  assert.deepEqual(of('PASS: row 1\nFAIL: row 2\nPASS: 7 passed\nWARN: 0 warned\nFAIL: 1 failed', 1), { ok: false, message: 'Exit code 1. 7 passed, 1 failed' });
+  assert.deepEqual(of('health   PASS HTTP 200\nRESULT: all smoke tests PASSED.'), { ok: true, warn: false, message: '1 passed. all smoke tests PASSED.' });
+  assert.deepEqual(of('RESULT: look at it', 1, { warnCodes: '1, 3' }), { ok: true, warn: true, message: 'look at it' });
+  assert.equal(of('x', 2, { warnCodes: '1' }).message, 'Exit code 2');
+  assert.match(of('▶ bash a.sh OutOfMemory\njava.lang.OutOfMemoryError', 0, { failOn: 'OutOfMemory' }).message, /has "OutOfMemory": java\.lang/);
+  assert.equal(of('Import started', 0, { mustSay: 'import started, Import finished' }).message, 'It ended without the line "Import finished"');
+  assert.equal(of('', null).message, 'It was ended or couldn\'t be started');
+});
+
+test('a warning is no failure, and shows in the run', async () => {
+  const { run: r } = go([script('a'), script('b')], { run: async (s) => ({ ok: true, warn: s.name === 'a', message: '1 warning' }) }); await new Promise((x) => { setTimeout(x, 20); });
+  assert.deepEqual([r.state, states(r), r.warnings, stateWord(r), stateWord(r.steps[1])], ['passed', 'passed passed', 1, 'passed with warnings', 'passed']);
+  assert.match(reportOf(r), /P: passed with warnings/);
+});
+
+test('a script step\'s fields: what is wrong with them, old steps, and the setup file', () => {
+  fresh(); const p = addProject('Shop'), why = (f) => stepProblem(p, newStep('script', { file: 'a.sh', ...f }));
+  assert.equal(why({ env: 'A=1\n# x\nTOKEN={{t}}', ask: 'DB_PASSWORD', warnCodes: '1', failOn: '/a b/i' }), '');
+  assert.match(why({ env: 'A' }), /NAME=value/); assert.match(why({ env: 'DB_PASSWORD=abc' }), /is a password/); assert.match(why({ ask: 'a b' }), /names of variables/);
+  assert.match(why({ warnCodes: 'x' }), /numbers/); assert.ok(why({ failOn: '/(/' })); assert.match(why({ databaseId: 'gone' }), /deleted/);
+  assert.deepEqual(askNames({ ask: 'A, B,A' }), ['A', 'B']);
+  p.pipelines.push({ id: 'old', name: 'Old', steps: [{ id: 's', kind: 'script', name: '', file: 'a.sh', args: '', cwd: '', shell: '', onFail: 'stop', off: false, timeoutSec: 1 }] }); normalizeDB(DB);
+  assert.equal(DB.projects[0].pipelines[0].steps[0].env, '');
+  fresh();
+  const step = { type: 'script', file: 'a.sh', env: ['A=1', 'B={{b}}'], database: 'test db', ask: 'X, Y', warnCodes: '1', failOn: 'boom', mustSay: 'done' }, cfg = { ...FILE, pipelines: [{ name: 'S', steps: [step] }] };
+  assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
+  const { project: q, warnings } = applyConfig(cfg, { codeFolder: '/w' }), [s] = q.pipelines[0].steps;
+  assert.deepEqual([warnings.filter((x) => /ipeline/.test(x)), s.env, s.databaseId], [[], 'A=1\nB={{b}}', q.databases[0].id]);
+  assert.deepEqual(exportConfig(q).config.pipelines[0].steps, [step]);
+  const asObject = { ...cfg, pipelines: [{ name: 'S', steps: [{ ...step, env: { A: 1, B: '{{b}}' }, warnCodes: [1] }] }] };
+  assert.deepEqual(validateSchema(schema, asObject, { root: schema }), []);
+  assert.ok(!riskyChanges(asObject, { codeFolder: '/w', project: q }).some((c) => c.kind === 'Pipeline'), 'the same, written another way');
 });
 
 test('earlier runs: without secrets, sealed, and only the last ones', async () => {

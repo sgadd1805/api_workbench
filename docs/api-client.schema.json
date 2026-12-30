@@ -1113,6 +1113,92 @@
                   ],
                   "description": "script: what runs it. Default: bash, or Git Bash on Windows."
                 },
+                "env": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      }
+                    }
+                  ],
+                  "description": "script: its variables, as a list of NAME=value or an object. {{variables}} work in the values; a password has to be one."
+                },
+                "ask": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "script: names of variables that are typed each time the pipeline runs and never saved, e.g. DB_PASSWORD."
+                },
+                "warnCodes": {
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  ],
+                  "description": "script: exit codes besides 0 that pass with a warning, e.g. 1."
+                },
+                "failOn": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "script: it fails when a line of its output has one of these, as text or /regex/flags."
+                },
+                "mustSay": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "script: it fails unless each of these came in its output, as text or /regex/flags."
+                },
                 "command": {
                   "type": "string",
                   "description": "tests: e.g. ./mvnw test"
@@ -1131,7 +1217,7 @@
                 },
                 "database": {
                   "type": "string",
-                  "description": "db: name of a connection in databases[]; without it, the query's own."
+                  "description": "db: name of a connection in databases[]; without it, the query's own. script: a connection it gets as DB_ and PG variables, read-only for psql."
                 },
                 "column": {
                   "type": "string",
