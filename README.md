@@ -330,7 +330,16 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
     button, play the message, press **Done**: the decoded text, verified by its SHA-256, goes into the message box. This takes no Whisper.
   - It stops listening when you leave the chat or cover it, and writes down what was said until then. **Cancel** forgets it.
-- **You allow each step:** Claude can ask to send a request, search a log or look up log groups. Nothing runs before you press the button,
+- **Set things up by asking:** in a topic, say what you want, such as *add our Liquibase changelog* or *run the smoke test every weekday at 7*. Claude can add and change
+  tasks, pipelines, schedules, database connections, queries, preflight checks, snapshot sets, changelogs, log sources, environments and API specs, of the topic's project or
+  under **No project**.
+  - You see each change first, with what it was and what it becomes, and the commands that would run on your computer. Untick what you don't want, or use *Edit first…* when it
+    is one thing. Nothing changes before you press the button.
+  - **Undo** takes it back and leaves what you changed since. It is there until you close the app.
+  - Claude can't delete anything, and can't set or see passwords. A schedule can be turned off by asking.
+  - For this, Claude is sent what the topic's project has set up, without passwords and with the names of your variables only. *See what's sent* shows it, and *Settings → What Claude is
+    sent* leaves it out.
+- **You allow each step:** Claude can ask to send a request, search a log, look up log groups, look for files by name in the code folder or change the setup. Nothing runs before you press the button,
   and requests to another server go without your sign-in.
 - **Projects and topics:** the left bar's Claude view lists your projects, and under each its topics. Every topic is a conversation of its own.
   **+** beside a project starts one, and a topic can be renamed, moved to another project or deleted. A question on a response or a log becomes a topic of that
@@ -428,6 +437,15 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
+- **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
+  - **Failed:** AWS Batch jobs of the queue each project has chosen, GitLab pipelines of the default branch and your own, and your schedules, since 17:00 on the
+    last working day (on a Monday, since Friday) or in the last 24 hours or 7 days. It says what it checked, and what it couldn't.
+    A pipeline or schedule that has passed since moves down and doesn't count.
+  - **Waiting for your review:** open merge requests in every project of your GitLab servers that name you as reviewer and that you haven't reviewed yet.
+    One of a project you don't have here opens in your browser.
+  - **Your stories:** what is yours in the current Rally iteration and isn't done, with blocked ones first. **To-do:** tick off, edit and add to-dos.
+  - It opens by itself the first time you start the app each day. The menu at its top right turns that off, hides parts, and includes everyone's pipelines.
+  - It only reads, and only from the services you have connected, while the page is shown.
 - **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.
@@ -632,6 +650,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
     divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
     of it that comes alive when you click it.
+  - **Windows of their own:** drag a tab out of the window, or right-click it → Move to its own window, and put it on another
+    screen. More tabs can be dragged into that window, and any tab back. Sending, unsaved text and live logs go on as before.
+    Closing such a window moves its tabs back to the main one; after a restart the windows are where they were. A request in
+    a window you aren't in is a picture until you click it. The VS Code page loads again when it moves, and VS Code's
+    own extension has no such windows: there, VS Code moves its editors itself.
   - The **bottom panel** (Ctrl+J / ⌘J) has the terminal, live logs, recorded runs, the requests sent, and the app's
     messages.
   - Open tabs, sides, sidebar view and panel come back when the app restarts.
@@ -878,6 +901,18 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
   - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
     log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - **Find the cause**, on a failed job: a page of its own that brings together what there is to know about it. It works without a project too, and only reads.
+    - **Errors in its log:** those of every attempt, grouped by cause, with how often and when. A file of your code opens at its line, and *Open the log
+      at the first error* goes there.
+    - **Rows the errors name:** give it a pattern for the ids in your log and a saved query that uses `{{recordId}}`. It reads the rows of the records in the
+      errors and of the others in the log, and says what sets them apart, such as a column that is empty in all of the first and in none of the others. With
+      the column that says when a row changed, it says which changed since the job last passed. AWS doesn't record which rows a job changed.
+    - **Commits that were new in this run:** the image's tag of this run and of the last one that passed are looked up in your repository, as a git tag or as
+      a commit id. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
+      nothing it goes by time, and then calls nothing likely. The same image as before means it is probably not a commit.
+    - **Write it up:** with [Claude chat](#claude-chat) on, Claude writes the cause, how sure that is, what isn't known and what would settle it. *See what's
+      sent* shows it all first. The rows' values are left out unless you tick them.
+    - **What it reads** sets this for each job name. A date or id at the end of the name doesn't count.
   - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
 - **CloudWatch logs** (its icon in the left bar, or ⌘K → *CloudWatch logs*): any log group, not only those of Batch jobs, with the same AWS sign-in. Read-only too.
   - **Find** log groups by a part of their name, and keep the ones you use at the top of the project's list.
@@ -1093,6 +1128,8 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
+  joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
@@ -1126,6 +1163,7 @@ main/
   soundlevel.js         How loud a recording is, for its wave
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
+  setuptool.js          The tools with which Claude looks for files and changes the setup when asked to
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
@@ -1175,9 +1213,11 @@ renderer/
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
-    groups.js           The editor area: open tabs and the two sides
+    groups.js           The editor area: open tabs, the two sides and the windows of tabs
+    tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
+    jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

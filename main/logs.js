@@ -6,13 +6,9 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const { shellCommand } = require('./terminal');
 const { broadcast } = require('./windows');
-const { scanLines } = require('./logscan');
+const { scanLines, lineOf, CONTINUATION } = require('./logscan');
 
 const MAX_LINES = 20000;
-const LEVEL = /\b(FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE)\b/;
-// Lines that continue the previous entry: an exception header right after a log line
-// ("java.lang.IllegalStateException: boom"), stack frames, "Caused by", "... 12 more", indented lines.
-const CONTINUATION = /^(\s+at\s|\s*Caused by:|\s*\.\.\. \d+ more|\s*Suppressed:|\t|\s{4,}\S|[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)*\.[\w$]*(Exception|Error|Throwable)\b)/;
 
 const sources = new Map(); // id → { id, name, lines: [{ n, at, text, level, cont }], next, listeners, proc?, watcher? }
 const sendToRenderer = (channel, payload) => broadcast(channel, payload); // main window + popped-out log windows
@@ -43,9 +39,7 @@ function tap(id, fn) { source(id).tap = fn; }
 
 function addLine(src, text, stream) {
   const prev = src.lines[src.lines.length - 1];
-  const cont = !!prev && CONTINUATION.test(text);
-  const level = cont ? prev.level : (LEVEL.exec(text)?.[1].replace('WARNING', 'WARN') || (stream === 'stderr' ? 'STDERR' : ''));
-  const line = { n: src.next++, at: Date.now(), text, level, cont };
+  const line = { n: src.next++, at: Date.now(), ...lineOf(prev, text, stream) };
   src.lines.push(line);
   if (src.lines.length > MAX_LINES) src.lines.splice(0, src.lines.length - MAX_LINES);
   src.pending.push(line);

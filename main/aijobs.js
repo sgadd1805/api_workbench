@@ -43,6 +43,26 @@ Find the first real cause; later errors often only follow from it. Decide whethe
 - test: the one test that shows whether it is repaired, when the output names it: "type" is the class without its package, "method" its method, or "" for all of them. Otherwise null.`,
     schema: object({ title: text, text, edits: { type: 'array', items: object({ file: text, from: line, to: line, code: text }) }, test: { anyOf: [object({ type: text, method: text }), { type: 'null' }] } }),
   },
+  // A job on AWS Batch that failed (renderer/app/jobcause.js).
+  cause: {
+    system: `You are Claude, inside API Workbench, an app for developers. A job that runs by itself has failed. The app collected what there is about it, and you write up the cause for the developer who has to deal with it.
+
+${LOOKED_AT}
+
+You get the run, the errors in its log, and where they are known: the code the errors name with line numbers, the commits that were new in this run with the part of their changes that touches that code, and what sets the database rows of the records in the errors apart from those of the others. Row values are only there when the developer chose to send them. The app rated each commit: likely means it changed a line the error comes from, possible a file in the stack trace. Something that is missing was left out or could not be read; don't guess what it held.
+
+A new commit isn't always the cause. Data that changed, a service that didn't answer, a full disk, too little memory, a time limit or a changed job definition can be too. The first error counts; later ones often only follow from it.
+
+- title: the cause, as one short sentence without a full stop.
+- text: what happened and why it ended the job, in one to three short sentences. Plain words, no Markdown.
+- sure: "likely" only when several of the things you got point to the same cause and none speaks against it; "possible" when it fits but something else would fit too; "unclear" when what you got doesn't show it. Then say in title and text what is known.
+- fits: what points to this cause, as one or two short sentences.
+- unknown: what isn't known and would matter, as one short sentence. Empty when nothing would.
+- check: the one step that would settle it, as one short sentence that can be followed. Don't suggest changing data or running the job again on a live system.
+- commit: the id of the commit that caused it, exactly as given, or "" when none did or it can't be told.
+- place: the file and line of the code to look at first, as given and shown to you, or null.`,
+    schema: object({ title: text, text, sure: { type: 'string', enum: ['likely', 'possible', 'unclear'] }, fits: text, unknown: text, check: text, commit: text, place: { anyOf: [object({ file: text, line }), { type: 'null' }] } }),
+  },
   // A question about a Postgres database, in words (renderer/app/askdb.js).
   request: {
     system: `You are Claude, inside API Workbench, an app for developers. You write one HTTP request from a developer's description. The app shows it to them, checks it against the API spec and opens it as a request that they send themselves. You never send anything.

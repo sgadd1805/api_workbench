@@ -6,6 +6,9 @@
 // Credentials are never here: main/aws.js holds them in memory.
 export const AWS_DEFAULTS = { source: '', profile: '', region: '', filesDir: '', queue: '', jobName: '', logGroups: [], caFile: '', proxy: '' };
 
+// How a project (or none) signs in, as main/aws.js is asked
+export const signInOf = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, filesDir: p.aws.filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy });
+
 const states = new Map();
 const fresh = () => ({
   me: null,                          // main/aws.js state(): { ready, expired, who, region, expires, profiles: [{ name, region, sso }], files, env }

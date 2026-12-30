@@ -1,5 +1,7 @@
 // The wave of a recording under way (Audio page): a bar for each 80 ms of sound, the newest at the right. What was heard is kept
 // here by name, so the wave goes on where it was when the page is drawn again.
+import { onTabWindow } from './tabwindows.js';
+
 const BAR = 3, GAP = 1, KEEP = 600;
 const heard = {}; // name → levels, 0 to 1
 
@@ -20,7 +22,8 @@ export function bars(levels, w, h) {
   return out;
 }
 
-if (globalThis.customElements) {
+// Each window knows only the elements it was told about itself.
+export function defineWave({ customElements, HTMLElement }) {
   customElements.define('sound-wave', class extends HTMLElement {
     // Drawn when it gets its size, so also when the page was drawn again during a pause.
     connectedCallback() { this.canvas = document.createElement('canvas'); this.replaceChildren(this.canvas); this.sized = new ResizeObserver(() => this.draw()); this.sized.observe(this); }
@@ -36,3 +39,4 @@ if (globalThis.customElements) {
     }
   });
 }
+if (globalThis.customElements) { defineWave(globalThis); onTabWindow(({ win }) => defineWave(win)); }

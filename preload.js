@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/windows.js
   openToolsWindow: () => inv('open-tools-window'),
   openNotesWindow: () => inv('open-notes-window'),
+  tabWindow: (op, args) => inv('tab-window', { ...args, op }), // windows with tabs in them; op: 'can' | 'show' | 'focus' | 'close' | 'zoom'
+  onTabWindow: (cb) => { ipcRenderer.on('tab-window', (_e, msg) => cb(msg)); },
   secretsStatus: () => inv('secrets-status'),
   // main/mcp.js
   mcpStart: (opts) => inv('mcp-start', opts),
@@ -150,6 +152,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitFetch: (folder) => inv('git-fetch', folder),
   // main/aws.js
   aws: (op, args) => inv('aws', { ...args, op }),
+  jobLogScan: (opts) => inv('job-log-scan', opts), // main/joblog.js
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),
   // main/rally.js
@@ -249,6 +252,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   obsidian: (op, opts) => inv('obsidian', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
+  dbEach: (opts) => inv('db-each', opts),
   dbTest: (opts) => inv('db-test', opts),
   dbSchema: (opts) => inv('db-schema', opts),
   dbCheck: (opts) => inv('db-check', opts),

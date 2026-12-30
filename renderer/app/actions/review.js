@@ -1,4 +1,5 @@
 // Asking Claude to review what the Compare branches page compares (review.js, views/review.js, main/aijobs.js).
+import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { DB, currentProject, uid } from '../store.js';
 import { chatOn } from '../chats.js';
@@ -54,7 +55,7 @@ export const reviewActions = {
   'rv-stop'() { const rv = reviewOf(now()), { id } = rv; Object.assign(rv, { id: '', state: rv.read ? 'done' : 'idle' }); call('stop', { id }); rerenderBranches(); },
   'rv-next'() { const st = now(), rv = reviewOf(st), n = nextNote(rv); return n && goTo(st, rv, n); },
   'rv-fix': note((n) => { n.open = !n.open; rerenderBranches(); }),
-  'rv-copy': note(async (n) => { await navigator.clipboard.writeText(n.fix.code.join('\n')); notify('Copied'); }),
+  'rv-copy': note(async (n) => { await copyText(n.fix.code.join('\n')); notify('Copied'); }),
   'rv-dismiss': note((n, rv) => { rv.notes = rv.notes.filter((x) => x !== n); rv.dismissed = true; rerenderBranches(); }),
   // A topic of its own, which knows the note and the file it is about.
   'rv-ask': note((n, rv) => {

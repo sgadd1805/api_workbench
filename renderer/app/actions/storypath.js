@@ -1,6 +1,6 @@
 // The four steps on a Rally ticket's page, from its branch to its merge request (storypath.js, views/storypath.js). The third is
 // actions/storycheck.js. Rally and GitLab are only read: the merge request is made on GitLab's own page, which opens filled in.
-import { $ } from '../../shared/html.js';
+import { $, copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { currentProject, saveDB } from '../store.js';
 import { showing } from '../groups.js';
@@ -109,7 +109,7 @@ async function openMr() {
   const { o } = now; now = pathNow(); if (now?.o !== o || !now.branch) return; // another ticket was opened meanwhile
   const windows = /Windows/.test(navigator.userAgent || ''); // which can't open longer links
   const { url, cut } = newMrUrl(at.place, { from: pushedState(now.branch, now.o.refs).name, to: targetOf(now), title: draft.title.trim(), text: draft.text }, windows ? 2000 : 8000);
-  if (cut) { await navigator.clipboard.writeText(draft.text); notify('The description is too long for a link, so it was copied. Paste it into the description in GitLab.', 'info', 12000); }
+  if (cut) { await copyText(draft.text); notify('The description is too long for a link, so it was copied. Paste it into the description in GitLab.', 'info', 12000); }
   at.opened = true; follows(url); rerenderRally();
 }
 async function pushIt() {

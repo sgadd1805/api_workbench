@@ -3,7 +3,8 @@
 import { notify } from '../../shared/notify.js';
 import { joinPath, relPath } from '../../shared/paths.js';
 import { DB, S, saveDB, addProject, currentProject, currentPlace, activeTab } from '../store.js';
-import { isFile, idOf, currentKey, moveKey, otherGroup } from '../groups.js';
+import { isFile, idOf, currentKey, moveKey, otherGroup, sides } from '../groups.js';
+import { canPopOut } from '../tabwindows.js';
 import { openFiles, fileDoc, frontDoc, baseName, dirName, onePath } from '../files.js';
 import { places, lastEdit } from '../places.js';
 import { canShow as alive, noteVisit, lastClosed } from '../tabhistory.js';
@@ -35,7 +36,8 @@ export function menuState() {
   return {
     project: !!p, folder: !!p?.codeFolder, tab: !!key, request: S.page === 'request' && !!S.req && !activeTab()?.sending,
     editor: !!front, writable: !!front && !front.readOnly, dirty: !!front?.dirty, anyDirty: [...openFiles.values()].some((d) => d.dirty), runnable: S.page === 'file' && canRun(S.file),
-    diff: ['git', 'branches', 'stories', 'versions', 'gitlab'].includes(S.page), two: S.groups.length > 1, canSplit: S.groups.length > 1 || group?.tabs.length > 1,
+    diff: ['git', 'branches', 'stories', 'versions', 'gitlab'].includes(S.page), two: sides().length > 1, canSplit: !group?.win && (sides().length > 1 || group?.tabs.length > 1),
+    canPopOut: canPopOut() && !!key && !(group?.win && group.tabs.length < 2), poppedOut: S.groups.some((g) => g.win),
     closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!recentFiles().length,
     autoSave: !!s.autoSave, wrap: !!s.editorWrap, zen: !!l.zen, sidebar: l.barOpen, sidePanel: l.sideOpen, panel: l.panelOpen, statusBar: l.statusBar !== false, session: l.session, [`theme-${s.theme}`]: true,
     ...Object.fromEntries(currentPlace().tasks.map((t) => [`task:${t.id}`, running(t)])),
@@ -152,9 +154,9 @@ export const menuActions = {
   zen() { if (L().zen) leaveZen(); else enterZen(); },
   'status-toggle'() { L().statusBar = L().statusBar === false; saveDB(); renderAll(); },
   'zoom-by'(d) { zoom(d.by); },
-  'tab-across'() { const key = currentKey(), two = S.groups.length > 1; if (key && moveKey(key, two ? otherGroup(S.focus) : 1)) renderAll(); },
+  'tab-across'() { const key = currentKey(), two = sides().length > 1; if (key && !S.groups[S.focus].win && moveKey(key, two ? otherGroup(S.focus) : 'side')) renderAll(); },
   'groups-join'() {
-    if (S.groups.length < 2) return;
+    if (sides().length < 2) return;
     const key = currentKey();
     for (const k of [...S.groups[1].tabs]) moveKey(k, 0);
     renderAll(); if (key) showTab(key);

@@ -53,6 +53,7 @@ export function menus({ projects = [], recent = [], tasks = [], views = [] } = {
         c('status', 'Status Bar', 'status-toggle', { on: 'statusBar' }), c('session', 'Session Toolbar', 'session-toggle', { on: 'session', listed: false }), SEP,
         c('zoom-in', 'Zoom In', ['zoom-by', { by: 0.1 }], { key: 'Mod+=', listed: false }), c('zoom-out', 'Zoom Out', ['zoom-by', { by: -0.1 }], { key: 'Mod+-', listed: false }), c('zoom-reset', 'Reset Zoom', 'zoom-reset', { key: 'Mod+0', listed: false })] },
       { label: 'Editor Layout', items: [c('split', 'Split: Move Tab to the Other Side', 'tab-across', { when: 'canSplit' }), c('join', 'Join Both Sides', 'groups-join', { when: 'two' }), SEP,
+        c('tab-window', 'Move Tab to Its Own Window', 'tab-window', { when: 'canPopOut' }), c('tabs-home', 'Bring All Tabs Back to the Main Window', 'tabs-home', { when: 'poppedOut' }), SEP,
         c('left', 'Go to the Left Side', ['side-focus', { i: 0 }], { key: 'Mod+1', own: true, when: 'two' }), c('right', 'Go to the Right Side', ['side-focus', { i: 1 }], { key: 'Mod+2', own: true, when: 'two' })] }, SEP,
       ...first.map(view), { label: 'More Views', items: rest.map(view) }, SEP,
       c('terminal', 'Terminal', 'term-toggle', { key: 'Ctrl+`', own: true, listed: false }), c('logs', 'Logs', ['panel-tab', { tab: 'logs' }], { key: 'Mod+Shift+U', listed: false }), c('messages', 'Messages', ['panel-tab', { tab: 'messages' }], { listed: false }), SEP,

@@ -30,6 +30,9 @@ export async function startGitlab({ prefix = '', newDiffs = true, token = TOKEN 
     if (path === '/projects') return [{}];
     if (path === P) return { name_with_namespace: 'Shop / orders', path_with_namespace: 'shop/orders', web_url: web(), default_branch: 'main' };
     if (path === `${P}/merge_requests`) { const all = q.get('author_username') || q.get('search') ? [mr(7)] : Array.from({ length: 60 }, (_, i) => mr(60 - i, i === 1 ? { draft: true, title: 'Draft: later' } : {})); return { page: all }; }
+    if (path === '/merge_requests') return { page: [[7, 1, 'shop/orders'], [3, 2, 'shop/team/billing'], [9, 1, 'shop/orders']].map(([iid, id, at]) => mr(iid, { project_id: id, created_at: T(8), references: { full: `${at}!${iid}` } })) };
+    if (path === '/projects/1/merge_requests/7/reviewers') return [{ user: ben, state: 'approved', created_at: T(8) }, { user: ana, state: 'unreviewed', created_at: T(9) }];
+    if (path === '/projects/1/merge_requests/9/reviewers') return [{ user: ana, state: 'approved', created_at: T(8) }];
     if (path === `${P}/merge_requests/7`) return full();
     if (path === `${P}/merge_requests/7/diffs`) return newDiffs ? { page: diffs } : null;
     if (path === `${P}/merge_requests/7/changes`) return { changes: diffs, overflow: true };
