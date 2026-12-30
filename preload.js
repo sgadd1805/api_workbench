@@ -287,6 +287,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dictateHear: (args) => inv('dictate-hear', args),
   dictateCancel: () => inv('dictate-cancel'),
   dictateCheck: (args) => inv('dictate-check', args),
+  whisperFind: (args) => inv('whisper-find', args), // main/whisperfind.js
   onDictate: (cb) => { ipcRenderer.on('dictate', (_e, x) => cb(x)); },
   // main/audio.js
   audioStatus: () => inv('audio-status'),
