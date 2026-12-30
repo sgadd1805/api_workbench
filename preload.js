@@ -244,6 +244,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cleanupClear: (kinds) => inv('cleanup-clear', { kinds }),
   // main/localhistory.js: earlier versions of files; op: 'set' | 'list' | 'get' | 'recent' | 'restore' | 'remove'
   localHistory: (op, opts) => inv('local-history', { ...opts, op }),
+  // main/mdhistory.js: the Markdown files that were opened; op: 'note' | 'before' | 'list' | 'open' | 'moved' | 'forget' | 'clear'
+  mdHistory: (op, opts) => inv('md-history', { ...opts, op }),
   // main/projectfiles.js: files open in the editor, and the Files view's operations
   projectCommands: (folders) => inv('project-commands', { folders }),
   onProjectCommands: (cb) => { ipcRenderer.on('project-commands', () => cb()); },
