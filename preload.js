@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/windows.js
   openToolsWindow: () => inv('open-tools-window'),
   openNotesWindow: () => inv('open-notes-window'),
+  tabWindow: (op, args) => inv('tab-window', { ...args, op }), // windows with tabs in them; op: 'can' | 'show' | 'focus' | 'close' | 'zoom'
+  onTabWindow: (cb) => { ipcRenderer.on('tab-window', (_e, msg) => cb(msg)); },
   secretsStatus: () => inv('secrets-status'),
   // main/mcp.js
   mcpStart: (opts) => inv('mcp-start', opts),

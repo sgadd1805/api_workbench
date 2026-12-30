@@ -1,5 +1,6 @@
 // "Why <job> failed": reads the logs of a failed AWS Batch job, the rows its errors name and the commits that were new in it, and has Claude
 // write up the cause when asked to (jobcause.js, views/jobcause.js, main/joblog.js, main/suspects.js). Nothing is changed anywhere.
+import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { joinPath } from '../../shared/paths.js';
 import { DB, currentPlace, saveDB, uid, GENERAL } from '../store.js';
@@ -152,7 +153,7 @@ export const jobCauseActions = {
   'jc-write-again': on((c) => { Object.assign(c.ai, { state: 'idle', answer: null }); return write(); }),
   'jc-stop': on((c) => { const { id } = c.ai; Object.assign(c.ai, { id: '', state: 'idle' }); call('stop', { id }); draw(); }),
   'jc-sent': on(async (c) => { const { ai } = c; ai.view = ai.view === 'sent' ? 'answer' : 'sent'; draw(); if (ai.view !== 'sent' || ai.parts) return; try { await collect(currentPlace(), c); } catch (err) { fail(ai, err); } draw(); }),
-  'jc-copy': on(async (c) => { await navigator.clipboard.writeText(answerText(c, c.ai.answer)); notify('Copied'); }),
+  'jc-copy': on(async (c) => { await copyText(answerText(c, c.ai.answer)); notify('Copied'); }),
   'jc-ask': on((c) => topicAbout({ title: c.ai.answer?.title || causeTitle(c.place), placeId: c.place === GENERAL ? null : c.place, given: [...given(c.ai).map((x) => ({ key: x.key, text: `${x.title}\n${x.text}` })), { key: 'cause', text: answerText(c, c.ai.answer) }] })),
 };
 

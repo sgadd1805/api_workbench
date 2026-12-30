@@ -16,6 +16,7 @@ import { menus, commandsOf, keyOf, keyLabel } from '../menus.js';
 import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
+import { canPopOut } from '../tabwindows.js';
 import { showSection } from './panel.js';
 import { loadGit, loadRepo } from './git.js';
 import { selectActiveEnv } from './envs.js';
@@ -26,7 +27,7 @@ const mac = navigator.platform.startsWith('Mac');
 // ---- theme / zoom (applied on boot and when changed)
 export function applyAppearance() {
   document.documentElement.dataset.theme = DB.settings.theme;
-  window.electronAPI.setZoom?.(DB.settings.zoom);
+  window.electronAPI.setZoom?.(DB.settings.zoom); if (canPopOut()) window.electronAPI.tabWindow('zoom', { factor: DB.settings.zoom });
   toolsFrameWindowSafe()?.postMessage({ type: 'tools:theme', theme: DB.settings.theme }, '*');
 }
 const toolsFrameWindowSafe = () => document.querySelector('#side-tools iframe')?.contentWindow || null;
@@ -223,7 +224,7 @@ export function wireLayoutDrag() {
   drag($('group-handle'), (e) => {
     const r = $('editors').getBoundingClientRect();
     L().groupRatio = Math.min(0.85, Math.max(0.15, (e.clientX - r.left) / r.width));
-    for (const [i, el] of document.querySelectorAll('.editor-group').entries()) el.style.flex = `${i ? 1 - L().groupRatio : L().groupRatio} 1 0`;
+    for (const [i, el] of document.querySelectorAll('#editors .editor-group').entries()) el.style.flex = `${i ? 1 - L().groupRatio : L().groupRatio} 1 0`;
   }, saveDB);
   drag($('panel-resize'), (e) => {
     const r = $('editors').parentElement.getBoundingClientRect();

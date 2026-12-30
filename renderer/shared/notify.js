@@ -1,3 +1,5 @@
+import { frontWindow } from './front.js';
+
 // Notifications: a transient toast in the bottom-right corner, plus a list of recent ones (shown from
 // the status bar's bell) so errors that vanish from the toast can still be read. kind: 'info' | 'error'.
 const MAX_KEPT = 100;
@@ -10,7 +12,7 @@ export function notify(message, kind = 'info', ms = 4000, action = null) {
   kept.unshift({ at: Date.now(), message: String(message), kind, seen: false });
   if (kept.length > MAX_KEPT) kept.length = MAX_KEPT;
   let el = document.getElementById('notice');
-  if (!el) { el = document.createElement('div'); el.id = 'notice'; el.setAttribute('role', 'status'); document.body.append(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'notice'; el.setAttribute('role', 'status'); (frontWindow()?.document || document).body.append(el); }
   el.textContent = message;
   el.className = 'notice ' + kind + (action ? ' has-action' : '');
   if (action) {

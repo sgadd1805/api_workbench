@@ -31,6 +31,7 @@ function place() {
   const el = layer(), slot = V.state?.phase === 'running' && showing('vscode') ? $('vs-slot') : null;
   if (slot && !frame() && !drawing) { drawing = true; show(projectFolder() || V.state.folder).finally(() => { drawing = false; }); }
   el.hidden = !slot; if (!slot) return;
+  if (el.ownerDocument !== slot.ownerDocument) slot.ownerDocument.body.append(el); // its tab is in another window now: the editor loads again there, with what wasn't saved
   const r = slot.getBoundingClientRect();
   Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
 }

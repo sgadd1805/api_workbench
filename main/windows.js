@@ -1,32 +1,35 @@
 'use strict';
 // Window lifecycle. The main and Tools windows load bundled pages with the preload (electronAPI);
 // the login window (main/login.js) loads arbitrary sites without it.
-const { app, BrowserWindow, dialog, shell } = require('electron');
+const { app, BrowserWindow, dialog, screen, shell } = require('electron');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const { webPreferences } = require('./security');
+const { webPreferences, isAppPage, drawnByApp } = require('./security');
 // The app icon (assets/logo.svg rendered at 512 px): window and taskbar icon on Windows / Linux, dock icon on macOS.
 const ICON = path.join(ROOT, 'assets', 'icon.png');
-const windows = { main: null, tools: null, notes: null, login: null, signIn: null, logs: new Map() }; // logs: source id → window
+const windows = { main: null, tools: null, notes: null, login: null, signIn: null, logs: new Map(), tabs: new Map() }; // logs: source id → window; tabs: windows with tabs of the main one in them, by id
 const alive = (w) => (w && !w.isDestroyed() ? w : null);
 
 // App windows get the full electronAPI through the preload, so they must never
 // navigate away from the bundled pages (e.g. a link or URL dropped on the window).
-function lockDown(win) {
+// mayOpen(details): the options of a window the page may open itself, or null.
+function lockDown(win, mayOpen = () => null) {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler((details) => {
+    const { url } = details, options = mayOpen(details);
+    if (options) return { action: 'allow', overrideBrowserWindowOptions: options };
     if (/^https?:/i.test(url) && !require('./vscode').isEditorUrl(url)) shell.openExternal(url); // the editor's address is this app's alone
     return { action: 'deny' };
   });
 }
 
-function appWindow(file, options) {
+function appWindow(file, options, mayOpen) {
   const win = new BrowserWindow({
     icon: ICON, ...options,
     webPreferences: webPreferences({ preload: path.join(ROOT, 'preload.js') }),
   });
-  lockDown(win);
+  lockDown(win, mayOpen);
   win.loadFile(path.join(ROOT, file));
   return win;
 }
@@ -38,24 +41,77 @@ const typingInTerminal = (on) => { inTerminal = on; };
 // Whether the VS Code page has the keyboard (main/vscode.js): Ctrl+W closes a file there.
 const inEditor = (win) => { try { const f = win.webContents.focusedFrame; return !!f && f !== win.webContents.mainFrame && [f, f.parent, f.parent?.parent].some((x) => x && require('./vscode').isEditorUrl(x.url)); } catch { return false; } };
 
-function openMainWindow() {
-  windows.main = appWindow('index.html', { width: 1320, height: 880 });
-  // ⌘W / Ctrl+W closes the active request tab rather than the window; the page closes the
-  // window itself when no tabs are open. preventDefault here also stops the menu accelerator.
-  windows.main.webContents.on('before-input-event', (e, input) => {
-    if (input.type === 'keyDown' && (input.meta || input.control) && !input.shift && !input.alt && input.key.toLowerCase() === 'w' && (input.meta || !inTerminal) && !inEditor(windows.main)) {
+// ⌘W / Ctrl+W closes the tab in front rather than the window; the page closes the main window itself when no tabs are open.
+// preventDefault here also stops the menu accelerator.
+function closesTabs(win) {
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && (input.meta || input.control) && !input.shift && !input.alt && input.key.toLowerCase() === 'w' && (input.meta || !inTerminal) && !inEditor(win)) {
       e.preventDefault();
-      windows.main.webContents.send('shortcut', 'close-tab');
+      alive(windows.main)?.webContents.send('shortcut', 'close-tab');
     }
   });
+}
+
+// Windows with tabs of the main window in them. The main page opens each one itself, as an empty page that it draws in
+// (renderer/app/tabwindows.js), so all of them are one page with one copy of the data. Only its own frame may, not the VS Code
+// editor's in it: that is checked once the window is there, since the request to open it doesn't say who asks.
+const TABS = /^tabs:([a-z0-9]{1,20})$/;
+const numbers = (features) => Object.fromEntries([...String(features).matchAll(/(left|top|width|height)=(-?\d{1,5})(?=,|$)/g)].map((m) => [m[1], +m[2]]));
+// Kept inside a screen: the one it was on may not be connected any more.
+function onScreen({ left: x, top: y, width = 900, height = 700 }) {
+  if (x === undefined || y === undefined) return { width, height };
+  const area = screen.getDisplayMatching({ x, y, width, height }).workArea, w = Math.min(width, area.width), h = Math.min(height, area.height);
+  return { width: w, height: h, x: Math.min(Math.max(x, area.x), area.x + area.width - w), y: Math.min(Math.max(y, area.y), area.y + area.height - h) };
+}
+function tabWindowOptions({ url, frameName, features }) {
+  const id = url === 'about:blank' && TABS.exec(frameName)?.[1];
+  if (!id || alive(windows.tabs.get(id))) return null;
+  return { icon: ICON, ...onScreen(numbers(features)), minWidth: 360, minHeight: 240, show: false, autoHideMenuBar: true, webPreferences: webPreferences() };
+}
+function tookTabs(win, { frameName }) {
+  const id = TABS.exec(frameName)?.[1], main = windows.main, tell = (msg) => alive(main)?.webContents.send('tab-window', { id, ...msg });
+  if (!id || win.webContents.opener !== main.webContents.mainFrame) { win.destroy(); return; }
+  windows.tabs.set(id, win); drawnByApp.add(win.webContents);
+  main.webContents.setBackgroundThrottling(false); // it draws these windows, also while it is minimized itself
+  lockDown(win); closesTabs(win); require('./menu').show();
+  // The page takes its elements out before the window goes, and then asks for that ('close' below).
+  win.on('close', (e) => { if (!quitting && alive(main)) { e.preventDefault(); tell({ what: 'close' }); } });
+  let timer = 0;
+  const moved = () => { clearTimeout(timer); timer = setTimeout(() => { if (alive(win) && win.isVisible() && !win.isMinimized() && !win.isMaximized() && !win.isFullScreen()) tell({ what: 'moved', at: win.getBounds() }); }, 400); };
+  win.on('move', moved); win.on('resize', moved);
+  win.on('closed', () => {
+    if (windows.tabs.get(id) === win) windows.tabs.delete(id);
+    // Unless the page asked for it, its tabs have no window now.
+    const say = () => tell({ what: 'close' });
+    if (quitting) gone.push(say); else say();
+    if (!windows.tabs.size) alive(main)?.webContents.setBackgroundThrottling(true);
+  });
+}
+const TAB_WINDOW = {
+  can: () => true,
+  // A window opened at start stays behind the main one.
+  show: ({ id, front }) => { const w = alive(windows.tabs.get(id)); if (!w) return; w.webContents.setZoomFactor(windows.main.webContents.getZoomFactor()); if (front) w.show(); else w.showInactive(); },
+  focus: ({ id }) => { const w = alive(id ? windows.tabs.get(id) : windows.main); if (w?.isMinimized()) w.restore(); w?.focus(); },
+  close: ({ id }) => { alive(windows.tabs.get(id))?.destroy(); },
+  zoom: ({ factor }) => { for (const w of windows.tabs.values()) alive(w)?.webContents.setZoomFactor(Math.min(2, Math.max(0.5, Number(factor) || 1))); },
+};
+
+function openMainWindow() {
+  windows.main = appWindow('index.html', { width: 1320, height: 880 }, tabWindowOptions);
+  windows.main.webContents.on('did-create-window', tookTabs);
+  // Loaded again, the page knows nothing of the windows it had: it opens them anew.
+  windows.main.webContents.on('did-navigate', () => { for (const w of windows.tabs.values()) alive(w)?.destroy(); });
+  closesTabs(windows.main);
   // Only the VS Code page objects to closing, while text there isn't saved or set aside yet.
   windows.main.webContents.on('will-prevent-unload', (e) => {
-    if (dialog.showMessageBoxSync(windows.main, { type: 'warning', message: 'The VS Code page has changes that aren\'t saved.', detail: 'Closing now loses them.', buttons: ['Keep open', 'Close anyway'], defaultId: 0, cancelId: 0 }) === 1) e.preventDefault();
+    if (dialog.showMessageBoxSync(windows.main, { type: 'warning', message: 'The VS Code page has changes that aren\'t saved.', detail: 'Closing now loses them.', buttons: ['Keep open', 'Close anyway'], defaultId: 0, cancelId: 0 }) === 1) { e.preventDefault(); return; }
+    quitting = false;
+    for (const tell of gone.splice(0)) tell();
   });
   // The main window is the app: closing it takes the (possibly hidden) login, tools and notes windows with it.
   windows.main.on('closed', () => {
     windows.main = null;
-    for (const w of [windows.login, windows.signIn, windows.tools, windows.notes, ...windows.logs.values()]) alive(w)?.destroy();
+    for (const w of [windows.login, windows.signIn, windows.tools, windows.notes, ...windows.logs.values(), ...windows.tabs.values()]) alive(w)?.destroy();
   });
 }
 
@@ -75,6 +131,7 @@ function openToolsWindow() {
 
 // Popped-out Notes. The notes stay in the main window's DB; this window reads and edits them through
 // messages relayed by notes-to-main / notes-to-window (renderer/notes/main.js, actions/notes.js).
+const gone = []; // windows of tabs closed while quitting, for when that is called off
 let quitting = false; // closing every window on quit isn't the user closing Notes (it reopens next time)
 function openNotesWindow() {
   if (alive(windows.notes)) return windows.notes.focus();
@@ -110,6 +167,7 @@ function openLogsWindow(id, title = 'Logs') {
 }
 
 function register(ipcMain) {
+  ipcMain.handle('tab-window', (_e, { op, ...args }) => (Object.hasOwn(TAB_WINDOW, op) ? TAB_WINDOW[op](args) : false));
   app.on('before-quit', () => { quitting = true; });
   ipcMain.handle('open-logs-window', (_e, { id, title }) => { openLogsWindow(id, title); return true; });
   ipcMain.handle('logs-to-main', (_e, msg) => { alive(windows.main)?.webContents.send('logs-msg', msg); return true; });

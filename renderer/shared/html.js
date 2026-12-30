@@ -1,3 +1,5 @@
+import { frontWindow } from './front.js';
+
 // DOM/HTML helpers shared by every page. Views are built as HTML strings, so every
 // interpolated value must go through esc().
 export const $ = (id) => document.getElementById(id);
@@ -7,7 +9,7 @@ export function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export const copyText = (text) => navigator.clipboard.writeText(text ?? '');
+export const copyText = (text) => (frontWindow()?.navigator || navigator).clipboard.writeText(text ?? '');
 
 // Briefly swap a button's label for a ✓ after an action.
 export function flashDone(btn, ms = 900) {

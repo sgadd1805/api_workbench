@@ -121,6 +121,8 @@ body.main-page { display: flex; flex-direction: column; background: var(--bar-bg
 .tab-bar-btn { flex: none; width: 32px; height: 30px; border-radius: var(--r); background: none; border: 0; color: var(--text-muted); cursor: pointer; }
 .tab-bar-btn:hover:not([disabled]) { color: var(--text); background: var(--hover-1); }
 .tab-bar-btn[disabled] { opacity: .35; cursor: default; }
+/* A window of tabs (renderer/app/tabwindows.js) */
+body.tab-window { height: 100vh; margin: 0; background: var(--bg); } body.tab-window > .editor-group { border-radius: 0; }
 /* Bottom panel (renderer/app/views/panel.js) */
 .panel-resize-handle { height: 8px; padding: 3px 0; flex: none; background: content-box transparent; cursor: row-resize; }
 .panel-resize-handle:hover, .panel-resize-handle.dragging { background-color: var(--accent); }
