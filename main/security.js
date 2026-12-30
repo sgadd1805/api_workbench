@@ -51,9 +51,12 @@ const capture = { allow(what) { allowed = what; }, can: (what, page = allowed?.p
 // 'media' is only ever sound: a request that wants the camera too is refused.
 const captures = (wc, permission, details) => (permission === 'media' ? (details?.mediaTypes || []).join() === 'audio' && capture.can('mic', wc?.id) : permission === 'display-capture' && capture.can('computer', wc?.id));
 
+// The empty pages that the main window draws tabs in (main/windows.js), whose own address says nothing.
+const drawnByApp = new WeakSet();
+
 function harden(app, session) {
   // Checks only pass an origin ("file:///"), so the page's own URL decides whether it's an app page.
-  const allow = (wc, permission, url) => CLIPBOARD.has(permission) && (isAppPage(wc?.getURL?.()) || isAppPage(url));
+  const allow = (wc, permission, url) => CLIPBOARD.has(permission) && (isAppPage(wc?.getURL?.()) || isAppPage(url) || drawnByApp.has(wc));
   const setup = (ses) => {
     if (process.platform !== 'darwin') { ses.setSpellCheckerLanguages([]); ses.setSpellCheckerEnabled(false); }
     ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allow(wc, permission, details?.requestingUrl) || (isAppPage(wc?.getURL?.()) && captures(wc, permission, details))));
@@ -67,4 +70,4 @@ function harden(app, session) {
   });
 }
 
-module.exports = { capture, isAppPage, trustedIpc, webPreferences, harden, ROOT };
+module.exports = { drawnByApp, capture, isAppPage, trustedIpc, webPreferences, harden, ROOT };

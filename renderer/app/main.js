@@ -1,4 +1,5 @@
 // Main window entry point (index.html).
+import { initTabWindows, canPopOut, startRaising } from './tabwindows.js'; // first: it watches what the others listen to
 import { initLocalHistory } from './actions/localhistory.js';
 import { resetEdits, track } from './edits.js';
 import { adoptCookies } from './cookies.js';
@@ -7,7 +8,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace, rememberPlace, currentProject, currentPlace, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initWatches, watchStatusItem, initDashboard, followDashboard, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, followFolder } from './actions/index.js';
+import { applyAppearance, tabsHome, focusSide, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, rallyStatusItem, initStreams, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initWatches, watchStatusItem, initDashboard, followDashboard, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, followFolder } from './actions/index.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { showFailures } from '../shared/failures.js';
 import { followGitlab } from './actions/gitlab.js';
@@ -27,7 +28,7 @@ import { loadHistory, historyEntries } from './history.js';
 import { loadTimings } from './timings.js';
 import { indexStatusItem } from './views/files.js';
 import { renderAll, onRenderAll, PAGE_NAMES } from './views/index.js';
-import { restoreGroups, showing } from './groups.js';
+import { restoreGroups, showing, mainSide } from './groups.js';
 import { panelShows, renderPanelHead, refreshPanelLog } from './views/panel.js';
 import { wireEvents } from './events.js';
 import { initUpdates, updateStatusItem } from './update.js';
@@ -45,7 +46,8 @@ initMcp(); // the MCP server's tools (mcp.js), and the server itself if it's swi
 await loadTimings(historyEntries());
 restoreTabs();
 restorePlace();
-restoreGroups(PAGE_NAMES);
+await initTabWindows(tabsHome);
+restoreGroups(PAGE_NAMES, { windows: canPopOut() });
 applyAppearance();
 applyAiSetting(); initChat();
 loadSecretsStatus();
@@ -103,6 +105,7 @@ initVscode();
 initUpdates(() => { renderStatusBar(); renderPage('settings'); });
 if (DB.settings.layout.panelOpen) openPanel();
 await loadShownPages();
+focusSide(mainSide()); startRaising();
 if (!showing('git')) refreshGit(); // the count on its icon
 initSchedules();
 initWatches();

@@ -105,7 +105,7 @@ bindMenu(ACTIONS);
 bindSearchActions(ACTIONS);
 
 export { openReq, sendCurrent, closeTabs, cycleTab, loadShownPages } from './core.js';
-export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, focusSide } from './panel.js';
+export { onPanelInput, onPanelChange, wireEditorTabs, togglePanel, openPanel, focusSide, tabsHome } from './panel.js';
 export { onNoteInput, onNoteChange, initNotesWindow } from './notes.js';
 export { initMenu, followMenu, onCommandKey, onZenKey } from './menubar.js';
 export { wireBar } from './bar.js';

@@ -5,6 +5,7 @@
 // its edits like any other field.
 import { lastChange } from './varlog.js';
 import { esc, copyText, flashDone } from '../shared/html.js';
+import { frontWindow } from '../shared/front.js';
 import { highlight, matchBracket } from '../shared/highlight.js';
 import { DB, S, saveDB, findReq } from './store.js';
 import { shownUrl, copiedUrl, activeVarInfo } from './vars.js';
@@ -80,7 +81,7 @@ function acBox() {
   if (!box) {
     box = document.createElement('div'); box.id = 'var-complete'; box.className = 'menu var-complete'; box.setAttribute('role', 'listbox');
     box.addEventListener('mousedown', (e) => { const it = e.target.closest('[data-idx]'); if (it) { e.preventDefault(); accept(+it.dataset.idx); } });
-    document.body.append(box);
+    frontWindow().document.body.append(box);
   }
   return box;
 }
@@ -92,7 +93,7 @@ function caretXY(el) {
   Object.assign(m.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '0', width: el.clientWidth + 'px', whiteSpace: el.tagName === 'INPUT' ? 'pre' : cs.whiteSpace });
   m.textContent = el.value.slice(0, el.selectionStart);
   const mark = document.createElement('span'); mark.textContent = '​'; m.append(mark);
-  document.body.append(m);
+  el.ownerDocument.body.append(m);
   const r = el.getBoundingClientRect();
   const xy = { x: r.left + mark.offsetLeft - el.scrollLeft, y: r.top + mark.offsetTop - el.scrollTop + mark.offsetHeight };
   m.remove();
@@ -115,7 +116,7 @@ function updateAc(el) {
 }
 
 function renderAc() {
-  const box = acBox(), { x, y } = caretXY(ac.el);
+  const box = acBox(), { x, y } = caretXY(ac.el), { innerWidth, innerHeight } = ac.el.ownerDocument.defaultView;
   box.innerHTML = ac.items.map(([k, v], i) => `<div class="menu-item${i === ac.idx ? ' active' : ''}" role="option" data-idx="${i}" aria-selected="${i === ac.idx}">
     <span>{{${esc(k)}}}</span><span class="hint">${esc(v.secret ? '••••••' : String(v.value).slice(0, v.dynamic ? 60 : 40))}</span></div>`).join('');
   Object.assign(box.style, { display: 'block', left: Math.max(4, Math.min(x, innerWidth - 300)) + 'px', top: Math.min(y + 2, innerHeight - box.offsetHeight - 4) + 'px' });

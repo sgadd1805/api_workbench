@@ -75,7 +75,7 @@ export function fileLeaves(el) { const doc = openFiles.get(el.dataset.file), s =
 export function fileEnters(el) {
   const doc = openFiles.get(el.dataset.file); if (!doc) return;
   const s = fileScroller(doc);
-  if (doc.view) doc.view.requestMeasure();
+  if (doc.view) { doc.view.setRoot(el.ownerDocument); doc.view.requestMeasure(); } // it may be in another window now
   if (doc.top && s) [s.scrollTop, s.scrollLeft] = doc.top;
   shown(doc);
 }

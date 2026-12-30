@@ -1,5 +1,6 @@
 // The Claude chat: asking on a response, on a CloudWatch log or on its page; running what Claude asks for once it's allowed; the setup.
 // The conversation itself is chat.js, where it is shown is chats.js, and how it looks is views/chat.js.
+import { copyText } from '../../shared/html.js';
 import { on } from '../../shared/bus.js';
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, uid, findReq, project, general, currentPlace, currentProject, addProject, viewOpen, activeTab, addNote, updateNote, GENERAL } from '../store.js';
@@ -353,7 +354,7 @@ export const chatActions = {
   },
   'chat-past': (d) => openPast(d),
   'chat-past-all': () => openPast(claudePage.past, true),
-  async 'chat-past-resume'() { const text = `claude --resume ${claudePage.past.id}`; await navigator.clipboard.writeText(text); notify(`Copied ${text}`); },
+  async 'chat-past-resume'() { const text = `claude --resume ${claudePage.past.id}`; await copyText(text); notify(`Copied ${text}`); },
   'chat-code-every'() { claudePage.every = true; renderSideView(); },
   'chat-setup': () => openSetup(),
   'chat-setup-done'() { claudePage.setup = false; return openPage(); },

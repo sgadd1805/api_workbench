@@ -24,7 +24,9 @@ function about() {
   dialog.showMessageBox(alive(windows.main) || undefined, { type: 'info', title: `About ${app.name}`, message: `${app.name} ${app.getVersion()}`, detail: `Electron ${electron}\nChromium ${chrome}\nNode.js ${node}\n${process.platform} ${process.arch}`, buttons: ['Close'] });
 }
 
-const choose = (id) => { const w = alive(windows.main); if (!w) return; w.focus(); w.webContents.send('menu-run', id); };
+// A window of tabs is a part of the main one: a command is about the tab in front there.
+const inTabs = (w) => !!w && [...windows.tabs.values()].includes(w);
+const choose = (id) => { const w = alive(windows.main); if (!w) return; if (!inTabs(BrowserWindow.getFocusedWindow())) w.focus(); w.webContents.send('menu-run', id); };
 // item: { sep } | { label, items } | { id, label, key, enabled, checked (undefined: no tick), role }
 function template(item) {
   if (item.sep) return sep;
@@ -37,9 +39,9 @@ function template(item) {
 const leaves = (items) => items.flatMap((x) => (x.items ? leaves(x.items) : x.sep || x.role ? [] : [x]));
 
 function show() {
-  if (!mac) { alive(windows.main)?.setMenu(full || small); return; }
+  if (!mac) { for (const w of [windows.main, ...windows.tabs.values()]) alive(w)?.setMenu(full || small); return; }
   const front = BrowserWindow.getFocusedWindow();
-  Menu.setApplicationMenu(full && (!front || front === windows.main) && alive(windows.main) ? full : small);
+  Menu.setApplicationMenu(full && (!front || front === windows.main || inTabs(front)) && alive(windows.main) ? full : small);
 }
 // Built again only when something else is in it, so an open menu isn't taken away.
 function setMenus(menus) {
@@ -71,8 +73,8 @@ function start() {
 }
 function register(ipcMain) {
   ipcMain.handle('menu-set', (_e, menus) => setMenus(menus));
-  ipcMain.handle('window-do', (_e, what) => { const w = alive(windows.main); if (w && Object.hasOwn(DO, what)) DO[what](w); return !!w?.isFullScreen(); });
+  ipcMain.handle('window-do', (_e, what) => { const f = BrowserWindow.getFocusedWindow(), w = inTabs(f) ? f : alive(windows.main); if (w && Object.hasOwn(DO, what)) DO[what](w); return !!w?.isFullScreen(); });
   ipcMain.handle('app-root', () => app.getAppPath());
 }
 
-module.exports = { start, register, setMenus, leaves };
+module.exports = { show, start, register, setMenus, leaves };
