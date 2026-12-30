@@ -678,8 +678,7 @@
       "items": {
         "type": "object",
         "required": [
-          "name",
-          "sql"
+          "name"
         ],
         "additionalProperties": false,
         "properties": {
@@ -699,6 +698,43 @@
               "type": "string"
             },
             "description": "One SELECT, WITH, VALUES or TABLE query, as text or a list of lines. {{variables}} are sent as values: no quotes around them."
+          },
+          "file": {
+            "type": "string",
+            "description": "Instead of sql: a .sql file, relative to the code folder. It is read again before each run. The Database page runs all of its queries; elsewhere a file needs to hold one."
+          },
+          "schemas": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": [
+                "swap",
+                "keep"
+              ]
+            },
+            "description": "Schemas that the query names, and what is read: swap (the connection's schema instead) or keep. Default: swap when a file names one other schema, else keep."
+          },
+          "timeoutSec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 900,
+            "description": "How long each query may take on the Database page. Default: 30."
+          },
+          "check": {
+            "type": "object",
+            "required": [
+              "rows"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rows": {
+                "type": "string",
+                "description": "Report view: check the rows whose name starts with this."
+              },
+              "value": {
+                "type": "string",
+                "description": "What their values should be; others are marked. Default: 0."
+              }
+            }
           }
         }
       }

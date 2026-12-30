@@ -20,7 +20,7 @@ export const FIELDS = {
   environments: { name: 'text', active: 'yes', variables: 'map', loginUrls: 'logins' },
   specs: { location: 'text' },
   databases: { name: 'text', host: 'text', port: 'text', database: 'text', schema: 'text', user: 'text', passwordCommand: 'text', tls: TLS_MODES.map(([v]) => v), caFile: 'text' },
-  queries: { name: 'text', database: 'text', sql: 'lines' },
+  queries: { name: 'text', database: 'text', sql: 'lines', file: 'text' },
   preflights: { name: 'text', database: 'text', rules: 'list' },
   dbSnapshots: { name: 'text', database: 'text', queries: 'list' },
   changelogs: { name: 'text', file: 'text', database: 'text', contexts: 'words', labels: 'words', table: 'text' },

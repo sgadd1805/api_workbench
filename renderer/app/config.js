@@ -179,7 +179,11 @@ function applyDatabases(p, cfg, base, count, warnings) {
     if (!c.name) { warnings.push('A query without a name was skipped'); continue; }
     const q = upsert(p.queries, c.name, newQuery, 'queries');
     linkDatabase(q, c, 'Query');
-    if (c.sql !== undefined) q.sql = sqlText(c.sql);
+    if (c.sql !== undefined) Object.assign(q, { sql: sqlText(c.sql), file: '' });
+    if (c.file !== undefined && (q.file !== join(base, c.file) || c.sql !== undefined)) Object.assign(q, { file: c.file && join(base, c.file), sql: '' }); // read before each run
+    if (c.schemas) q.schemas = Object.fromEntries(Object.entries(c.schemas).map(([k, v]) => [k, v === 'keep' ? 'keep' : 'swap']));
+    if (c.timeoutSec !== undefined) q.sec = Number(c.timeoutSec) || 30;
+    if (c.check) q.mark = { rows: String(c.check.rows ?? ''), value: String(c.check.value ?? '0') };
   }
   for (const c of cfg.preflights || []) {
     if (!c.name) { warnings.push('A preflight check without a name was skipped'); continue; }
@@ -520,7 +524,11 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     for (const k of DATABASE_FIELDS) diff('Database', c.name, k, d?.[k], c[k] === undefined ? undefined : k === 'caFile' ? join(base, c[k]) : String(c[k]));
   }
   for (const c of cfg.queries || []) {
-    if (c.name && c.sql !== undefined) diff('Query', c.name, 'sql', p?.queries.find((x) => x.name === c.name)?.sql, sqlText(c.sql));
+    if (!c.name) continue;
+    const q = p?.queries.find((x) => x.name === c.name);
+    if (c.sql !== undefined) diff('Query', c.name, 'sql', q?.sql, sqlText(c.sql));
+    if (c.file !== undefined) diff('Query', c.name, 'file', q?.file, c.file && join(base, c.file));
+    if (c.schemas) diff('Query', c.name, 'schemas', JSON.stringify(q?.schemas || {}), JSON.stringify(c.schemas));
   }
   for (const c of cfg.preflights || []) {
     if (!c.name) continue;
@@ -743,7 +751,8 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);
     return { name: d.name, ...Object.fromEntries(DATABASE_FIELDS.filter((k) => d[k]).map((k) => [k, k === 'caFile' ? rel(base, d[k]) : d[k]])) };
   });
-  if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }));
+  if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), ...(q.file ? { file: rel(base, q.file) } : { sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }),
+    ...(Object.keys(q.schemas || {}).length && { schemas: { ...q.schemas } }), ...((q.sec ?? 30) !== 30 && { timeoutSec: q.sec }), ...(q.mark?.rows && { check: { ...q.mark } }) }));
   if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
   if (p.changelogs.length) cfg.changelogs = p.changelogs.map((c) => ({ name: c.name, ...dbName(c.databaseId), ...Object.fromEntries(CHANGELOG_FIELDS.filter((k) => c[k]).map((k) => [k, k === 'file' ? rel(base, c[k]) : c[k]])) }));
