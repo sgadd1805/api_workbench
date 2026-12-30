@@ -15,6 +15,7 @@ const { isSecretName } = require('./secrets');
 const { clean } = require('./runs');
 const { cleanLog } = require('./gitlab');
 const { sign } = require('./awssign');
+const { scanJobLogs } = require('./joblog');
 
 const JSON11 = { 'content-type': 'application/x-amz-json-1.1' };
 const CALLS = {
@@ -321,6 +322,7 @@ function register(ipcMain) {
   ipcMain.handle('aws', async (_e, { op, ...args } = {}) => {
     try { return { ok: true, ...await aws()(op, args) }; } catch (err) { return { ok: false, error: err.message, signIn: !!err.signIn, expired: !!err.expired, denied: !!err.denied, missing: !!err.missing, sso: !!err.sso }; }
   });
+  ipcMain.handle('job-log-scan', (_e, opts) => { try { return { ok: true, ...scanJobLogs(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } });
 }
 
 module.exports = { createAws, parseCredentials, readProfiles, filterPattern, sign, detailOf, CALLS, heldSecrets: () => aws().held(), aws, register };

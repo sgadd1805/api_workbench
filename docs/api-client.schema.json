@@ -164,6 +164,22 @@
             }
           }
         },
+        "jobCauses": {
+          "type": "array",
+          "description": "Find the cause (AWS Batch, on a failed job): what is read for each job name.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job"],
+            "properties": {
+              "job": { "type": "string", "description": "The job's name, without a date or id at its end." },
+              "idPattern": { "type": "string", "description": "Regular expression finding a record's id in the log; its first group is the id. Default: logScan's." },
+              "query": { "type": "string", "description": "Name of a saved query that reads one record as {{recordId}}. Default: logScan's." },
+              "changed": { "type": "string", "description": "The column of that query that says when a row changed." },
+              "findBy": { "enum": ["tag", "id", "time"], "description": "The image's tag is a git tag (default), holds a commit id, or the commits are found by time." }
+            }
+          }
+        },
         "logScan": {
           "type": "object",
           "additionalProperties": false,

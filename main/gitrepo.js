@@ -427,7 +427,7 @@ const OPS = { log, commitDetail, fileDiff, stage, unstage, discard, undoDiscard,
 // One channel: ('git-repo', { op, folder, … }) → { ok, … } | { ok: false, error }
 function register(ipcMain) {
   const { copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain } = require('./gitcopies'); // these two use this file
-  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...require('./gitcompare') };
+  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...require('./gitcompare'), suspects: require('./suspects').suspects };
   const trash = (file) => require('electron').shell.trashItem(file);
   ipcMain.handle('git-repo', async (_e, { op, ...opts } = {}) => {
     try {
