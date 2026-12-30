@@ -20,11 +20,14 @@
 // Connection: { id, name, host, port, database, schema, user, password, passwordCommand, tls: 'verify' | 'no-verify' | 'off', caFile, cwd }
 // Must not require Electron at load time: the command-line runner uses it.
 const { exec } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { Client } = require('pg');
 const Cursor = require('pg-cursor');
 const { tlsOptions } = require('./network');
 
-const LIMITS = { connectMs: 15000, statementMs: 30000, lockMs: 5000, rows: 5000, passwordMs: 30000 };
+const LIMITS = { connectMs: 15000, statementMs: 30000, lockMs: 5000, rows: 5000, passwordMs: 30000, mostMs: 15 * 60000, fileBytes: 2 * 1024 * 1024 };
 const running = new Map(); // run id → { client, canceled }
 
 // Values stay the text Postgres sends: pg's parsers turn timestamps into this computer's time zone and drop microseconds.
@@ -59,6 +62,39 @@ function bindVariables(sql, vars = {}) {
     return `$${names.indexOf(name) + 1}`;
   });
   return { text, values: names.map((n) => String(vars[n])) };
+}
+
+// A .sql file's text as its queries. Commands of psql that only change how it prints are left out; others are refused.
+// → [{ title: what a numbered comment before it calls it ("-- #2: Each order"), or '', sql }]
+const PARTS = /([eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|\$([A-Za-z_]\w*)?\$[\s\S]*?\$\2\$)|(--[^\n]*|\/\*[\s\S]*?\*\/)|(;)|(?<=^[ \t]*)\\(\S+)[^\n]*/gm;
+const PRINTING = /^(echo|qecho|pset|timing|x|t|a|title|encoding)$/;
+const titleOf = (comment) => /^[-/*\s]*(?:#\s*\d+|(?:query|step|part)\s+\d+|\d+(?=[.):]))\s*[-:.)]*\s*(\S.*)$/i.exec(comment)?.[1].split(/\s--\s|\.\s|\*\//)[0].trim().slice(0, 48) || '';
+function splitQueries(sql) {
+  const out = []; let text = '', title = '', bare = '', from = 0; const all = String(sql ?? '');
+  const add = (to) => { const piece = all.slice(from, to); text += piece; bare += piece; from = to; };
+  const end = () => { if (bare.trim()) out.push({ title, sql: text.trim() }); text = title = bare = ''; };
+  for (const m of all.matchAll(PARTS)) {
+    add(m.index); from = m.index + m[0].length;
+    if (m[4]) { end(); continue; }
+    if (m[5]) { if (!PRINTING.test(m[5])) throw new Error(`\\${m[5]} is a command of psql, which can't run here`); continue; }
+    text += m[0];
+    if (!m[3]) bare += m[0]; else if (!bare.trim()) for (const line of m[0].split('\n')) title ||= titleOf(line);
+  }
+  add(all.length); end();
+  return out;
+}
+
+// The text of a .sql file. file: full, from ~, or relative to cwd
+function readSqlFile({ file, cwd }) {
+  try {
+    const at = String(file || '').trim().replace(/^~(?=$|[\\/])/, () => os.homedir());
+    if (path.extname(at).toLowerCase() !== '.sql') return { ok: false, error: 'Choose a .sql file' };
+    if (!path.isAbsolute(at) && !cwd) return { ok: false, error: 'Give the whole path of the file: there is no code folder that it could be in' };
+    const full = path.resolve(cwd || '/', at);
+    if (fs.statSync(full).size > LIMITS.fileBytes) return { ok: false, error: 'The file is larger than 2 MB' };
+    const bytes = fs.readFileSync(full);
+    return { ok: true, file: full, sql: (bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.toString('utf16le') : bytes.toString('utf8')).replace(/^\uFEFF/, '') };
+  } catch (err) { return { ok: false, error: err.code === 'ENOENT' ? `There is no file ${file}` : err.message }; }
 }
 
 // ---- connecting
@@ -147,7 +183,8 @@ async function checkFunctions(client, text, values, seen) {
 // Opens a read-only transaction on a checked database and calls work({ query, identity }). The connection is closed
 // whatever happens. query(sql, vars, max) → { columns, rows: [[text | null]], truncated, ms }; a failed query rejects
 // and the next one still runs. All queries see the same moment in time.
-async function withDatabase(c, work, { id = null } = {}) {
+// statementMs: how long one query may take
+async function withDatabase(c, work, { id = null, statementMs = LIMITS.statementMs } = {}) {
   if (!c?.host || !c.database || !c.user) throw new Error('The connection needs a host, a database and a user');
   if (!c.schema) throw new Error('The connection needs a schema, so it can be checked before anything runs');
   const state = { client: null, canceled: false };
@@ -171,8 +208,14 @@ async function withDatabase(c, work, { id = null } = {}) {
     // to someone else's session.
     await client.query('SET default_transaction_read_only = on; BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const setUp = () => read(client, `SELECT set_config('search_path', $1, true), set_config('statement_timeout', $2, true), set_config('lock_timeout', $3, true)`,
-      [quoteIdent(c.schema), String(LIMITS.statementMs), String(LIMITS.lockMs)], 1);
+      [quoteIdent(c.schema), String(statementMs), String(LIMITS.lockMs)], 1);
     await setUp();
+    // A canceled query stops on the server too, soon after its connection closed: otherwise a long one would go on until its
+    // time is up. Postgres 14 has this, on some systems only.
+    if (statementMs > LIMITS.statementMs) {
+      await client.query('SAVEPOINT aw_check');
+      await read(client, `SELECT set_config(name, '5s', true) FROM pg_settings WHERE name = 'client_connection_check_interval'`, [], 1).catch(() => client.query('ROLLBACK TO SAVEPOINT aw_check'));
+    }
     const [r] = (await read(client, IDENTITY, [], 1)).rows;
     const identity = { database: r[0], schema: r[1], user: r[2], server: r[3] ? `${r[3]}:${r[4]}` : null, version: r[5], readOnly: r[6] === 'on', at: r[7], canWrite: r[8] === 'true', encrypted: tls !== 'off', local: isLocal(c.host) };
     if (!identity.readOnly) throw new Error('The transaction isn\'t read-only, so nothing was run');
@@ -185,9 +228,10 @@ async function withDatabase(c, work, { id = null } = {}) {
     // a cursor takes only a query that reads, so one is opened on it first.
     const query = async (sql, vars = {}, max = LIMITS.rows, { plan = false, explain = '' } = {}) => {
       const { text, values } = bindVariables(checkStatement(sql), vars);
+      const several = splitQueries(text).length; if (several > 1) throw new Error(`There are ${several} queries in this one, and only the Database page runs several`);
       await client.query('SAVEPOINT aw');
       // The server's own timeout can be changed by a query (set_config), so there's one here too.
-      const timer = setTimeout(() => { state.timedOut = true; client.connection.stream.destroy(); }, LIMITS.statementMs + 5000);
+      const timer = setTimeout(() => { state.timedOut = true; client.connection.stream.destroy(); }, statementMs + 5000);
       try {
         await checkFunctions(client, text, values, seen);
         if (plan) return {};
@@ -236,6 +280,28 @@ async function runQuery({ id, connection, sql, vars, limit }) {
   try {
     bindVariables(checkStatement(sql), vars); // before connecting, so a mistake shows at once
     return await withDatabase(connection, async ({ query, identity }) => ({ ok: true, identity, ...await query(sql, vars, max) }), { id });
+  } catch (err) { return { ok: false, error: err.message }; }
+}
+
+// Every query of a text that may hold several, on one connection, so all of them see the same moment. One that fails doesn't keep the others
+// from running; one that isn't a query keeps all of them from it. sec: how long each may take
+// → { ok, identity, results: [{ title, columns, rows, truncated, ms } | { title, error }] } | { ok: false, error }
+const limitMs = (sec) => Math.min(LIMITS.mostMs, Math.max(1000, Number(sec) * 1000 || LIMITS.statementMs));
+async function runAll({ id, connection, sql, vars, limit, sec }) {
+  const max = Math.min(LIMITS.rows, Math.max(1, Number(limit) || 500));
+  try {
+    const list = splitQueries(sql); if (!list.length) throw new Error('The query is empty');
+    list.forEach((x, i) => { try { bindVariables(checkStatement(x.sql), vars); } catch (err) { throw new Error(list.length > 1 ? `Query ${i + 1} of ${list.length}: ${err.message}` : err.message); } });
+    return await withDatabase(connection, async ({ query, identity }) => {
+      const results = [];
+      for (const x of list) {
+        try { results.push({ title: x.title, ...await query(x.sql, vars, max) }); } catch (err) {
+          if (/^(Canceled|Timed out)$/.test(err.message)) throw err; // the connection is gone
+          results.push({ title: x.title, error: err.message });
+        }
+      }
+      return { ok: true, identity, results };
+    }, { id, statementMs: limitMs(sec) });
   } catch (err) { return { ok: false, error: err.message }; }
 }
 
@@ -309,15 +375,18 @@ const tablesIn = (node, found = new Map()) => {
 };
 // Why a query is slow: how Postgres would run it, and with measure how it did, which runs the query like runQuery does; its rows
 // are left on the server. → { ok, identity, plan (EXPLAIN's JSON), tables: [FACTS], measured, unmeasured: why measuring failed | '' }
-async function explainQuery({ id, connection, sql, vars, measure }) {
+// part: which query of a text that holds several
+async function explainQuery({ id, connection, sql: text, vars, measure, part = 0, sec }) {
   try {
+    const list = splitQueries(text), sql = list.length > 1 ? (list[part] || list[0]).sql : text;
+    if (list.length > 1) for (const x of list) checkStatement(x.sql);
     bindVariables(checkStatement(sql), vars);
     return await withDatabase(connection, async ({ query, identity }) => {
       let { plan } = await query(sql, vars, 1, { explain: 'plan' }), unmeasured = '', measured = false;
       const facts = await query(FACTS, { tables: JSON.stringify(tablesIn(plan.Plan)) }, LIMITS.rows).catch(() => ({ rows: [] })); // the plan alone still says a lot
       if (measure) try { ({ plan } = await query(sql, vars, 1, { explain: 'measure' })); measured = true; } catch (err) { if (err.message === 'Canceled') throw err; unmeasured = err.message; }
       return { ok: true, identity, plan, tables: facts.rows.map((x) => JSON.parse(x[0])), measured, unmeasured };
-    }, { id });
+    }, { id, statementMs: limitMs(sec) });
   } catch (err) { return { ok: false, error: err.message }; }
 }
 
@@ -327,6 +396,8 @@ async function testConnection({ connection, id }) {
 
 function register(ipcMain) {
   ipcMain.handle('db-run', (_e, opts) => runQuery(opts || {}));
+  ipcMain.handle('db-run-all', (_e, opts) => runAll(opts || {}));
+  ipcMain.handle('db-file', (_e, opts) => readSqlFile(opts || {}));
   ipcMain.handle('db-each', (_e, opts) => runEach(opts || {}));
   ipcMain.handle('db-test', (_e, opts) => testConnection(opts || {}));
   ipcMain.handle('db-schema', (_e, opts) => readSchema(opts || {}));
@@ -335,4 +406,4 @@ function register(ipcMain) {
   ipcMain.handle('db-cancel', (_e, id) => cancel(id));
 }
 
-module.exports = { withDatabase, runQuery, runEach, readSchema, checkQuery, explainQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };
+module.exports = { withDatabase, runQuery, runAll, splitQueries, readSqlFile, runEach, readSchema, checkQuery, explainQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };

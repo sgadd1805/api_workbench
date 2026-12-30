@@ -12,7 +12,7 @@ globalThis.document ||= { getElementById: () => null, querySelector: () => null,
 const { DB, S, normalizeDB } = await import('../renderer/app/store.js');
 const { applyConfig, riskyChanges, exportConfig } = await import('../renderer/app/config.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
-const { connectionDef, preflightDef, snapshotDef } = await import('../renderer/app/database.js');
+const { connectionDef, preflightDef, snapshotDef, sqlOf } = await import('../renderer/app/database.js');
 const { stripSecrets } = await import('../renderer/app/collection.js');
 const { databasePageHtml } = await import('../renderer/app/views/database.js');
 const { tasksPageHtml } = await import('../renderer/app/views/tasks.js');
@@ -155,7 +155,7 @@ test('the page: each kind renders, values escaped, Start only when the result al
   Object.assign(S.database, { kind: 'database', id: p.databases[0].id, result: null, runId: null, taskId: null, confirm: '' });
   assert.match(databasePageHtml(), /id="db-host" value="db.example.com"/);
   S.database.kind = 'query'; S.database.id = p.queries[0].id;
-  S.database.result = { for: p.queries[0].id, ok: true, identity: { database: 'jobs', schema: 'app', user: 'u', version: '17', canWrite: true, encrypted: true }, columns: ['<b>'], rows: [[null], [''], ['<i>']], truncated: true, ms: 3 };
+  S.database.result = { for: p.queries[0].id, ok: true, identity: { database: 'jobs', schema: 'app', user: 'u', version: '17', canWrite: true, encrypted: true }, results: [{ title: '', columns: ['<b>'], rows: [[null], [''], ['<i>']], truncated: true, ms: 3 }] };
   let html = databasePageHtml();
   assert.match(html, /<th>&lt;b&gt;/); assert.match(html, />NULL</); assert.match(html, /\(empty\)/); assert.match(html, /&lt;i&gt;/); assert.match(html, /there are more/); assert.match(html, /could change data/);
   Object.assign(S.database, { kind: 'preflight', id: p.preflights[0].id, taskId: p.tasks[0].id });
@@ -167,6 +167,22 @@ test('the page: each kind renders, values escaped, Start only when the result al
   S.database.taskId = null;
   assert.doesNotMatch(result({ outcome: 'pass' }), /data-action="db-start"/);
   assert.match(tasksPageHtml(), /Check and start…/);
+});
+
+test('a query from a file: its connection\'s schema is read, everywhere it is used; written here, it is read as it is', () => {
+  const cfg = structuredClone(CFG); cfg.queries[0] = { name: 'Waiting rows', database: 'testdb', file: 'sql/waiting.sql', timeoutSec: 120, check: { rows: 'Diff', value: '0' } };
+  assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
+  const { project: p } = apply(cfg), q = p.queries[0]; assert.equal(q.file, '/work/sql/waiting.sql'); assert.equal(q.sql, '');
+  q.sql = 'SELECT count(*) FROM prod.job';
+  assert.equal(sqlOf(p, q), 'SELECT count(*) FROM app.job'); assert.equal(preflightDef(p, p.preflights[0].id).rules[0].sql, 'SELECT count(*) FROM app.job'); assert.equal(snapshotDef(p, p.dbSnapshots[0].id).queries[0].sql, 'SELECT count(*) FROM app.job');
+  Object.assign(S, { projectId: p.id }); Object.assign(S.database, { kind: 'query', id: q.id, result: null, fileError: '' });
+  assert.match(databasePageHtml(), /names the schema <b>prod<\/b>.*uses <b>app<\/b>/s); assert.match(databasePageHtml(), /value="swap" selected/);
+  const out = exportConfig(p).config; assert.deepEqual(out.queries[0], cfg.queries[0]); assert.deepEqual(riskyChanges(out, { project: p, codeFolder: '/work' }), []);
+  applyConfig(out, { project: p, codeFolder: '/work' }); assert.equal(p.queries[0].sql, 'SELECT count(*) FROM prod.job'); // the copy stays until the file is read again
+  assert.deepEqual(riskyChanges({ ...out, queries: [{ ...out.queries[0], file: 'x.sql' }] }, { project: p, codeFolder: '/work' }).map((c) => c.field), ['file']);
+  q.schemas = { prod: 'keep' }; assert.equal(sqlOf(p, q), q.sql);
+  Object.assign(q, { schemas: {}, sql: 'SELECT 1 FROM prod.a JOIN audit.b ON true' }); assert.equal(sqlOf(p, q), q.sql); // which of the two stands for it isn't known
+  Object.assign(q, { file: '', sql: 'SELECT 1 FROM prod.a' }); assert.equal(sqlOf(p, q), q.sql);
 });
 
 test('what a recorded start carries: the connection, set and variables its snapshots need', () => {

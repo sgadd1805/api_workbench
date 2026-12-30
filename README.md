@@ -431,6 +431,15 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   a sort that didn't fit in memory, statistics that are out of date. Where an index might help, its `CREATE INDEX` is there to
   copy; the app can't create it. At first it only asks for the plan. **Run and measure** runs the query, for at most 30
   seconds and as read-only as **Run** is, for the real times and row counts. Nothing of it is sent to Claude.
+- **SQL reports** (Database page → **Open .sql file…**): runs a `.sql` file you already have, read again at each run, without `psql`. It works without a project.
+  - **Several queries in one file** each get a tab, named by a numbered comment before it (`-- #2: Late orders`), and see the same moment. If one of them isn't a
+    query, none is run. Commands of `psql` that only change how it prints are skipped.
+  - **Another environment's schema:** when the file names one schema and your connection uses another, a line says so, and your connection's is read
+    instead unless you choose otherwise. The file isn't changed. A query typed into the page is run as written, with the same line and choice.
+  - **Show as a report:** rows that only have a name become headings, and empty rows gaps. **Check the rows that start with** a text you choose, and values
+    that aren't what you expect (0, or anything else) are marked and named above the table.
+  - **Copy** pastes as a formatted table into an email or a document, and as columns into a spreadsheet. **Save as CSV…** keeps every column.
+  - A query may take up to 15 minutes if you set that; it is 30 seconds at first.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),

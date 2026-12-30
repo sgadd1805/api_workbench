@@ -2,7 +2,9 @@
 // are given. No DOM: the command-line runner uses it too.
 //
 // Project.databases:  [{ id, name, host, port, database, schema, user, password (secret), passwordCommand, tls: 'verify' | 'no-verify' | 'off', caFile }]
-// Project.queries:    [{ id, name, databaseId, sql }]
+// Project.queries:    [{ id, name, databaseId, sql, file, schemas, sec, mark, show }]; file: a .sql file (full path, or relative to the code folder)
+//   that sql is a copy of, read again before each run (actions/queryfiles.js), '' = sql is written here; schemas: { name in the text: 'swap' (read the
+//   connection's schema instead) | 'keep' }; sec: how long it may take; mark: { rows, value } and show: '' | 'table' | 'report' (dbreport.js)
 // Project.preflights: [{ id, name, databaseId, rules: [{ id, name, queryId, column, op, value, level: 'block' | 'warn', allowOverride }] }]
 // Project.dbSnapshots: [{ id, name, databaseId, queries: [{ id, queryId, otherId, keys, ignore }] }] (column names, comma
 //   separated; otherId: a second query whose rows are compared with the first's, '' = none);
@@ -12,6 +14,7 @@
 // Task.preflight: the id of the check that must pass before the task starts ('' = none).
 import { uid } from './store.js';
 import { isAbsPath, joinPath } from '../shared/paths.js';
+import { schemasIn, swapSchema, inQuotes } from './sqltext.js';
 
 export const DATABASE_FIELDS = ['host', 'port', 'database', 'schema', 'user', 'passwordCommand', 'tls', 'caFile'];
 export const TLS_MODES = [['verify', 'Encrypted, certificate checked'], ['no-verify', 'Encrypted, certificate not checked'], ['off', 'Not encrypted']];
@@ -19,7 +22,8 @@ export const OPS = [['equals', 'is'], ['oneOf', 'is one of'], ['atMost', 'is at 
 export const needsValue = (op) => op !== 'noRows' && op !== 'show';
 
 export const newDatabase = (f = {}) => ({ id: uid(), name: 'New connection', host: '', port: '5432', database: '', schema: '', user: '', password: '', passwordCommand: '', tls: 'verify', caFile: '', ...f });
-export const newQuery = (f = {}) => ({ id: uid(), name: 'New query', databaseId: '', sql: '', ...f });
+export const QUERY_DEFAULTS = () => ({ file: '', schemas: {}, sec: 30, mark: { rows: '', value: '0' }, show: '' });
+export const newQuery = (f = {}) => ({ id: uid(), name: 'New query', databaseId: '', sql: '', ...QUERY_DEFAULTS(), ...f });
 export const newRule = (f = {}) => ({ id: uid(), name: '', queryId: '', column: '', op: 'atMost', value: '', level: 'block', allowOverride: false, ...f });
 export const newPreflight = (f = {}) => ({ id: uid(), name: 'New preflight check', databaseId: '', rules: [], ...f });
 export const newSnapshotQuery = (f = {}) => ({ id: uid(), queryId: '', otherId: '', keys: '', ignore: '', ...f });
@@ -35,6 +39,19 @@ export function connectionDef(p, id) {
   return d && { ...d, cwd: p.codeFolder || undefined };
 }
 
+// The schemas that a query names and its connection doesn't use, and what is read for each. A file that names one other schema was written for another
+// environment, so the connection's is read; with several it isn't known which stands for it, and a query written here says what it means.
+// → [{ name, to: the connection's schema, swap, quoted: quoted text names it too, where it stays }]
+export function otherSchemas(q, database) {
+  const to = database?.schema?.trim(); if (!to || !q.sql.includes('.')) return [];
+  const names = schemasIn(q.sql).filter((n) => n !== to), usual = q.file && names.length === 1 ? 'swap' : 'keep';
+  return names.map((name) => ({ name, to, swap: (q.schemas?.[name] || usual) === 'swap', quoted: inQuotes(q.sql, name) }));
+}
+// The text of a query as it is run on a connection
+export function sqlOf(p, q, databaseId = q.databaseId) {
+  return otherSchemas(q, byId(p.databases, databaseId)).filter((x) => x.swap).reduce((sql, x) => swapSchema(sql, x.name, x.to), q.sql);
+}
+
 // What main/liquibase.js reads. → null when the changelog no longer exists
 export function changelogDef(p, id) {
   const c = byId(p.changelogs, id), file = c?.file.trim();
@@ -47,7 +64,7 @@ export function preflightDef(p, id) {
   const pf = byId(p.preflights, id);
   return pf && { id: pf.id, name: pf.name, rules: pf.rules.map((r) => {
     const q = byId(p.queries, r.queryId);
-    return { name: r.name || q?.name || 'Unnamed rule', sql: q?.sql || '', column: r.column, op: r.op, value: r.value, level: r.level, allowOverride: !!r.allowOverride, ...(!q && { error: 'This rule has no query' }) };
+    return { name: r.name || q?.name || 'Unnamed rule', sql: q ? sqlOf(p, q, pf.databaseId) : '', column: r.column, op: r.op, value: r.value, level: r.level, allowOverride: !!r.allowOverride, ...(!q && { error: 'This rule has no query' }) };
   }) };
 }
 
@@ -59,6 +76,6 @@ export function snapshotDef(p, id) {
   return s && { id: s.id, name: s.name, queries: s.queries.map((x) => {
     const q = byId(p.queries, x.queryId), o = byId(p.queries, x.otherId);
     const error = !q ? 'Choose a query' : x.otherId && !o ? 'The query to compare it with was deleted' : o === q ? 'Choose another query to compare it with' : '';
-    return { id: x.queryId, name: q?.name || 'Missing query', sql: q?.sql || '', keys: names(x.keys), ignore: names(x.ignore), ...(o && { other: { id: o.id, name: o.name, sql: o.sql } }), ...(error && { error }) };
+    return { id: x.queryId, name: q?.name || 'Missing query', sql: q ? sqlOf(p, q, s.databaseId) : '', keys: names(x.keys), ignore: names(x.ignore), ...(o && { other: { id: o.id, name: o.name, sql: sqlOf(p, o, s.databaseId) } }), ...(error && { error }) };
   }) };
 }

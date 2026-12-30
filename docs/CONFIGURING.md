@@ -345,6 +345,19 @@ Read-only Postgres queries, and checks that must pass before a task starts:
 always rolled back, and a query that calls a function able to act outside it, such as `dblink_exec`, is refused. A login
 with read-only rights is still the strongest guard. `{{variables}}` are sent as values, so don't put quotes around them.
 
+Instead of `sql`, a query can have a `file`: a `.sql` file that is read again before each run.
+
+```json
+{ "name": "Daily orders", "database": "testdb", "file": "reports/daily-orders.sql", "timeoutSec": 120, "check": { "rows": "Check:", "value": "0" } }
+```
+
+| `queries[]` | Meaning |
+|---|---|
+| `file` | A `.sql` file, relative to the code folder. The Database page runs every query in it, each with its own result; preflight checks, pipelines and other pages need a file with one query. |
+| `schemas` | For a schema that the SQL names and the connection doesn't use: `{ "shop_prod": "swap" }` reads the connection's schema instead, `"keep"` reads it as written. Without it, a file that names one other schema is swapped, and anything else is kept. The page shows which. |
+| `timeoutSec` | How long each query may take on the Database page, at most 900. Default 30. |
+| `check` | In the report view, the rows whose name starts with `rows` should have `value` (default `0`); other values are marked. |
+
 | `preflights[].rules[]` | Meaning |
 |---|---|
 | `query`, `column` | The saved query, and the column to test (default: the first). |

@@ -4,7 +4,7 @@ import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, uid, GENERAL } from '../store.js';
 import { showing } from '../groups.js';
 import { activeVars } from '../vars.js';
-import { connectionDef } from '../database.js';
+import { connectionDef, sqlOf } from '../database.js';
 import { SOURCES, SHAPES, WIDTHS, REFRESH, BUILT_IN, PANEL_DEFAULTS, firstPanels } from '../dashboard.js';
 import { onRunChanged, lastRun, runs } from '../pipelines.js';
 import { onTasksChanged } from '../tasks.js';
@@ -16,6 +16,7 @@ import { refreshPanels, resultHtml, panelName } from '../views/dashboard.js';
 import { pipelineActions, runPipeline } from './pipelines.js';
 import { seenAlerts } from './watches.js';
 import { setPage } from './core.js';
+import { readQueryFile } from './queryfiles.js';
 
 const D = () => S.dashboard, api = () => window.electronAPI;
 const ROWS = 500, AT_ONCE = 3;
@@ -24,14 +25,16 @@ let timer = 0;
 const refreshSoon = () => { if (showing('dashboard')) timer ||= setTimeout(() => { timer = 0; if (showing('dashboard')) refreshPanels(); }, 250); };
 
 // ---- its data
-const reading = (p, queryId) => { const q = p.queries.find((x) => x.id === queryId), connection = q && connectionDef(p, q.databaseId); return connection && { connection, sql: q.sql, vars: activeVars(p), limit: ROWS }; };
+const reading = (p, queryId) => { const q = p.queries.find((x) => x.id === queryId), connection = q && connectionDef(p, q.databaseId); return connection && { connection, sql: sqlOf(p, q), vars: activeVars(p), limit: ROWS }; };
 // What a result was read with: another environment or an edited query makes it out of date.
 const keyOf = (r) => JSON.stringify([r.connection.id, r.connection.host, r.connection.database, r.sql, r.vars]);
 async function readPanel(p, x) {
+  if (D().data.get(x.id)?.busy) return;
+  const unread = await readQueryFile(p, p.queries.find((q) => q.id === x.queryId));
   const r = reading(p, x.queryId), was = D().data.get(x.id); if (!r || was?.busy) return;
   const key = keyOf(r), kept = was?.key === key ? was : null;
   D().data.set(x.id, { ...kept, key, busy: true }); refreshSoon();
-  let res; try { res = await api().dbRun({ id: uid(), ...r }); } catch (err) { res = { ok: false, error: err.message }; }
+  let res; if (unread) res = { ok: false, error: unread }; else try { res = await api().dbRun({ id: uid(), ...r }); } catch (err) { res = { ok: false, error: err.message }; }
   D().data.set(x.id, res.ok ? { key, at: Date.now(), result: { columns: res.columns, rows: res.rows, truncated: res.truncated } } : { key, at: Date.now(), error: res.error }); refreshSoon();
 }
 async function readPanels({ all = false } = {}) {
