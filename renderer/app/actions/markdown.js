@@ -10,6 +10,10 @@ import { drawBacklinks } from '../views/markdown.js';
 import { openModal } from '../modal.js';
 import { openMenu } from '../views/menu.js';
 import { openFile, refreshTree } from './files.js';
+import { vaultOf, newNoteIn } from '../vault.js';
+import { isSql, forgetResults } from '../notequeries.js';
+import { queryBarHtml, queryResultHtml } from '../views/notequeries.js';
+import { onQueriesChanged } from './notequeries.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
 const index = (op, opts) => window.electronAPI.fileIndex(op, opts);
@@ -19,15 +23,17 @@ export const useEditor = (e) => { editor = e; };
 
 export const firstMode = (path) => (!isMarkdown(path) ? '' : MODES.has(DB.settings.mdMode) ? DB.settings.mdMode : 'live');
 
-// ---- where a file is: in the project's code folder, or on its own beside its neighbours
+// ---- where a file is: in the project's code folder or a vault (whichever is nearer), or on its own beside its neighbours
 function homeOf(doc) {
+  const v = vaultOf(doc.path), project = currentProject()?.codeFolder || '';
+  if (v && !(project.length > v.path.length && relPath(onePath(project), doc.path) !== doc.path)) return { folder: v.path, file: relPath(v.path, doc.path), indexed: true, vault: true };
   const folder = currentProject()?.codeFolder || '', rel = folder && relPath(onePath(folder), doc.path);
   return rel && rel !== doc.path ? { folder, file: rel.replace(/\\/g, '/'), indexed: true } : { folder: dirName(doc.path), file: doc.path.slice(dirName(doc.path).length + 1), indexed: false };
 }
 const known = new Map(); // folder → { names, asked }
 async function namesOf(doc) {
-  const { folder, indexed } = homeOf(doc); if (!indexed) return [];
-  if (!known.has(folder)) known.set(folder, { names: null, asked: index('names', { folder }).then((r) => { const k = known.get(folder); if (k) k.names = r.ok ? r.paths : []; return r.ok ? r.paths : []; }) });
+  const { folder, indexed, vault } = homeOf(doc); if (!indexed) return [];
+  if (!known.has(folder)) known.set(folder, { names: null, asked: index('names', { folder, vault }).then((r) => { const k = known.get(folder); if (k) k.names = r.ok ? r.paths : []; return r.ok ? r.paths : []; }) });
   return known.get(folder).asked;
 }
 const namesNow = (doc) => known.get(homeOf(doc).folder)?.names || null;
@@ -49,8 +55,10 @@ async function follow(doc, link, wiki) {
   if (path === doc.path) { goHeading(doc, heading); return; }
   if (await isThere(path)) { openFile(path); const to = openFiles.get(path); if (to && heading) { if (to.view) goHeading(to, heading); else to.heading = heading; } return; }
   if (!wiki && !isMarkdown(target)) { notify(`${target} was not found`, 'error'); return; }
-  const { folder, file } = homeOf(doc), name = isMarkdown(target) ? target : `${target}.md`;
-  const rel = wiki ? fromFile(target.includes('/') ? '' : file, name) : fromFile(file, name); if (!rel) { notify(`${target} was not found`, 'error'); return; }
+  const { folder, file, vault } = homeOf(doc), name = isMarkdown(target) ? target : `${target}.md`;
+  // In a vault, where Obsidian itself would put it
+  const own = vault && wiki && !target.includes('/') ? newNoteIn(await window.electronAPI.obsidian('settings', { folder }), file) : null;
+  const rel = own !== null ? `${own ? `${own}/` : ''}${name}` : wiki ? fromFile(target.includes('/') ? '' : file, name) : fromFile(file, name); if (!rel) { notify(`${target} was not found`, 'error'); return; }
   openModal({ title: `Create ${stem(rel)}?`, ok: 'Create', cancel: true, fields: [], hint: `No file has this name yet. It will be ${rel}.`, onOk: async () => {
     const at = onePath(joinPath(folder, rel)), r = await api('create', { path: at });
     if (!r.ok) { notify(r.error, 'error', 7000); return; }
@@ -69,6 +77,8 @@ async function image(doc, src, wiki) {
 export const hooksFor = (doc) => (isMarkdown(doc.path) ? {
   follow: (link, wiki) => follow(doc, link, wiki), image: (src, wiki) => image(doc, src, wiki), menu: openMenu, missing: missing(doc),
   names: () => namesOf(doc), file: () => homeOf(doc).file,
+  // A vault's SQL blocks can be run.
+  ...(homeOf(doc).vault && { query: (sql) => ({ above: queryBarHtml(doc.path, sql), below: queryResultHtml(doc.path, sql, { readOnly: !!doc.readOnly }) }) }),
 } : null);
 
 // ---- the reading view
@@ -79,7 +89,7 @@ function draw(doc) {
   if (!doc.reading) { doc.reading = document.createElement('div'); doc.reading.className = 'md-read'; doc.reading.tabIndex = 0; }
   const el = doc.reading, page = document.createElement('div');
   page.className = 'md-page';
-  page.innerHTML = editor.renderMarkdown(doc.view.state.doc.toString(), { missing: missing(doc) }) || '<p class="hint">This file is empty.</p>';
+  page.innerHTML = editor.renderMarkdown(doc.view.state.doc.toString(), { missing: missing(doc), tagged: !!homeOf(doc).vault, around: hooksFor(doc).query && ((info, code) => (isSql(info) && code.trim() ? hooksFor(doc).query(code.trim()) : null)) }) || '<p class="hint">This file is empty.</p>';
   if (doc.readOnly) for (const b of page.querySelectorAll('[data-action="md-task"]')) b.disabled = true;
   // Pictures that are there already stay while the text around them is drawn again.
   const have = new Map([...el.querySelectorAll('img[data-src][src]')].map((i) => [i.dataset.src, i.src]));
@@ -114,6 +124,7 @@ export function markdownReady(doc) {
   loadBacklinks(doc);
 }
 const refreshLinks = (doc) => { if (doc.mode === 'read') draw(doc); else if (doc.mode === 'live') editor.redrawLive(doc.view); };
+onQueriesChanged((doc) => { if (openFiles.get(doc.path) === doc && doc.view) refreshLinks(doc); else forgetResults(doc.path); });
 export function markdownEdited(doc) { if (doc.mode !== 'read' || doc.redraw) return; doc.redraw = requestAnimationFrame(() => { doc.redraw = 0; if (doc.view && doc.mode === 'read') draw(doc); }); }
 // → whether the reading view took care of it
 export function arriveReading(doc) {
@@ -131,9 +142,9 @@ function goHeading(doc, heading) {
 
 // ---- what links here
 async function loadBacklinks(doc) {
-  const { folder, file, indexed } = homeOf(doc); if (!indexed) return;
+  const { folder, file, indexed, vault } = homeOf(doc); if (!indexed) return;
   const name = stem(file), texts = [...new Set([name, encodeURI(name), encodeURIComponent(name)])], asked = doc.linkedAsked = {};
-  const [names, r] = await Promise.all([namesOf(doc), index('linking', { folder, texts })]);
+  const [names, r] = await Promise.all([namesOf(doc), index('linking', { folder, vault, texts })]);
   if (doc.linkedAsked !== asked || !openFiles.has(doc.path) || !r.ok) return;
   doc.linked = backlinks(names, file, r.found); drawBacklinks(doc);
 }

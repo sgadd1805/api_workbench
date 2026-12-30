@@ -4,7 +4,7 @@
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { tags as t, Tag } from '@lezer/highlight';
 import { esc } from '../shared/html.js';
-import { readWiki, slug, isImage } from './mdlinks.js';
+import { readWiki, slug, isImage, propertiesEnd } from './mdlinks.js';
 
 const MARKED = Tag.define();
 const wiki = { name: 'WikiLink', before: 'Link', parse(cx, next, pos) {
@@ -24,8 +24,7 @@ const marked = { name: 'Highlight', after: 'Emphasis', parse(cx, next, pos) {
 export const obsidian = { defineNodes: [{ name: 'WikiLink', style: t.link }, { name: 'WikiMark', style: t.processingInstruction }, { name: 'Highlight', style: { 'Highlight/...': MARKED } }, { name: 'HighlightMark', style: t.processingInstruction }], parseInline: [wiki, marked] };
 const parser = markdownLanguage.parser.configure(obsidian);
 
-// The properties at the top, between two lines of ---. → how many characters they take, 0 without any
-export const propertiesEnd = (text) => /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text)?.[0].length || 0;
+export { propertiesEnd };
 
 export const CALLOUT = /^\[!([\w-]+)\][+-]?[ \t]*(.*)/;
 const KIND = { tip: 'good', hint: 'good', success: 'good', check: 'good', done: 'good', warning: 'warn', caution: 'warn', attention: 'warn', important: 'warn', question: 'warn', help: 'warn', faq: 'warn', danger: 'bad', error: 'bad', bug: 'bad', failure: 'bad', fail: 'bad', missing: 'bad' };
@@ -38,8 +37,9 @@ const HIDDEN = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark', 'S
 const kids = (node) => { const out = []; for (let c = node.firstChild; c; c = c.nextSibling) out.push(c); return out; };
 
 // missing(target): whether a [[link]] leads nowhere yet. shift: where `text` starts in the file, for data-at.
+// tagged: whether its tags can be pressed. around(info, code): { above, below } to draw around a code block, or nothing.
 // site: the address of the page the text is from, when it isn't a file: links and pictures in it lead there.
-function writer(text, { missing = () => false, shift = 0, site = '' } = {}) {
+function writer(text, { missing = () => false, shift = 0, site = '', around = null } = {}) {
   const cut = (n) => text.slice(n.from, n.to), refs = new Map();
   const unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
   const web = (url, html) => `<a href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
@@ -85,7 +85,7 @@ function writer(text, { missing = () => false, shift = 0, site = '' } = {}) {
   }
 
   const at = (n) => ` data-at="${n.from + shift}"`;
-  const code = (n) => { const c = kids(n), info = c.find((x) => x.name === 'CodeInfo'); return `<pre class="md-pre"${at(n)}><code${info ? ` data-lang="${esc(cut(info).split(/[\s{]/)[0])}"` : ''}>${esc(c.filter((x) => x.name === 'CodeText').map(cut).join(''))}</code></pre>`; };
+  const code = (n) => { const c = kids(n), info = c.find((x) => x.name === 'CodeInfo'), box = info && n.parent?.name === 'Document' && around?.(cut(info), c.filter((x) => x.name === 'CodeText').map(cut).join('').replace(/ \n/g, '\n')), pre = `<pre class="md-pre"${at(n)}><code${info ? ` data-lang="${esc(cut(info).split(/[\s{]/)[0])}"` : ''}>${esc(c.filter((x) => x.name === 'CodeText').map(cut).join(''))}</code></pre>`; return box ? `<div class="nq">${box.above}${pre}${box.below}</div>` : pre; };
   function list(n, tag) {
     const items = kids(n).filter((x) => x.name === 'ListItem'), first = tag === 'ol' && parseInt(cut(items[0]), 10);
     const loose = /\n[ \t>]*\n/.test(items.map((i, k) => text.slice(k ? items[k - 1].to : i.from, i.from)).join('')) || items.some((i) => kids(i).filter((x) => x.name === 'Paragraph').length > 1);
@@ -131,20 +131,28 @@ function writer(text, { missing = () => false, shift = 0, site = '' } = {}) {
 function readRefs(tree, w) {
   tree.iterate({ enter(n) { if (n.name !== 'LinkReference') return; const c = kids(n.node), l = c.find((x) => x.name === 'LinkLabel'), u = c.find((x) => x.name === 'URL'); if (l && u) { const k = w.cut(l).slice(1, -1).toLowerCase(); if (!w.refs.has(k)) w.refs.set(k, w.cut(u).replace(/^<|>$/g, '')); } } });
 }
-function propertiesHtml(text) {
+// Properties are text but for their [[links]], and the tags of a vault's note (tagged), which can be pressed.
+function propertyHtml(key, values, missing, tagged) {
+  const tags = tagged && /^tags?$/i.test(key), all = tags ? values.flatMap((v) => v.split(/[,\s]+/)).filter(Boolean) : values;
+  if (tags) return all.map((v) => { const t = v.replace(/^["'#]+|["']+$/g, ''); return `<button class="md-tag" data-action="vault-tag" data-tag="${esc(t)}">#${esc(t)}</button>`; }).join(' ');
+  const s = all.join(', '); let out = '', at = 0;
+  for (const m of s.matchAll(/["']?\[\[([^[\]]+)\]\]["']?/g)) { const w = readWiki(m[1]); out += `${esc(s.slice(at, m.index))}<span class="md-link${w.target && missing(w.target) ? ' md-missing' : ''}" role="link" tabindex="0" data-action="md-follow" data-link="${esc(m[1])}" data-wiki="1">${esc(w.text)}</span>`; at = m.index + m[0].length; }
+  return out + esc(s.slice(at));
+}
+export function propertiesHtml(text, { missing = () => false, tagged = false } = {}) {
   const rows = [];
   for (const line of text.split(/\r?\n/).slice(1)) {
     if (/^---\s*$/.test(line)) break;
     const m = /^([^\s:#][^:]*):\s*(.*)$/.exec(line);
-    if (m) rows.push([m[1], m[2] && [m[2].replace(/^(["'])(.*)\1$/, '$2').replace(/^\[(.*)\]$/, '$1')]]); else if (rows.length && line.trim()) { const r = rows.at(-1); r[1] = [...(r[1] || []), line.trim().replace(/^- /, '')]; }
+    if (m) rows.push([m[1], m[2] && [m[2].replace(/^(["'])(.*)\1$/, '$2').replace(/^\[(?!\[)(.*)\]$/, '$1')]]); else if (rows.length && line.trim()) { const r = rows.at(-1); r[1] = [...(r[1] || []), line.trim().replace(/^- /, '')]; }
   }
-  return rows.length ? `<table class="md-props"><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc((v || []).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
+  return rows.length ? `<table class="md-props"><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${propertyHtml(k, v || [], missing, tagged)}</td></tr>`).join('')}</tbody></table>` : '';
 }
 
 export function renderMarkdown(text, opts = {}) {
   const skip = propertiesEnd(text), body = text.slice(skip).replace(/\r\n/g, ' \n'), tree = parser.parse(body), w = writer(body, { ...opts, shift: skip }); // every character keeps its place
   readRefs(tree, w);
-  return (skip ? propertiesHtml(text.slice(0, skip)) : '') + kids(tree.topNode).map(w.block).join('\n');
+  return (skip ? propertiesHtml(text.slice(0, skip), opts) : '') + kids(tree.topNode).map(w.block).join('\n');
 }
 // The text of one table cell.
 export function renderCell(text, opts = {}) {

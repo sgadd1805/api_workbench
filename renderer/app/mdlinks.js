@@ -4,6 +4,8 @@ import { baseName, dirName } from './files.js';
 
 export const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
 export const isImage = (path) => /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(path);
+// The properties at the top, between two lines of ---. → how many characters they take, 0 without any
+export const propertiesEnd = (text) => /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text)?.[0].length || 0;
 export const stem = (path) => baseName(path).replace(/\.(md|markdown)$/i, '');
 
 // What GitHub and most others make of a heading for "#links".

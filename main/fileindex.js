@@ -9,7 +9,7 @@ const TOO_LONG = 20000; // a search: an expression can take practically forever 
 function createIndex(dir, onEvent = () => {}) {
   let worker = null, last = 0;
   const waiting = new Map(); // id → { resolve, timer }
-  const folders = new Set(); // opened here: a new worker goes on following them
+  const folders = new Map(); // opened here: a new worker goes on following them
 
   function start() {
     const w = new Worker(path.join(__dirname, 'fileindex-worker.js'), { workerData: { dir } });
@@ -37,7 +37,7 @@ function createIndex(dir, onEvent = () => {}) {
     return new Promise((resolve) => {
       const timer = op === 'search' ? setTimeout(() => {
         stop('This search took too long. Try a simpler expression, or fewer files.');
-        for (const folder of folders) ask('open', { folder });
+        for (const args of folders.values()) ask('open', args);
       }, TOO_LONG) : null;
       waiting.set(id, { resolve, timer });
       w.postMessage({ id, op, args });
@@ -46,14 +46,14 @@ function createIndex(dir, onEvent = () => {}) {
   return {
     async ask(op, args) {
       const r = await ask(op, args);
-      if (op === 'open' && r.ok) folders.add(args.folder);
+      if (op === 'open' && r.ok) folders.set(JSON.stringify([args.folder, !!args.vault]), args);
       return r;
     },
     async close() { if (worker) { await ask('close', {}); await stop('Closed'); } },
   };
 }
 
-const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking']);
+const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking', 'tags', 'tagged']);
 function register(ipcMain) {
   const { app } = require('electron');
   const { windows, alive } = require('./windows');

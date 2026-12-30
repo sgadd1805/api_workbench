@@ -60,14 +60,14 @@ export const NETWORK_DEFAULTS = { caFile: '', insecure: false, certFile: '', key
 // client_secret fields) or 'basic' (an Authorization header). params: [Row], extra parameters for the sign-in page (audience, prompt …).
 export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', scope: '', redirectUri: 'http://localhost:8976/callback', clientAuth: 'body', params: [] };
 export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
-// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists; recentOpen: the Files view's recent files;
+// barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists; recentOpen: the Files view's recent files; vaultTags: the vault view's tags;
 // projectId: the project in front, null = none (rememberPlace);
 // panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
 // Claude chat (actions/chat.js, main/chat.js): the AWS profile and region it signs in with (filesDir: their folder, '' = ~/.aws), the private
 // Bedrock address ('' = Amazon's public one), the model, and a company's own certificate file where it inspects web traffic. on: only once a check of all that has passed.
 export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '', caFile: '' };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
-  barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
+  barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, vaultTags: false, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
   barOrder: null, barHidden: [], barPins: [], barLast: {}, projectId: undefined, // the left bar's pages (bar.js); barLast: group → its page opened last
   chatFolded: [] }; // the projects whose Claude topics are hidden (id, or '' for no project)
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
@@ -84,7 +84,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], epics: [],
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'morning' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
+  page: 'request', // what the front group shows: 'request' | 'morning' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)

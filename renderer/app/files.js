@@ -55,9 +55,11 @@ export function placeIn(typed) {
 
 // ---- the Files view, one tree per code folder for the session. Paths in it are from the folder, with "/".
 const trees = new Map();
-export function treeOf(folder) {
-  if (!trees.has(folder)) trees.set(folder, { folder, open: new Set(['']), kids: new Map(), error: '', at: '' }); // at: the row in focus
-  return trees.get(folder);
+// vault: the folder as an Obsidian vault, which leaves out hidden folders
+export function treeOf(folder, vault = false) {
+  const key = vault ? `vault:${folder}` : folder;
+  if (!trees.has(key)) trees.set(key, { folder, vault, open: new Set(['']), kids: new Map(), error: '', at: '' }); // at: the row in focus
+  return trees.get(key);
 }
 
 // The rows on screen, top to bottom → [{ path, name, dir, ignored, open, level }], or { more } where a folder is cut short.

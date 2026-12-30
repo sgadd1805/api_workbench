@@ -25,11 +25,18 @@ import { onCommandKey } from './menubar.js';
 import { searchIn, searchAgain, openFinder } from './filesearch.js';
 import { openVersions, versionsMoved } from './localhistory.js';
 import { openInVscode } from './vscode.js';
+import { vaultNow } from '../vault.js';
+import { vaultMoved } from './vault.js';
+import { forgetResults } from '../notequeries.js';
 import { hasEditor } from '../views/vscode.js';
 
 const api = (op, opts) => window.electronAPI.projectFile(op, opts);
 const index = (op, opts) => window.electronAPI.fileIndex(op, opts);
 const folderNow = () => currentProject()?.codeFolder || '';
+// The tree the sidebar shows: the project's folder, or in the vault view the vault's
+const inVault = () => viewOpen('vault');
+const treeFolder = () => (inVault() ? vaultNow()?.path || '' : folderNow());
+const treeNow = () => treeOf(treeFolder(), inVault());
 const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 let editor = null; // codeeditor.js, once a file has been opened
 
@@ -102,7 +109,7 @@ function forget(path) {
   scrollable(`file:${path}`, null);
   clearTimeout(doc.keeping); clearTimeout(doc.saveIn);
   doc.view?.destroy(); doc.el?.remove();
-  openFiles.delete(path);
+  openFiles.delete(path); forgetResults(path);
   if (preview.path === path) preview.path = null;
 }
 
@@ -284,18 +291,19 @@ export function redrawFiles() { for (const doc of openFiles.values()) drawFile(d
 // ---- the tree
 let drawn = '';
 export async function refreshTree({ always = false } = {}) {
-  const folder = folderNow(); if (!folder || !viewOpen('files')) return;
-  const tree = treeOf(folder), dirs = [...tree.open];
-  const all = await Promise.all(dirs.map((dir) => index('children', { folder, dir })));
+  const folder = treeFolder(); if (!folder || !(viewOpen('files') || inVault())) return;
+  const tree = treeNow(), dirs = [...tree.open];
+  const all = await Promise.all(dirs.map((dir) => index('children', { folder, vault: tree.vault, dir })));
   tree.error = all[dirs.indexOf('')].ok ? '' : all[dirs.indexOf('')].error;
   dirs.forEach((dir, i) => { if (all[i].ok) tree.kids.set(dir, all[i].entries); else if (dir) { tree.kids.delete(dir); tree.open.delete(dir); } });
-  const now = folder + JSON.stringify([...tree.kids]) + tree.error;
+  if (tree !== treeNow()) return; // another view meanwhile
+  const now = tree.vault + folder + JSON.stringify([...tree.kids]) + tree.error;
   if (now !== drawn || always) { drawn = now; drawTree(); }
 }
-function drawTree() { if (viewOpen('files') && treeEl()) renderSideView(); }
+function drawTree() { if ((viewOpen('files') || inVault()) && treeEl()) renderSideView(); }
 async function expand(tree, dir) {
   tree.open.add(dir);
-  const r = await index('children', { folder: tree.folder, dir });
+  const r = await index('children', { folder: tree.folder, vault: tree.vault, dir });
   if (!r.ok) { tree.open.delete(dir); notify(r.error, 'error'); return; }
   tree.kids.set(dir, r.entries);
   // A folder that only holds another one opens with it.
@@ -303,27 +311,27 @@ async function expand(tree, dir) {
 }
 // Shows a file in the tree, opening the folders above it.
 async function reveal(path) {
-  const folder = folderNow(), rel = folder && relPath(onePath(folder), path); if (!rel || rel === path || !viewOpen('files')) return;
-  const tree = treeOf(folder), up = rel.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/')).filter((d) => !tree.open.has(d));
+  const folder = treeFolder(), rel = folder && relPath(onePath(folder), path); if (!rel || rel === path || !(viewOpen('files') || inVault())) return;
+  const tree = treeNow(), up = rel.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/')).filter((d) => !tree.open.has(d));
   tree.at = rel;
   if (up.length) { for (const d of up) tree.open.add(d); await refreshTree({ always: true }); }
   document.getElementById(`ft:${rel}`)?.scrollIntoView({ block: 'nearest' });
 }
 function focusRow(path) {
   const el = document.getElementById(`ft:${path}`); if (!el) return;
-  const tree = treeOf(folderNow()), old = document.getElementById(`ft:${tree.at}`);
+  const tree = treeNow(), old = document.getElementById(`ft:${tree.at}`);
   if (old) old.tabIndex = -1;
   tree.at = path; el.tabIndex = 0; el.focus();
 }
 async function toggleDir(path, on) {
-  const tree = treeOf(folderNow());
+  const tree = treeNow();
   tree.at = path;
   if (on) await expand(tree, path); else tree.open.delete(path);
   drawTree();
 }
 
 // ---- operations on files and folders. rel: from the code folder, '' for the folder itself
-const at = (rel) => (rel ? joinPath(folderNow(), rel) : folderNow());
+const at = (rel) => (rel ? joinPath(treeFolder(), rel) : treeFolder());
 async function done(op, opts, after) {
   const r = await api(op, opts);
   if (!r.ok) { notify(r.error, 'error', 7000); return; }
@@ -331,12 +339,14 @@ async function done(op, opts, after) {
   await refreshTree(); gitMoved(); checkOpen();
 }
 const badName = (rel) => { if (isInsideRel(rel) && !/[\0]/.test(rel)) return false; notify('That name can\'t be used here', 'error'); return true; };
-function make(dir, folder = false) {
-  openModal({ title: folder ? 'New folder' : 'New file', ok: 'Create', hint: dir ? `In ${dir}. Folders in the name are created too.` : 'Folders in the name are created too, e.g. docs/notes.md.', fields: [{ key: 'name', label: 'Name' }],
+export function make(dir, folder = false) {
+  const note = inVault() && !folder;
+  openModal({ title: folder ? 'New folder' : note ? 'New note' : 'New file', ok: 'Create', hint: dir ? `In ${dir}. Folders in the name are created too.` : 'Folders in the name are created too, e.g. docs/notes.md.', fields: [{ key: 'name', label: 'Name' }],
     onOk: (v) => {
-      const name = v.name.trim().replace(/[\\/]+$/, ''); if (!name) return;
+      let name = v.name.trim().replace(/[\\/]+$/, ''); if (!name) return;
+      if (note && !/\.(md|markdown|canvas|txt)$/i.test(name)) name += '.md';
       const rel = (dir ? `${dir}/` : '') + name.replace(/\\/g, '/'); if (badName(rel)) return;
-      const tree = treeOf(folderNow()), parts = rel.split('/');
+      const tree = treeNow(), parts = rel.split('/');
       done('create', { path: at(rel), dir: folder }, () => {
         for (let i = 1; i < parts.length; i++) tree.open.add(parts.slice(0, i).join('/'));
         tree.at = rel;
@@ -345,7 +355,7 @@ function make(dir, folder = false) {
     } });
 }
 function rename(rel, isDir) {
-  openModal({ title: `Rename or move ${baseName(rel)}`, ok: 'Rename', hint: 'Its path from the code folder. Changing the folders moves it.', fields: [{ key: 'to', label: 'Path', value: rel }],
+  openModal({ title: `Rename or move ${baseName(rel)}`, ok: 'Rename', hint: inVault() ? 'Its path from the vault. Links to it in other notes stay as they are: rename it in Obsidian to have them changed too.' : 'Its path from the code folder. Changing the folders moves it.', fields: [{ key: 'to', label: 'Path', value: rel }],
     onOk: (v) => {
       const to = v.to.trim().replace(/\\/g, '/').replace(/\/+$/, ''); if (!to || to === rel || badName(to)) return;
       const from = onePath(at(rel)), next = onePath(at(to));
@@ -356,7 +366,7 @@ function rename(rel, isDir) {
           movedTab(path, under ? onePath(joinPath(next, under)) : next);
         }
         recentMoved(from, next); markdownFilesMoved(from, next);
-        const tree = treeOf(folderNow());
+        const tree = treeNow();
         if (isDir) for (const d of [...tree.open]) if (d === rel || d.startsWith(`${rel}/`)) { tree.open.delete(d); tree.kids.delete(d); tree.open.add(to + d.slice(rel.length)); }
         for (let i = to.indexOf('/'); i > 0; i = to.indexOf('/', i + 1)) tree.open.add(to.slice(0, i));
         tree.at = to;
@@ -394,29 +404,29 @@ const trashName = () => (navigator.platform.startsWith('Win') ? 'Recycle Bin' : 
 const say = (text, what) => { copyText(text); notify(`${what} copied`, 'info', 2000); };
 const revealLabel = () => (navigator.platform.startsWith('Mac') ? 'Show in Finder' : navigator.platform.startsWith('Win') ? 'Show in Explorer' : 'Show in file manager');
 
-function rowMenu(rel, isDir, place) {
-  const dir = isDir ? rel : dirName(rel), path = at(rel);
+export function rowMenu(rel, isDir, place) {
+  const vault = inVault(), dir = isDir ? rel : dirName(rel), path = at(rel);
   openMenu([...(rel ? [{ head: baseName(rel) }] : []),
     ...(isDir ? [] : [{ label: 'Open', run: () => openFile(path) }]),
-    { label: 'New file…', run: () => make(dir) }, { label: 'New folder…', run: () => make(dir, true) },
-    ...(isDir ? [{ label: 'Search in this folder', run: () => searchIn(dir) }] : [{ label: 'Local history', run: () => openVersions(path) }, { label: 'History in Git', run: () => historyOf(path) }]),
+    { label: vault ? 'New note…' : 'New file…', run: () => make(dir) }, { label: 'New folder…', run: () => make(dir, true) },
+    ...(isDir ? (vault ? [] : [{ label: 'Search in this folder', run: () => searchIn(dir) }]) : [{ label: 'Local history', run: () => openVersions(path) }, ...(vault ? [] : [{ label: 'History in Git', run: () => historyOf(path) }])]),
     ...(isDir ? [] : openInItem(path)),
     { label: 'Open a terminal here', run: () => terminalIn(at(dir)) },
     { label: revealLabel(), run: () => api('reveal', { path }) },
-    { sep: true }, { label: 'Copy path', run: () => say(path, 'Path') }, ...(rel ? [{ label: 'Copy path from the code folder', run: () => say(rel, 'Path') },
-      { sep: true }, { label: 'Rename or move…', hint: 'F2', run: () => rename(rel, isDir) }, { label: 'Delete…', hint: trashName(), danger: true, run: () => trash(rel, isDir) }] : [{ label: 'Local history of all files', run: () => openVersions('') }, { label: 'Read again', run: () => refreshTree({ always: true }) }])], place);
+    { sep: true }, { label: 'Copy path', run: () => say(path, 'Path') }, ...(rel ? [{ label: `Copy path from the ${vault ? 'vault' : 'code folder'}`, run: () => say(rel, 'Path') },
+      { sep: true }, { label: 'Rename or move…', hint: 'F2', run: () => rename(rel, isDir) }, { label: 'Delete…', hint: trashName(), danger: true, run: () => trash(rel, isDir) }] : [...(vault ? [] : [{ label: 'Local history of all files', run: () => openVersions('') }]), { label: 'Read again', run: () => refreshTree({ always: true }) }])], place);
 }
 const openInItem = (path) => (hasEditor() ? [{ label: 'Open in VS Code', hint: 'its page here', run: () => openInVscode(path, openFiles.get(path)?.view ? lineOf(openFiles.get(path)).number : 0) }] : []);
 const historyOf = (path) => showFileHistory(path, { full: true });
 
 export const fileActions = {
   async 'ft-open'(d, _el, e) {
-    const tree = treeOf(folderNow());
+    const tree = treeNow();
     if (d.dir) { await toggleDir(d.path, !tree.open.has(d.path)); if (e.detail === 0) focusRow(d.path); return; }
     openFile(at(d.path), { once: e.detail === 1, focus: e.detail !== 1 });
   },
-  'ft-new-file'() { const tree = treeOf(folderNow()), row = rowsOf(tree).find((r) => r.path === tree.at); make(!row ? '' : row.dir ? row.path : dirName(row.path)); },
-  'ft-collapse'() { const tree = treeOf(folderNow()); tree.open = new Set(['']); tree.at = ''; drawTree(); },
+  'ft-new-file'() { const tree = treeNow(), row = rowsOf(tree).find((r) => r.path === tree.at); make(!row ? '' : row.dir ? row.path : dirName(row.path)); },
+  'ft-collapse'() { const tree = treeNow(); tree.open = new Set(['']); tree.at = ''; drawTree(); },
   'ft-more'(_d, el) { rowMenu('', true, el); },
   'ft-find'() { openFinder(); },
   'rf-toggle'() { const l = DB.settings.layout; l.recentOpen = !l.recentOpen; saveDB(); renderSideView(); },
@@ -447,7 +457,7 @@ export const fileActions = {
 // Keys in the tree. → true when handled
 export function onFileTreeKey(e) {
   const el = e.target; if (!el.classList?.contains('ft-row') || e.ctrlKey || e.metaKey || e.altKey) return false;
-  const tree = treeOf(folderNow()), rows = rowsOf(tree).filter((r) => r.path), i = rows.findIndex((r) => r.path === el.dataset.path), row = rows[i]; if (!row) return false;
+  const tree = treeNow(), rows = rowsOf(tree).filter((r) => r.path), i = rows.findIndex((r) => r.path === el.dataset.path), row = rows[i]; if (!row) return false;
   const go = (j) => { if (rows[j]) focusRow(rows[j].path); return true; };
   const flip = (on) => { toggleDir(row.path, on).then(() => focusRow(row.path)); return true; };
   switch (e.key) {
@@ -466,10 +476,13 @@ export function onFileTreeKey(e) {
 }
 
 // ---- following the project's folder
-let following = '';
+let following = '', followingVault = '';
 // After every full draw: a project, or its worktree, may have changed.
 export function followFolder() {
   for (const doc of openFiles.values()) if (doc.view && doc.wrap !== !!DB.settings.editorWrap) { doc.wrap = !!DB.settings.editorWrap; editor.setWrap(doc.view, doc.wrap); }
+  // A vault is followed from when the sidebar first shows it; a note that is open has it read too.
+  const vault = inVault() ? treeFolder() : '';
+  if (vault && vault !== followingVault) { followingVault = vault; index('open', { folder: vault, vault: true }); refreshTree({ always: true }); }
   const folder = folderNow(); if (folder === following) return;
   following = folder;
   if (!folder) return;
@@ -484,8 +497,9 @@ export async function initFiles() {
     if (m.event === 'state') { if (m.folder === folderNow()) renderStatusBar(); return; }
     checkOpen(); versionsMoved();
     markdownMoved(m.folder, m.list);
+    if (m.folder === vaultNow()?.path && inVault()) { if (m.list) refreshTree(); vaultMoved(); }
     if (m.folder !== folderNow()) return;
-    if (m.list) refreshTree();
+    if (m.list && !inVault()) refreshTree();
     searchAgain();
     clearTimeout(gitTimer); gitTimer = setTimeout(gitMoved, 300);
   });
@@ -494,7 +508,7 @@ export async function initFiles() {
   window.addEventListener('focus', () => { checkOpen(); refreshTree(); });
   window.addEventListener('beforeunload', () => { for (const doc of openFiles.values()) if (doc.keeping) writeDraft(doc); });
   document.addEventListener('contextmenu', (e) => {
-    const el = e.target.closest?.('.ft-row[data-path], .ft-list'); if (!el) return;
+    const el = e.target.closest?.('.ft-row[data-path], .ft-list'); if (!el || el.closest('.vt-found')) return;
     e.preventDefault();
     rowMenu(el.dataset.path || '', !el.dataset.path || !!el.dataset.dir, { x: e.clientX, y: e.clientY });
   });

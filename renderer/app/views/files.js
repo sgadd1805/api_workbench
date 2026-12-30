@@ -10,6 +10,7 @@ import { gitPage } from '../gitpage.js';
 import { fileDoc, openFiles, treeOf, rowsOf, gitMarks, baseName, dirName, indexes } from '../files.js';
 import { relPath } from '../../shared/paths.js';
 import { recentFiles } from '../recentfiles.js';
+import { vaultOf, vaultTitle } from '../vault.js';
 import { S } from '../store.js';
 
 // ---- the tree
@@ -23,13 +24,14 @@ export function noFolderHtml() {
 }
 
 function rowHtml(r, tree, marks, front) {
+  const name = tree.vault && !r.dir ? (r.name || '').replace(/\.md$/i, '') : r.name; // as Obsidian shows it
   const pad = `padding-left:${4 + r.level * 12}px`;
   if (r.more) return `<div class="ft-row hint" style="${pad}">${r.more} more: open them by name</div>`;
   const mark = marks.get(r.path), letter = mark && mark !== '.' ? mark : '';
   const cls = ['ft-row', r.ignored && 'ft-ignored', mark && `ft-git-${mark === '?' ? 'A' : mark === '.' ? 'dir' : mark === '!' ? 'D' : mark}`, r.path === front && 'active'].filter(Boolean).join(' ');
   const inFocus = tree.at ? tree.at === r.path : r.first;
   return `<div class="${cls}" role="treeitem" id="ft:${esc(r.path)}" data-action="ft-open" data-path="${esc(r.path)}"${r.dir ? ` data-dir="1" aria-expanded="${r.open}"` : ''} aria-level="${r.level}" tabindex="${inFocus ? 0 : -1}" style="${pad}" title="${esc(r.path)}">
-    <span class="ft-chevron">${r.dir ? icon(r.open ? 'chevron-down' : 'chevron-right', { size: 11 }) : ''}</span>${icon(r.dir ? 'folder' : 'file')}<span class="item-name">${esc(r.name)}</span>${letter ? `<b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${MARKS[letter] || ''}">${letter === '?' ? '+' : letter}</b>` : mark ? '<span class="ft-dot" title="Has changed files"></span>' : ''}</div>`;
+    <span class="ft-chevron">${r.dir ? icon(r.open ? 'chevron-down' : 'chevron-right', { size: 11 }) : ''}</span>${icon(r.dir ? 'folder' : 'file')}<span class="item-name">${esc(name)}</span>${letter ? `<b class="gp-st gp-st-${letter === '?' ? 'A' : letter}" title="${MARKS[letter] || ''}">${letter === '?' ? '+' : letter}</b>` : mark ? '<span class="ft-dot" title="Has changed files"></span>' : ''}</div>`;
 }
 
 // Below the tree, and there without a project too: the files last in front, whichever folder they're in.
@@ -46,12 +48,17 @@ function recentHtml() {
 export const filesViewHtml = () => fileTreeHtml() + recentHtml();
 function fileTreeHtml() {
   const p = currentProject(), none = noFolderHtml(); if (none) return `<div class="grow">${none}</div>`;
-  const tree = treeOf(p.codeFolder), rows = rowsOf(tree), marks = gitMarks(p.codeFolder, gitPage(p.codeFolder).overview);
+  const tree = treeOf(p.codeFolder), marks = gitMarks(p.codeFolder, gitPage(p.codeFolder).overview);
   const copy = copyCount(p.codeFolder) > 1 && copyOf(p.codeFolder), at = S.page === 'file' && relPath(p.codeFolder, S.file);
-  if (rows.length) { if (!rows.some((r) => r.path === tree.at)) tree.at = ''; rows[0].first = true; }
   return `<div class="ft-head" title="${esc(p.codeFolder)}"><b class="item-name">${esc(baseName(p.codeFolder.replace(/[\\/]+$/, '')))}</b>${copy ? `<span class="hint item-name">⎇ ${esc(branchLabel(copy))}</span>` : ''}
       ${btn('ft-new-file', 'plus', 'New file')}${btn('ft-find', 'search', 'Open a file by name')}${btn('ft-collapse', 'chevron-up', 'Close all folders')}${btn('ft-more', 'more', 'More')}</div>
-    <div class="ft-list" role="tree" aria-label="Files" data-scroll="files">${tree.error ? `<p class="gp-pad error-text">${esc(tree.error)}</p>` : rows.map((r) => rowHtml(r, tree, marks, at)).join('') || `<p class="gp-pad hint">${tree.kids.has('') ? 'This folder is empty.' : 'Reading…'}</p>`}</div>`;
+    ${treeRowsHtml(tree, marks, at, 'This folder is empty.')}`;
+}
+// at: the file in front, from the folder
+export function treeRowsHtml(tree, marks, at, empty) {
+  const rows = rowsOf(tree);
+  if (rows.length) { if (!rows.some((r) => r.path === tree.at)) tree.at = ''; rows[0].first = true; }
+  return `<div class="ft-list" role="tree" aria-label="${tree.vault ? 'Notes' : 'Files'}" data-scroll="${tree.vault ? 'vault' : 'files'}">${tree.error ? `<p class="gp-pad error-text">${esc(tree.error)}</p>` : rows.map((r) => rowHtml(r, tree, marks, at)).join('') || `<p class="gp-pad hint">${tree.kids.has('') ? empty : 'Reading…'}</p>`}</div>`;
 }
 
 // ---- an open file
@@ -91,11 +98,11 @@ function noteOf(doc) {
 // Everything around the editor: the path, the buttons, a note, and what stands in for the text when there's none.
 export function drawFile(doc) {
   if (!doc.el) return;
-  const copy = copyOf(doc.path), root = [copy?.path, currentProject()?.codeFolder, ...DB.projects.map((p) => p.codeFolder)].find((f) => f && relPath(f, doc.path) !== doc.path);
-  const rel = root ? relPath(root, doc.path) : doc.path, parts = rel.split(/[\\/]/).filter(Boolean);
+  const v = vaultOf(doc.path), copy = !v && copyOf(doc.path), root = [copy?.path, currentProject()?.codeFolder, ...DB.projects.map((p) => p.codeFolder)].find((f) => f && relPath(f, doc.path) !== doc.path);
+  const rel = root ? relPath(root, doc.path) : doc.path, parts = v ? vaultTitle(v, doc.path) : rel.split(/[\\/]/).filter(Boolean);
   doc.el.querySelector('.file-head').innerHTML = `<span class="file-path" title="${esc(doc.path)}">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `<span class="hint">${esc(x)} ›</span>`)).join(' ')}</span>
     ${copy && copyCount(doc.path) > 1 ? `<span class="req-tab-copy" title="${esc(copy.path)}">${esc(copy.name)} ⎇ ${esc(branchLabel(copy))}</span>` : ''}<span class="grow"></span>
-    ${modeButtons(doc)}${doc.view ? scrollButtons(`file:${doc.path}`) : ''}<span class="hint file-place"></span><span class="hint file-kind"></span>
+    ${modeButtons(doc)}${v ? '<button class="btn-ghost small" data-action="vault-obsidian" title="Show this note in Obsidian">Open in Obsidian</button>' : ''}${doc.view ? scrollButtons(`file:${doc.path}`) : ''}<span class="hint file-place"></span><span class="hint file-kind"></span>
     ${doc.dirty ? `<button class="btn-ghost small" data-action="file-save" title="Save (${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'}S)">Save</button>` : ''}
     <button class="row-btn" data-action="file-menu" title="More" aria-label="More">${icon('more')}</button>`;
   const html = noteOf(doc), el = doc.el.querySelector('.file-note');
@@ -124,4 +131,4 @@ export function indexStatusItem() {
 }
 
 // Only the tree's rows, when the view is open.
-export const treeEl = () => $('other-view')?.querySelector('.side-files') || null;
+export const treeEl = () => $('other-view')?.querySelector('.side-files, .side-vault') || null;

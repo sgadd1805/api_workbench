@@ -721,6 +721,18 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Linked from** at the bottom lists the lines in other files that link here.
   - Pictures from the web are shown as links, so opening a file never contacts another computer. HTML in a file is shown as
     text. Renaming a file doesn't change the links to it.
+- **Obsidian vault** (Work → **Obsidian vault**, or ⌘K → "vault"): connect the folder of an [Obsidian](https://obsidian.md) vault, then read, search and edit
+  its notes. It works with or without a project, and more than one vault can be connected.
+  - The page lists the vaults Obsidian knows on this computer, or choose a folder. The app uses the files as they are: Obsidian needs no plugin and
+    doesn't have to be open, and nothing is sent anywhere.
+  - The sidebar has the vault's folders, its tags, and a search in names and text; `#tag` finds the notes with that tag or one nested in it. **Today's daily
+    note** opens it, or makes it with the folder, name and template set in Obsidian. A new note goes where Obsidian's own setting says.
+  - Notes open in the Markdown editor, with their properties at the top. If a note changes in Obsidian while you are editing it here, nothing is
+    overwritten until you choose which version to keep. **Open in Obsidian** shows a note there.
+  - **SQL in notes:** a <code>```sql</code> block gets a **Run** button. Choose one of your **Database** connections for the note, and the rows show below the block,
+    the first 200. Nothing runs until you press Run, and it can only read, like on the Database page. The rows aren't saved in the note unless you press
+    **Put in the note as a table**.
+  - Obsidian's own query blocks (Dataview, `query`) are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -1145,6 +1157,7 @@ main/
   localhistory.js       Local history: versions of files on each save or change on disk
   mdhistory.js          Markdown history: every Markdown file that was opened, and when
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
+  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
@@ -1197,6 +1210,7 @@ renderer/
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
+    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes
     bar.js              The left bar's icons: their order
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents

@@ -250,6 +250,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projectCommands: (folders) => inv('project-commands', { folders }),
   onProjectCommands: (cb) => { ipcRenderer.on('project-commands', () => cb()); },
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
+  // main/obsidian.js: vaults on this computer and their settings; op: 'known' | 'settings' | 'open'
+  obsidian: (op, opts) => inv('obsidian', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
   dbEach: (opts) => inv('db-each', opts),
