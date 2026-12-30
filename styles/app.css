@@ -628,6 +628,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .mn-sign { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-sm); background: var(--hover-2); color: var(--text-muted); } .mn-sign.bad { color: var(--error); }
 .mn-row.todo .todo-check { margin: 0; } .mn-row input[type="text"] { width: 100%; }
 @container editor (max-width: 820px) { .mn-cols { grid-template-columns: minmax(0, 1fr); } }
+@container editor (max-width: 560px) { .mn-top { flex-wrap: wrap; } .mn-top > :first-child { flex: 1 0 100%; } }
 /* Collection runner */
 .runner-form { margin-bottom: 12px; }
 .run-table { border-collapse: collapse; width: 100%; font-size: 12px; }
