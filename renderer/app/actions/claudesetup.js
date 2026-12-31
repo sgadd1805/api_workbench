@@ -22,7 +22,8 @@ function draw() { const el = pageEl('claudesetup'); if (el) keepingPlace(el, () 
 // ---- reading
 let turn = 0, was = '';
 export async function readSetup() {
-  const mine = ++turn, folder = C.asked = setupFolder(), r = await call('read').catch((err) => ({ ok: false, error: err.message })); if (mine !== turn) return;
+  const mine = ++turn; C.asked = setupFolder(); C.here = (await window.electronAPI.openFolders().catch(() => null)) || C.here; if (mine !== turn) return;
+  const folder = C.asked = setupFolder(), r = await call('read').catch((err) => ({ ok: false, error: err.message })); if (mine !== turn) return;
   if (!r.ok) { C.error = r.error; if (C.data?.folder !== folder) C.data = null; was = ''; draw(); return; }
   const now = JSON.stringify(r); if (now === was && C.data && !C.error) return;
   was = now; C.error = ''; C.data = r;
@@ -49,7 +50,7 @@ const find = (id) => itemsOf(C.kind).find((x) => x.id === id);
 const now = () => (C.form || C.draft)?.values;
 function touched() {
   const f = C.form || C.draft, first = !f.changed; f.changed = true;
-  if (first && !C.form) { const b = pageEl('claudesetup')?.querySelector('[data-action="setup-save"]'); if (b) b.disabled = false; }
+  if (first && !C.form) { const b = pageEl('claudesetup')?.querySelector('[data-action="ccsetup-save"]'); if (b) b.disabled = false; }
 }
 const values = (v) => (C.kind === 'servers' ? { ...v, args: splitArgs(v.args) } : v);
 const pre = (text) => `<pre class="cs-command">${esc(text)}</pre>`;
@@ -97,52 +98,52 @@ const mainKind = () => ({ skills: 'skill', commands: 'command', agents: 'agent' 
 export const setupActions = {
   'open-claudesetup'() { setPage('claudesetup'); return readSetup(); },
   'claudesetup-icon'() { const open = viewOpen('claudesetup'); showView('claudesetup', { toggle: true }); if (!open && !showing('claudesetup')) return setupActions['open-claudesetup'](); return open ? null : readSetup(); },
-  'setup-kind'(d) { leaving(() => { Object.assign(C, { kind: d.kind, at: '', draft: null, form: null, find: '', filter: 'all' }); if (!showing('claudesetup')) setPage('claudesetup'); draw(); readSetup(); }); },
-  'setup-problem'(d) { leaving(() => { Object.assign(C, { kind: d.kind, at: '', draft: null, form: null, find: '', filter: 'all' }); if (!showing('claudesetup')) setPage('claudesetup'); if (d.id && find(d.id) && (ONE[C.kind] || C.kind === 'servers')) pick(d.id); else draw(); }); },
-  'setup-filter'(d) { C.filter = d.filter; draw(); },
-  'setup-pick'(d) { if (d.id === C.at && !isDirty()) { C.at = ''; C.draft = null; draw(); } else if (d.id !== C.at) leaving(() => pick(d.id)); },
-  'setup-folder'() { const x = itemsOf(C.kind).find((i) => i.scope === 'user') || C.data.files.find((f) => f.scope === 'user' && f.there); window.electronAPI.projectFile('reveal', { path: x ? x.dir || x.path : C.data.own }); },
-  'setup-open'(d) { openFile(d.path); },
-  'setup-extra'(d) { const x = picked(); openFile(`${x.dir}${x.dir.includes('\\') ? '\\' : '/'}${d.file}`); },
+  'ccsetup-kind'(d) { leaving(() => { Object.assign(C, { kind: d.kind, at: '', draft: null, form: null, find: '', filter: 'all' }); if (!showing('claudesetup')) setPage('claudesetup'); draw(); readSetup(); }); },
+  'ccsetup-problem'(d) { leaving(() => { Object.assign(C, { kind: d.kind, at: '', draft: null, form: null, find: '', filter: 'all' }); if (!showing('claudesetup')) setPage('claudesetup'); if (d.id && find(d.id) && (ONE[C.kind] || C.kind === 'servers')) pick(d.id); else draw(); }); },
+  'ccsetup-filter'(d) { C.filter = d.filter; draw(); },
+  'ccsetup-pick'(d) { if (d.id === C.at && !isDirty()) { C.at = ''; C.draft = null; draw(); } else if (d.id !== C.at) leaving(() => pick(d.id)); },
+  'ccsetup-folder'() { const x = itemsOf(C.kind).find((i) => i.scope === 'user') || C.data.files.find((f) => f.scope === 'user' && f.there); window.electronAPI.projectFile('reveal', { path: x ? x.dir || x.path : C.data.own }); },
+  'ccsetup-open'(d) { openFile(d.path); },
+  'ccsetup-extra'(d) { const x = picked(); openFile(`${x.dir}${x.dir.includes('\\') ? '\\' : '/'}${d.file}`); },
   // ---- skills, commands, subagents and servers
-  'setup-new'() { leaving(() => { C.at = ''; C.draft = null; C.form = newForm(C.kind); draw(); $('cs-name')?.focus(); }); },
-  'setup-cancel'() { leaving(() => { C.form = null; draw(); }); },
-  'setup-create': () => create(), 'setup-write': () => askClaude(),
-  async 'setup-save'() {
+  'ccsetup-new'() { leaving(() => { C.at = ''; C.draft = null; C.form = newForm(C.kind); draw(); $('cs-name')?.focus(); }); },
+  'ccsetup-cancel'() { leaving(() => { C.form = null; draw(); }); },
+  'ccsetup-create': () => create(), 'ccsetup-write': () => askClaude(),
+  async 'ccsetup-save'() {
     const x = picked(), sent = C.draft, args = { id: x.id, seen: sent.seen, values: values(sent.values) }; sent.changed = false; // typed while it saves: changed again
     const r = C.kind === 'servers' ? await change('server', args, `${x.name} is saved`) : await change('save', { ...args, kind: mainKind() }, `${x.name} is saved`);
     if (!r && C.draft?.id === x.id && !C.draft.changed) { C.draft = { ...sent, changed: true }; draw(); }
   },
-  'setup-delete'() {
+  'ccsetup-delete'() {
     const x = picked(), gone = () => { C.at = ''; C.draft = null; };
     if (C.kind === 'servers') return openModal({ title: `Delete ${x.name}?`, ok: 'Delete', cancel: true, hint: `It is taken out of ${x.scope === 'project' ? '.mcp.json, for everyone on the team once you push that' : shortPath(C.data.state)}.`, fields: [], onOk: () => { gone(); change('dropServer', { id: x.id }, `${x.name} is deleted`); } });
     return openModal({ title: `Delete ${x.name}?`, ok: 'Delete', cancel: true, hint: `${C.kind === 'skills' ? `Its folder ${shortPath(x.dir)}, with all files in it,` : shortPath(x.path)} goes to the ${C.data.trash}.`, fields: [], onOk: () => { gone(); change('remove', { kind: mainKind(), id: x.id }, `${x.name} is in the ${C.data.trash}`); } });
   },
-  'setup-copy'(d) { leaving(async () => { const x = picked() || find(C.at); if (!x) return; const r = await change('copy', { kind: mainKind(), id: x.id, scope: d.scope }, `${x.name} is copied`); if (r) pick(r.id); }); },
-  'setup-tool'() { openModal({ title: 'Add a tool', ok: 'Add', hint: C.kind === 'agents' ? 'The subagent can only use the tools that are named.' : 'It then runs without asking while this one is used.', fields: [{ key: 'tool', label: 'Tool', placeholder: 'Bash(git diff *)', suggest: ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash', 'Bash(git diff *)', 'WebFetch', 'WebSearch'] }], onOk: ({ tool }) => { const t = tool.trim(), v = now(); if (!t || !v || v.tools.includes(t)) return; v.tools.push(t); touched(); draw(); } }); },
-  'setup-tool-drop'(d) { now().tools.splice(+d.i, 1); touched(); draw(); },
-  'setup-pair'() { const web = now().type !== 'stdio'; openModal({ title: web ? 'Add a header' : 'Add a variable', ok: 'Add', fields: [{ key: 'name', label: 'Name', placeholder: web ? 'Authorization' : 'PGHOST' }, { key: 'value', label: 'Value' }], onOk: ({ name, value }) => { const v = now(), all = v?.[web ? 'headers' : 'env'], called = name.trim(); if (!all || !called) return; const had = all.find((x) => x.name === called); if (had) had.value = value; else all.push({ name: called, value }); touched(); draw(); } }); },
-  'setup-pair-drop'(d) { const v = now(); v[v.type === 'stdio' ? 'env' : 'headers'].splice(+d.i, 1); touched(); draw(); },
-  async 'setup-show'(d) {
+  'ccsetup-copy'(d) { leaving(async () => { const x = picked() || find(C.at); if (!x) return; const r = await change('copy', { kind: mainKind(), id: x.id, scope: d.scope }, `${x.name} is copied`); if (r) pick(r.id); }); },
+  'ccsetup-tool'() { openModal({ title: 'Add a tool', ok: 'Add', hint: C.kind === 'agents' ? 'The subagent can only use the tools that are named.' : 'It then runs without asking while this one is used.', fields: [{ key: 'tool', label: 'Tool', placeholder: 'Bash(git diff *)', suggest: ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash', 'Bash(git diff *)', 'WebFetch', 'WebSearch'] }], onOk: ({ tool }) => { const t = tool.trim(), v = now(); if (!t || !v || v.tools.includes(t)) return; v.tools.push(t); touched(); draw(); } }); },
+  'ccsetup-tool-drop'(d) { now().tools.splice(+d.i, 1); touched(); draw(); },
+  'ccsetup-pair'() { const web = now().type !== 'stdio'; openModal({ title: web ? 'Add a header' : 'Add a variable', ok: 'Add', fields: [{ key: 'name', label: 'Name', placeholder: web ? 'Authorization' : 'PGHOST' }, { key: 'value', label: 'Value' }], onOk: ({ name, value }) => { const v = now(), all = v?.[web ? 'headers' : 'env'], called = name.trim(); if (!all || !called) return; const had = all.find((x) => x.name === called); if (had) had.value = value; else all.push({ name: called, value }); touched(); draw(); } }); },
+  'ccsetup-pair-drop'(d) { const v = now(); v[v.type === 'stdio' ? 'env' : 'headers'].splice(+d.i, 1); touched(); draw(); },
+  async 'ccsetup-show'(d) {
     const draft = C.draft, r = await call('reveal', { id: draft.id }); if (!r.ok) return notify(r.error, 'error'); if (C.draft !== draft) return null;
     if (find(draft.id)?.seen !== draft.seen) return notify('It was changed meanwhile. Look at it again.', 'error');
     const v = draft.values, [list, i] = d.of.split('-');
     if (i !== undefined) v[list][+i].value = withSecrets(v[list][+i].value, r.secrets); else if (d.of === 'args') v.args = joinArgs(splitArgs(v.args).map((a) => withSecrets(a, r.secrets))); else v[d.of] = withSecrets(v[d.of], r.secrets);
     draw(); $(`cs-${d.of}`)?.focus(); return null;
   },
-  'setup-approve'(d) { approve(find(d.id)); },
+  'ccsetup-approve'(d) { approve(find(d.id)); },
   // ---- the other kinds
-  async 'setup-hook'(d) {
+  async 'ccsetup-hook'(d) {
     if (!d.id) return hookForm(null);
     const h = find(d.id); if (h.type !== 'command') { notify('This kind of hook is changed in its file'); return openFile(C.data.files.find((f) => f.scope === h.scope).path); }
     const r = await call('hook', { id: d.id }); if (!r.ok) { notify(r.error, 'error'); return readSetup(); } return hookForm({ id: d.id, ...r.hook });
   },
-  'setup-hook-delete'(d) { const h = find(d.id); openModal({ title: 'Delete this hook?', ok: 'Delete', cancel: true, html: `<p>${esc(whenOf(h))}</p>${pre(h.what)}`, fields: [], onOk: () => change('dropHook', { id: h.id }, 'Hook deleted') }); },
-  'setup-rule'() { openModal({ title: 'Add a rule', ok: 'Add', hint: 'The name of a tool, or a tool with what it is about.', fields: [{ key: 'scope', label: 'Where', type: 'radio', value: 'user', options: [{ value: 'user', label: 'Yours, in every project' }, ...(setupFolder() ? [{ value: 'local', label: `${placeName()}, only you` }, { value: 'project', label: `${placeName()}, shared with the team` }] : [])] }, { key: 'which', label: 'What happens', type: 'radio', value: 'ask', options: RULES.map(([value, label]) => ({ value, label })) }, { key: 'rule', label: 'Rule', placeholder: 'Bash(npm run test *)', suggest: ['Bash(git push *)', 'Read(./.env)', 'Edit', 'WebFetch', 'WebFetch(domain:example.com)'] }], onOk: (v) => change('addRule', v, 'Rule added') }); },
-  'setup-rule-delete'(d) { return change('dropRule', { id: d.id }, 'Rule deleted'); },
-  'setup-rule-file'() { openModal({ title: 'New rule file', ok: 'Create', hint: 'Instructions for Claude Code in a file of their own, for all files or only for some.', fields: [...(setupFolder() ? [{ key: 'scope', label: 'Where', type: 'radio', value: 'project', options: [{ value: 'project', label: `${placeName()}, shared with the team` }, { value: 'user', label: 'Yours, in every project' }] }] : []), { key: 'name', label: 'Name', placeholder: 'api-style' }, { key: 'paths', label: 'Only for these files (empty for all)', placeholder: 'src/api/**/*.java, *.sql' }], onOk: async (v) => { const r = await change('rule', { scope: v.scope || 'user', name: v.name, paths: v.paths.split(/,(?![^{]*\})/).map((p) => p.trim()).filter(Boolean) }, 'Rule file created'); if (r) openFile(r.path); } }); },
-  async 'setup-make'(d) { if (await change('make', { path: d.path }, `${shortPath(d.path)} is created`)) openFile(d.path); },
-  'setup-doc-delete'(d) { const x = find(d.id); openModal({ title: 'Delete this file?', ok: 'Delete', cancel: true, hint: `${shortPath(x.path)} goes to the ${C.data.trash}.`, fields: [], onOk: () => change('removeDoc', { id: x.id }, `It is in the ${C.data.trash}`) }); },
+  'ccsetup-hook-delete'(d) { const h = find(d.id); openModal({ title: 'Delete this hook?', ok: 'Delete', cancel: true, html: `<p>${esc(whenOf(h))}</p>${pre(h.what)}`, fields: [], onOk: () => change('dropHook', { id: h.id }, 'Hook deleted') }); },
+  'ccsetup-rule'() { openModal({ title: 'Add a rule', ok: 'Add', hint: 'The name of a tool, or a tool with what it is about.', fields: [{ key: 'scope', label: 'Where', type: 'radio', value: 'user', options: [{ value: 'user', label: 'Yours, in every project' }, ...(setupFolder() ? [{ value: 'local', label: `${placeName()}, only you` }, { value: 'project', label: `${placeName()}, shared with the team` }] : [])] }, { key: 'which', label: 'What happens', type: 'radio', value: 'ask', options: RULES.map(([value, label]) => ({ value, label })) }, { key: 'rule', label: 'Rule', placeholder: 'Bash(npm run test *)', suggest: ['Bash(git push *)', 'Read(./.env)', 'Edit', 'WebFetch', 'WebFetch(domain:example.com)'] }], onOk: (v) => change('addRule', v, 'Rule added') }); },
+  'ccsetup-rule-delete'(d) { return change('dropRule', { id: d.id }, 'Rule deleted'); },
+  'ccsetup-rule-file'() { openModal({ title: 'New rule file', ok: 'Create', hint: 'Instructions for Claude Code in a file of their own, for all files or only for some.', fields: [...(setupFolder() ? [{ key: 'scope', label: 'Where', type: 'radio', value: 'project', options: [{ value: 'project', label: `${placeName()}, shared with the team` }, { value: 'user', label: 'Yours, in every project' }] }] : []), { key: 'name', label: 'Name', placeholder: 'api-style' }, { key: 'paths', label: 'Only for these files (empty for all)', placeholder: 'src/api/**/*.java, *.sql' }], onOk: async (v) => { const r = await change('rule', { scope: v.scope || 'user', name: v.name, paths: v.paths.split(/,(?![^{]*\})/).map((p) => p.trim()).filter(Boolean) }, 'Rule file created'); if (r) openFile(r.path); } }); },
+  async 'ccsetup-make'(d) { if (await change('make', { path: d.path }, `${shortPath(d.path)} is created`)) openFile(d.path); },
+  'ccsetup-doc-delete'(d) { const x = find(d.id); openModal({ title: 'Delete this file?', ok: 'Delete', cancel: true, hint: `${shortPath(x.path)} goes to the ${C.data.trash}.`, fields: [], onOk: () => change('removeDoc', { id: x.id }, `It is in the ${C.data.trash}`) }); },
 };
 
 export function onSetupInput(el) {

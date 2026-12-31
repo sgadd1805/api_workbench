@@ -1,20 +1,20 @@
 // The Claude Code setup page (views/claudesetup.js, actions/claudesetup.js): what is shown of what main/claudesetup.js read, and in
 // which words. No DOM here.
-import { DB, S, currentPlace } from './store.js';
+import { DB, GENERAL, S, currentPlace } from './store.js';
 
 const C = S.claudeSetup;
 export const KINDS = [['skills', 'Skills', 'layers'], ['commands', 'Slash commands', 'commands'], ['agents', 'Subagents', 'chat'], ['docs', 'CLAUDE.md and rules', 'book'], ['hooks', 'Hooks', 'pipeline'], ['servers', 'MCP servers', 'plugins'], ['plugins', 'Plugins', 'tools'], ['rules', 'Permissions', 'lock'], ['files', 'Settings files', 'gear']];
 export const titleOf = (kind) => KINDS.find(([k]) => k === kind)[1];
 export const ONE = { skills: 'skill', commands: 'command', agents: 'subagent' };
 
-// ---- the project looked at: the one that's open, until another is chosen here
+// ---- the project looked at: the one that's open or, in VS Code, the window's folder (C.here), until another is chosen here
 export function setupPlaces() {
   const here = currentPlace(), all = [here, ...DB.projects].filter((p, i, a) => p.codeFolder && a.findIndex((x) => x.codeFolder === p.codeFolder) === i);
-  return all.map((p) => ({ folder: p.codeFolder, name: p.name || p.codeFolder }));
+  return [...all.map((p) => ({ folder: p.codeFolder, name: p.name || p.codeFolder })), ...C.here.filter((f) => !all.some((p) => p.codeFolder === f)).map((f) => ({ folder: f, name: f.split(/[\\/]/).filter(Boolean).at(-1) || f }))];
 }
 export function setupFolder() {
   const here = currentPlace(), p = C.picked;
-  return p && p.for === here.id && (!p.folder || setupPlaces().some((x) => x.folder === p.folder)) ? p.folder : here.codeFolder || '';
+  return p && p.for === here.id && (!p.folder || setupPlaces().some((x) => x.folder === p.folder)) ? p.folder : here.codeFolder || (here.id === GENERAL && C.here[0]) || '';
 }
 export const placeName = () => setupPlaces().find((p) => p.folder === setupFolder())?.name || '';
 

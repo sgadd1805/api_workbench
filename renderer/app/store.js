@@ -86,7 +86,7 @@ export const DB = { projects: [], features: [], notes: [], todos: [], epics: [],
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  claudeSetup: { kind: 'skills', filter: 'all', find: '', picked: null, at: '', draft: null, form: null, data: null, asked: null, error: '', extras: {} }, // the Claude Code setup page (claudesetup.js)
+  claudeSetup: { kind: 'skills', filter: 'all', find: '', picked: null, here: [], at: '', draft: null, form: null, data: null, asked: null, error: '', extras: {} }, // the Claude Code setup page (claudesetup.js)
   page: 'request', // what the front group shows: 'request' | 'morning' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'claudesetup' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
