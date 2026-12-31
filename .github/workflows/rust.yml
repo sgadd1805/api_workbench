@@ -1,0 +1,44 @@
+# Tests and builds the version on Rust (rust/README.md), starts it, and measures it beside the Electron app.
+name: Rust version
+on:
+  pull_request:
+    paths: ['rust/**', preload.js, main/http.js, main/network.js, main/secrets.js, main/history.js, renderer/shared/cookies.js, .github/workflows/rust.yml]
+  workflow_dispatch:
+permissions: { contents: read }
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: rustup update stable --no-self-update && rustup default stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev
+      - run: npm ci
+      - run: cargo test --locked --manifest-path rust/Cargo.toml -p workbench-core
+      - name: Its requests are the Electron app's
+        run: cargo build --locked --manifest-path rust/Cargo.toml -p workbench-core --example send && node rust/core/tests/parity.mjs
+      - name: Installer
+        id: installer
+        if: ${{ !cancelled() }}
+        working-directory: rust/app
+        run: npx --yes @tauri-apps/cli@2.13.1 build --bundles ${{ runner.os == 'Windows' && 'nsis' || runner.os == 'macOS' && 'dmg' || 'deb' }}
+      - name: Start it, and measure it beside the Electron app
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node rust/check.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
+        with:
+          name: rust-${{ runner.os }}
+          path: |
+            rust/target/release/bundle/nsis/*.exe
+            rust/target/release/bundle/dmg/*.dmg
+            rust/target/release/bundle/deb/*.deb
+          if-no-files-found: error
