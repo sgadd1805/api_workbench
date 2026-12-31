@@ -11,6 +11,8 @@
 //   the snapshots themselves are files (main/dbsnapshots.js), never in db.json, exports or backups.
 // Project.changelogs: [{ id, name, databaseId, file, contexts, labels, table }] (Liquibase: the main changelog file, full path or
 //   relative to the code folder; contexts and labels as given to Liquibase; table: '' = databasechangelog in the connection's schema)
+// Project.schemaComparisons: [{ id, name, databaseId, otherId, changelogId, ignore }] (two connections, the changelog that explains what differs, '' = none,
+//   and the tables to leave out, comma separated, with *; main/schemadiff.js)
 // Task.preflight: the id of the check that must pass before the task starts ('' = none).
 import { uid } from './store.js';
 import { isAbsPath, joinPath } from '../shared/paths.js';
@@ -30,6 +32,8 @@ export const newSnapshotQuery = (f = {}) => ({ id: uid(), queryId: '', otherId: 
 export const newSnapshotSet = (f = {}) => ({ id: uid(), name: 'New snapshot set', databaseId: '', queries: [], ...f });
 export const CHANGELOG_FIELDS = ['file', 'contexts', 'labels', 'table'];
 export const newChangelog = (f = {}) => ({ id: uid(), name: 'New changelog', databaseId: '', file: '', contexts: '', labels: '', table: '', ...f });
+
+export const newSchemaComparison = (f = {}) => ({ id: uid(), name: 'New comparison', databaseId: '', otherId: '', changelogId: '', ignore: '', ...f });
 
 const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
 
@@ -56,6 +60,12 @@ export function sqlOf(p, q, databaseId = q.databaseId) {
 export function changelogDef(p, id) {
   const c = byId(p.changelogs, id), file = c?.file.trim();
   return c && { id: c.id, file: file && p.codeFolder && !isAbsPath(file) && !file.startsWith('~') ? joinPath(p.codeFolder, file) : file, contexts: c.contexts, labels: c.labels, table: c.table.trim() };
+}
+
+// What main/schemadiff.js compares. → null when the comparison no longer exists
+export function schemaComparisonDef(p, id) {
+  const c = byId(p.schemaComparisons, id);
+  return c && { first: connectionDef(p, c.databaseId), second: connectionDef(p, c.otherId), changelog: changelogDef(p, c.changelogId), ignore: c.ignore };
 }
 
 // What main/preflight.js judges, each rule with its query's SQL. → null when the check no longer exists.

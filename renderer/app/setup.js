@@ -24,12 +24,13 @@ export const FIELDS = {
   preflights: { name: 'text', database: 'text', rules: 'list' },
   dbSnapshots: { name: 'text', database: 'text', queries: 'list' },
   changelogs: { name: 'text', file: 'text', database: 'text', contexts: 'words', labels: 'words', table: 'text' },
+  schemaComparisons: { name: 'text', database: 'text', against: 'text', changelog: 'text', ignore: 'words' },
   tasks: { name: 'text', label: 'text', tags: 'words', command: 'text', cwd: 'text', env: 'map', javaHome: 'text', profile: 'text', jvmOpts: 'text', mavenSettings: 'text', readyLog: 'text', readyUrl: 'text', waitForReady: 'yes', preflight: 'text', record: 'yes', snapshots: 'text' },
   logSources: { name: 'text', type: ['file', 'command', 'ssh', 'kubernetes', 'docker'], path: 'text', command: 'text', ssh: 'part', kubernetes: 'part', docker: 'part' },
   pipelines: { name: 'text', label: 'text', tags: 'words', steps: 'list' },
   schedules: { pipeline: 'text', task: 'text', on: 'yes', every: ['minutes', 'day', 'days', 'cron'], minutes: 'number', from: 'text', to: 'text', days: 'words', at: 'text', cron: 'text', environment: 'text', ifRunning: ['skip', 'wait'], ifMissed: ['run', 'skip'], tellMe: ['fail', 'always', 'never'] },
 };
-const NAMES = { environments: 'environment', specs: 'API spec', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule' };
+const NAMES = { environments: 'environment', specs: 'API spec', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', schemaComparisons: 'schema comparison', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule' };
 const LABELS = { table: 'Table, if it isn\'t databasechangelog', cwd: 'Folder', env: 'Variable', variables: 'Variable', loginUrls: 'Login address', sql: 'SQL', tls: 'Encryption', caFile: 'Certificate file', passwordCommand: 'Password command', javaHome: 'JDK folder', profile: 'Spring profile', jvmOpts: 'JVM options', mavenSettings: 'Maven settings file', ask: 'Asks when it runs', warnCodes: 'Exit codes that are warnings', failOn: 'Fails if it says', mustSay: 'Has to say', readyLog: 'Ready when it logs', readyUrl: 'Ready when this answers', waitForReady: 'Others wait until it is ready', preflight: 'Preflight check', record: 'Record its runs', active: 'In use', ssh: 'SSH', every: 'How often', ifRunning: 'If still running', ifMissed: 'If missed', tellMe: 'Tell me' };
 export const labelOf = (k) => LABELS[k] || k[0].toUpperCase() + k.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 const MONO = new Set(['command', 'cwd', 'file', 'path', 'sql', 'passwordCommand', 'location', 'caFile', 'javaHome', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl', 'cron', 'rules', 'queries', 'ssh', 'kubernetes', 'docker']);
@@ -197,7 +198,7 @@ export function planChange(p, changes, now = Date.now()) {
     const runs = section === 'pipelines' ? JSON.stringify(old?.steps) !== JSON.stringify(x.steps) && x.steps.some((s) => ['script', 'tests', 'task'].includes(s.type)) : RUNS[section]?.some((k) => JSON.stringify(old?.[k]) !== JSON.stringify(x[k]) && x[k] !== undefined) && !(section === 'logSources' && x.type === 'file');
     const lost = gone.some((w) => w.includes(`"${c.name}"`));
     return add(section, i, c.name, !old, fields, { warn: [runs ? RUNS_TEXT[section] || 'Its steps run on your computer each time the pipeline runs.' : '', lost ? 'It points somewhere else, so its saved password is forgotten and you enter it again.' : ''].filter(Boolean).join(' '),
-      hint: section === 'databases' && !old ? 'It is only ever read. You enter the password in the app.' : ['databases', 'queries', 'changelogs'].includes(section) ? 'The database is only read.' : '' });
+      hint: section === 'databases' && !old ? 'It is only ever read. You enter the password in the app.' : ['databases', 'queries', 'changelogs', 'schemaComparisons'].includes(section) ? 'The database is only read.' : '' });
   });
   return { items, problems: items.length ? [] : ['Nothing would change: it is already set up like this'] };
 }
@@ -220,7 +221,7 @@ export async function makeChange(p, changes, { attach = async () => true, now = 
 // ---- changing it by hand first: one entry's plain fields → [{ key, label, value, type?, options? }]
 export function editFields(p, changes) {
   const [section, [c]] = Object.entries(changes)[0], kinds = FIELDS[section], fresh = !p[{ environments: 'envs' }[section] || section]?.some((x) => x.name === c.name);
-  const names = { database: p.databases, pipeline: p.pipelines, task: p.tasks, environment: p.envs };
+  const names = { database: p.databases, against: p.databases, changelog: p.changelogs, pipeline: p.pipelines, task: p.tasks, environment: p.envs };
   const full = section === 'schedules' ? { ...scheduleOut(p, { ...SCHEDULE_DEFAULTS, ...schedulesMeant(p, [c])[0] }), ...c } : { ...exported(p)[section]?.find((x) => x.name === c.name), ...c };
   return Object.entries(kinds).filter(([k, kind]) => (Array.isArray(kind) || ['text', 'number', 'words', 'lines', 'yes'].includes(kind)) && !(k === 'name' && !fresh) && !(section === 'schedules' && ((k === 'task' && !c.task) || (k === 'pipeline' && !c.pipeline)))).map(([k, kind]) => {
     const v = full[k], options = kind === 'yes' ? ['yes', 'no'] : Array.isArray(kind) ? kind : null, first = { tls: 'verify', waitForReady: 'yes' }[k] || (kind === 'yes' ? 'no' : options?.[0]);

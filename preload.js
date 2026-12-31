@@ -271,6 +271,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   preflightRun: (opts) => inv('preflight-run', opts),
   liquibaseCheck: (opts) => inv('liquibase-check', opts),
   liquibaseSource: (opts) => inv('liquibase-source', opts),
+  // main/schemadiff.js
+  schemaCompare: (opts) => inv('schema-compare', opts),
+  schemaChangeSource: (opts) => inv('schema-change-source', opts),
   // main/runs.js
   jobRunList: (opts) => inv('job-run-list', opts),
   jobRunOpen: (opts) => inv('job-run-open', opts),

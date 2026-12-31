@@ -446,6 +446,13 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
+- **Compare schemas** (Database page → **+ Comparison**, or ⌘K → "compare the schemas"): which tables, views, columns, indexes, constraints and enum types
+  differ between two Postgres connections, such as test and preprod. The schemas can have different names. It reads only the structure, never rows, and changes nothing.
+  - Choose a Liquibase changelog too, and each difference says why: *Liquibase explains it* (a change ran on one and not on the other, with when), *Edited after it
+    ran* (it ran on both with different texts, by Liquibase's checksums), *Maybe explained* (a change might have made it, such as code in a `DO` block) or *No change explains it*, which may
+    have been done by hand. Click a difference to read both sides in full and the change behind it.
+  - An index or constraint that only has another name is listed apart. **Leave out** takes tables you don't want compared, such as `tmp_*`.
+  - Functions, triggers, permissions, sequences and the order of columns aren't compared. Partitions and Liquibase's own tables are left out.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A

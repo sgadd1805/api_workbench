@@ -862,6 +862,44 @@
         }
       }
     },
+    "schemaComparisons": {
+      "type": "array",
+      "description": "Comparisons of the tables, columns, indexes and constraints of two databases. Read-only.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "description": "Name of the first connection."
+          },
+          "against": {
+            "type": "string",
+            "description": "Name of the second connection."
+          },
+          "changelog": {
+            "type": "string",
+            "description": "Name of the entry in changelogs[] whose changesets explain what differs."
+          },
+          "ignore": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tables, views and types to leave out. * stands for any text, as in tmp_*."
+          }
+        }
+      }
+    },
     "dbSnapshots": {
       "type": "array",
       "description": "Sets of queries whose rows can be saved before and after a job, and compared.",
