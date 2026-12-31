@@ -29,7 +29,7 @@ for (const name of new Set(files.map((f) => /node_modules\/((?:@[^/]+\/)?[^/]+)/
 const hash = (map) => `'sha256-${createHash('sha256').update(map).digest('base64')}'`;
 for (const page of ['index.html', 'tools.html', 'notes.html']) {
   const policy = "default-src 'self';";
-  let text = fs.readFileSync(path.join(root, page), 'utf8');
+  let text = fs.readFileSync(path.join(root, page), 'utf8').replaceAll('\r\n', '\n'); // Git on Windows; a browser hashes it this way too
   if (!text.includes(policy)) throw new Error(`${page}: no content security policy with ${policy}`);
   const before = IMPORT_MAP.exec(text)?.[2];
   text = text.replace(policy, `${policy} connect-src 'self' ipc: http://ipc.localhost;`).replaceAll('node_modules/', 'packages/');
