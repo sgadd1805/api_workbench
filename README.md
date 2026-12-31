@@ -180,6 +180,14 @@ guide's feature map lists which key covers which feature.
   - cURL import and export (`-F`, `--form-string`, `--data-binary @file`) and Code ▾ handle both.
 - **Code ▾** (next to cURL) copies the request as JavaScript fetch or axios, Python requests, Java
   (Spring RestClient or java.net.http) or C# HttpClient, with variables resolved.
+- **JUnit test…** (in Code ▾, or ⌘K "Java test") turns the request and its checks into a JUnit 5 test class, to copy or to save with
+  the project's tests:
+  - It sends the request with `java.net.http` (Java 11 or later). Assertions, `test(…)` and Postman's `pm.test(…)` become JUnit assertions,
+    with Jackson 2 or 3 for the body. A check that can't be turned into Java is listed, and left as a `TODO` in the code.
+  - Credentials never go into the code: the test reads them from environment variables, and says which one is missing. Other variables
+    become constants with their value now, which an environment variable of the same name replaces, such as another `BASE_URL`.
+  - The class goes into the package of the tests that are there, and never replaces a file.
+  - Not included: snapshots, scripts before sending, certificates and proxies, and AWS, Digest or NTLM sign-in. The dialog says so when one applies.
 - **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (see below), and More:
   - Extract rules;
   - Assertions;
