@@ -52,6 +52,7 @@ const P = {
   cloudlogs: '<g transform="translate(0 -3)"><path d="M4.6 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"/></g><path d="M4 12h8M4 14.5h5"/>',
   cloud: '<path d="M4.6 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"/>',
   gitlab: '<path d="M8 14 1.8 9.2 3.8 2.5l1.7 4.2h5l1.7-4.2 2 6.7z"/>',
+  threads: '<path d="M3.5 2v12M8 2v3.5M8 10.5V14M12.5 2v12"/><circle cx="8" cy="8" r="1.6"/>',
   pulse: '<path d="M1.5 8.5h3l2-5 3 9 2-4h3"/>',
   mic: '<rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/>',
   audio: '<path d="M2.5 6.5v3M5.2 4v8M8 2.5v11M10.8 5v6M13.5 6.5v3"/>',

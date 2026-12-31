@@ -162,6 +162,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stories: (op, args) => inv('stories', { ...args, op }),
   // main/perf.js. level: 0 off, 1 for the status bar, 2 with processes
   perfWatch: (level, folder) => inv('perf-watch', { level, folder }),
+  // main/threaddump.js; op: 'list' | 'dump' | 'open'
+  threadDump: (op, opts) => inv('thread-dump', { ...opts, op }),
   onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },
   // main/terminal.js
   termShells: () => inv('term-shells'),
