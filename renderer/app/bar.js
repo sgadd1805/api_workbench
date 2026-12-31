@@ -8,7 +8,7 @@ export const GROUPS = [
   { id: 'running', title: 'Run', icon: 'run', pages: ['run', 'pipelines', 'commands', 'dashboard'] },
   { id: 'data', title: 'Data', icon: 'database', pages: ['database', 'aws', 'cloudwatch'] },
   { id: 'work', title: 'Work', icon: 'work', pages: ['morning', 'rally', 'gitlab', 'todos', 'vault', 'notes'] },
-  { id: 'claude', title: 'Claude', icon: 'chat', pages: ['claude'] },
+  { id: 'claude', title: 'Claude', icon: 'chat', pages: ['claude', 'claudesetup'] },
   { id: 'more', title: 'More', icon: 'more', pages: ['swagger', 'audio', 'performance', 'tools'] },
 ];
 export const groupOf = (id) => GROUPS.find((g) => g.pages.includes(id)) || GROUPS.at(-1);

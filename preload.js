@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onClaudeChat: (cb) => { ipcRenderer.on('claude-chat-event', (_e, x) => cb(x)); },
   // main/sessions.js
   claudeSessions: (op, args) => inv('claude-sessions', { ...args, op }),
+  // main/claudesetup.js
+  claudeSetup: (op, args) => inv('claude-setup', { ...args, op }),
   // main/har.js
   harCount: () => inv('har-count'),
   harEntries: () => inv('har-entries'),

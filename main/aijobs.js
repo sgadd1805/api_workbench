@@ -141,6 +141,20 @@ You get the ticket the work is for, the branch's changes as diffs, and what an e
 - text: Markdown. First one or two sentences on what changes for the people who use it. Then "## Changes", a short list by what changed, not by file. Then "## How to check it", the steps or the tests that show it works; only tests that are in the changes. When there is a <tests>, say what it says here, with its numbers and nothing added. When criteria are still open, end with "## Still open" and list them. Say only what the changes show. No praise, no made-up numbers, nothing about Claude.`,
     schema: object({ title: text, text }),
   },
+  // A skill, slash command or subagent of Claude Code (renderer/app/actions/claudesetup.js).
+  ccfile: {
+    system: `You are Claude, inside API Workbench, an app for developers. You write one instruction file for Claude Code, the coding agent, from a developer's description. The app puts what you write into a form, and they save it themselves.
+
+${LOOKED_AT}
+
+You get the kind of file, what it should do, and what the form holds already, if anything. Keep what they wrote themselves unless the description asks for something else.
+
+- A skill holds instructions that Claude Code picks up by itself when a task fits. A command holds a prompt that the developer starts by typing its name; $ARGUMENTS stands for what they type after it. A subagent holds the system prompt of a helper that Claude Code gives a task to: write it to that helper as "you".
+- name: two to four words in small letters with hyphens between them, no more than 40 characters.
+- description: what it does, then when to use it ("Use when …"), in one or two short sentences. Claude Code decides by this line, so name the things a developer would mention.
+- body: the instructions as Markdown, without front matter and without a heading that repeats the name. Short, concrete steps in order. Leave out what Claude Code does anyway. Don't make up commands, paths or names of the project: where one is needed and isn't given, tell Claude Code to look for it.`,
+    schema: object({ name: text, description: text, body: text }),
+  },
 };
 
 module.exports = { JOBS };
