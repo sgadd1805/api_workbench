@@ -12,6 +12,10 @@ Tools and Notes in windows of their own; importing and exporting files; comparin
 intercepting proxy, API specs, audio …), WebSocket, SSE and gRPC, the login window, and AWS, Digest and NTLM sign-in. A button
 for one of those says that it isn't in the Rust version yet. Client keys with a passphrase work as a PFX file only.
 
+Certificates are checked by the operating system, not by Node, so one that a company installed on the computer is trusted without
+choosing a CA file. macOS is stricter than the Electron app: it refuses a server's certificate that doesn't say it is for servers
+(`extendedKeyUsage = serverAuth`), also with its CA file chosen.
+
 ## Your data
 
 At the first start it copies the Electron app's projects, History and response times into a folder of its own,

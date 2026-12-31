@@ -21,9 +21,9 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-')), at = (f) => path.
 const openssl = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
 const listen = (s, host = '127.0.0.1') => new Promise((ok) => { s.listen(0, host, () => ok(s.address().port)); });
 
-// ---- certificates: a CA, a server's and a client's
+// ---- certificates: a CA, a server's and a client's. macOS takes a server's only when it says that it is for servers.
 openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=Parity CA', '-keyout', 'ca.key', '-out', 'ca.crt', '-addext', 'basicConstraints=critical,CA:TRUE');
-for (const [name, ext] of [['server', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], ['client', 'extendedKeyUsage=clientAuth']]) {
+for (const [name, ext] of [['server', 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth'], ['client', 'extendedKeyUsage=clientAuth']]) {
   openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${name}`, '-keyout', `${name}.key`, '-out', `${name}.csr`);
   fs.writeFileSync(at(`${name}.ext`), ext);
   openssl('x509', '-req', '-in', `${name}.csr`, '-CA', 'ca.crt', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-extfile', `${name}.ext`, '-out', `${name}.crt`);

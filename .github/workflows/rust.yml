@@ -26,12 +26,15 @@ jobs:
       - name: Its requests are the Electron app's
         run: cargo build --locked --manifest-path rust/Cargo.toml -p workbench-core --example send && node rust/core/tests/parity.mjs
       - name: Installer
+        id: installer
+        if: ${{ !cancelled() }}
         working-directory: rust/app
         run: npx --yes @tauri-apps/cli@2.13.1 build --bundles ${{ runner.os == 'Windows' && 'nsis' || runner.os == 'macOS' && 'dmg' || 'deb' }}
       - name: Start it, and measure it beside the Electron app
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node rust/check.mjs
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
         with:
           name: rust-${{ runner.os }}
           path: |

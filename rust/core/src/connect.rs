@@ -131,9 +131,9 @@ fn tls(net: &Network) -> Result<TlsConnector, String> {
 
 /// Certificate failures get a pointer to the settings that fix them.
 fn tls_error(err: native_tls::Error) -> String {
-    let text = err.to_string();
+    let text = err.to_string().trim_end_matches('.').to_string();
     let about = text.to_lowercase();
-    if ["certificate", "trust", "hostname", "cert_"].iter().any(|w| about.contains(w)) {
+    if ["certificate", "trust", "hostname", "cert_", "key usage"].iter().any(|w| about.contains(w)) {
         format!("{text}. The server's certificate isn't trusted: add its CA file, or tick \"Ignore certificate errors\", in the environment's Network settings.")
     } else { text }
 }
