@@ -23,6 +23,7 @@ import { mdHistoryActions } from './mdhistory.js';
 import { branchActions } from './branches.js';
 import { storyActions } from './stories.js';
 import { reviewActions } from './review.js';
+import { coverageActions } from './coverage.js';
 import { askDbActions } from './askdb.js';
 import { composeActions } from './compose.js';
 import { suggestActions } from './suggest.js';
@@ -91,7 +92,7 @@ import { swaggerActions } from './swagger.js';
 
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...coverageActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...mdHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...jobCauseActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)

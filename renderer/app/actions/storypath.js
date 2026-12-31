@@ -19,6 +19,8 @@ import { refreshGit } from './gitpage.js';
 import { loadRepo } from './git.js';
 import { openFile } from './files.js';
 import { topicAbout } from './chat.js';
+import { showUncovered } from './coverage.js';
+import { untested } from '../coverage.js';
 
 const api = () => window.electronAPI;
 // ---- git
@@ -45,10 +47,19 @@ async function follow() {
   const key = [sides.main?.hash, branch.hash].join('\n');
   if (sides.main && at.info?.key !== key) {
     const ref = (s) => ({ folder, ref: { kind: s.kind, name: s.name } }), r = await api().gitRepo('compareBranches', { folder, a: ref(sides.main), b: ref(branch), since: true, spaces: true });
-    if (r.ok) at.info = { key, commits: r.commits, more: r.more, behind: r.behind }; if (rally.open === o) rerenderRally();
+    if (r.ok) at.info = { key, from: r.from, to: r.to, commits: r.commits, more: r.more, behind: r.behind }; if (rally.open === o) rerenderRally();
   }
+  await readCover();
   if (!at.mrAt || Date.now() - at.mrAt > 60_000) await readMr();
 }
+// Which of its changed lines no test runs, from the report that the last run left
+async function readCover() {
+  const now = pathNow(), { at, folder, sides, branch, o } = now || {}; if (!branch?.current || !at.info || !sides.main) return;
+  const ref = (s) => ({ folder, ref: { kind: s.kind, name: s.name } }), { info } = at, r = await api().gitRepo('coverage', { folder, a: ref(sides.main), b: ref(branch), from: info.from, to: info.to }); if (at.info !== info) return;
+  const was = JSON.stringify(at.cover), offer = r.ok && r.build && ['none', 'noxml'].includes(r.state) ? await api().gitRepo('coverageCommand', { folder }) : null;
+  at.cover = r.ok ? { ...r, info: info.key, command: offer?.ok && samePath(offer.cwd, folder) ? offer.command : '' } : null; if (rally.open === o && JSON.stringify(at.cover) !== was) rerenderRally();
+}
+const samePath = (a, b) => a.replace(/[\\/]+$/, '') === b.replace(/[\\/]+$/, '');
 async function readMr() {
   const now = pathNow(); if (!now?.branch) return; const { at, folder, p, branch, o } = now, asked = at.mrAsked = {}; at.mrAt = Date.now();
   const found = await api().gitlab('find', { folder }), chosen = p.gitlab && found.servers?.some((s) => s.id === p.gitlab.server) ? p.gitlab : null, place = found.ok ? chosen || found.place : null; if (at.mrAsked !== asked) return;
@@ -137,6 +148,8 @@ export const storyPathActions = {
   'sp-stop'() { const t = pathNow()?.at.tests; if (t) runs.get(t.pipelineId)?.stop(); },
   'sp-log'() { const now = pathNow(); if (now) { now.at.log = !now.at.log; rerenderRally(); } },
   'sp-test': openTest,
+  'sp-cover'(d) { const now = pathNow(), f = now?.at.cover?.files[+d.i]; if (!f) return null; const side = (s) => ({ folder: now.folder, kind: s.kind, name: s.name }); return showUncovered(side(now.sides.main), side(now.branch), { file: f.path, line: untested(now.at.cover, f.path)[0] }); },
+  'sp-cover-on'() { const now = pathNow(); if (!now?.at.cover?.command) return null; now.p.storyPath.tests = { command: now.at.cover.command }; saveDB(); rerenderRally(); return runTests(); },
   'sp-why': why,
   async 'sp-detect'() {
     const now = pathNow(); if (!now) return;

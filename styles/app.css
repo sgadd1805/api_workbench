@@ -1100,6 +1100,13 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .rv-note.rv-high { border-left-color: var(--error); } .rv-note.rv-medium { border-left-color: var(--warning); } .rv-note:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rv-level { margin-right: 4px; font-size: 11.5px; color: var(--text-muted); }
 .rv-fix { padding: 4px 0; border: 1px solid var(--border); border-radius: var(--r); background: var(--term-bg); overflow: auto; }
+/* Test coverage: the strip above a comparison, and the marks on its lines */
+.cv-bar.cv-warn > .icon { color: var(--warning); } .cv-bar.cv-ok > .icon { color: var(--success); }
+.cv-log { flex: 1 1 100%; max-height: 220px; margin: 0; padding: 8px 10px; overflow: auto; background: var(--term-bg); border-radius: var(--r); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-row { box-shadow: inset 4px 0 0 var(--cover); } .cv-yes { --cover: var(--success); } .cv-part { --cover: var(--warning); } .cv-no { --cover: var(--error); }
+.cv-tag { float: right; margin: 0 8px; color: var(--cover); font: 11.5px/18px system-ui, sans-serif; user-select: none; }
+.cv-count { flex: none; margin-left: 6px; min-width: 18px; padding: 0 5px; border: 1px solid var(--warning); border-radius: 9px; color: var(--warning); font-size: 11px; font-weight: 600; line-height: 15px; text-align: center; }
+.cv-files { margin-top: 6px; } .bc-where { display: flex; gap: 6px; padding: 8px 8px 0; } .bc-where select { flex: 1; min-width: 0; }
 .bf-card { max-height: 65%; } .bf-card .ai-log { overflow: auto; } .bf-card .ai-row > .icon { color: var(--accent); } .bf-card .rv-fix { margin-top: 4px; } .bf-file { font-size: 12px; overflow-wrap: anywhere; text-align: left; }
 .rv-sent { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; } .rv-sent > * { flex: none; } .rv-sent h4 { margin: 0; } .rv-sent pre { max-height: 360px; margin: 0; padding: 8px 10px; overflow: auto; background: var(--term-bg); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Worktrees and other clones */

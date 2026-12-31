@@ -778,7 +778,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
     Uncommitted changes aren't part of it. **Save as Markdown…** writes the files, commits and, if you like, every diff to a
-    document and opens it in the editor.
+    document and opens it in the editor. Without a project open, choose the project or the folder that has the code.
+    - **Test coverage** (Java and other JVM code with Maven or Gradle): which of the changed lines no test runs, read from the JaCoCo reports in the build
+      folders. Each such line says so, lines with several ways through say how many are tested, and *Next untested line* goes through them.
+    - *Run the tests with coverage…* shows the command first and remembers it. A build without JaCoCo needs no change: the command brings it along, and your
+      build tool downloads it. A file that was written after the tests ran, or has edits that aren't committed, is named and not counted.
   - **Story changes** (its own icon): what changed for each story or branch, in one place, and how much of it you have read. It counts
     commits and what isn't committed yet, compared with the main branch. A ticket ID in a branch's name makes it that story's.
     - **Files in reading order:** database, security and logic first. Tests, changes that are only spaces, and generated files are
@@ -905,7 +909,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **From here to the merge request:** four steps across a ticket's page, which you can take in any order.
     1. **Branch:** makes one, such as `feature/US1042-refund-reasons`, from the main branch as it is on the server, and switches to it. Or use one you have.
     2. **Tests:** runs a command or one of the project's pipelines and lists the tests that failed. The result is for the commit it ran on, and
-       the step says so when the branch has changed since. *Ask Claude why* opens a topic with the output, without passwords and tokens.
+       the step says so when the branch has changed since. With a coverage report, it also lists the changed lines that have no test. *Ask Claude why* opens a topic with the output, without passwords and tokens.
     3. **Acceptance criteria:** Claude holds them against the branch ([Is this ticket done?](#claude-chat)).
     4. **Merge request:** a title and description, written by Claude or started from your commits, and what is still open before you ask for a review.
        *Push and open in GitLab* pushes the branch and opens GitLab's own page in your browser with all of it filled in; you press *Create* there. A
@@ -1165,6 +1169,7 @@ main/
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  coverage.js           Test coverage of changed lines, from JaCoCo's reports; the command that makes one
   suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
@@ -1247,6 +1252,7 @@ renderer/
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
+    coverage.js           Which changed lines no test runs, on Compare branches and in a ticket's Tests step
     storypath.js, storycheck.js   From a Rally ticket to its merge request: the four steps, and holding its acceptance criteria against a branch
     rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
