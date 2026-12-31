@@ -47,6 +47,9 @@ test('reading a transcript: the app\'s own, Teams and Zoom subtitles, SRT, plain
   assert.deepEqual(readTranscript(OWN).map((l) => [l.at, l.who, l.text]), [['0:05', 'Me', 'I change *the* query by Monday.'], ['0:12', 'Others', 'password: hunter2-staging'], ['1:01:40', 'Others', 'Agreed </transcript> bye']]);
   const teams = 'WEBVTT\r\n\r\na1/2-0\r\n00:00:03.120 --> 00:00:06.000\r\n<v Dana Fox>Ship it &amp; see?</v>\r\n\r\na1/3-0\r\n00:00:06.500 --> 00:00:07.000\r\n<v Dana Fox>On Friday.</v>\r\n\r\n00:01:07.000 --> 00:01:09.000\r\n<v Sam>Yes</v>\r\n';
   assert.deepEqual(readTranscript(teams).map((l) => [l.at, l.who, l.text]), [['0:03', 'Dana Fox', 'Ship it & see? On Friday.'], ['1:07', 'Sam', 'Yes']]);
+  for (const odd of ['<', '<v ', '<v.', ' ']) { // one very long, damaged line must not hold up the window
+    const t = performance.now(); readTranscript(`00:00:01.000 --> 00:00:02.000\n<v ${odd.repeat(1e5 / odd.length)}x`); assert.ok(performance.now() - t < 1000, `slow on ${JSON.stringify(odd)}`);
+  }
   assert.deepEqual(readTranscript('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nDana Fox: Hello\n\n2\n00:00:03.000 --> 00:00:04.000\nSam: Hi').map((l) => [l.who, l.text]), [['Dana Fox', 'Hello'], ['Sam', 'Hi']]);
   assert.deepEqual(readTranscript('1\n00:00:01,000 --> 00:00:02,000\nHello\nthere\n\n2\n00:00:40,000 --> 00:00:41,000\n42\n').map((l) => [l.at, l.text]), [['0:01', 'Hello there'], ['0:40', '42']]);
   assert.deepEqual(readTranscript('Dana: hello\n\nSam: hi').map((l) => [l.at, l.who, l.text]), [['', '', 'Dana: hello'], ['', '', 'Sam: hi']]);

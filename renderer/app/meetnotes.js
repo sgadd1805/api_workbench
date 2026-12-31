@@ -39,7 +39,7 @@ function cues(rows) {
     const m = CUE.exec(row); if (m) { at = toSeconds(m[1].replace(',', '.')); continue; }
     if (!row) { at = null; continue; }
     if (at === null || (/^\d+$/.test(row) && CUE.test(rows[i + 1] || ''))) continue;
-    const voice = /<v(?:\.[^\s>]*)?\s+([^>]+)>/.exec(row), text = row.replace(/<[^>]*>/g, '').replace(/&(\w+);/g, (x, k) => ENTITY[k] ?? x).trim(); if (!text) continue;
+    const voice = /<v(?:\.[^\s<>]*)?\s([^<>]+)>/.exec(row), text = row.replace(/<[^<>]*>/g, '').replace(/&(\w+);/g, (x, k) => ENTITY[k] ?? x).trim(); if (!text) continue;
     const named = !voice && /^([^\s:][^:]{0,40}):\s+(\S.*)$/.exec(text), who = (voice?.[1] || named?.[1] || '').trim(), last = out.at(-1);
     // One person's subtitles together, up to half a minute, so that a line holds a sentence
     if (last && last.who === who && at - last.seconds < 30) last.text += ` ${named ? named[2] : text}`; else out.push(line(at, who, named ? named[2] : text));
