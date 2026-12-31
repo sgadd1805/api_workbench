@@ -135,7 +135,7 @@ function scanScript(text) {
     const first = code.search(new RegExp(`\\$\\{${n}:?[-?=]`)), set = code.search(new RegExp(`(?:^|[;&|\\s])(?:${n}=|(?:read|for|local|declare)\\b[^\\n;]*\\b${n}\\b)`, 'm'));
     return n !== 'BASH_SOURCE' && (set < 0 || first <= set || new RegExp(`^\\s*(?:export\\s+)?${n}=["']?\\$\\{${n}:?-`, 'm').test(code));
   });
-  const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]*\bEXIT\b)/m.test(code);
+  const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]{0,1000}\bEXIT\b)/m.test(code);
   return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code) };
 }
 function scan({ file, base }) {
