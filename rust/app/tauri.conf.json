@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "API Workbench Rust",
+  "version": "0.1.0",
+  "identifier": "io.github.sgadd1805.api-workbench-rust",
+  "build": { "frontendDist": "../dist" },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app", "dmg", "deb"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"],
+    "category": "DeveloperTool",
+    "windows": { "webviewInstallMode": { "type": "skip" } },
+    "macOS": { "signingIdentity": "-" }
+  }
+}

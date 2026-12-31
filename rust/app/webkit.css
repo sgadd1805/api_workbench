@@ -1,0 +1,9 @@
+
+/* Added by rust/prepare.mjs: WebKit (macOS, Linux) draws drop-down lists its own way over the app's colours. */
+@supports (background: -webkit-named-image(i)) {
+  select:not([multiple], [size]) {
+    -webkit-appearance: none; appearance: none; padding-right: 24px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position: right 13px center, right 9px center; background-size: 4px 4px; background-repeat: no-repeat;
+  }
+}

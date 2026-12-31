@@ -1,0 +1,27 @@
+[package]
+name = "workbench-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "API Workbench's backend without a window: sending requests, cookies, and the data files."
+
+[dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+brotli = "8"
+bytes = "1"
+flate2 = "1"
+h2 = "0.4"
+http = "1"
+httparse = "1"
+httpdate = "1"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+native-tls = { version = "0.2", features = ["alpn"] }
+percent-encoding = "2"
+rand = "0.9"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "rt-multi-thread", "macros", "sync", "fs"] }
+tokio-native-tls = "0.3"
+url = "2"

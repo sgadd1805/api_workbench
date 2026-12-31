@@ -26,3 +26,6 @@ it. Do not edit the app's data files (`db.json` etc.).
   `cli/node-api.mjs` standing in for `window.electronAPI`. Modules it uses (store, http, runner,
   verify, config, tokens, openapi) must not touch the DOM, and the `main/` modules it requires
   (http, network, protocols, specs, secrets) must not require Electron at load time.
+- `rust/` is a version of the app on Rust (Tauri) that shows these same pages: [rust/README.md](rust/README.md). It runs
+  `preload.js`, `main/secrets.js` and `main/history.js` in the page, with a stand-in for `require`, so what those load at the top
+  must stay optional there. After a change to `main/http.js`, run `rust/core/tests/parity.mjs`.
