@@ -76,5 +76,5 @@ export function branchesPageHtml() {
       ${diffMoveHtml(d, 'branch-diff')}${btn('bc-split', st.split ? 'Unified' : 'Side by side')}</div><div class="gp-scroll gp-diff" data-scroll="branch-diff">${diffBodyHtml(st, extraFor(st))}</div>`);
   return `<div class="page-head gp-head-bar">${title}${st.a && st.b ? `<span class="bc-title">${sideName(st, st.a)} → ${sideName(st, st.b)}</span>` : ''}<span class="grow"></span>${btn('bc-markdown', 'Save as Markdown…', 'Write this comparison to a Markdown file', { off: !r })}${btn('bc-refresh', '↻', 'Compare again')}</div>
     <div class="bc-about">${about}</div>
-    <div class="gp-wrap"><div class="gp-layout bc-layout${side ? ' bc-bare' : ''}">${side ? '' : `<div class="gp-side bc-list">${whereHtml(st)}${controlsHtml(st)}<div class="gp-scroll" data-scroll="branch-files">${listHtml(st)}</div></div>`}<div class="gp-main">${coverBarHtml(st)}${reviewBarHtml(st)}${main}${reviewFootHtml(st)}</div></div></div>`;
+    <div class="gp-wrap"><div class="gp-layout bc-layout${side ? ' bc-bare' : ' bc-stack'}">${side ? '' : `<div class="gp-side bc-list" data-scroll="branch-side">${whereHtml(st)}${controlsHtml(st)}<div class="gp-scroll" data-scroll="branch-files">${listHtml(st)}</div></div>`}<div class="gp-main">${coverBarHtml(st)}${reviewBarHtml(st)}${main}${reviewFootHtml(st)}</div></div></div>`;
 }

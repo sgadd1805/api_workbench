@@ -1107,6 +1107,8 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .cv-tag { float: right; margin: 0 8px; color: var(--cover); font: 11.5px/18px system-ui, sans-serif; user-select: none; }
 .cv-count { flex: none; margin-left: 6px; min-width: 18px; padding: 0 5px; border: 1px solid var(--warning); border-radius: 9px; color: var(--warning); font-size: 11px; font-weight: 600; line-height: 15px; text-align: center; }
 .cv-files { margin-top: 6px; } .bc-where { display: flex; gap: 6px; padding: 8px 8px 0; } .bc-where select { flex: 1; min-width: 0; }
+/* In a narrow tab the list of files goes above the changes. */
+@container (max-width: 640px) { .gp-layout.bc-layout.bc-stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 5fr); } .bc-stack .gp-side.bc-list { overflow-y: auto; border-right: 0; border-top: 0; border-bottom: 1px solid var(--border); } .bc-stack .bc-list > * { flex: none; } .bc-layout .cv-bar { gap: 6px 8px; padding: 6px 10px; } }
 .bf-card { max-height: 65%; } .bf-card .ai-log { overflow: auto; } .bf-card .ai-row > .icon { color: var(--accent); } .bf-card .rv-fix { margin-top: 4px; } .bf-file { font-size: 12px; overflow-wrap: anywhere; text-align: left; }
 .rv-sent { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; } .rv-sent > * { flex: none; } .rv-sent h4 { margin: 0; } .rv-sent pre { max-height: 360px; margin: 0; padding: 8px 10px; overflow: auto; background: var(--term-bg); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Worktrees and other clones */
