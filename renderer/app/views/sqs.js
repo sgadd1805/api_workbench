@@ -56,5 +56,5 @@ export function sqsPageHtml() {
   if (!st.me) return '<p class="hint gp-pad">Reading…</p>';
   if (!st.me.ready) return `<div class="page-head"><h3>SQS queues</h3></div>${signInHtml(st, 'see your SQS queues and how many messages wait in them.', 'Looking at the messages of a dead-letter queue adds 1 to their receive count, and the app asks you first.')}`;
   return `<div class="gp-wrap aws-page">${awsBarHtml(p, st, 'sqs-refresh')}
-    <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main">${openHtml(p, st)}</div></div></div>`;
+    <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main store-main" data-scroll="sqs-main">${openHtml(p, st)}</div></div></div>`;
 }

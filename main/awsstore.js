@@ -82,7 +82,7 @@ function storeOps({ send, call, homeRegion, regionOf, otherAddress, endpoint, no
   async function s3(at, op, { bucket = '', key = '', query = {}, headers = {}, ...opts }) {
     for (let again = false; ; again = true) {
       const region = regionOf((bucket && regions.get(bucket)) || homeRegion(at)), url = s3Url({ region, bucket, key, query, other: otherAddress(at), endpoint });
-      try { return await send(at, op, { url, region, headers: { 'accept-encoding': 'identity', ...headers }, opts: { raw: true, ...opts } }); } catch (err) {
+      try { return await send(at, op, { url, region, headers, opts: { raw: true, ...opts } }); } catch (err) {
         if (bucket && !again && err.region && err.region !== region) { regions.set(bucket, regionOf(err.region)); continue; }
         if (err.code === 'NoSuchBucket') throw fail(`There is no bucket ${bucket}`, { missing: true });
         if (err.code === 'NoSuchKey') throw fail('This file is no longer there', { missing: true });

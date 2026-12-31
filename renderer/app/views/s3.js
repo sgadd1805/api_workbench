@@ -56,5 +56,5 @@ export function s3PageHtml() {
   if (!st.me) return '<p class="hint gp-pad">Reading…</p>';
   if (!st.me.ready) return `<div class="page-head"><h3>S3 files</h3></div>${signInHtml(st, 'look through your S3 buckets and read the files in them.')}`;
   return `<div class="gp-wrap aws-page">${awsBarHtml(p, st, 's3-refresh')}
-    <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main">${openHtml(p, st)}</div></div></div>`;
+    <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main store-main" data-scroll="s3-main">${openHtml(p, st)}</div></div></div>`;
 }

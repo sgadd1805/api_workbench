@@ -67,7 +67,7 @@ function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0, 
     const fail = (err) => reject(new Error(CERT.test(err.code || '') ? `${u.host} has a certificate this computer doesn't trust. If it is your company's own, set the CA certificate file. (${err.code})` : WHY[err.code] ? `${u.host} ${WHY[err.code]}` : err.message));
     let agent; try { agent = agentFor(u.protocol, net); } catch (err) { return reject(err); }
     const req = (u.protocol === 'https:' ? https : http).request({ method: body == null ? 'GET' : 'POST', host: via?.host || u.hostname.replace(/^\[|\]$/g, ''), port: via?.port || u.port || undefined, path: via?.path || u.pathname + u.search, agent, servername: u.protocol === 'https:' && !/^[\d.]+$|:/.test(u.hostname) ? u.hostname : undefined,
-      headers: { host: u.host, accept: 'application/json', 'accept-encoding': 'gzip', 'user-agent': 'api-workbench', ...headers, ...via?.extraHeaders } }, (res) => {
+      headers: { host: u.host, accept: 'application/json', 'accept-encoding': raw ? 'identity' : 'gzip', 'user-agent': 'api-workbench', ...headers, ...via?.extraHeaders } }, (res) => {
       if (!raw && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const to = new URL(res.headers.location, u);
