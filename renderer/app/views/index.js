@@ -50,6 +50,7 @@ import { specsPageHtml } from './specs.js';
 import { proxyPageHtml } from './proxy.js';
 import { actuatorPageHtml } from './actuator.js';
 import { swaggerPageHtml } from './swagger.js';
+import { setupPageHtml } from './claudesetup.js';
 import { icon } from '../../shared/icons.js';
 
 export { renderSidebar, renderRequestRows, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
@@ -57,7 +58,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { cause: jobCausePageHtml, hang: hangPageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { cause: jobCausePageHtml, hang: hangPageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, claudesetup: setupPageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

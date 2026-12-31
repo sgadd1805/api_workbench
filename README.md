@@ -357,6 +357,22 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
   setting says otherwise. Its format can change with its versions; what isn't recognised is left out.
 
+### Claude Code setup
+What [Claude Code](https://code.claude.com/docs) works with on this computer, to see and change: **Claude > Claude Code setup** in the left bar. It works without a project
+too, and then shows what is yours in every project. *Project* chooses whose setup is shown with it.
+- **Skills, slash commands and subagents:** yours, the project's and those from plugins. Turn a skill on or off, or let it start only when you type it; change when it is
+  used, what it may do without asking and its instructions; copy one between you and the project; make a new one, also with [Claude's help](#claude-chat), which is the only button here that sends
+  anything: what you write and what the form holds. A slash command can't be turned off, only deleted.
+- **CLAUDE.md and rules:** which files Claude Code reads, and why one isn't read. They open in the editor.
+- **Hooks and MCP servers:** add, change, delete, and turn a server off for one project or approve one from the project's `.mcp.json`. The whole command is shown before one is added or
+  approved, because Claude Code then runs it on this computer. Keys and tokens stay hidden until you press *Show*.
+- **Plugins** go on and off here. Installing, updating and removing them downloads or deletes what isn't the app's, so that stays with `/plugin` in Claude Code.
+- **Permissions and settings files:** the rules from every file, and the files themselves.
+- *Things to look at* lists what Claude Code would skip without a word: a second skill of the same name, a file that isn't valid, a server without a type.
+- Everything is read from `~/.claude`, `~/.claude.json` (or `CLAUDE_CONFIG_DIR`) and the project's folder. A change to a settings file touches only that entry and has *Undo*; earlier texts of skills are in
+  local history while that is on; deleted files go to the recycle bin. A file that changed since it was read isn't written over. What your organization's settings decide can't be changed here.
+  Skills and CLAUDE.md files in folders inside the project aren't listed.
+
 ### Specs (OpenAPI / Swagger)
 - **Attaching specs:**
   - Find them in the code folder, pick a file, or fetch from a URL (e.g. `/v3/api-docs`).
@@ -1214,6 +1230,7 @@ main/
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
+  claudesetup.js        Claude Code's setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins, permissions
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
 cli/
@@ -1251,6 +1268,7 @@ renderer/
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
     vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes; dataview.js: Dataview queries
     bar.js              The left bar's icons: their order
+    claudesetup.js      The Claude Code setup page: what is shown of it, and in which words
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
