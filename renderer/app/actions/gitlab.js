@@ -181,6 +181,7 @@ export const gitlabActions = {
   },
   'gitlab-refresh'() { return loadGitlab({ again: true }); },
   'gitlab-tab'(d) { const st = now(); st.tab = d.tab; rerender(st); if (!st.lists[d.tab].items) readList(st); },
+  'gitlab-everyone'() { const st = now(), l = st.lists[st.tab]; l.query = { ...l.query, mine: '' }; return readList(st); },
   'gitlab-more'() { readList(now(), { more: true }); },
   'gitlab-open'(d) { const st = now(), back = d.kind === 'pipeline' && st.open?.kind === 'mr' ? st.open.iid : 0; show(); return openItem(st, d.kind, +d.id, { back }); },
   'gitlab-part'(d) { const st = now(); st.open.tab = d.tab; rerender(st); return readPart(st); },

@@ -921,8 +921,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Connect:** the server's address and a token with the scope `read_api` (GitLab: *Preferences → Access tokens*). A company certificate
     and a proxy can be given too. The token goes to that address and nowhere else; the page never gets it. Without a token, public projects
     can be read, but not discussions or job logs. The project is found from the folder's Git remote; *Choose the project…* picks another.
-  - **Merge requests** by state, by who they belong to (yours, waiting for your review) and by text. One has its description and discussion,
-    commits, pipelines, and its **changes** in the same diff as the Git page: side by side, F7 between changes, Alt+↑/↓ between files, auto-scroll.
+  - **Merge requests** start with your own open ones. Choose everyone's, those assigned to you or waiting for your review, another state, or
+    search by text. One has its description and discussion, commits, pipelines, and its **changes** in the same diff as the Git page: side by
+    side, F7 between changes, Alt+↑/↓ between files, auto-scroll.
   - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
     and, if you like, every file's diff and the discussion.
   - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 3 MB). One that is running is read again every 10 seconds.
