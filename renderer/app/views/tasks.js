@@ -10,6 +10,7 @@ import { runsHtml } from './runs.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 import { pipelineHtml, pipelineListHtml } from './pipelines.js';
 import { buildFixHtml } from './buildfix.js';
+import { hangButtonHtml } from './hang.js';
 import { logScanHtml } from './logscan.js';
 import { icon } from '../../shared/icons.js';
 import { keepingPlace } from './keep.js';
@@ -162,7 +163,7 @@ export function tasksPageHtml() {
         return `<button class="btn-primary small" data-action="task-start" ${on ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
           <button class="btn-ghost small" data-action="task-stop" ${on ? '' : 'disabled'}>${icon('stop')} Stop</button>
           <button class="btn-ghost small" data-action="task-restart" ${sel.item.command ? '' : 'disabled'}>↻ Restart</button>
-          ${taskInfo(sel.item.id).port && st === 'ready' ? `<button class="btn-ghost small" data-action="open-actuator" data-port="${taskInfo(sel.item.id).port}" title="Health, environment, mappings and log levels of this running app">Actuator</button>` : ''}`; })()
+          ${taskInfo(sel.item.id).port && st === 'ready' ? `<button class="btn-ghost small" data-action="open-actuator" data-port="${taskInfo(sel.item.id).port}" title="Health, environment, mappings and log levels of this running app">Actuator</button>` : ''}${hangButtonHtml(sel.item, st === 'starting' || st === 'ready')}`; })()
     : `<button class="btn-primary small" data-action="ls-start" ${sel.item.running ? 'disabled' : ''}>▶ Follow</button>
        <button class="btn-ghost small" data-action="ls-stop" ${sel.item.running ? '' : 'disabled'}>${icon('stop')} Stop</button>`;
   const searchView = S.tasks.view === 'search';

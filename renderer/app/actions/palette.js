@@ -147,6 +147,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
+  page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
   page('Compare', act('toggle-compare'), 'diff a/b environments');
   page('Recent messages (notifications)', act('notifications'), 'errors alerts');
