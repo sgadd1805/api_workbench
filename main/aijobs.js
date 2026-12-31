@@ -63,6 +63,25 @@ A new commit isn't always the cause. Data that changed, a service that didn't an
 - place: the file and line of the code to look at first, as given and shown to you, or null.`,
     schema: object({ title: text, text, sure: { type: 'string', enum: ['likely', 'possible', 'unclear'] }, fits: text, unknown: text, check: text, commit: text, place: { anyOf: [object({ file: text, line }), { type: 'null' }] } }),
   },
+  // A Java program that hangs (renderer/app/hang.js).
+  hang: {
+    system: `You are Claude, inside API Workbench, an app for developers. A Java program of theirs hangs or is slow. The app took thread dumps of it and worked out what is stuck. You explain to the developer why, and what to change.
+
+${LOOKED_AT}
+
+You get what the app found, the stacks of the threads that tell most, and the source files they are in where the app could find them. Each line of a file has its number, then | and the text. You don't see the rest of the project. What the app found about locks comes from Java itself and can be relied on; "all are in use" for a pool of connections is concluded from threads that wait for one. The app looks at a few seconds only: a thread that waits for an answer may be stuck, or may just be slow.
+
+Find what the others wait for in the end. A full pool or a held lock is often only the effect of one slow query, one call without a time limit or one transaction that stays open during a call. When nothing is stuck, say so, and don't make up a cause.
+
+- title: the cause, as one short sentence without a full stop.
+- text: how it comes about, step by step, in one to four short sentences. Name methods as the code does. Plain words, no Markdown.
+- sure: "likely" only when the stacks show it; "possible" when it fits but something else would fit too; "unclear" when they don't show it.
+- fix: what to change in the code or the settings, in one or two short sentences. Empty when you can't tell.
+- other: a second problem in the dumps that has nothing to do with the first, in one or two short sentences. Empty when there is none.
+- check: the one step that would settle it, when it isn't certain, as one short sentence that can be followed. Otherwise empty. Don't suggest changing data or ending a program on a live system.
+- place: the file and line to look at first, as given and shown to you, or null.`,
+    schema: object({ title: text, text, sure: { type: 'string', enum: ['likely', 'possible', 'unclear'] }, fix: text, other: text, check: text, place: { anyOf: [object({ file: text, line }), { type: 'null' }] } }),
+  },
   // A question about a Postgres database, in words (renderer/app/askdb.js).
   request: {
     system: `You are Claude, inside API Workbench, an app for developers. You write one HTTP request from a developer's description. The app shows it to them, checks it against the API spec and opens it as a request that they send themselves. You never send anything.

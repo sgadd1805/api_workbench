@@ -426,6 +426,13 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - Mappings: **Create requests**, a folder per controller with `{{baseUrl}}` and path variables.
   - Loggers: **change log levels live**, e.g. DEBUG on one package. **Reset all** puts back
     everything you changed.
+- **Why it hangs** (in the left bar, under *Run*, or *Why does it hang?* on a running Java task): what a local Java service is stuck on.
+  - It takes three thread dumps a few seconds apart, and the service goes on running. What is at the same place in all three is stuck.
+  - It names deadlocks, locks and who holds them, an empty connection pool and who uses its connections, waits for a database or another
+    service, request threads that are all taken, loops that keep a core busy, and memory that is almost full. Click a line of your code to open it.
+  - It lists every Java program on this computer, also ones it didn't start. This needs a JDK, which has `jcmd`; a JRE isn't enough.
+  - For a service in Docker or on a server, give its Actuator address with `threaddump` allowed. Or open or paste a dump you already have.
+  - **Have Claude explain it**, once Claude chat is set up, sends what is stuck and the stacks behind it, and shows first what that is.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
@@ -462,8 +469,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
-- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
-  Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator,
+  Why it hangs and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
@@ -1175,6 +1182,7 @@ main/
   proxy.js, proxyca.js  Intercepting proxy; local CA + leaf certificates (node-forge)
   mock.js               Mock server from a spec's route table; stateful store and faults
   load.js               Load test runner and statistics
+  threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
   git.js                Endpoint history, branches, file versions
@@ -1277,6 +1285,7 @@ renderer/
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
+    hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)
