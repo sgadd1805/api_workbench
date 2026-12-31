@@ -212,18 +212,37 @@ export function scriptGiven(p, scan) {
 const word = (arg) => `(^|\\s)${arg.replace(/\./g, '\\.')}(?=\\s|$)`;
 const has = (args, arg) => !!arg && new RegExp(word(arg)).test(args), without = (args, arg) => (arg ? args.replace(new RegExp(word(arg), 'g'), '') : args).trim();
 export const DOES = { jobs: 'submits AWS Batch jobs', aws: 'starts or stops work in AWS' };
+// A dry run is started without a question, so what the step says of one counts only when the script's own text bears it out: it has to handle that
+// argument, and in a script that starts work in AWS it also has to be the one that goes by such a name (main/pipelines.js scanScript).
+// name: 'real' or 'dry' → the argument, or ''
+function knownArg(s, scan, name) {
+  const arg = s[`${name}Arg`].trim(); if (!arg || !scan) return '';
+  return (scan.does.length ? scan[name] === arg : scan.options.some((o) => o.name === arg && !o.value)) ? arg : '';
+}
+// Whether arguments are only words, so that one of them is sure to reach the script as itself: no quotes, and nothing else a shell reads
+const plainArgs = (args) => /^[\w ./:,=@+-]*$/.test(args.replace(/\{\{[^{}]*\}\}/g, 'x')) && !/(^| )--(?= |$)/.test(args);
+// Whether the word before a place in them takes it as its value
+const taken = (args, scan) => { const last = args.trim().split(/ +/).pop(); return !!last && /^-/.test(last) && scan.options.find((o) => o.name === last)?.value !== false; };
+// It is set to be a dry run, and is sure to be one
+function onlyDry(s, scan) {
+  const arg = knownArg(s.dryArg.trim() ? s : { ...s, dryArg: scan?.dry || '' }, scan, 'dry');
+  if (!arg || !plainArgs(s.args) || !has(s.args, arg) || has(s.args, s.realArg.trim()) || has(s.args, scan.real)) return false;
+  return !taken(s.args.slice(0, s.args.search(new RegExp(word(arg)))), scan);
+}
 // Why a script step asks before it runs, or ''. scan: what is in the script now, or null when it couldn't be read
 export function confirmsWhy(s, scan) {
-  const dry = s.dryArg.trim() || scan?.dry;
-  if (has(s.args, dry) && !has(s.args, s.realArg.trim() || scan?.real)) return ''; // it is set to be a dry run
+  if (onlyDry(s, scan)) return '';
   if (scan?.does.length) return `It ${scan.does.map((d) => DOES[d]).join(' and ')}`;
   if (scan?.real && has(s.args, scan.real)) return `${scan.real} makes it change things`;
   return s.confirm ? (scan?.writes.length ? 'It has SQL that changes data' : 'This step is set to ask first') : '';
 }
-// Its arguments → { dry: for a dry run (null when it isn't known how), real }
-export function argsOf(s) {
-  const real = s.realArg.trim(), dry = s.dryArg.trim(), plain = without(without(s.args, real), dry);
-  return { dry: real || dry ? `${plain} ${dry}`.trim() : null, real: real || dry ? `${plain} ${real}`.trim() : s.args };
+// Its arguments → { dry: for a dry run, null when it isn't sure to be one, real }
+export function argsOf(s, scan) {
+  const real = s.realArg.trim();
+  if (!plainArgs(s.args)) return { dry: null, real: !real || has(s.args, real) ? s.args : `${s.args} ${real}` };
+  const knownReal = knownArg(s, scan, 'real'), knownDry = knownArg(s, scan, 'dry'), rest = without(without(s.args, real), knownDry);
+  const sure = (knownReal || knownDry) && !(knownDry && taken(rest, scan)) && !(scan.real && has(rest, scan.real)) && (knownDry || !real || knownReal);
+  return { dry: sure ? `${rest} ${knownDry}`.trim() : null, real: real || knownDry ? `${rest} ${real}`.trim() : s.args };
 }
 
 // What Postgres says when a script tries to change data over a saved connection, which is read-only

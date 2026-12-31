@@ -199,15 +199,32 @@ test('when a script asks first, and its arguments with and without the one that 
   assert.equal(confirmsWhy(step(), { ...s, does: [] }), ''); assert.match(confirmsWhy(step({ confirm: true }), { ...s, does: [] }), /changes data/);
   assert.match(confirmsWhy(step({ args: `--host h ${s.real}` }), { ...s, does: [] }), /makes it change/);
   assert.deepEqual([confirmsWhy(step(), null), confirmsWhy(step({ confirm: true }), null)], ['', 'This step is set to ask first']);
-  assert.deepEqual(argsOf(step({ args: '--yes --host h', realArg: '--yes' })), { dry: '--host h', real: '--host h --yes' });
-  assert.deepEqual(argsOf(step({ args: '--yes-man --host h', realArg: '--yes' })).dry, '--yes-man --host h');
-  assert.deepEqual(argsOf(step({ args: 'x' })), { dry: null, real: 'x' });
-  assert.deepEqual(argsOf(step({ args: '--host h', dryArg: '--dry-run' })), { dry: '--host h --dry-run', real: '--host h' });
+  const knows = (...names) => ({ ...main.scanScript(''), options: [{ name: '--host', value: true }, ...names.map((name) => ({ name, value: false }))] }), some = knows('--yes', '--dry-run');
+  assert.deepEqual(argsOf(step({ args: '--yes --host h', realArg: '--yes' }), some), { dry: '--host h', real: '--host h --yes' });
+  assert.deepEqual(argsOf(step({ args: '--yes-man --host h', realArg: '--yes' }), some).dry, '--yes-man --host h');
+  assert.deepEqual(argsOf(step({ args: 'x' }), some), { dry: null, real: 'x' });
+  assert.deepEqual(argsOf(step({ args: '--host h', dryArg: '--dry-run' }), some), { dry: '--host h --dry-run', real: '--host h' });
   const glue = main.scanScript('case $1 in\n --dry-run) DRY=1; shift ;;\nesac\naws glue \\\n  start-job-run --job-name x\n');
   assert.deepEqual([glue.does, glue.dry, glue.real], [['aws'], '--dry-run', '']); assert.equal(confirmsWhy(step(), glue), 'It starts or stops work in AWS');
   assert.equal(confirmsWhy(step({ args: '--dry-run' }), glue), '', 'one that is only a dry run doesn\'t ask');
   assert.equal(stepsForScript({ databases: [] }, 'a.sh', glue)[0].dryArg, '--dry-run');
   fresh(); const p = addProject('Shop'); assert.match(stepProblem(p, step({ realArg: '--yes; rm x' })), /one argument/); assert.equal(stepProblem(p, step({ realArg: '--yes' })), '');
+});
+
+test('a dry run is only started, or let through, when the script is sure to have one', () => {
+  const step = (f) => newStep('script', { file: 'a.sh', ...f }), deaf = main.scanScript('aws batch submit-job --job-name x\n'), dry = (f, scan) => argsOf(step(f), scan).dry;
+  // One that ignores its arguments would submit the job
+  for (const f of [{ realArg: '--yes' }, { dryArg: '--dry-run' }, { realArg: '--yes', dryArg: '--dry-run' }, { args: '--yes', realArg: '--yes' }]) assert.equal(dry(f, deaf), null, JSON.stringify(f));
+  assert.deepEqual(argsOf(step({ args: '--host h', realArg: '--yes' }), deaf), { dry: null, real: '--host h --yes' });
+  for (const a of ['--preview', '--dry-run']) assert.match(confirmsWhy(step({ args: a, dryArg: a }), deaf), /submits/);
+  assert.equal(dry({ realArg: '--yes' }, null), null, 'a script that couldn\'t be read');
+  const scan = main.scanScript('case "$1" in\n --name) N="$2"; shift 2 ;;\n --verbose) V=1; shift ;;\n --dry-run) D=1; shift ;;\nesac\naws batch submit-job --job-name x\n');
+  assert.equal(dry({ realArg: '--verbose' }, scan), null, 'handled, but not what makes it real'); assert.equal(dry({ dryArg: '--verbose' }, scan), null);
+  assert.match(confirmsWhy(step({ args: '--verbose', dryArg: '--verbose' }), scan), /submits/);
+  assert.equal(dry({ args: '--verbose', dryArg: '--dry-run' }, scan), '--verbose --dry-run'); assert.equal(confirmsWhy(step({ args: '--name {{n}} --dry-run' }), scan), '');
+  // The word has to reach the script as an argument of its own
+  for (const args of ['--name --dry-run', '"a --dry-run b"', '--dry-run; bash a.sh', '-- --dry-run', '# --dry-run', '--dry-run\nbash a.sh']) assert.match(confirmsWhy(step({ args }), scan), /submits/, args);
+  for (const args of ['--name', '#', '--', 'x; bash a.sh', '"x']) assert.equal(dry({ args, dryArg: '--dry-run' }, scan), null, args);
 });
 
 test('a time limit waits while a person is asked, and a step that can\'t work keeps the others from starting', async () => {

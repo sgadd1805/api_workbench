@@ -345,6 +345,19 @@ Read-only Postgres queries, and checks that must pass before a task starts:
 always rolled back, and a query that calls a function able to act outside it, such as `dblink_exec`, is refused. A login
 with read-only rights is still the strongest guard. `{{variables}}` are sent as values, so don't put quotes around them.
 
+Instead of `sql`, a query can have a `file`: a `.sql` file that is read again before each run.
+
+```json
+{ "name": "Daily orders", "database": "testdb", "file": "reports/daily-orders.sql", "timeoutSec": 120, "check": { "rows": "Check:", "value": "0" } }
+```
+
+| `queries[]` | Meaning |
+|---|---|
+| `file` | A `.sql` file, relative to the code folder. The Database page runs every query in it, each with its own result; preflight checks, pipelines and other pages need a file with one query. |
+| `schemas` | For a schema that the SQL names and the connection doesn't use: `{ "shop_prod": "swap" }` reads the connection's schema instead, `"keep"` reads it as written. Without it, a file that names one other schema is swapped, and anything else is kept. The page shows which. |
+| `timeoutSec` | How long each query may take on the Database page, at most 900. Default 30. |
+| `check` | In the report view, the rows whose name starts with `rows` should have `value` (default `0`); other values are marked. |
+
 | `preflights[].rules[]` | Meaning |
 |---|---|
 | `query`, `column` | The saved query, and the column to test (default: the first). |
@@ -434,7 +447,7 @@ A `script` step can also have:
 | `warnCodes` | Exit codes besides 0 that pass, with a warning, such as `"1"`. |
 | `failOn`, `mustSay` | Text or `/regex/i`, with commas between. The step fails when a line of its output has one of `failOn`, or when one of `mustSay` never came. |
 | `confirm` | `true` asks before it runs. A script that starts or stops work in AWS, such as with `aws batch submit-job`, always asks. A schedule or Claude can't run a script that asks. |
-| `realArg`, `dryArg` | The argument without which it only says what it would do, such as `--yes`, or the one with which it does, such as `--dry-run`. Leave them out of `args`. When the step asks, that dry run comes first, and its output is shown with the question. |
+| `realArg`, `dryArg` | The argument without which it only says what it would do, such as `--yes`, or the one with which it does, such as `--dry-run`. Leave them out of `args`. When the step asks, that dry run comes first, and its output is shown with the question. Only an argument that the script's own `case` handles counts, and in a script that starts work in AWS only one with such a name; otherwise the command alone is shown. |
 
 Lines of its output such as `PASS: …`, `[WARN] …` and `FAIL: …` are counted for the step's result, or their totals (`WARN: 3 warned`) when it
 prints those. A line that begins with `!!` counts as a warning. The exit code decides whether it passed; warnings show as *passed with warnings*. Nothing can be typed into a script while it

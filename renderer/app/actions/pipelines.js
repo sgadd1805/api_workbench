@@ -26,6 +26,7 @@ import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
 import { awsActions } from './aws.js';
+import { currentSql } from './queryfiles.js';
 
 const api = () => window.electronAPI;
 const P = () => S.pipelines;
@@ -90,9 +91,9 @@ function executor(p, steps, { asked = {}, before = null, person = false, tell = 
   const exited = (info) => (info.exitCode == null ? 'It was ended or couldn\'t be started' : `Exit code ${info.exitCode}`);
 
   const own = (text) => ({ n: 0, at: Date.now(), level: '', text: `■ ${text}` }); // a line of the app's own
-  // Runs the script without the argument that makes it real, shows what it said, and waits for a yes → { ok, lines, message }
-  async function confirmed(s, why, def, rec, signal, limit) {
-    const { dry, real } = argsOf(s); let lines = [], code = null;
+  // Does the script's dry run if it is sure to have one (argsOf), shows what that said, and waits for a yes → { ok, lines, message }
+  async function confirmed(s, scan, why, def, rec, signal, limit) {
+    const { dry, real } = argsOf(s, scan); let lines = [], code = null;
     if (dry !== null) {
       rec.now = 'dry run';
       const r = await program({ ...def, args: dry }, rec, signal);
@@ -119,10 +120,10 @@ function executor(p, steps, { asked = {}, before = null, person = false, tell = 
       let earlier = [];
       if (why) {
         if (!person) return { ok: false, message: onlyByHand(why) };
-        const c = await confirmed(s, why, def, rec, signal, limit); if (!c.ok) return c;
+        const c = await confirmed(s, scan, why, def, rec, signal, limit); if (!c.ok) return c;
         earlier = c.lines;
       }
-      const r = await program({ ...def, args: why ? argsOf(s).real : s.args }, rec, signal, line, earlier);
+      const r = await program({ ...def, args: why ? argsOf(s, scan).real : s.args }, rec, signal, line, earlier);
       if (r.error) return { ok: false, lines: earlier, message: r.error };
       if (refused) return { ok: false, lines: r.lines, message: `It was ended at its first change to the database (${refused}). A saved connection only reads` };
       if (signal.aborted && rec.job) r.lines.push(own(`The AWS Batch job ${rec.job} isn't ended with the script: it goes on in AWS`));
@@ -165,14 +166,14 @@ function executor(p, steps, { asked = {}, before = null, person = false, tell = 
     async db(s, _rec, signal) {
       const q = p.queries.find((x) => x.id === s.queryId), connection = q && connectionDef(p, s.databaseId || q.databaseId);
       if (!connection) return { ok: false, message: 'Its query or its connection was deleted' };
-      const id = uid(), halt = () => api().dbCancel(id);
+      const id = uid(), halt = () => api().dbCancel(id), sql = await currentSql(p, q, connection.id);
       signal.addEventListener('abort', halt);
-      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql: q.sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
+      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
       signal.removeEventListener('abort', halt);
       const x = r.rules?.[0]; if (!x) return { ok: false, message: r.error || 'The query couldn\'t be run' };
       const ok = x.status === 'pass' || x.status === 'show', col = s.column || 'The value', judged = x.status !== 'error' && needsValue(s.op);
       const message = !judged ? x.found : ok ? `${col} is ${x.found.replace(/ \(.*\)$/, '')}` : `${col} is ${x.found.replace(/ \(.*\)$/, '')}, but should be ${{ atMost: 'at most ', atLeast: 'at least ', oneOf: 'one of ' }[s.op] || ''}${s.value}`;
-      return { ok, message, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
+      return { ok, message, table: { sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
     },
     async logs(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };

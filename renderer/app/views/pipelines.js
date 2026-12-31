@@ -72,7 +72,7 @@ function settings(p, s, steps) {
         <div class="spec-row"><span class="hint net-label">Before it runs</span>${check('confirm', 'Ask me first')}</div>
         <div class="spec-row"><span class="hint net-label">Dry run</span><label class="hint" for="${id('realArg')}">without</label>${input('realArg', '--yes', 'grow mono')}</div>
         <div class="spec-row"><span class="net-label"></span><label class="hint" for="${id('dryArg')}">or with</label>${input('dryArg', '--dry-run', 'grow mono')}</div>
-        <p class="hint pl-note">When it asks, its dry run comes first and shows what it would do. A script that starts or stops work in AWS always asks, and schedules and Claude can't run one that asks.</p>
+        <p class="hint pl-note">When it asks, its dry run comes first and shows what it would do, if the script knows that argument. A script that starts or stops work in AWS always asks, and schedules and Claude can't run one that asks.</p>
         ${P().more.has(s.id) || s.warnCodes || s.failOn || s.mustSay ? `${row('warnCodes', 'Exit codes', `${input('warnCodes', '1', 'pl-short')}<span class="hint">pass with a warning, besides 0</span>`)}
         ${field('failOn', 'Fails if it says', 'OutOfMemoryError, /timed? out/i', '', 'grow mono')}${field('mustSay', 'Has to say', 'Import finished', '', 'grow mono')}` : `<p class="pl-note">${button('pl-more', 'More checks…', 'Exit codes that are warnings, and what its output must or must not have')}</p>`}
         <p class="hint pl-note">Passes with exit code 0. Lines such as "PASS: …", "WARN: …" and "FAIL: …" are counted, and warnings show in the result.</p>`;
@@ -132,7 +132,7 @@ function askHtml(s) {
   const a = s.ask; if (!a) return '';
   return `<div class="pl-ask"><p><b>Run it for real?</b> ${esc(a.why)}.</p><pre class="log-view small">${esc(a.command)}</pre>
     ${a.job ? `<p class="warn-text">The run before this one submitted the AWS Batch job ${esc(a.job)}. Check that it is over, or two may run at once. <button class="link-btn" data-action="pipeline-job" data-id="${esc(a.job)}">Open the job</button></p>` : ''}
-    <p class="hint">${a.dry ? `Below is what its dry run said${a.code ? `, ending with exit code ${esc(a.code)}, which is usual for some` : ''}.` : 'It has no dry run that is known here, so only its command is shown.'}</p>
+    <p class="hint">${a.dry ? `Below is what its dry run said${a.code ? `, ending with exit code ${esc(a.code)}, which is usual for some` : ''}.` : 'It isn\'t sure to have a dry run, so nothing was run yet and only its command is shown.'}</p>
     <div class="spec-row"><button class="btn-primary small" data-action="pipeline-yes">Run it for real</button><button class="btn-ghost small" data-action="pipeline-stop">Stop the pipeline</button></div></div>`;
 }
 function outHtml(r) {

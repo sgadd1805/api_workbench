@@ -21,6 +21,7 @@ import { openSetup, topicAbout } from './chat.js';
 import { compareSides } from './branches.js';
 import { refreshGit } from './gitpage.js';
 import { gitPage } from '../gitpage.js';
+import { currentSql } from './queryfiles.js';
 
 const api = () => window.electronAPI;
 const call = (op, args) => api().claudeChat(op, args);
@@ -83,7 +84,7 @@ async function readRows(p, c, set) {
   if (log.error || log.skipped) return { skipped: 'Without the log it isn\'t known which records to read.' };
   const failing = log.failing.slice(0, MOST_FAILING), others = log.others.slice(0, MOST_OTHERS);
   if (!failing.length) return { skipped: log.otherCount ? 'The errors name no records.' : 'No record ids were found in the log.', setting: !log.otherCount };
-  const id = c.rowsId = uid(), r = must(await api().dbEach({ id, connection, sql: q.sql, vars: activeVars(p), name: RECORD_VAR, values: [...failing, ...others], limit: ROWS_EACH }));
+  const sql = await currentSql(p, q), id = c.rowsId = uid(), r = must(await api().dbEach({ id, connection, sql, vars: activeVars(p), name: RECORD_VAR, values: [...failing, ...others], limit: ROWS_EACH }));
   const set1 = new Set(failing), records = r.results.map((x) => ({ id: x.value, rows: x.rows, failing: set1.has(x.value) }));
   return { source: connection.name, database: r.identity.database, query: q.name, columns: r.columns, records, stand: standouts(r.columns, records), changed: set.changed, asked: failing.length };
 }

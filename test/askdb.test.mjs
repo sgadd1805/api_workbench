@@ -46,7 +46,7 @@ test('reads names, types and keys, and no rows', async () => {
 });
 test('asking Postgres whether a query can run does not run it, and refuses what could change something', async () => {
   assert.deepEqual(await db.checkQuery({ connection, sql: GOOD }), { ok: true }); const t = Date.now(); assert.equal((await db.checkQuery({ connection, sql: 'SELECT pg_sleep(3)' })).ok, true); assert.ok(Date.now() - t < 2000);
-  for (const [sql, why] of [['SELECT nope FROM payments', /nope/], ['DELETE FROM payments', /Only queries/], ['SELECT 1; DELETE FROM payments', /multiple commands|cannot insert/i], ['WITH x AS (DELETE FROM payments RETURNING id) SELECT * FROM x', /read-only|DELETE/i]]) {
+  for (const [sql, why] of [['SELECT nope FROM payments', /nope/], ['DELETE FROM payments', /Only queries/], ['SELECT 1; DELETE FROM payments', /There are 2 queries/], ['WITH x AS (DELETE FROM payments RETURNING id) SELECT * FROM x', /read-only|DELETE/i]]) {
     const r = await db.checkQuery({ connection, sql }), run = r.ok ? await db.runQuery({ connection, sql, vars: {} }) : r; assert.equal(run.ok, false, sql); assert.match(run.error, why);
   }
   assert.equal((await db.runQuery({ connection, sql: 'SELECT count(*) FROM payments', vars: {} })).rows[0][0], '2'); assert.equal((await db.checkQuery({ connection: { ...connection, database: 'other' }, sql: 'SELECT 1' })).wrong, false);
