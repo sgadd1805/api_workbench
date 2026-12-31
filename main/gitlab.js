@@ -108,6 +108,12 @@ function createGitlab({ store, remotes = async () => [] }) {
       }
       return { list: list.filter(Boolean), seen, more: !!r.next };
     },
+    // Merge requests the token's owner opened, in every project, that changed since a time.
+    async mine({ c, since }) {
+      if (!c.user) return { list: [], more: false };
+      const r = await every(c, '/merge_requests', { scope: 'all', author_username: c.user, updated_after: new Date(+since || 0).toISOString(), order_by: 'updated_at' });
+      return { list: r.list.map((m) => ({ ...mrOf(m), path: String(m.references?.full || '').replace(/!\d+$/, ''), merged: m.merged_at || '', closed: m.closed_at || '' })), more: r.more };
+    },
     // Pipelines that changed since a time: those of the default branch and the token owner's own, or everyone's on every branch.
     async builds({ c, path, since, every: all = false }) {
       const where = `${at(path)}/pipelines`, q = { updated_after: new Date(+since || 0).toISOString() };

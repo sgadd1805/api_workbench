@@ -459,6 +459,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Your stories:** what is yours in the current Rally iteration and isn't done, with blocked ones first. **To-do:** tick off, edit and add to-dos.
   - It opens by itself the first time you start the app each day. The menu at its top right turns that off, hides parts, and includes everyone's pipelines.
   - It only reads, and only from the services you have connected, while the page is shown.
+  - **End of day** (the switch at its top, or ⌘K → "end of day"): what you did today, or on the last working day, as a summary for a standup.
+    - It lists your commits on local branches (by the email address Git commits with), the merge requests you opened, your Rally stories, recorded runs of tasks and
+      pipelines, and the to-dos you ticked off. Untick what doesn't belong, and add what the app can't know, such as a meeting. **Copy** takes the text.
+    - **Write it with Claude** joins what belongs together into a few lines, only when you press it, and only from the ticked rows. *See what's sent* shows them.
+    - Nothing is posted anywhere. An open merge request that only changed, and what only a schedule ran, start unticked. The summary is gone when the app closes.
 - **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.

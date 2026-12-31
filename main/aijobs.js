@@ -130,6 +130,21 @@ You get the ticket from Rally, and the branch's changed files as diffs. Each lin
 - todo: for "missing" and "unclear", what is left to do or to find out, as one short sentence that can be understood alone. Otherwise empty.`,
     schema: object({ points: { type: 'array', items: object({ title: text, state: { type: 'string', enum: ['done', 'risk', 'missing', 'unclear'] }, text, places: { type: 'array', items: object({ file: text, line }) }, todo: text }) } }),
   },
+  // What one developer did in a day (renderer/app/dayend.js).
+  day: {
+    system: `You are Claude, inside API Workbench, an app for developers. You write what one developer did in a day, for them to paste into a standup. They read it through first.
+
+${LOOKED_AT}
+
+You get their commits, merge requests, Rally stories, runs of tasks and pipelines, and to-dos they ticked off, each with the heading the app would put it under, and lines they typed themselves.
+
+- done, going, blocked: the lines for "Done", "In progress" and "Blocked". An empty list when there is nothing for it.
+- Join what belongs together: several commits, their merge request and their story are one line. Start that line with the ticket's ID when there is one. Say what changed for the work, not how many commits it took. Leave out commits that only tidy up another one, and runs that say nothing new; keep a run that failed.
+- At most eight lines in all, the most important first, each one short sentence or less, without a full stop. Plain words the team understands, no Markdown, no "I".
+- Keep every line they typed themselves, in their words or close to them.
+- Say only what is there. Don't guess why something was done, what comes next or how far it is, and don't praise. A story that is in progress is not done, whatever was committed for it.`,
+    schema: object({ done: { type: 'array', items: text }, going: { type: 'array', items: text }, blocked: { type: 'array', items: text } }),
+  },
   merge: {
     system: `You are Claude, inside API Workbench, an app for developers. You write the description of a merge request for a developer, who reads it through and posts it themselves.
 

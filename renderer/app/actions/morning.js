@@ -17,6 +17,8 @@ import { openInGitlab } from './gitlab.js';
 import { awsActions, onAwsReload } from './aws.js';
 import { reveal as revealSchedule } from './schedules.js';
 import { setPage } from './core.js';
+import { day } from '../dayend.js';
+import { dayActions, onDayChange, onDayInput, readDay, readDayIfOld, showDay } from './dayend.js';
 
 const OLD = 10 * 60_000, LOOK = 60_000;
 const api = () => window.electronAPI;
@@ -68,27 +70,32 @@ async function read(only = null) {
 }
 const latest = {};
 const stale = () => Date.now() - morning.at > OLD || dayOf(morning.at) !== dayOf(Date.now());
-const readIfOld = () => { if (showing('morning') && !document.hidden && !morning.busy.size && stale()) read(); };
+const readIfOld = () => { if (!showing('morning') || document.hidden) return; if (day.shown) readDayIfOld(); else if (!morning.busy.size && stale()) read(); };
 
 // At the first start of a day it is in front. Called before the first drawing.
 export function morningFirst(now = Date.now()) {
   const used = DB.projects.length > 0 || DB.todos.length > 0 || !!DB.settings.rally;
   if (!opensNow(settings(), { used }, now)) return false;
-  keep({ seen: dayOf(now) }); S.page = 'morning'; return true;
+  keep({ seen: dayOf(now) }); day.shown = false; S.page = 'morning'; return true;
 }
 export function initMorning() {
   setInterval(readIfOld, LOOK);
   document.addEventListener('visibilitychange', readIfOld);
   // Signed in or connected from this page or elsewhere: what was missing is read.
-  const again = (...parts) => { if (morning.at) { if (showing('morning')) read(parts); else morning.at = 0; } };
+  const again = (...parts) => {
+    const its = { stories: 'stories', reviews: 'mrs' }[parts[0]]; if (its && day.at) { if (day.shown && showing('morning')) readDay([its]); else day.at = 0; }
+    if (morning.at) { if (showing('morning')) read(parts); else morning.at = 0; } };
   onAwsReload(() => again('batch'));
   on('connected', (what) => (what === 'rally' ? again('stories') : again('reviews', 'builds')));
 }
 
 const place = (id) => places().find((p) => p.id === id);
 export const morningActions = {
-  'open-morning'() { setPage('morning'); if (stale()) read(); },
-  'morning-refresh'() { read(); },
+  ...dayActions,
+  'open-morning'() { day.shown = false; setPage('morning'); if (stale()) read(); },
+  'open-day-end'() { showDay(true); setPage('morning'); rerenderMorning(); },
+  'day-show'(d) { showDay(d.v === 'end'); rerenderMorning(); if (!day.shown && stale()) read(); },
+  'morning-refresh'() { if (day.shown) readDay(); else read(); },
   'morning-all'(d) { morning.all.add(d.part); rerenderMorning(); },
   'morning-menu'(_d, el) {
     const s = settings();
@@ -112,8 +119,9 @@ export const morningActions = {
   'morning-sign-in'(d) { const p = place(d.id); if (!p) return null; choosePlace(p); awsActions['open-aws'](); return awsActions['aws-sign-in'](); },
 };
 
-export function onMorningInput(el) { if (el.id !== 'mn-todo') return false; morning.draft = el.value; return true; }
+export function onMorningInput(el) { if (onDayInput(el)) return true; if (el.id !== 'mn-todo') return false; morning.draft = el.value; return true; }
 export function onMorningChange(el) {
+  if (onDayChange(el)) return true;
   if (el.id !== 'mn-since') return el.id === 'mn-todo';
   keep({ since: el.value }); Object.assign(morning, { batch: null, builds: null, schedules: null }); read(['batch', 'builds', 'schedules']); return true;
 }
