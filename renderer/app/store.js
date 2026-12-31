@@ -49,6 +49,7 @@ import { SCHEDULE_DEFAULTS } from './schedules.js';
 import { SCRIPT_DEFAULTS } from './pipelines.js';
 import { WATCH_DEFAULTS } from './watches.js';
 import { firstPanels } from './dashboard.js';
+import { QUERY_DEFAULTS } from './database.js';
 import { MORNING_DEFAULTS } from './morning.js';
 import { mergeDB, updateInPlace, same } from '../shared/merge.js';
 
@@ -115,7 +116,7 @@ export const S = {
   meetings: { list: null, mics: [], now: null, starting: false, open: null, track: 'mix', convert: false, platform: '' }, // Audio page: meeting recordings (actions/meetings.js); now: the one under way
   transcripts: { setup: false, testing: false, tested: null, job: null, open: null }, // Audio page: speech to text (actions/transcripts.js); job: { id, done, step }, open: the transcript shown
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
-  database: { kind: 'database', id: null, limit: 200, runId: null, doing: '', result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, settings: false }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show; settings: a connection's settings show below its questions (askdb.js)
+  database: { kind: 'database', id: null, limit: 200, runId: null, doing: '', result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, settings: false, part: 0, fileError: '' }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show; settings: a connection's settings show below its questions (askdb.js)
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -198,6 +199,7 @@ export function normalizeProject(p) {
   p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   p.storyPath = { tests: null, branches: {}, ...p.storyPath };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; }
+  for (const q of p.queries) for (const [k, v] of Object.entries(QUERY_DEFAULTS())) q[k] ??= v;
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
   for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';

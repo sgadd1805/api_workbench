@@ -442,6 +442,15 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   a sort that didn't fit in memory, statistics that are out of date. Where an index might help, its `CREATE INDEX` is there to
   copy; the app can't create it. At first it only asks for the plan. **Run and measure** runs the query, for at most 30
   seconds and as read-only as **Run** is, for the real times and row counts. Nothing of it is sent to Claude.
+- **SQL reports** (Database page → **Open .sql file…**): runs a `.sql` file you already have, read again at each run, without `psql`. It works without a project.
+  - **Several queries in one file** each get a tab, named by a numbered comment before it (`-- #2: Late orders`), and see the same moment. If one of them isn't a
+    query, none is run. Commands of `psql` that only change how it prints are skipped.
+  - **Another environment's schema:** when the file names one schema and your connection uses another, a line says so, and your connection's is read
+    instead unless you choose otherwise. The file isn't changed. A query typed into the page is run as written, with the same line and choice.
+  - **Show as a report:** rows that only have a name become headings, and empty rows gaps. **Check the rows that start with** a text you choose, and values
+    that aren't what you expect (0, or anything else) are marked and named above the table.
+  - **Copy** pastes as a formatted table into an email or a document, and as columns into a spreadsheet. **Save as CSV…** keeps every column.
+  - A query may take up to 15 minutes if you set that; it is 30 seconds at first.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
@@ -497,9 +506,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
       - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each
         time it runs, such as a password, which are never saved.
+      - A script that tries to change data over one of your saved connections is ended there. Its settings say when its SQL would.
       - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, and what its output must or must not say.
     - **Import scripts…** makes a pipeline from `.sh` files you have, with a step for each. One that is run `before` and `after` something gets
       two steps, to put the job between. A step's settings list the arguments and variables its script takes.
+      One that waits for something, or puts things back when it ends, gets no time limit.
     - **Tests:** Maven, Gradle or any test command. **Requests:** a folder of requests with their own tests.
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
@@ -757,7 +768,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **SQL in notes:** a <code>```sql</code> block gets a **Run** button. Choose one of your **Database** connections for the note, and the rows show below the block,
     the first 200. Nothing runs until you press Run, and it can only read, like on the Database page. The rows aren't saved in the note unless you press
     **Put in the note as a table**.
-  - Obsidian's own query blocks (Dataview, `query`) are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
+  - **Dataview queries:** a <code>```dataview</code> block shows its result, without the Dataview plugin: `TABLE`, `LIST`, `TASK` and `CALENDAR` with `FROM`, `WHERE`,
+    `SORT`, `GROUP BY`, `FLATTEN` and `LIMIT`, its functions, and `` `= this.due` `` within a sentence. Results follow the vault's files as they change. **Edit
+    query** shows the block's text; a click on a task opens its note at that line. If the vault has Dataview's settings, its date formats and column names are used.
+    The app only reads: a task is ticked in its own note. `dataviewjs` blocks are JavaScript, so they are shown as text and never run. `FROM csv(…)` isn't there yet.
+  - Obsidian's own `query` blocks are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -1182,7 +1197,8 @@ main/
   localhistory.js       Local history: versions of files on each save or change on disk
   mdhistory.js          Markdown history: every Markdown file that was opened, and when
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
-  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags
+  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags;
+                        dataview/: Dataview queries (parse.js reads them, notes.js a note's fields and tasks, engine.js answers in the file index's thread)
   meetingnotes.js       Meeting notes: the recordings that have a transcript, and transcript files; only reads
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
@@ -1237,7 +1253,7 @@ renderer/
     repo.js, config.js  Requests as repo files; api-client.json applying and export
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
-    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes
+    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes; dataview.js: Dataview queries
     meetnotes.js        Meeting notes: reading a transcript, what Claude is given, the note; actions/vaultnotes.js saves a note to a vault
     bar.js              The left bar's icons: their order
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
