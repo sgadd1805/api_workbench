@@ -37,6 +37,8 @@ export const ICONS = [...VIEWS.slice(0, -2).flatMap((v) => [view(v, PAIRED[v[0]]
   ...(hasEditor() ? [{ id: 'vscode', title: 'VS Code', name: 'plugins', action: 'open-vscode', on: () => showing('vscode') }] : []),
   { id: 'aws', title: 'AWS Batch', name: 'cloud', action: 'open-aws', on: () => showing('aws') },
   { id: 'cloudwatch', title: 'CloudWatch logs', name: 'cloudlogs', action: 'open-cloudwatch', on: () => showing('cloudwatch') },
+  { id: 's3', title: 'S3 files', name: 'bucket', action: 'open-s3', on: () => showing('s3') },
+  { id: 'sqs', title: 'SQS queues', name: 'queue', action: 'open-sqs', on: () => showing('sqs') },
   view(VIEWS.at(-2), PAIRED.claude),
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
   { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
@@ -55,7 +57,7 @@ export const pageOn = (id) => (id === 'notes' || !L().barOpen ? !!iconOf(id)?.on
 // The page a group's icon opens: the one it was on last. Notes is a panel at the side, so it isn't one to go back to.
 export const pageToOpen = (g) => g.pages.find((x) => x.id === L().barLast?.[g.id])?.id || g.pages.find((x) => x.id !== 'notes')?.id || g.pages[0].id;
 
-const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf', mdhistory: 'Markdown' }; // under a pinned icon
+const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', s3: 'S3', sqs: 'SQS', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf', mdhistory: 'Markdown' }; // under a pinned icon
 const WHAT = { git: 'changed files', run: 'flagged log lines' };
 const badges = () => { const p = currentProject(); return { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length || 0 : 0, run: unseenCount(currentPlace().id) }; };
 const titled = (title, ids, badge) => { const some = ids.filter((id) => badge[id]); return title + (some.length ? ` (${some.map((id) => `${badge[id]} ${WHAT[id]}`).join(', ')})` : ''); };
@@ -99,7 +101,7 @@ const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
   ['Watch traffic', [['open-dashboard', 'Dashboard', 'dashboard'], ['open-tasks', 'Tasks & logs', 'run'], ['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes']]],
   ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-compose', 'Describe a request', 'edit']]],
-  ['AWS', [['open-aws', 'AWS Batch', 'cloud'], ['open-cloudwatch', 'CloudWatch logs', 'cloudlogs']]],
+  ['AWS', [['open-aws', 'AWS Batch', 'cloud'], ['open-cloudwatch', 'CloudWatch logs', 'cloudlogs'], ['open-s3', 'S3 files', 'bucket'], ['open-sqs', 'SQS queues', 'queue']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
   ['More', [['side-toggle-notes', 'Notes', 'edit'], ['open-mdhistory', 'Markdown history', 'history'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse'], ...(hasEditor() ? [['open-vscode', 'VS Code and its plugins', 'plugins']] : [])]],
 ];

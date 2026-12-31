@@ -153,6 +153,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitFetch: (folder) => inv('git-fetch', folder),
   // main/aws.js
   aws: (op, args) => inv('aws', { ...args, op }),
+  s3Download: (args) => inv('s3-download', args),
   jobLogScan: (opts) => inv('job-log-scan', opts), // main/joblog.js
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),

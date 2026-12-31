@@ -10,7 +10,7 @@ import { onReplayInput, onReplayChange } from './actions/history.js';
 import {
   ACTIONS, onCommandKey, onZenKey, sendCurrent, closeTabs, cycleTab, onPanelInput, onPanelChange, wireEditorTabs, togglePanel, focusSide, onRowInput, pickSlot, selectActiveEnv, renameSelectedEnv,
   openAccounts, onAccountInput, importCapture, openCapture, saveCaptureFlow, useLoginSession, linkOperation, openSearch, onSearchInput, onSearchKey,
-  onNetworkInput, onTaskInput, onTaskChange, onPipelineInput, onPipelineChange, wirePipelines, wireRallyCustomize, wireDashboard, onMorningInput, onMorningChange, onMorningKey, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onAskDbInput, onAskDbKey, onSuggestChange, onStoryCheckChange, onStoryPathInput, onStoryPathChange, onComposeInput, onComposeKey, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onCloudwatchInput, onCloudwatchChange, onJobCauseInput, onJobCauseChange, onChatInput, onChatChange, onChatKey, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVaultInput, onVersionsInput, onMdHistoryInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onReviewChange, onBuildFixChange, onBranchesKey, onStoriesChange, onStoriesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
+  onNetworkInput, onTaskInput, onTaskChange, onPipelineInput, onPipelineChange, wirePipelines, wireRallyCustomize, wireDashboard, onMorningInput, onMorningChange, onMorningKey, onRunnerInput, onRunnerChange, onLoadInput, onFuzzInput, onFuzzChange, onAudioInput, onAudioChange, onDatabaseInput, onDatabaseChange, onAskDbInput, onAskDbKey, onSuggestChange, onStoryCheckChange, onStoryPathInput, onStoryPathChange, onComposeInput, onComposeKey, onTimelineInput, onTimelineChange, onFakesInput, onFakesChange, onAwsInput, onAwsChange, onCloudwatchInput, onCloudwatchChange, onS3Input, onS3Change, onSqsInput, onSqsChange, onJobCauseInput, onJobCauseChange, onChatInput, onChatChange, onChatKey, onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, saveFile, onFileTreeKey, openFinder, openFileSearch, onFinderInput, onFinderKey, onTabHistoryInput, onTabHistoryKey, onFileSearchInput, onVaultInput, onVersionsInput, onMdHistoryInput, onRallyInput, onRallyChange, onRallyKey, onGitlabInput, onGitlabChange, onGitlabKey, onVersionsChange, onBranchesInput, onBranchesChange, onReviewChange, onBuildFixChange, onBranchesKey, onStoriesChange, onStoriesKey, onCompareChange, onViewerInput, onSnapshotInput, onSpecToolInput, onSpecToolChange, onProxyInput, onProxyChange, onActuatorInput, onActuatorChange, onLogWatchInput, onProtocolInput, onProtocolChange, wireLayoutDrag, onSettingsInput, onSettingsChange, showShortcuts, onNoteInput, onTodoInput, onSwaggerInput, onCommandsInput, wireCommands, onSwaggerChange, wireBar, submitTodo, onNoteChange, onTokenSourceInput, onTokenSourceChange,
 } from './actions/index.js';
 import { closeModal } from './modal.js';
 import { sides } from './groups.js';
@@ -95,6 +95,7 @@ function onInput(e) {
   if (S.page === 'fakes' && onFakesInput(el)) return;
   if (S.page === 'aws' && onAwsInput(el)) return;
   if (S.page === 'cloudwatch' && onCloudwatchInput(el)) return;
+  if ((S.page === 's3' && onS3Input(el)) || (S.page === 'sqs' && onSqsInput(el))) return;
   if (S.page === 'cause' && onJobCauseInput(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageInput(el)) return;
   if (onMorningInput(el) || onVersionsInput(el) || onMdHistoryInput(el) || onRallyInput(el) || onStoryPathInput(el) || onGitlabInput(el) || onBranchesInput(el) || onSwaggerInput(el) || onCommandsInput(el)) return;
@@ -127,6 +128,7 @@ function onChange(e) {
   if (S.page === 'fakes' && onFakesChange(el)) return;
   if (S.page === 'aws' && onAwsChange(el)) return;
   if (S.page === 'cloudwatch' && onCloudwatchChange(el)) return;
+  if ((S.page === 's3' && onS3Change(el)) || (S.page === 'sqs' && onSqsChange(el))) return;
   if (S.page === 'cause' && onJobCauseChange(el)) return;
   if (el.id?.startsWith('gp-') && onGitPageChange(el)) return;
   if (onMorningChange(el) || onVersionsChange(el) || onRallyChange(el) || onStoryCheckChange(el) || onStoryPathChange(el) || onGitlabChange(el) || onBranchesChange(el) || onStoriesChange(el) || onReviewChange(el) || onSwaggerChange(el)) return;
@@ -187,6 +189,7 @@ function onKeydown(e) {
   if (e.key === 'Enter' && e.target.id === 'new-feature-input') ACTIONS['new-feature']();
   if (e.key === 'Enter' && e.target.id === 'todo-new') submitTodo();
   if (e.key === 'Enter' && e.target.type === 'text' && e.target.id?.startsWith('cw-')) { e.preventDefault(); onCloudwatchChange(e.target, { enter: true }); return; }
+  if (e.key === 'Enter' && ['s3-find', 's3-begins', 'sqs-find'].includes(e.target.id)) { e.preventDefault(); (e.target.id === 'sqs-find' ? onSqsChange : onS3Change)(e.target, { enter: true }); return; }
   if (e.key === 'Enter' && e.target.id === 'tl-recordId') { e.preventDefault(); return ACTIONS['timeline-show'](); }
   if (e.key === 'Enter' && e.target.id === 'ls-q') { e.preventDefault(); return ACTIONS['log-search'](); }
   if (e.key === 'Enter' && e.target.id === 'act-base') { e.preventDefault(); return ACTIONS['act-load'](); }

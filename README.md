@@ -446,7 +446,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
-- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, Database, Record timeline, Spring Boot Actuator and
   Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
@@ -955,6 +955,19 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
     are read every 10 seconds while the page is open; untick *Follow* to stop. *Save…* writes what is shown to a file.
   - Your role needs `logs:FilterLogEvents`, and `logs:DescribeLogGroups` to list the groups; without that one, type a group's full name.
+- **S3 files** (under *Data* in the left bar, or ⌘K → *S3 files*): your buckets and what is in them, with the same AWS sign-in. It only reads.
+  - **Go through** a bucket's folders, by name, newest or largest first, or only names with a certain beginning. Keep the folders you use at the top of the
+    project's list, or paste an `s3://` address. Addresses in a Batch job's command, parameters and environment are links to this page.
+  - **Read** the start of a file (its first MB): CSV as a table, JSON set out over lines, other text as it is, and any of them gzipped. Nothing is saved on
+    this computer until you press *Download…*, which writes the whole file, of any size, where you say.
+  - Your role needs `s3:ListBucket` and `s3:GetObject`, and `s3:ListAllMyBuckets` to list the buckets; without that one, type a bucket's name.
+- **SQS queues** (under *Data*, or ⌘K → *SQS queues*): how many messages wait in each queue, how many are being worked on, how long the oldest has waited, and where
+  failed messages go. The open queue is read again every 10 seconds.
+  - **Messages** are shown for dead-letter queues only. SQS has no way to look at a message without receiving it, which adds 1 to its receive count and, in a
+    queue that sends failed messages on, can move it to the dead-letter queue. So the app asks you before each look, hides the messages for only 15 seconds, reads
+    at most 100, and never deletes one. *Save…* writes them to a file.
+  - Your role needs `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sqs:GetQueueUrl` and `sqs:ListDeadLetterSourceQueues`; `sqs:ReceiveMessage` to look at messages,
+    and `cloudwatch:GetMetricStatistics` for the oldest message's age.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -1168,6 +1181,7 @@ main/
   suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
+  awsstore.js           S3 files and SQS queues, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions

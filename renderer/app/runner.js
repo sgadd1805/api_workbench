@@ -2,24 +2,12 @@
 // (CSV), checking assertions, script tests and the API spec, and report pass / fail.
 import { DB, findReq, allRequests, project, feature, currentProject } from './store.js';
 import { assertionFailures } from './assertions.js';
+import { csvRows } from '../shared/csv.js';
 
-// RFC 4180-ish CSV → [{ column: value }] using the first row as headers.
+// CSV → [{ column: value }] using the first row as headers.
 export function parseCsv(text) {
-  const rows = []; let row = [], cell = '', quoted = false;
-  const t = text.replace(/^﻿/, '');
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
-    if (quoted) {
-      if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  const [head, ...data] = rows.filter((r) => r.some((x) => x.trim()));
-  if (!head) return [];
-  return data.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
+  const [head, ...data] = csvRows(text);
+  return head ? data.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? '']))) : [];
 }
 
 // The runner page's scope choice ('project|id', 'folder|id', 'feature|id') → a scope for requestsInScope.

@@ -17,6 +17,8 @@ import { initMenu, followMenu } from './actions/menubar.js';
 import { followRally } from './actions/rally.js';
 import { followAws } from './actions/aws.js';
 import { followCloudwatch } from './actions/cloudwatch.js';
+import { followS3 } from './actions/s3.js';
+import { followSqs } from './actions/sqs.js';
 import { initPerf, followPerf } from './actions/perf.js';
 import { initVscode, followVscode } from './actions/vscode.js';
 import { perfStatusItem } from './views/perf.js';
@@ -94,7 +96,7 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followPerf(); followVscode(); followGitlab(); followRally(); followStories(); followAws(); followCloudwatch(); followMenu(); followDashboard(); }); followFolder();
+onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followPerf(); followVscode(); followGitlab(); followRally(); followStories(); followAws(); followCloudwatch(); followS3(); followSqs(); followMenu(); followDashboard(); }); followFolder();
 initMenu();
 initLocalHistory();
 initStories(); initStoryPath();

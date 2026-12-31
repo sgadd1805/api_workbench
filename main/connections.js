@@ -7,6 +7,7 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
+const { pipeline } = require('stream');
 const zlib = require('zlib');
 const { replaceFile } = require('./fsutil');
 const { sealValue, openValue, isSealed } = require('./secrets');
@@ -59,20 +60,26 @@ function cleanUrl(text) {
 const WHY = { ENOTFOUND: 'is not known: is the address right, and are you on the network it is in (VPN)?', ECONNREFUSED: 'refuses the connection', ETIMEDOUT: 'does not answer', ECONNRESET: 'closed the connection', EHOSTUNREACH: 'can not be reached' };
 const CERT = /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/;
 // GET, or POST with a body → { status, headers, body: Buffer, cut }. last: keep only the last so many bytes. Redirects are followed when allowed, without the token.
-function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0, body = null } = {}) {
+// raw: the answer as it was sent, neither unpacked nor sent on. into: a file that a good answer's body is written to, however large; onStart(bytes), onBytes(more) and signal go with it.
+function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0, body = null, raw = false, into = '', onStart = null, onBytes = null, signal = null } = {}) {
   const u = new URL(url), net = { caFile: conn.caFile || '', proxy: conn.proxy || '' }, via = httpProxyTarget(u, net);
   return new Promise((resolve, reject) => {
     const fail = (err) => reject(new Error(CERT.test(err.code || '') ? `${u.host} has a certificate this computer doesn't trust. If it is your company's own, set the CA certificate file. (${err.code})` : WHY[err.code] ? `${u.host} ${WHY[err.code]}` : err.message));
     let agent; try { agent = agentFor(u.protocol, net); } catch (err) { return reject(err); }
     const req = (u.protocol === 'https:' ? https : http).request({ method: body == null ? 'GET' : 'POST', host: via?.host || u.hostname.replace(/^\[|\]$/g, ''), port: via?.port || u.port || undefined, path: via?.path || u.pathname + u.search, agent, servername: u.protocol === 'https:' && !/^[\d.]+$|:/.test(u.hostname) ? u.hostname : undefined,
       headers: { host: u.host, accept: 'application/json', 'accept-encoding': 'gzip', 'user-agent': 'api-workbench', ...headers, ...via?.extraHeaders } }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+      if (!raw && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const to = new URL(res.headers.location, u);
         if (!follow || body != null || !/^https?:$/.test(to.protocol) || (u.protocol === 'https:' && to.protocol === 'http:')) return reject(new Error(`${u.host} sends this on to ${to.host}${to.pathname}: is the address right?`));
         return get(conn, to.href, { timeout, last, follow: follow - 1 }).then(resolve, reject);
       }
-      const stream = res.headers['content-encoding'] === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
+      if (into && res.statusCode === 200) {
+        onStart?.(+res.headers['content-length'] || 0); res.on('data', (d) => onBytes?.(d.length));
+        pipeline(res, fs.createWriteStream(into, { mode: 0o600 }), (err) => (err ? fail(err.code === 'ERR_STREAM_PREMATURE_CLOSE' ? Object.assign(err, { code: 'ECONNRESET' }) : err) : resolve({ status: 200, headers: res.headers, body: Buffer.alloc(0), cut: false })));
+        return undefined;
+      }
+      const stream = !raw && res.headers['content-encoding'] === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
       let parts = [], size = 0, cut = false;
       stream.on('data', (d) => {
         parts.push(d); size += d.length;
@@ -84,6 +91,7 @@ function get(conn, url, { headers = {}, timeout = 30_000, last = 0, follow = 0, 
     });
     req.setTimeout(timeout, () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
     req.on('error', fail);
+    if (signal) { if (signal.aborted) req.destroy(new Error('Stopped')); else signal.addEventListener('abort', () => req.destroy(new Error('Stopped')), { once: true }); }
     req.end(body ?? undefined);
     return undefined;
   });
