@@ -32,6 +32,13 @@ test('a file is split at its semicolons, not at those in text and comments, and 
   assert.equal(db.splitQueries("select E'\\n'")[0].sql, "select E'\\n'");
 });
 
+test('text that never ends is read quickly: 20,000 openings of $tags$, comments and spaces', () => {
+  const began = Date.now(), many = (f) => Array.from({ length: 20000 }, (_, i) => f(i)).join('');
+  for (const text of [many((i) => `$a${i}$ `), many(() => '/* '), many(() => '   ')]) { db.splitQueries(text); schemasIn(text); }
+  assert.ok(Date.now() - began < 2000, `${Date.now() - began} ms`);
+  assert.deepEqual(db.splitQueries('select $a$ /* ; $b$ ; $a$; select /* $c$ ; 1').map((x) => x.sql), ['select $a$ /* ; $b$ ; $a$', 'select /* $c$', '1']);
+});
+
 test('all queries of a text run, each with its rows; a wrong one says so and the others still run', async () => {
   const r = await all(DRILL); assert.equal(r.ok, true, r.error);
   assert.deepEqual(r.results.map((x) => x.rows), [[['a;b', '3']], [['1'], ['2'], ['3']]]);

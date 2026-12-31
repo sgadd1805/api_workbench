@@ -86,6 +86,11 @@ test('values in notes', () => {
   assert.equal(parseQuery('TABLE a,\n b FROM ""').fields.length, 2);
 });
 
+test('a line that nobody wrote, such as data in one line, does not hold up the vault', () => {
+  const began = Date.now(), n = readNote(`a:: 1\n${'![a]('.repeat(20000)}\n- ${'[k:: v'.repeat(20000)}\n[[Emma]]`);
+  assert.ok(Date.now() - began < 1500, `${Date.now() - began} ms`); assert.equal(n.fields.a, 1); assert.equal(n.fields.k, undefined); assert.equal(n.links.length, 1);
+});
+
 test('the settings of Dataview in the vault, and a vault followed on disk', async (t) => {
   const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'awb-dv-'))), v = path.join(d, 'v'), index = createIndex(path.join(d, 'cache')); t.after(async () => { await index.close(); fs.rmSync(d, { recursive: true, force: true }); });
   const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(v, f)), { recursive: true }); fs.writeFileSync(path.join(v, f), s); };

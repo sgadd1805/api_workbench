@@ -30,6 +30,9 @@ function property(v) {
 // `text` without its code: as long as before, so places stay the same
 const noCode = (s) => s.replace(/(`+)(?!`)[^`]*?\1(?!`)/g, (m) => ' '.repeat(m.length));
 
+// A longer line, or list item, isn't text that somebody wrote. Looking for fields and links in it could take minutes, so it has none.
+const LONGEST = 20000;
+
 // The [key:: value] and (key:: value) in a line → [[key, value]]
 function bracketed(line) {
   const out = [], bare = noCode(line);
@@ -47,7 +50,7 @@ const keyOf = (s) => /^[0-9\p{L}\p{M}\p{Extended_Pictographic}\u200d\ufe0f\s_/-]
 // `key:: value` that takes a whole line → [key, value], or null
 function wholeLine(line) { const at = noCode(line).indexOf('::'), key = at > 0 && keyOf(line.slice(0, at)); return key ? [key, line.slice(at + 2).trim()] : null; }
 function inLine(line, map, { task = false } = {}) {
-  if (!line.includes('::') && !task) return false;
+  if (line.length > LONGEST || (!line.includes('::') && !task)) return false;
   const some = line.includes('::') ? bracketed(line) : [];
   if (task) for (const m of noCode(line).matchAll(/([➕🛫⏳⌛🗓📅📆✅])\ufe0f?\s*(\d{4}-\d{2}-\d{2})/gu)) some.push([EMOJI[m[1]], m[2]]);
   if (!some.length && line.includes('::')) { const w = wholeLine(line); if (w) some.push(w); }
@@ -56,6 +59,7 @@ function inLine(line, map, { task = false } = {}) {
 }
 
 function linksIn(line) {
+  if (line.length > LONGEST) return [];
   const out = [], bare = noCode(line);
   for (const m of bare.matchAll(/(!?)\[\[([^[\]]+)\]\]|(!?)\[([^\]]*)\]\((?:<([^>]+)>|([^\s()]+))[^)]*\)/g)) {
     if (m[2]) { out.push([m.index, Link.read(m[2], !!m[1])]); continue; }
