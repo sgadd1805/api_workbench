@@ -3,7 +3,7 @@
   "productName": "API Workbench Rust",
   "version": "0.1.0",
   "identifier": "io.github.sgadd1805.api-workbench-rust",
-  "build": { "frontendDist": "../dist" },
+  "build": { "frontendDist": "../dist", "beforeBuildCommand": { "script": "node ../prepare.mjs", "cwd": "." } },
   "app": { "windows": [], "security": { "csp": null } },
   "bundle": {
     "active": true,
