@@ -102,7 +102,7 @@ const xml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 export function toJUnit(name, results) {
   const s = summarize(results);
   const cases = results.map((r) => `    <testcase classname="${xml(name)}${r.iteration > 1 ? ` #${r.iteration}` : ''}" name="${xml(`${r.method} ${r.name}`)}" time="${(r.time / 1000).toFixed(3)}">${r.skipped ? `
-      <skipped message="skipped at a breakpoint"/>` : r.passed ? '' : `
+      <skipped message="${xml(r.skipped === true ? 'skipped at a breakpoint' : r.skipped)}"/>` : r.passed ? '' : `
       <failure message="${xml(r.failures[0])}">${xml(r.failures.join('\n'))}</failure>`}
     </testcase>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites tests="${s.total}" failures="${s.failed}" time="${(s.time / 1000).toFixed(3)}">\n  <testsuite name="${xml(name)}" tests="${s.total}" failures="${s.failed}"${s.skipped ? ` skipped="${s.skipped}"` : ''}>\n${cases}\n  </testsuite>\n</testsuites>\n`;

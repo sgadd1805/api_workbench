@@ -2,40 +2,31 @@
 // a job themselves. → exit code: 0 may start, 1 a rule failed (or warned, without --allow-warnings), 2 the check
 // couldn't be judged (setup, connection or SQL error). There is no override here: that takes a person in the app.
 import { createRequire } from 'node:module';
-import { DB, activeEnv } from '../renderer/app/store.js';
+import { activeEnv } from '../renderer/app/store.js';
 import { activeVars } from '../renderer/app/vars.js';
 import { connectionDef, preflightDef } from '../renderer/app/database.js';
 import { SetupError, useEnv, applyOverrides } from './load.mjs';
+import { findItem, usePasswords } from './app.mjs';
 import { painter, knownSecrets, redactDeep, writeFile } from './report.mjs';
 
 const require = createRequire(import.meta.url), { evaluate } = require('../main/preflight.js'), { readSqlFile } = require('../main/db.js');
 
-export const PASSWORD_VAR = 'AW_DB_PASSWORD';
 const LABEL = { pass: ['PASS ', 'green'], show: ['SHOW ', 'dim'], warn: ['WARN ', 'yellow'], block: ['BLOCK', 'red'], error: ['ERROR', 'red'] };
 
-function find(name, only) {
-  const all = (only ? [only] : DB.projects).flatMap((p) => p.preflights.map((f) => ({ p, f })));
-  const hits = all.filter((x) => x.f.name.toLowerCase() === name.toLowerCase());
-  if (hits.length === 1) return hits[0];
-  if (hits.length) throw new SetupError(`More than one project has a preflight check "${name}" (${hits.map((x) => x.p.name).join(', ')}): use --config`);
-  throw new SetupError(`No preflight check "${name}". ${all.length ? `Available: ${all.map((x) => `"${x.f.name}"`).join(', ')}` : 'There are none.'}`);
-}
-
 export async function runPreflight(only, args, { stdout, warn, warnings, processEnv, cwd, color }) {
-  const { p, f } = find(args.check, only);
+  const { p, item: f } = findItem('preflights', 'preflight check', args.name, only);
   const { env } = applyOverrides(p, useEnv(p, args.env), { vars: args.vars, processEnv, cwd });
   warnings.forEach(warn);
   for (const q of p.queries.filter((x) => x.file && f.rules.some((r) => r.queryId === x.id))) {
     const read = readSqlFile({ file: q.file, cwd: p.codeFolder || cwd }); if (!read.ok) throw new SetupError(`Query "${q.name}": ${read.error}`);
     q.sql = read.sql;
   }
+  usePasswords(p, processEnv, f.databaseId);
   const connection = connectionDef(p, f.databaseId);
   if (!connection) throw new SetupError(`Preflight check "${f.name}" has no database connection`);
-  if (processEnv[PASSWORD_VAR]) Object.assign(connection, { password: processEnv[PASSWORD_VAR], passwordCommand: '' });
 
   const result = await evaluate({ connection, preflight: preflightDef(p, f.id), vars: activeVars(p) });
-  const known = [...knownSecrets(processEnv), ...(processEnv[PASSWORD_VAR] ? [processEnv[PASSWORD_VAR]] : [])];
-  const safe = redactDeep(result, known);
+  const safe = redactDeep(result, knownSecrets(processEnv));
   const c = painter(color), line = (s = '') => stdout.write(s + '\n'), i = safe.identity;
   line(c.bold(`Preflight: ${f.name}`) + (env ? c.dim(` · environment ${activeEnv(p).name}`) : ''));
   line(i ? `${connection.name} · ${i.database} · ${i.schema} · user ${i.user}${i.server ? ` · ${i.server}` : ''}` : connection.name);
