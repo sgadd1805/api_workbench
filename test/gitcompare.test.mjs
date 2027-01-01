@@ -19,8 +19,8 @@ const save = (dir, files, msg) => {
 const lines = (n, edit = {}) => Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
 
 function makeRepo(t) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'compare:')));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), process.platform === 'win32' ? 'compare-' : 'compare:')));
+  t.after(() => fs.promises.rm(base, { recursive: true, force: true, maxRetries: 10 }));
   const one = path.join(base, 'one'); fs.mkdirSync(one);
   g(one, 'init', '-q', '-b', 'main');
   save(one, { 'a.txt': lines(20), 'old name.txt': lines(30), 'b.txt': 'b\n' }, 'first');
