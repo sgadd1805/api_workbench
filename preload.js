@@ -173,6 +173,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   threadDump: (op, opts) => inv('thread-dump', { ...opts, op }),
   // main/settingscheck.js; op: 'look' | 'check' | 'cancel'
   settingsCheck: (op, opts) => inv('settings-check', { ...opts, op }),
+  // main/releasecheck.js; op: 'refs' | 'check' | 'lines'
+  releaseCheck: (op, opts) => inv('release-check', { ...opts, op }),
   // main/localaws.js; op: 'start' | 'renew' | 'stop' | 'add' | 'check' | 'states' | 'log' | 'look'
   localAws: (op, opts) => inv('local-aws', { ...opts, op }),
   onLocalAwsState: (cb) => { ipcRenderer.on('local-aws-state', (_e, msg) => cb(msg)); },

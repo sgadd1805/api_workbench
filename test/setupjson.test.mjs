@@ -18,6 +18,7 @@ const servers = [{ id: 'g1', kind: 'gitlab', url: 'https://gitlab.example.com' }
 const MORE = { version: 1,
   project: { docsUrl: 'https://docs.example.com', tests: { command: './mvnw test' }, gitlab: { server: 'https://gitlab.example.com', project: 'shop/orders' }, springQueries: { folder: 'service', database: 'orders-db' },
     settingsCheck: { service: 'orders', environments: [{ name: 'test', profiles: ['test'], database: 'orders-db' }, { name: 'prod', profiles: ['prod'] }], meantToDiffer: ['spring.datasource.url'] },
+    releaseCheck: { releases: ['ship-*', 'release/*'], settingsFiles: ['config/*.yml'] },
     dashboard: [{ show: 'query', query: 'open', as: 'number', limit: { above: 100 } }, { show: 'logs', log: 'pet-service', width: 12 }] },
   databases: [{ name: 'orders-db', host: 'localhost', port: 5432, database: 'orders', user: 'reader' }],
   queries: [{ name: 'open', database: 'orders-db', sql: 'SELECT 1' }, { name: 'old', database: 'orders-db', sql: 'SELECT 2' }],
@@ -50,7 +51,7 @@ test('a text that wasn\'t edited changes nothing, for a project, for none and fo
 
 test('the new parts of a file come back as they were written', () => {
   const { config } = exportConfig(p, { servers });
-  for (const k of ['docsUrl', 'tests', 'gitlab', 'springQueries', 'dashboard']) assert.deepEqual(config.project[k], MORE.project[k], k);
+  for (const k of ['docsUrl', 'tests', 'gitlab', 'springQueries', 'releaseCheck', 'dashboard']) assert.deepEqual(config.project[k], MORE.project[k], k);
   assert.deepEqual(config.project.settingsCheck.environments, MORE.project.settingsCheck.environments); assert.deepEqual(config.alerts, MORE.alerts);
   assert.deepEqual(config.schedules.map((s) => [s.pipeline || s.task, s.every, s.on]), [['Check', 'days', true], ['pet-service', 'minutes', false]]);
   assert.ok(!JSON.stringify(setupCfg(p.id, servers)).includes('hunter2'));

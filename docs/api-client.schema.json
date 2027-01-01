@@ -460,6 +460,27 @@
             }
           }
         },
+        "releaseCheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the Release check page goes by.",
+          "properties": {
+            "releases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the branches that are releases, with * for anything. Default: release/*, releases/*, release-* and hotfix/*."
+            },
+            "settingsFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More files that hold settings, such as config/*.yml, beside Spring's own and .env."
+            }
+          }
+        },
         "dashboard": {
           "type": "array",
           "items": {

@@ -287,4 +287,4 @@ function register(ipcMain) {
   });
 }
 
-module.exports = { createStories, stories, register };
+module.exports = { createStories, stories, register, look, startOf };

@@ -7,6 +7,7 @@ import { WATCH_DEFAULTS, watchProblem } from './watches.js';
 import { AS_SHAPES, BUILT_IN, PANEL_DEFAULTS, SOURCES as PANEL_SOURCES, firstPanels } from './dashboard.js';
 import { MORNING_DEFAULTS, PARTS as MORNING_PARTS } from './morning.js';
 import { HISTORY_DEFAULTS } from './localhistory.js';
+import { RELEASE_CHECK_DEFAULTS, releaseSetup } from './releasecheck.js';
 import { SETTINGS_CHECK_DEFAULTS, SOURCES as SETTING_SOURCES, newEnvironment, settingsSetup, wordsOf } from './settingscheck.js';
 import { KINDS as CLEANED, wantedLimits } from './retention.js';
 import { newOption, newRepeat } from './repeat.js';
@@ -117,6 +118,13 @@ function applySettingsCheck(p, c, base, warnings) {
   p.settingsCheck = settingsSetup(s);
 }
 
+// ---- what the Release check page goes by. In a file they are lists.
+const releaseCheckOut = (p) => { const s = releaseSetup(p.releaseCheck), out = Object.fromEntries(Object.keys(RELEASE_CHECK_DEFAULTS).filter((k) => s[k]).map((k) => [k, wordsOf(s[k])])); return Object.keys(out).length ? out : undefined; };
+function applyReleaseCheck(p, c) {
+  const s = releaseSetup(p.releaseCheck); for (const k of Object.keys(RELEASE_CHECK_DEFAULTS)) if (c[k] !== undefined) s[k] = [].concat(c[k]).map(String).join(', ');
+  p.releaseCheck = Object.values(s).some(Boolean) ? s : null;
+}
+
 // ---- tasks[].repeat: the options that a task's repeat runs compare. The first one is the task as it is, so a file has only the others.
 const VARIED = ['command', 'jvmOpts', 'profile'], REPEAT_KEYS = ['times', 'order', 'onFail', 'limitMin'];
 export function repeatOut(p, r) {
@@ -143,13 +151,14 @@ export function applyRepeats(p, list, warnings) {
 export function projectPartsOut(p, servers = []) {
   const t = p.storyPath.tests, tests = t?.pipeline ? { pipeline: nameOf(p.pipelines, t.pipeline) } : t?.command ? { command: t.command } : undefined, q = p.codeQueries;
   const gitlab = p.gitlab && { server: servers.find((s) => s.id === p.gitlab.server)?.url || p.gitlab.server, project: p.gitlab.path };
-  const out = { dashboard: dashboardOut(p), settingsCheck: settingsCheckOut(p), docsUrl: p.docsUrl || undefined, gitlab: gitlab || undefined, tests,
+  const out = { dashboard: dashboardOut(p), settingsCheck: settingsCheckOut(p), releaseCheck: releaseCheckOut(p), docsUrl: p.docsUrl || undefined, gitlab: gitlab || undefined, tests,
     springQueries: q && (q.folder || q.databaseId) ? { ...(q.folder && { folder: relPath(p.codeFolder, q.folder) }), ...(q.databaseId && { database: nameOf(p.databases, q.databaseId) }) } : undefined };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 export function applyProjectParts(p, pc, { base = '', servers = [], warnings = [] } = {}) { // after all that they name
   if (pc.dashboard) applyDashboard(p, pc.dashboard, warnings);
   if (pc.settingsCheck) applySettingsCheck(p, pc.settingsCheck, base, warnings);
+  if (pc.releaseCheck) applyReleaseCheck(p, pc.releaseCheck);
   if (pc.docsUrl !== undefined) p.docsUrl = String(pc.docsUrl);
   if (pc.gitlab) p.gitlab = { server: serverBy(servers, pc.gitlab.server)?.id || String(pc.gitlab.server ?? ''), path: String(pc.gitlab.project ?? '') };
   if (pc.tests) {

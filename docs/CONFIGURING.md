@@ -137,6 +137,7 @@ to no project.
 | Alerts for failed AWS Batch jobs and GitLab pipelines | `alerts[]` | |
 | Dashboard | `project.dashboard` | |
 | Settings check | `project.settingsCheck` | |
+| Release check | `project.releaseCheck` | |
 | Spring `@Query` run from code | `project.springQueries` | |
 | The tests of a ticket | `project.tests` | |
 | GitLab and Rally | `settings.servers`, `project.gitlab`, `settings.rally` | Tokens |
@@ -213,6 +214,7 @@ and `settings`. All are optional.
 | `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id), `build` (it holds a GitLab build number) or `time`. With `build`, `buildNumber` is `iid` (the pipeline's number in its project, the default), `id` (the pipeline's ID) or `job` (the ID of the job that built the image), and `buildPattern` a regular expression whose first group is the number; without it, the last number in the tag is taken. |
 | `dashboard` | `[{ "show": "schedule", "width": 8 }, { "show": "query", "query": "Orders not exported", "as": "number", "limit": { "above": 100 } }]`: the panels in order, in place of the ones it has. `show` is a built-in panel, or `query`, `logs` (with `log`), `requests` (with `folder`) or `task` (with `task`). `width` counts twelfths. |
 | `settingsCheck` | `{ "service": "orders", "environments": [{ "name": "Test", "profiles": ["test"], "database": "orders-db" }], "meantToDiffer": ["spring.datasource.url"] }`: what the Settings check page compares. Also `codeFolder`, `table`, `nameColumn`, `valueColumn`, `where`, `order` and `hide`, and a `file` for an environment. |
+| `releaseCheck` | `{ "releases": ["release/*", "ship-*"], "settingsFiles": ["config/*.yml"] }`, both optional: which branches are releases, and more files with settings than Spring's own and `.env`. |
 | `springQueries` | `{ "folder": "service", "database": "orders-db" }`: the compiled project and the connection for running a Spring `@Query`. |
 | `tests` | `{ "command": "./mvnw test" }` or `{ "pipeline": "Checks" }`: what the Tests step of a ticket runs. |
 | `gitlab` | `{ "server": "https://gitlab.example.com", "project": "shop/orders" }`, when the code folder's remote doesn't say it. |
