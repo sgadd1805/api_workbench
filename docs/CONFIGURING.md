@@ -101,7 +101,7 @@ is a complete example that uses every section.
 | Request ↔ spec operation link | request `operation` | |
 | Feature groups (sidebar → Current work) | `features[]` | |
 | Server-log correlation (`X-Request-Id`, `traceparent`) | `project.correlation`, `project.traceUrl` | |
-| Tasks (local services), recorded runs | `tasks[]`, `tasks[].record`, `tasks[].snapshots` | |
+| Tasks (local services), recorded runs | `tasks[]`, `tasks[].totals`, `tasks[].record`, `tasks[].snapshots` | |
 | Log sources: file, command, SSH, Kubernetes, Docker | `logSources[]` | |
 | Log watch (flagged lines) | `project.logWatch` | |
 | Log scan (errors by cause) | `project.logScan` | |
@@ -307,8 +307,27 @@ They answer on that computer only. Use made-up responses, since the file is shar
 | `readyLog` / `readyUrl` | Ready when a log line matches the regex, or the URL answers below 400. |
 | `waitForReady` | Hold sends until the task is ready (default `true`). |
 | `preflight` | Name of a check in `preflights[]` that must pass before the task starts or restarts. `""` removes it. |
+| `totals` | Numbers in its log that a run is judged by, besides its exit code; see below. `[]` removes them. |
 | `record` | Keep each run (default `false`); see below. |
 | `snapshots` | Name of a set in `dbSnapshots[]` to take before and after each recorded run. `""` removes it. |
+
+A job can end with exit code 0 though some records failed. `totals` says where its log has the numbers and what they have to be:
+
+```json
+{ "name": "Export", "command": "java -jar target/export.jar", "totals": [
+  { "find": "failed" },
+  { "find": "{n} records read", "op": "atLeast", "limit": 1000, "take": "sum" }
+] }
+```
+
+| `totals[]` | Meaning |
+|---|---|
+| `find` | Text right before the number (`failed` reads `failed=13` and `failed: 13`), text with `{n}` where the number stands, or a `/regex/` whose first group is the number. |
+| `op`, `limit` | `atMost` (default), `equals` or `atLeast`, and a number (default `0`). |
+| `take` | `last`: the last one in the log (default). `sum`: all of them added up. |
+| `need` | The run also fails when the number never comes (default `true`). |
+
+They are checked when the job ends by itself, not when you stop it. Up to 20 per task.
 
 A recorded run keeps the command, profile, JVM options, environment variables, git commit, preflight result, log and exit
 code. With `snapshots`, the task starts only once the snapshot before it is saved, and the one after it is taken when the
@@ -369,7 +388,7 @@ Instead of `sql`, a query can have a `file`: a `.sql` file that is read again be
 
 A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
-or a task's `preflight`, `record` or `snapshots` lists it for review first.
+or a task's `preflight`, `totals`, `record` or `snapshots` lists it for review first.
 
 A Liquibase changelog shows which of its changesets have run on a database and which haven't. It only reads:
 
@@ -445,9 +464,10 @@ A `script` step can also have:
 |---|---|
 | `env` | Variables for the script, as a list of `NAME=value` or an object. `{{variables}}` work in the values. A password has to be a `{{variable}}`, or be asked for. |
 | `database` | A connection of `databases[]`. The script gets it as `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, and as the `PG…` variables that `psql` reads. `PGOPTIONS` starts its sessions read-only; a script can undo that, so use a login with read-only rights. |
-| `ask` | Names of variables that are typed each time the pipeline runs, such as `DB_PASSWORD`. They are never saved. A schedule can't run such a pipeline. |
+| `ask` | Names of variables that are typed each time the pipeline runs, such as `DB_PASSWORD`. They are never saved. A schedule can't run such a pipeline; the command line takes them from `AW_VAR_<name>`. |
 | `warnCodes` | Exit codes besides 0 that pass, with a warning, such as `"1"`. |
 | `failOn`, `mustSay` | Text or `/regex/i`, with commas between. The step fails when a line of its output has one of `failOn`, or when one of `mustSay` never came. |
+| `totals` | Numbers in its output and their limits, as in [`tasks[].totals`](#tasks). |
 
 Lines of its output such as `PASS: …`, `[WARN] …` and `FAIL: …` are counted for the step's result, or their totals (`WARN: 3 warned`) when it
 prints those. The exit code decides whether it passed; warnings show as *passed with warnings*. Nothing can be typed into a script while it
@@ -691,6 +711,17 @@ AW_DB_PASSWORD=… node bin/api-workbench.js preflight "Safe to run" --config ap
 
 Exit code: 0 may start; 1 a rule failed, or warned without `--allow-warnings`; 2 the check couldn't be completed. It
 can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`.
+
+A script can also run a pipeline or a task of the file, and compare the rows of a snapshot set before and after a job:
+
+```bash
+aw() { node bin/api-workbench.js "$@" --config api-client.json; }
+aw snapshot take "Job rows" --out before.json && ./run-job.sh && aw snapshot take "Job rows" --out after.json \
+  && aw snapshot compare "Job rows" before.json after.json --allow added && aw pipeline "Check the export" --junit pipeline.xml
+```
+
+Exit code: 0 passed; 1 a step failed, or rows differ in a way that `--allow` doesn't name; 2 it couldn't begin, or the rows
+couldn't be read or compared. More in [README → Pipelines, tasks and snapshots](../README.md#pipelines-tasks-and-snapshots).
 
 A GitHub Actions job:
 
