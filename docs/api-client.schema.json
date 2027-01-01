@@ -1819,9 +1819,10 @@
                     "db",
                     "logs",
                     "task",
+                    "batch",
                     "preflight"
                   ],
-                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. logs: watch a log, or wait for a line. task: start a task. preflight: go on only if a preflight check lets you."
+                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. logs: watch a log, or wait for a line. task: start a task. batch: wait for an AWS Batch job that somebody else starts. preflight: go on only if a preflight check lets you."
                 },
                 "name": {
                   "type": "string"
@@ -1836,7 +1837,7 @@
                 "timeoutSec": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, waiting for a log line 120, task 180, preflight 120."
+                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, waiting for a log line 120, task 180, batch 14400, preflight 120."
                 },
                 "off": {
                   "type": "boolean",
@@ -2043,6 +2044,14 @@
                     "step"
                   ],
                   "description": "logs, wait: count lines since the pipeline started (run, default) or only since this step did."
+                },
+                "queue": {
+                  "type": "string",
+                  "description": "batch: the job queue. Default: the queue in aws. {{variables}} work."
+                },
+                "jobName": {
+                  "type": "string",
+                  "description": "batch: what the job's name begins with. {{variables}} work."
                 },
                 "task": {
                   "type": "string",

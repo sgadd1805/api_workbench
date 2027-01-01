@@ -4,6 +4,7 @@ import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { S, currentPlace, GENERAL } from '../store.js';
 import { OPS, needsValue } from '../database.js';
+import { awsState } from '../aws.js';
 import { showing } from '../groups.js';
 import { checkHtml } from './preflight.js';
 import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
@@ -93,6 +94,9 @@ function settings(p, s, steps) {
     task: () => `${row('taskId', 'Task', choose('taskId', p.tasks, 'Choose a task'))}
       ${row('wait', 'Go on when', select('wait', [['ready', 'it is ready (a service)'], ['end', 'it has ended with exit code 0 (a job)']]))}
       ${s.wait === 'ready' ? `<div class="spec-row"><span class="net-label"></span>${check('stopAfter', 'Stop it when the pipeline ends, if this step started it')}</div>` : ''}`,
+    batch: () => `${row('queue', 'Job queue', `<input type="text" id="${id('queue')}" list="${id('queues')}" value="${esc(s.queue)}" placeholder="${esc(p.aws.queue ? `${p.aws.queue}  (the AWS Batch page's)` : 'nightly-jobs')}" spellcheck="false" class="grow mono"/><datalist id="${id('queues')}">${(awsState(p.id).queues || []).map((q) => `<option value="${esc(q.name)}"></option>`).join('')}</datalist>`)}
+      ${field('jobName', 'Job name', 'orders-export  (what it begins with)', button('open-aws', 'AWS Batch…', 'Sign in, and see the jobs'), 'grow mono')}
+      <p class="hint pl-note">You start the job in AWS: the app only reads. This step waits for one started since the pipeline began, follows its log, and passes when it has succeeded. When this is the first step to run, a job that is already going counts too.</p>`,
     preflight: () => `${row('preflightId', 'Check', choose('preflightId', p.preflights, 'Choose a preflight check') + (p.preflights.some((f) => f.id === s.preflightId) ? `<button class="btn-ghost small" data-action="db-select" data-kind="preflight" data-id="${esc(s.preflightId)}">Open the check</button>` : '<button class="btn-ghost small" data-action="db-new" data-kind="preflight">New check</button>'))}
       <p class="hint pl-note">Put it before the step that starts the job. A rule that blocks fails the step, and nobody is asked to override it here; a warning is shown and the pipeline goes on. The database and AWS are only read.</p>`,
   }[s.kind]();
@@ -123,7 +127,7 @@ function pickOf(r) {
   return now >= 0 ? now : failed >= 0 ? failed : Math.max(0, r.steps.findLastIndex((s) => s.state !== 'skipped' && s.state !== 'waiting'));
 }
 function resultText(s) {
-  if (s.state === 'running') { const sec = Math.floor((Date.now() - s.startedAt) / 1000); return `running, ${sec} s`; }
+  if (s.state === 'running') { const sec = Math.floor((Date.now() - s.startedAt) / 1000); return `${s.now || 'running'}, ${sec < 60 ? `${sec} s` : duration(sec * 1000)}`; }
   if (s.state === 'watching') return 'watching, no errors';
   return ['passed', 'failed'].includes(s.state) && s.message ? s.message : stateWord(s);
 }
@@ -144,7 +148,7 @@ function outHtml(r) {
   const log = s.check ? checkHtml(s.check) : t ? `<pre class="log-view small">${esc(t.sql)}</pre>${rows}` : s.lines?.length || ['running', 'watching'].includes(s.state) ? `<div class="log-view" data-scroll="pl-log">${logEntriesHtml(s.lines || [])}</div>` : '<p class="hint">This step has no output.</p>';
   const p = currentPlace(), set = selectedPipeline()?.steps.find((x) => x.id === s.id), own = set && (set.kind === 'logs' ? set.sourceId : set.kind === 'task' && set.taskId);
   const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>`
-    : set?.kind === 'preflight' && p.preflights.some((x) => x.id === set.preflightId) ? `<span class="grow"></span><button class="btn-ghost small" data-action="db-select" data-kind="preflight" data-id="${esc(set.preflightId)}">Open the check</button>` : '';
+    : set?.kind === 'preflight' && p.preflights.some((x) => x.id === set.preflightId) ? `<span class="grow"></span><button class="btn-ghost small" data-action="db-select" data-kind="preflight" data-id="${esc(set.preflightId)}">Open the check</button>` : s.job ? `<span class="grow"></span><button class="btn-ghost small" data-action="pipeline-job" data-id="${esc(s.job)}" title="On the AWS Batch page">Open the job</button>` : '';
   return `${runNetHtml(p, r, folderOf)}<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${log}`;
 }
 const runInfo = (r) => `started ${new Date(r.startedAt).toLocaleString()}, ${r.endedAt ? `took ${duration(r.endedAt - r.startedAt)}` : r.state === 'running' ? duration(Date.now() - r.startedAt) : 'and was cut short'}`;

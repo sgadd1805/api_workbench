@@ -618,6 +618,11 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
     - **Start a task:** a service, until it is ready, or a job, until it has ended.
+    - **AWS Batch job:** wait for one to finish. Put it between a script's `before` and `after` steps. Press Run, start the job in AWS when the pipeline says so, and the
+      `after` step runs by itself once the job has succeeded. If it fails, the pipeline stops with its exit code and reason. The app can't start or stop the job.
+      - It waits for the newest job whose name begins with what you enter, started since the pipeline began, and follows its log.
+      - It needs the sign-in of the *AWS Batch* page, which is checked before the first step runs. If that expires while it waits, sign in again and it goes on.
+      - After its time limit (4 hours unless you change it), *Run from step* picks the same job up again.
     - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs. *Pin* keeps one for good.
     - **Compare two runs:** a finished run says what changed since the run before: which steps, script checks, requests and tests newly fail or warn, which
       checks are no longer reported, and which got better. *Compare…* lists them and lets you choose another earlier run; *Save report* then includes it.
@@ -1445,6 +1450,7 @@ renderer/
     tasks.js            Task / log state in the renderer
     pipelines.js, pipelinecompare.js   Pipelines: the order their steps run in; what newly fails since an earlier run
     runnables.js        Tasks and pipelines by name or tag, for Claude
+    batchwait.js        A pipeline's step that waits for an AWS Batch job
     repo.js, config.js  Requests as repo files; api-client.json applying and export (configparts.js: its later sections)
     setupjson.js        The Setup as JSON page: what an edited text changes; jsonat.js: lines and suggestions in it
     backup.js           Full backup and selective restore (ids remapped, files relinked)

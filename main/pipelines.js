@@ -172,7 +172,7 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, wa
     inKey = hide && !ends;
     return { level: l.level || '', text: hide ? '[REDACTED]' : text(l.text), ...(l.cont && { cont: true }) };
   };
-  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), ...(s.checks && { checks: s.checks.map((c) => ({ state: c.state, name: text(c.name), text: text(c.text) })) }), ...(s.checksCut && { checksCut: true }), ...(s.net && { net: s.net }), lines: (s.lines || []).slice(-LINES).map(line) })) };
+  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), ...(s.job && { job: String(s.job).slice(0, 200) }), ...(s.checks && { checks: s.checks.map((c) => ({ state: c.state, name: text(c.name), text: text(c.text) })) }), ...(s.checksCut && { checksCut: true }), ...(s.net && { net: s.net }), lines: (s.lines || []).slice(-LINES).map(line) })) };
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
   replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });
