@@ -13,7 +13,7 @@ const NOT_SETTINGS = /^(Pattern|Size|Min|Max|Not\w+|Null|Email|Digits|Decimal\w+
 // The code with its comments blanked, and with its texts blanked too (plain). Both keep every place and line.
 // → { code, plain, texts: [{ at, end, text }] }
 function scan(source, { hash = false } = {}) {
-  const code = [...source], plain = [...source], texts = [], n = source.length;
+  const code = source.split(''), plain = source.split(''), texts = [], n = source.length;
   const blank = (list, from, to) => { for (let i = from; i < to && i < n; i++) if (source[i] !== '\n') list[i] = ' '; };
   for (let i = 0; i < n;) {
     const c = source[i], two = source.substr(i, 2);

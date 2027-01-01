@@ -18,7 +18,7 @@ function properties(text) {
 }
 function env(text) {
   const out = new Map();
-  text.split(/\r?\n/).forEach((l, i) => { const m = /^\s*(?:export\s+)?([A-Za-z_][\w.-]*)\s*=\s*(.*?)\s*$/.exec(l); if (m) out.set(m[1], { value: m[2].replace(/^(["'])(.*)\1$/, '$2'), line: i + 1 }); });
+  text.split(/\r?\n/).forEach((l, i) => { const m = /^\s*(?:export\s+)?([A-Za-z_][\w.-]*)\s*=(.*)$/.exec(l); if (m) out.set(m[1], { value: m[2].trim().replace(/^(["'])(.*)\1$/, '$2'), line: i + 1 }); });
   return [out];
 }
 // The line of each name in block YAML, which the parser doesn't tell. One in { a: 1 } gets the line that this begins on.

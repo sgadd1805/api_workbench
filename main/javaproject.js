@@ -54,10 +54,12 @@ const jdks = async (homes) => (await findJcmd(homes)).map((file) => path.dirname
 const bin = (home, name) => path.join(home, 'bin', WIN ? `${name}.exe` : name);
 
 // ---- the classpath
+// A folder's name in a command for the shell. sh reads $(…), `…` and \ in double quotes too.
+const quoted = (s) => (WIN || !/["$`\\]/.test(s) ? `"${s}"` : `'${s.replaceAll("'", "'\\''")}'`);
 // A wrapper that comes with the project first. → a command for the shell
 function toolOf({ root, module, tool }) {
   const names = tool === 'maven' ? (WIN ? ['mvnw.cmd', 'mvnw.bat'] : ['mvnw']) : WIN ? ['gradlew.bat'] : ['gradlew'];
-  for (const dir of [module, root]) for (const n of names) if (is(path.join(dir, n))) { const f = path.join(dir, n); let runs = true; if (!WIN) try { fs.accessSync(f, fs.constants.X_OK); } catch { runs = false; } return `${runs ? '' : 'sh '}"${f}"`; }
+  for (const dir of [module, root]) for (const n of names) if (is(path.join(dir, n))) { const f = path.join(dir, n); let runs = true; if (!WIN) try { fs.accessSync(f, fs.constants.X_OK); } catch { runs = false; } return `${runs ? '' : 'sh '}${quoted(f)}`; }
   return tool === 'maven' ? 'mvn' : 'gradle';
 }
 const CLASSPATH = 'org.apache.maven.plugins:maven-dependency-plugin:build-classpath';
@@ -96,13 +98,13 @@ async function classpath(project, { build = false, home = '', mavenSettings = ''
   try {
     if (project.tool === 'maven') {
       const to = path.join(dir, 'classpath.txt'), several = project.root !== project.module;
-      const args = (goals, all) => `${cmd} -B ${build ? '' : '-o '}${all ? `-pl "${path.relative(project.root, project.module).split(path.sep).join('/')}" -am ` : ''}${goals} ${CLASSPATH} -DincludeScope=runtime "-Dmdep.outputFile=${to}" -DskipTests`;
+      const args = (goals, all) => `${cmd} -B ${build ? '' : '-o '}${all ? `-pl ${quoted(path.relative(project.root, project.module).split(path.sep).join('/'))} -am ` : ''}${goals} ${CLASSPATH} -DincludeScope=runtime "-Dmdep.outputFile=${to}" -DskipTests`;
       const at = (all) => ({ cwd: all ? project.root : project.module, env, timeout, running });
       r = await run(withSettings(args(build ? 'compile' : '', build && several), { settings: mavenSettings, shell: WIN ? 'cmd' : '', cwd: project.module }), at(build && several));
       if (r.code === 0 && is(to)) files = [path.join(project.module, 'target', 'classes'), ...read(to).trim().split(path.delimiter).filter(Boolean)];
     } else {
       const script = path.join(dir, 'aw.init.gradle'), marker = 'AW-CLASSPATH '; fs.writeFileSync(script, gradleScript(marker));
-      const name = path.relative(project.root, project.module).split(path.sep).filter(Boolean).map((x) => `:${x}`).join(''), on = { cwd: project.root, env, timeout, running }, go = (task) => run(`${cmd} ${build ? '' : '--offline '}--console=plain --no-configuration-cache -q -I "${script}" ${task}`, on);
+      const name = path.relative(project.root, project.module).split(path.sep).filter(Boolean).map((x) => `:${x}`).join(''), on = { cwd: project.root, env, timeout, running }, go = (task) => run(`${cmd} ${build ? '' : '--offline '}--console=plain --no-configuration-cache -q -I "${script}" ${quoted(task)}`, on);
       r = build ? await go(`${name}:classes`) : { code: 0 }; if (r.code === 0) r = await go(`${name}:awClasspath`);
       if (r.code === 0) files = r.out.split(/\r?\n/).filter((l) => l.startsWith(marker)).map((l) => l.slice(marker.length));
     }

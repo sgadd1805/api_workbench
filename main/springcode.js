@@ -109,12 +109,13 @@ function readQueries(source, { constant = () => null } = {}) {
 function readEnums(source) {
   if (!/\benum\s+\w/.test(source)) return [];
   const { plain } = scan(source);
+  const types = [...plain.matchAll(/\b(?:class|interface|record|enum)\s+(\w+)[^{;]*\{/g)].map((x) => ({ name: x[1], at: x.index, end: closing(plain, x.index + x[0].length - 1) })); // once, as generated code has hundreds
   return [...plain.matchAll(/\benum\s+(\w+)[^{;]*\{/g)].map((m) => {
     const open = m.index + m[0].length - 1, end = closing(plain, open) - 1; let stop = end, depth = 0;
     for (let i = open + 1; i < end; i++) { if ('({'.includes(plain[i])) depth++; else if (')}'.includes(plain[i])) depth--; else if (plain[i] === ';' && !depth) { stop = i; break; } }
     const values = pieces(plain, open + 1, stop, ',').map((p) => /^\s*(?:@\w+(?:\s*\((?:[^()]|\([^()]*\))*\))?\s*)*([A-Za-z_$][\w$]*)/.exec(plain.slice(p.at, p.end))?.[1]).filter(Boolean);
-    const around = [...plain.slice(0, m.index).matchAll(/\b(?:class|interface|record|enum)\s+(\w+)[^{;]*\{/g)].filter((x) => closing(plain, x.index + x[0].length - 1) > m.index).at(-1);
-    return { name: m[1], outer: around?.[1] || '', values };
+    const around = types.findLast((x) => x.at < m.index && x.end > m.index);
+    return { name: m[1], outer: around?.name || '', values };
   });
 }
 
