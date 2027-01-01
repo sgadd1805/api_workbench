@@ -219,6 +219,7 @@ const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
   script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['confirm'], ['realArg'], ['dryArg'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
+  compare: [['of'], ['left'], ['right'], ['query', 'queryId', (p) => p.queries], ['against', 'otherId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['keys'], ['where'], ['ignore'], ['rows']],
   logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']], batch: [['queue'], ['jobName']], preflight: [['preflight', 'preflightId', (p) => p.preflights]],
 };
 const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
@@ -236,7 +237,7 @@ function normalStep(c) {
   return { type, ...Object.fromEntries(stepFields(type).flatMap(({ key, own }) => {
     if (c[key] === undefined) return [];
     if (key === 'totals') { const l = normalTotals(c.totals); return l.length ? [[key, l]] : []; }
-    const v = key === 'env' ? envText(c[key]) : ['patterns', 'ask', 'warnCodes', 'failOn', 'mustSay'].includes(key) ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
+    const v = key === 'env' ? envText(c[key]) : ['patterns', 'ask', 'warnCodes', 'failOn', 'mustSay', 'keys', 'ignore'].includes(key) ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
     return v === plain[own] ? [] : [[key, key === 'env' ? v.split('\n') : v]];
   })) };
 }

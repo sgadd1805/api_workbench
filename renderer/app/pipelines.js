@@ -14,6 +14,9 @@
 //   script and tests: onlyListed: they can reach only the addresses on the project's list (reach.js)
 //   requests: folder: id of a folder of requests ('' = all of the project)
 //   db:       databaseId ('' = the query's own), queryId, column, op, value (as a preflight rule, database.js)
+//   compare:  of: 'tables' | 'queries', left, right (names of tables), queryId, otherId (saved queries), databaseId ('' = the first query's own),
+//             keys, ignore ('a, b': columns that rows are matched by, and ones left out), where (tables: a condition on both), rows: how many
+//             each should have ('' = any number but none)
 //   logs:     sourceId (a task or a log source), mode: 'watch' (fails when a line matches, while later steps run) | 'wait' (until a line does)
 //             watch: levels (ERROR and FATAL lines), patterns ('text, /regex/i'), until: id of the last step it covers ('' = the last one)
 //             wait: text ('text' or '/regex/'), since: 'run' (lines since the run began count) | 'step'
@@ -41,6 +44,7 @@ export const KINDS = {
   tests: { label: 'Tests', icon: 'check', hint: 'Maven, Gradle or any test command', make: { command: '', cwd: '', onlyListed: false, timeoutSec: 1800 } },
   requests: { label: 'Requests', icon: 'requests', hint: 'Send a folder of requests and check them', make: { folder: '', timeoutSec: 600 } },
   db: { label: 'Database query', icon: 'database', hint: 'Run a saved query and check its result', make: { databaseId: '', queryId: '', column: '', op: 'atMost', value: '', timeoutSec: 30 } },
+  compare: { label: 'Compare tables', icon: 'database', hint: 'Check that two tables or queries have the same rows', make: { of: 'tables', left: '', right: '', queryId: '', otherId: '', databaseId: '', keys: '', where: '', ignore: '', rows: '', timeoutSec: 60 } },
   logs: { label: 'Watch logs', icon: 'cloudlogs', hint: 'Fail on errors, or wait for a line', make: { sourceId: '', mode: 'watch', levels: true, patterns: '', until: '', text: '', since: 'run', timeoutSec: 120 } },
   task: { label: 'Start a task', icon: 'run', hint: 'Start a service and wait until it is ready', make: { taskId: '', wait: 'ready', stopAfter: false, timeoutSec: 180 } },
   batch: { label: 'AWS Batch job', icon: 'cloud', hint: 'You start it; wait until it has succeeded', make: { queue: '', jobName: '', timeoutSec: 14400 } },
@@ -54,11 +58,14 @@ export const askNames = (s) => [...new Set(words(s.ask))];
 const envLines = (text) => String(text || '').split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#')).map((x) => { const m = /^(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(x); return { text: x, name: m?.[1] || '', value: m?.[2] || '' }; });
 export const isWatch = (s) => s.kind === 'logs' && s.mode === 'watch';
 
+export const columnsOf = words;
 const nameIn = (list, id) => list.find((x) => x.id === id)?.name || '';
+// The names of what a Compare tables step compares
+export const sidesOf = (p, s) => (s.of === 'queries' ? [nameIn(p.queries, s.queryId), nameIn(p.queries, s.otherId)] : [s.left.trim(), s.right.trim()]);
 const sourceName = (p, id) => nameIn([...p.tasks, ...p.logSources], id);
 const fileName = (f) => f.split(/[\\/]/).pop();
 export const stepName = (p, s) => s.name || {
-  script: () => fileName(s.file), tests: () => (s.command ? 'Tests' : ''), requests: () => nameIn(p.folders, s.folder) || 'All requests', db: () => nameIn(p.queries, s.queryId),
+  script: () => fileName(s.file), tests: () => (s.command ? 'Tests' : ''), requests: () => nameIn(p.folders, s.folder) || 'All requests', db: () => nameIn(p.queries, s.queryId), compare: () => { const [a, b] = sidesOf(p, s); return a && b && `${a} and ${b}`; },
   logs: () => s.sourceId && (s.mode === 'watch' ? `Errors in ${sourceName(p, s.sourceId)}` : `A line in ${sourceName(p, s.sourceId)}`), task: () => nameIn(p.tasks, s.taskId), batch: () => s.jobName, preflight: () => nameIn(p.preflights, s.preflightId),
 }[s.kind]() || 'New step';
 
@@ -69,6 +76,7 @@ export function stepWhat(p, s) {
   if (s.kind === 'tests') return s.command;
   if (s.kind === 'requests') { const f = p.folders.find((x) => x.id === s.folder), n = f ? f.requests.length : p.requests.length + p.folders.reduce((k, x) => k + x.requests.length, 0); return `${f ? `folder ${f.name}` : 'the whole project'}, ${n} request${n === 1 ? '' : 's'}`; }
   if (s.kind === 'db') return s.queryId ? `${s.column || (needsValue(s.op) ? 'first column' : nameIn(p.queries, s.queryId))} ${OPS.find(([op]) => op === s.op)?.[1] || s.op}${needsValue(s.op) ? ` ${s.value}` : ''}` : '';
+  if (s.kind === 'compare') { const [a, b] = sidesOf(p, s); return a && b ? `${a} with ${b}${words(s.keys).length ? `, by ${words(s.keys).join(', ')}` : ''}` : ''; }
   if (s.kind === 'task') return s.taskId ? `${s.name ? `${nameIn(p.tasks, s.taskId)}, ` : ''}${s.wait === 'end' ? 'until it ends' : 'until it is ready'}` : '';
   if (s.kind === 'batch') return s.jobName ? `until ${s.jobName.replace(/\*$/, '')}* has succeeded, in ${s.queue || p.aws.queue || 'a queue'}` : '';
   if (s.kind === 'preflight') {
@@ -98,6 +106,13 @@ export function stepProblem(p, s, steps = []) {
   if (s.kind === 'tests') return s.command.trim() ? '' : 'Enter the command that runs the tests';
   if (s.kind === 'requests') return s.folder ? gone(p.folders, s.folder, 'a folder') : p.requests.length || p.folders.some((f) => f.requests.length) ? '' : 'There are no requests here';
   if (s.kind === 'db') return gone(p.queries, s.queryId, 'a query') || gone(p.databases, s.databaseId || p.queries.find((q) => q.id === s.queryId).databaseId, 'a database') || (needsValue(s.op) && !String(s.value).trim() ? 'Enter the value to compare with' : '');
+  if (s.kind === 'compare') {
+    const queries = s.of === 'queries', [a, b] = sidesOf(p, s);
+    const no = queries ? gone(p.queries, s.queryId, 'the first query') || gone(p.queries, s.otherId, 'the second query') : !a || !b ? 'Enter the names of two tables' : '';
+    if (no) return no;
+    if (queries ? s.queryId === s.otherId : a === b) return `Choose two different ${queries ? 'queries' : 'tables'}`;
+    return gone(p.databases, s.databaseId || (queries ? p.queries.find((q) => q.id === s.queryId).databaseId : ''), 'a database') || (!words(s.keys).length ? 'Enter the columns that rows are matched by' : s.rows.trim() && !/^\d+$/.test(s.rows.trim()) ? 'The number of rows is a number' : '');
+  }
   if (s.kind === 'task') return gone(p.tasks, s.taskId, 'a task');
   if (s.kind === 'batch') return !s.jobName.replace(/\*$/, '').trim() ? 'Enter what the job\'s name begins with' : s.queue.trim() || p.aws.queue ? '' : 'Enter the job queue';
   if (s.kind === 'preflight') return gone(p.preflights, s.preflightId, 'a check') || preflightProblem(p.preflights.find((x) => x.id === s.preflightId));

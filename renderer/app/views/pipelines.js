@@ -91,6 +91,15 @@ function settings(p, s, steps) {
       ${row('databaseId', 'Database', choose('databaseId', p.databases, `The query's own${(() => { const d = p.databases.find((x) => x.id === p.queries.find((q) => q.id === s.queryId)?.databaseId); return d ? `: ${d.name}` : ''; })()}`))}
       ${row('op', 'Passes when', `${select('op', OPS.map(([v, l]) => [v, v === 'show' ? 'it runs (show its rows)' : v === 'noRows' ? 'it finds no rows' : `the value ${l}`]), 'pl-short')}${needsValue(s.op) ? `${input('value', s.op === 'oneOf' ? 'A, B' : '0', 'pl-short')}<label class="hint" for="${id('column')}">in column</label>${input('column', 'the first one', 'grow')}` : ''}`)}
       <p class="hint pl-note">The database is only read, never changed.</p>`,
+    compare: () => { const queries = s.of === 'queries'; return `<div class="spec-row wrap"><span class="hint net-label">Compare</span>${radio('of', 'tables', 'Two tables')}${radio('of', 'queries', 'Two saved queries')}</div>
+      ${row('databaseId', 'Database', choose('databaseId', p.databases, queries ? 'The first query\'s own' : 'Choose a connection'))}
+      ${queries ? row('queryId', 'Queries', `${choose('queryId', p.queries, 'Choose a query')}<label class="hint" for="${id('otherId')}">with</label>${choose('otherId', p.queries, 'Choose a query')}`)
+        : row('left', 'Tables', `${input('left', 'orders', 'grow mono')}<label class="hint" for="${id('right')}">with</label>${input('right', 'new_orders, or schema.table', 'grow mono')}`)}
+      ${field('keys', 'Match rows by', 'order_id  (columns that tell rows apart, with commas between)', '', 'grow mono')}
+      ${queries ? '' : field('where', 'Only rows where', 'order_id in ({{orderIds}})', '', 'grow mono')}
+      ${field('ignore', 'Leave out', 'updated_at, updated_by  (columns that may differ)', '', 'grow mono')}
+      ${row('rows', 'Rows expected', `${input('rows', 'any', 'pl-short')}<span class="hint">in each (empty = any number, but not none)</span>`)}
+      <p class="hint pl-note">Passes when both have the same rows and values. The database is only read, never changed.</p>`; },
     logs: () => `${row('sourceId', 'Log', choose('sourceId', [...p.tasks.map((t) => ({ id: t.id, name: `${t.name} (task)` })), ...p.logSources], 'Choose a task or a log source'))}
       <div class="spec-row wrap"><span class="hint net-label">What to do</span>${radio('mode', 'watch', 'Fail if a line has an error while later steps run')}${radio('mode', 'wait', 'Wait for a line, then go on')}</div>
       ${s.mode === 'watch' ? `<div class="spec-row"><span class="hint net-label">Lines</span>${check('levels', 'ERROR and FATAL')}<label class="hint" for="${id('patterns')}">and lines with</label>${input('patterns', 'Timeout, /payment .* failed/i', 'grow mono')}</div>
