@@ -82,7 +82,7 @@ function exchange(url, opts) {
     req.on('socket', (socket) => {
       mark('socket');
       reused = !socket.connecting;
-      if (reused) { mark('lookup'); mark('connect'); mark('secure'); return; }
+      if (reused) { mark('lookup'); m.connect = m.secure = m.lookup; return; } // one moment, so that none of them takes time
       socket.once('lookup', () => mark('lookup'));
       socket.once('connect', () => { mark('lookup'); mark('connect'); remoteAddress = socket.remoteAddress || ''; if (url.protocol !== 'https:') mark('secure'); });
       socket.once('secureConnect', () => mark('secure'));
