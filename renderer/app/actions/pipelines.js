@@ -25,6 +25,7 @@ import { refreshTaskLists } from '../views/tasks.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
 import { scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
+import { compareRuns, compareReport } from '../pipelinecompare.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
@@ -108,7 +109,7 @@ function executor(p, steps, asked = {}) {
       if (r.error) return { ok: false, message: r.error };
       if (refused) return { ok: false, lines: r.lines, message: `It was ended at its first change to the database (${refused}). A saved connection only reads` };
       if (r.info.problem) return { ok: false, lines: r.lines, message: r.info.problem };
-      const v = result.verdict(r.info.exitCode); if (v.ok || signal.aborted) return { ...v, lines: r.lines };
+      const v = { ...result.verdict(r.info.exitCode), ...result.checks() }; if (v.ok || signal.aborted) return { ...v, lines: r.lines };
       const has = (re) => r.lines.some((l) => re.test(l.text));
       const why = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
         : has(/declare: -A: invalid option/) ? 'It needs bash 4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
@@ -327,12 +328,13 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   const bad = r.run.steps.findIndex((s) => s.state === 'failed'), took = duration(r.run.endedAt - r.run.startedAt);
   await saved(r.run);
   if (P().list?.for === pl.id) loadEarlier(pl.id);
+  if (S.tasks.id === pl.id && P().tab !== 'steps' && runShown()?.id === r.run.id) loadCompare();
   show(); runChanged();
   const outcome = { state: r.run.state, message: bad < 0 ? '' : `step ${bad + 1}, ${r.run.steps[bad].name}, failed${r.run.steps[bad].message ? `: ${r.run.steps[bad].message}` : ''}`, run: r.run };
   if (quiet) return outcome;
   if (r.run.state === 'stopped') { notify(`${pl.name}: stopped`); return outcome; }
   notify(bad < 0 ? `${pl.name}: ${stateWord(r.run)} in ${took}` : `${pl.name}: step ${bad + 1}, ${r.run.steps[bad].name}, failed`, bad < 0 ? 'info' : 'error', 8000,
-    showing('tasks') && S.tasks.id === pl.id ? undefined : { label: 'Show', run: () => { choosePlace(p); S.tasks.id = pl.id; P().tab = 'run'; setPage('tasks'); } });
+    showing('tasks') && S.tasks.id === pl.id ? undefined : { label: 'Show', run: () => { choosePlace(p); S.tasks.id = pl.id; P().tab = 'run'; setPage('tasks'); loadCompare(); } });
   return outcome;
 }
 
@@ -371,6 +373,21 @@ async function loadEarlier(id) {
   const now = lastRun(id);
   P().list = { for: id, runs: r.runs.map((x) => (x.state === 'running' && !(now?.id === x.id && now.state === 'running') ? { ...x, state: 'interrupted' } : x)) };
   if (P().tab === 'earlier') renderPage('tasks');
+}
+
+// The run on screen against an earlier one of its pipeline: other's id, or the one before it. Both are read as they were kept, so that what was
+// removed from one (secrets) is missing from the other too.
+const asKept = async (pipelineId, id) => { const r = await api().pipelineRunOpen({ pipelineId, id }); if (!r.ok) throw new Error(r.error); return r.run; };
+async function loadCompare(other = '') {
+  const r = runShown(), was = P().cmp?.for === r?.id ? P().cmp : null;
+  if (!r?.endedAt) { P().cmp = null; return; } // one that runs, or was cut short, has no results to compare
+  const cmp = P().cmp = { for: r.id, runs: was?.runs || [], other, open: !!was?.open, result: null, error: '' };
+  try {
+    const l = await api().pipelineRunList({ pipelineId: r.pipelineId }); if (!l.ok) throw new Error(l.error);
+    cmp.runs = l.runs.filter((x) => x.endedAt && x.startedAt < r.startedAt); cmp.other = other || cmp.runs[0]?.id || '';
+    if (cmp.other) cmp.result = compareRuns(...await Promise.all([asKept(r.pipelineId, cmp.other), asKept(r.pipelineId, r.id)]));
+  } catch (err) { cmp.error = err.message; }
+  if (P().cmp === cmp && showing('tasks') && runShown()?.id === r.id) renderPage('tasks');
 }
 
 async function loadShells() {
@@ -431,17 +448,18 @@ export const pipelineActions = {
       runs.delete(pl.id); p.pipelines = p.pipelines.filter((x) => x !== pl); S.tasks.id = null; changed();
     } });
   },
-  'pipeline-tab'(d) { Object.assign(P(), { tab: d.tab, earlier: null, pick: null }); renderPage('tasks'); if (d.tab === 'earlier') loadEarlier(S.tasks.id); },
+  'pipeline-tab'(d) { Object.assign(P(), { tab: d.tab, earlier: null, pick: null, cmp: null }); renderPage('tasks'); if (d.tab === 'earlier') loadEarlier(S.tasks.id); if (d.tab === 'run') loadCompare(); },
   'pipeline-pick'(d) { P().pick = +d.i; renderPage('tasks'); },
   async 'pipeline-earlier-open'(d) {
     const pipelineId = S.tasks.id, r = await api().pipelineRunOpen({ pipelineId, id: d.id });
     if (!r.ok) return notify(r.error, 'error'); if (S.tasks.id !== pipelineId) return;
-    Object.assign(P(), { earlier: { ...r.run, state: r.run.state === 'running' ? 'interrupted' : r.run.state }, pick: null }); renderPage('tasks');
+    Object.assign(P(), { earlier: { ...r.run, state: r.run.state === 'running' ? 'interrupted' : r.run.state }, pick: null, cmp: null }); renderPage('tasks'); loadCompare();
   },
-  'pipeline-earlier-close'() { Object.assign(P(), { earlier: null, pick: null }); renderPage('tasks'); },
+  'pipeline-compare'() { if (P().cmp) { P().cmp.open = !P().cmp.open; renderPage('tasks'); } },
+  'pipeline-earlier-close'() { Object.assign(P(), { earlier: null, pick: null, cmp: null }); renderPage('tasks'); },
   async 'pipeline-report'() {
-    const r = runShown(); if (!r) return;
-    const res = await api().saveTextFile(`${r.name.replace(/[^\w.-]+/g, '_')}-run.md`, reportOf(r));
+    const r = runShown(), c = P().cmp; if (!r) return;
+    const res = await api().saveTextFile(`${r.name.replace(/[^\w.-]+/g, '_')}-run.md`, reportOf(r) + (c?.open && c.for === r.id && c.result ? compareReport(c.result) : ''));
     if (res.ok) notify('Saved ' + res.filePath); else if (!res.canceled) notify(res.error, 'error');
   },
 
@@ -515,6 +533,7 @@ export function onPipelineInput(el) {
   return true;
 }
 export function onPipelineChange(el) {
+  if (el.id === 'pl-compare') { loadCompare(el.value); return true; }
   const pl = selectedPipeline(), m = pl && FIELD.exec(el.dataset?.field || el.id || ''), s = m && pl.steps.find((x) => x.id === m[1]);
   if (!s || !(m[2] in s) || !el.matches('select, [type=checkbox], [type=radio]')) return false;
   s[m[2]] = el.type === 'checkbox' ? el.checked : el.value; changed();

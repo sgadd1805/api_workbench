@@ -619,6 +619,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
     - **Start a task:** a service, until it is ready, or a job, until it has ended.
     - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs. *Pin* keeps one for good.
+    - **Compare two runs:** a finished run says what changed since the run before: which steps, script checks, requests and tests newly fail or warn, which
+      checks are no longer reported, and which got better. *Compare…* lists them and lets you choose another earlier run; *Save report* then includes it.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
       password. Follow runs `tail -F`. Search runs `grep` on the server, including rotated `.gz` files.
@@ -1441,6 +1443,7 @@ renderer/
     verify.js           Assertions, snapshot and spec checks on a finished send (app and command line)
     tokens.js           Token sources, JWT inspection
     tasks.js            Task / log state in the renderer
+    pipelines.js, pipelinecompare.js   Pipelines: the order their steps run in; what newly fails since an earlier run
     runnables.js        Tasks and pipelines by name or tag, for Claude
     repo.js, config.js  Requests as repo files; api-client.json applying and export (configparts.js: its later sections)
     setupjson.js        The Setup as JSON page: what an edited text changes; jsonat.js: lines and suggestions in it

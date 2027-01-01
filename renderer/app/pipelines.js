@@ -20,6 +20,7 @@
 //
 // Run: { id, pipelineId, name, startedAt, endedAt, state: 'running' | 'passed' | 'failed' | 'stopped' | 'interrupted' (only when read), steps:
 //   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table,
+//   checks: a script's PASS, WARN and FAIL lines (checkOf), checksCut: there were more
 //   check: what a preflight step found (main/preflight.js), only while the app runs
 //   net: what a limited one was refused (reach.js) }] }
 import { S, uid, currentPlace } from './store.js';
@@ -101,7 +102,7 @@ export function stepProblem(p, s, steps = []) {
 
 // Runs the steps in order. steps: [Step] as they were when it began; from: the first one to run (log watches before it still cover the rest).
 // describe(step) → { name, what }
-// exec: { run(step, record, signal) → { ok, message, lines?, table? }, watch(step, record, signal) → the same once it ends: at its first
+// exec: { run(step, record, signal) → { ok, message, lines?, table?, checks? }, watch(step, record, signal) → the same once it ends: at its first
 //   matching line, or ok when the signal says that its last step is over; settle() waits for lines still on their way }
 // signal.reason: 'stop' (by the user), 'time' (the time limit), 'failed' (another step ended the run) or 'over' (a watch's last step ended)
 // → { run, stop(), done: promise of the run }. changed() is called whenever something in it did.
@@ -112,7 +113,7 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   const watches = new Map(); // index → { ctrl, last, over: promise }
   const end = (why) => { if (ending) return; ending = why; current?.abort(why); };
 
-  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }), ...(res.check && { check: res.check }) }); changed(); };
+  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }), ...(res.checks && { checks: res.checks }), ...(res.checksCut && { checksCut: true }), ...(res.check && { check: res.check }) }); changed(); };
   const attempt = async (fn) => { try { return await fn(); } catch (err) { return { ok: false, message: err.message }; } };
   const begin = (rec, state) => { Object.assign(rec, { state, startedAt: now() }); changed(); };
 
@@ -165,25 +166,37 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   return { run, stop: () => end('stop'), done: Promise.resolve().then(all) };
 }
 
-// What a script's output and exit code say. s: its step → { add(line), verdict(exitCode) → { ok, warn, message } }
+// A line that says how a check went → { state: 'passed' | 'warned' | 'failed', name: what stands before the word, text } | { word, total: a line with a total } | null
+const CHECK_STATES = { PASS: 'passed', WARN: 'warned', FAIL: 'failed' };
+export function checkOf(line) {
+  const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(line);
+  if (total) return { word: total[1], total: +total[2] };
+  const m = /^\s*(?:\[(PASS|WARN|FAIL)(?:ED|ING)?\]|(PASS|WARN|FAIL)(?:ED|ING)?\s*:)/.exec(line);
+  if (m) { const word = m[1] || m[2]; return { word, state: CHECK_STATES[word], name: '', text: line.slice(m[0].length).replace(/^[\s:–-]+/, '').trim().slice(0, 300) || word }; }
+  const n = /^\s*([\w.-]+)\s+(PASS|FAIL)\s+(\S.*)/.exec(line);
+  return n && { word: n[2], state: CHECK_STATES[n[2]], name: n[1], text: `${n[1]}: ${n[3].trim()}`.slice(0, 300) };
+}
+const MAX_CHECKS = 2000;
+
+// What a script's output and exit code say. s: its step → { add(line), verdict(exitCode) → { ok, warn, message }, checks() → { checks, checksCut } }
 // Counted are lines such as "PASS: …", "[WARN] …" and "health  FAIL  …"; lines that give totals ("WARN: 3 warned") count instead of them, and
 // a line "RESULT: …" is quoted.
 const PLURAL = { PASS: () => 'passed', WARN: (n) => `warning${n === 1 ? '' : 's'}`, FAIL: () => 'failed' };
 export function scriptResult(s) {
   const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number), judge = totalsJudge(s.totals);
-  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '';
+  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = ''; const checks = []; let more = false;
   return {
     add({ text }) {
       if (/^[▶■] /.test(text)) return; // the app's own lines
       judge.add({ text });
       if (!hit) { const b = bad.find(([, re]) => re.test(text)); if (b) hit = `Its output has "${b[0]}": ${text.trim().slice(0, 300)}`; }
       for (const [x, re] of need) if (re.test(text)) need.delete(x);
-      const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(text);
-      if (total) { sum[total[1]] += +total[2]; sums = true; return; }
-      const one = /^\s*(?:\[(PASS|WARN|FAIL)(?:ED|ING)?\]|(PASS|WARN|FAIL)(?:ED|ING)?\s*:)/.exec(text) || /^\s*[\w.-]+\s+(PASS|FAIL)\s+\S/.exec(text);
-      if (one) each[one[1] || one[2]]++;
+      const c = checkOf(text);
+      if (c && 'total' in c) { sum[c.word] += c.total; sums = true; return; }
+      if (c) { each[c.word]++; if (checks.length < MAX_CHECKS) checks.push({ state: c.state, name: c.name, text: c.text }); else more = true; }
       const r = /^\W*RESULT\s*:\s*(\S.*)$/.exec(text); if (r) said = r[1].trim().slice(0, 200);
     },
+    checks: () => ({ checks, checksCut: more }),
     verdict(code) {
       const n = sums ? sum : each, counts = Object.entries(n).filter(([, k]) => k).map(([w, k]) => `${k} ${PLURAL[w](k)}`).join(', ');
       const warned = codes.includes(code), ran = code === 0 || warned, { totals, problem } = judge.result(), what = [counts, totals.map(foundText).join(', '), said].filter(Boolean).join('. ');

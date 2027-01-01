@@ -596,6 +596,8 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 #pl-out pre { white-space: pre-wrap; flex: none; }
 .pl-said { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin-bottom: 8px; overflow-wrap: anywhere; } .pl-said.failed { border-color: var(--error); }
 .pl-table { overflow: auto; }
+.pl-since { flex: none; } .pl-since .task-state { white-space: normal; font-size: inherit; } #pl-compare { width: auto; max-width: 100%; }
+.pl-cmp-all { flex: 1; min-height: 0; overflow: auto; } .pl-cmp { table-layout: fixed; } .pl-cmp td { overflow-wrap: anywhere; } .pl-cmp th:first-child { width: 22%; } .pl-cmp th:nth-child(n+3) { width: 22%; } .pl-cmp-text { margin-top: 2px; }
 @container editor (max-width: 760px) { .pl-what, .pl-ran .pl-kind, .pl-toggle .pl-kind { display: none; } .pl-step-name { flex: 1; } }
 /* Dashboard (renderer/app/views/dashboard.js) */
 .ds-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; } .ds-head h2 { font-size: 15px; margin: 0; }
