@@ -11,7 +11,7 @@ import { readQueryFile, readFilesOf } from './queryfiles.js';
 import { openFile } from './files.js';
 import { toCsv, toClipboard } from '../dbreport.js';
 import { isAbsPath, joinPath } from '../../shared/paths.js';
-import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, ruleLines, awsPlace, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, connectionDef, preflightDef, snapshotDef, sqlOf, otherSchemas, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, awsLevel, AWS_RULES, ruleLines, awsPlace, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, connectionDef, preflightDef, snapshotDef, sqlOf, otherSchemas, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { selectedDb, snapshotTitle, shownRows, queryRowsHtml } from '../views/database.js';
 import { typedFor } from '../views/preflight.js';
@@ -184,11 +184,11 @@ export const databaseActions = {
     await explain(sel.item, { connection, sql: sqlOf(p(), sel.item), measure: !!o?.measure, part: D().part, sec: sel.item.sec });
   },
   'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage('database'); },
-  // The first time all three, then one that isn't there yet.
+  // The first time the three about the queue and the job, then one that isn't there yet.
   'db-rule-add-aws'() {
     const sel = selectedDb(); if (sel?.kind !== 'preflight') return;
     const f = sel.item, kinds = AWS_RULES.map(([v]) => v), left = kinds.filter((v) => !f.rules.some((r) => r.aws === v));
-    for (const v of left.length === kinds.length ? kinds : [left[0] || 'queue']) f.rules.push(newAwsRule(v));
+    for (const v of left.length === kinds.length ? kinds.slice(0, 3) : [left[0] || 'queue']) f.rules.push(newAwsRule(v));
     f.queue ||= p().aws.queue; D().result = null; saveDB(); renderPage('database');
   },
   async 'db-check-copy'() {
@@ -284,7 +284,7 @@ export function onDatabaseChange(el) {
   const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride|aws|some)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') {
     const list = sel.item.rules, i = +rule[1], r = list[i];
-    if (rule[2] === 'aws') list[i] = newAwsRule(el.value, { id: r.id, level: r.level, ...(r.name && !AWS_RULES.some(([, , n]) => n === r.name) && { name: r.name }) });
+    if (rule[2] === 'aws') list[i] = newAwsRule(el.value, { id: r.id, level: r.level === awsLevel(r.aws) ? awsLevel(el.value) : r.level, ...(r.name && !AWS_RULES.some(([, , n]) => n === r.name) && { name: r.name }) });
     else r[rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
     st.result = null; saveDB(); renderPage('database'); return true;
   }

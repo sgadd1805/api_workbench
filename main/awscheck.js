@@ -1,8 +1,8 @@
 'use strict';
-// The AWS rules of a preflight check (main/preflight.js): is the Batch job queue on, can its compute environments take jobs, and is the
-// expected version of the job in place. main/aws.js asks, with calls that only read.
+// The AWS rules of a preflight check (main/preflight.js): is the Batch job queue on, can its compute environments take jobs, is the
+// expected version of the job in place, and does AWS start the same job soon. main/aws.js asks, with calls that only read.
 //
-// Rule: { name, aws: 'queue' | 'compute' | 'version', op ('version'): 'number' | 'image', value, level: 'block' | 'warn', allowOverride,
+// Rule: { name, aws: 'queue' | 'compute' | 'version' | 'schedule', op ('version'): 'number' | 'image', value ('schedule': minutes), level: 'block' | 'warn', allowOverride,
 //         some ('compute': when only some of them can take jobs): 'warn' | 'block' | 'pass' }
 // Judged from what AWS answered: no requests are made by the functions here, except by checkAws().
 
@@ -46,9 +46,19 @@ function judgeVersion({ op, want, name, versions }) {
     note: ok ? '' : `${versions.some((v) => v.number === +want) ? `${name} has version ${want}, but it isn't the newest` : `${name} has no active version ${want}`}. A job started now would use ${now.number}${uses}.` };
 }
 
+// c: closeTo()'s of renderer/shared/jobschedules.js, whose words w has. What couldn't be read is never taken for nothing.
+function judgeSchedule(c, w, now) {
+  const [x] = c.close, [run] = c.going, more = c.close.length > 1 ? ` So do ${c.close.length - 1} more.` : '';
+  const when = (s) => `${s.about ? 'about ' : ''}${w.atWords(s.at, now)}, ${w.awayWords(s.at, now)}`, ends = c.ends ? `A run started now would usually end at ${w.clock(c.ends)}.` : '';
+  const found = [run && `${run.name} is going since ${w.atWords(run.since, now)}`, x && `next start ${when(x)}`].filter(Boolean).join('; ');
+  if (found) return { ok: false, found, note: [x && ends, x && more.trim(), ...c.unsure].filter(Boolean).join(' ') };
+  if (c.unsure.length) return { ok: false, found: 'can\'t tell', note: c.unsure.join(' ') };
+  return { ok: true, found: c.next ? `next start ${when(c.next)}` : 'AWS has no schedule for it', note: '' };
+}
+
 // ask: main/aws.js's; at: how to sign in; resolve(text): fills in {{variables}}, and throws when one has no value
 // → { identity: { profile, account, region, name } | null, queue, definition, signIn, rules: [{ name, status, found, note, overridable }] }
-async function checkAws({ ask, at, queue, definition, rules, resolve }) {
+async function checkAws({ ask, at, queue, definition, rules, resolve, now = Date.now() }) {
   const asked = new Map(), once = (key, fn) => { if (!asked.has(key)) asked.set(key, fn()); return asked.get(key); };
   const given = (text, what) => { const v = resolve(text); if (!v) throw new Error(`The check names no ${what}`); return v; };
   const theQueue = () => once('queue', async () => (await ask('queue', { ...at, queue: given(queue, 'job queue') })).queue);
@@ -60,6 +70,11 @@ async function checkAws({ ask, at, queue, definition, rules, resolve }) {
       if (!want) throw new Error('The rule has no version to compare with');
       const { versions } = await once('versions', () => ask('versions', { ...at, definition: name }));
       return judgeVersion({ op: rule.op, want, name, versions });
+    },
+    async schedule(rule) {
+      const w = await import('../renderer/shared/jobschedules.js'), name = given(definition, 'job definition'), minutes = resolve(rule.value) || String(w.CLOSE);
+      if (!/^\d{1,5}$/.test(minutes)) throw new Error(`The rule's minutes are "${minutes}", not a number`);
+      return judgeSchedule(await w.closeTo({ ask: (op, args) => ask(op, { ...at, ...args }), queue: resolve(queue || ''), definition: name, minutes: +minutes, now }), w, now);
     },
   };
   const named = (text) => { try { return resolve(text); } catch { return String(text || '').trim(); } };
@@ -74,7 +89,7 @@ async function checkAws({ ask, at, queue, definition, rules, resolve }) {
       const got = await LOOK[rule.aws](rule), level = rule.aws === 'compute' && got.some ? rule.some || 'warn' : rule.level;
       Object.assign(r, { found: got.found, note: got.note, status: got.ok || level === 'pass' ? 'pass' : level === 'warn' ? 'warn' : 'block' });
       r.overridable = r.status === 'block' && !!rule.allowOverride;
-    } catch (err) { if (err.signIn) out.signIn = true; Object.assign(r, { status: 'error', found: err.message }); }
+    } catch (err) { if (err.signIn) out.signIn = true; Object.assign(r, rule.aws === 'schedule' && rule.level === 'warn' ? { status: 'warn', found: 'can\'t tell', note: err.message } : { status: 'error', found: err.message }); } // this one only blocks when it is set to
     return r;
   }));
   return out;

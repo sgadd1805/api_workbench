@@ -124,10 +124,16 @@ const WRITES = /\b(INSERT(?=\s+INTO\s)|UPDATE(?=\s+(?:ONLY\s+)?[\w."$\{\}]+(?:\s
 //     long: it waits for something, or puts things back when it ends, so a time limit could cut it off half-way,
 //     writes: ['UPDATE', …]: what its own SQL would change data with. Only a hint: it can't be seen what a program it runs does,
 //     does: ['jobs': it submits AWS Batch jobs, 'aws': it starts or stops other work in AWS], real: the argument without which it only says
-//     what it would do, dry: the one with which it does, both going by their names, or '' }
+//     what it would do, jobs: [{ queue, definition }] of the jobs it submits, '' where the script works it out, dry: the one with which it does, both going by their names, or '' }
 const REAL = /^--(?:i-(?:understand|know|am-sure|really)[\w-]*|yes|apply|execute|for-real|no-dry-run|really[\w-]*)$/, DRY = /^--(?:dry-?run|preview|what-?if|no-?op|simulate)$/;
 // Commands of the AWS CLI that start or stop something
 const AWS_WORK = /\b(?:batch\s+(?:cancel|terminate)-job|stepfunctions\s+(?:start|stop)-(?:sync-)?execution|glue\s+(?:start-(?:job-run|crawler|workflow-run)|batch-stop-job-run)|ecs\s+(?:run|start|stop)-task|ecs\s+update-service|lambda\s+invoke|codebuild\s+(?:start|stop)-build|codepipeline\s+(?:start|stop)-pipeline-execution|emr\s+add-steps|ec2\s+(?:run|start|stop|reboot|terminate)-instances|sqs\s+send-message|sns\s+publish|events\s+put-events)\b/;
+// A name that is written out in a submit-job command; '' for one with a variable
+function submitted(code) {
+  const word = (cmd, option) => { const m = new RegExp(`--${option}(?:\\s+|=)(?:"([^"]*)"|'([^']*)'|(\\S+))`).exec(cmd), v = m ? m[1] ?? m[2] ?? m[3] : ''; return /^[\w:/-]+$/.test(v) ? v : ''; };
+  const out = [...code.replace(/\\\n/g, ' ').matchAll(/\bbatch\s+submit-job\b([^\n]*)/g)].map((m) => ({ queue: word(m[1], 'job-queue'), definition: word(m[1], 'job-definition') }));
+  return out.filter((x, i) => out.findIndex((y) => y.queue === x.queue && y.definition === x.definition) === i);
+}
 function scanScript(text) {
   const src = String(text).replace(/\r/g, ''), code = src.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   const options = [], seen = new Set();
@@ -145,7 +151,7 @@ function scanScript(text) {
   });
   const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]{0,1000}\bEXIT\b)/m.test(code);
   return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code),
-    does: [...(/\bbatch\s+(?:\\\n\s*)?submit-job\b/.test(code) ? ['jobs'] : []), ...(AWS_WORK.test(code.replace(/\\\n/g, ' ')) ? ['aws'] : [])],
+    jobs: submitted(code), does: [...(/\bbatch\s+(?:\\\n\s*)?submit-job\b/.test(code) ? ['jobs'] : []), ...(AWS_WORK.test(code.replace(/\\\n/g, ' ')) ? ['aws'] : [])],
     real: options.find((o) => !o.value && REAL.test(o.name))?.name || '', dry: options.find((o) => !o.value && DRY.test(o.name))?.name || '' };
 }
 function scan({ file, base }) {

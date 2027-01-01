@@ -1,5 +1,5 @@
 'use strict';
-// AWS Batch jobs, CloudWatch logs, S3 files and SQS queues (main/awsstore.js), and DynamoDB tables (main/dynamo.js). CALLS is every request that can be made. They only read; the one with an effect
+// AWS Batch jobs, CloudWatch logs, S3 files and SQS queues (main/awsstore.js), DynamoDB tables (main/dynamo.js), and what starts by itself (main/awsschedules.js). CALLS is every request that can be made. They only read; the one with an effect
 // is ReceiveMessage, which is kept to dead-letter queues and a person's click.
 //
 // Signing in, per project: temporary credentials pasted into the app, which stay in this process's memory only (never on disk, never told
@@ -20,12 +20,14 @@ const { sign } = require('./awssign');
 const { scanJobLogs } = require('./joblog');
 const { storeOps } = require('./awsstore');
 const { dynamoOps } = require('./dynamo');
+const { scheduleOps } = require('./awsschedules');
 const localAws = require('./localaws');
 
 const JSON11 = { 'content-type': 'application/x-amz-json-1.1' };
 const JSON10 = { 'content-type': 'application/x-amz-json-1.0' }, FORM = { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' };
 const dynamo = (op) => ({ service: 'dynamodb', path: '/', headers: { ...JSON10, 'x-amz-target': `DynamoDB_20120810.${op}` } });
 const sqs = (op) => ({ service: 'sqs', path: '/', headers: { ...JSON10, 'x-amz-target': `AmazonSQS.${op}` } });
+const rules = (op) => ({ service: 'events', path: '/', headers: { ...JSON11, 'x-amz-target': `AWSEvents.${op}` } });
 // needs: what a role is allowed by, where that isn't the request's own name. xml: the answer isn't JSON.
 const CALLS = {
   GetCallerIdentity: { service: 'sts', path: '/', xml: true, headers: FORM, body: () => 'Action=GetCallerIdentity&Version=2011-06-15' },
@@ -49,6 +51,10 @@ const CALLS = {
   DescribeTable: dynamo('DescribeTable'),
   Query: dynamo('Query'),
   Scan: dynamo('Scan'),
+  ListSchedules: { service: 'scheduler' },
+  GetSchedule: { service: 'scheduler' },
+  ListRules: rules('ListRules'),
+  ListTargetsByRule: rules('ListTargetsByRule'),
   GetMetricStatistics: { service: 'monitoring', needs: 'cloudwatch:GetMetricStatistics', path: '/', xml: true, headers: FORM, body: (args) => new URLSearchParams({ Action: 'GetMetricStatistics', Version: '2010-08-01', ...args }).toString() },
 };
 const STATUSES = ['SUBMITTED', 'PENDING', 'RUNNABLE', 'STARTING', 'RUNNING', 'SUCCEEDED', 'FAILED'];
@@ -376,6 +382,7 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     },
     ...storeOps({ send, call, homeRegion, regionOf, otherAddress, endpoint, now }),
     ...dynamoOps({ call, homeRegion }),
+    ...scheduleOps({ send, call, jobs: page, homeRegion, regionOf, otherAddress, endpoint }),
   };
   const ask = async (op, args = {}) => { if (!Object.hasOwn(ops, op)) throw fail(`Unknown operation ${op}`); return ops[op]({ ...args, project: String(args.project || ''), profile: text(args.profile, 200), filesDir: text(args.filesDir, 4000), caFile: text(args.caFile, 4000), proxy: text(args.proxy, 1000) }); };
   // The secrets held now, for redaction (main/claude.js knownSecrets).
