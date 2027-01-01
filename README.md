@@ -469,7 +469,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
-- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, Database, Record timeline, Spring Boot Actuator,
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
   Why it hangs and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
@@ -991,6 +991,11 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     at most 100, and never deletes one. *Save…* writes them to a file.
   - Your role needs `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sqs:GetQueueUrl` and `sqs:ListDeadLetterSourceQueues`; `sqs:ReceiveMessage` to look at messages,
     and `cloudwatch:GetMetricStatistics` for the oldest message's age.
+- **DynamoDB** (under *Data*, or ⌘K → *DynamoDB*): your tables, and the items in them by key. It only reads.
+  - **Search** a table or one of its indexes: the whole value of the partition key and, if you like, a value, beginning or range of the sort key. Up to 50 items
+    are read at a time, and the page says how many read units that used. Click one to see it as JSON, with or without DynamoDB's types; *Save as JSON…* keeps those read so far.
+  - ***Show 25 items*** reads 25 in no order, to see what a table holds. The app never reads a whole table, because that can slow down the programs that use it.
+  - Your role needs `dynamodb:DescribeTable` and `dynamodb:Query`, `dynamodb:ListTables` for the list (without it, type a table's name), and `dynamodb:Scan` for *Show 25 items*.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -1206,6 +1211,7 @@ main/
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   awsstore.js           S3 files and SQS queues, for aws.js
+  dynamo.js             DynamoDB: tables and their items by key, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
