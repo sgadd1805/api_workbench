@@ -16,7 +16,7 @@ import { joinPath, relPath, isAbsPath } from '../shared/paths.js';
 
 export const BACKUP_FORMAT = 'api-workbench-backup';
 // UI and window state that belongs to this computer's session, not to a backup.
-const SESSION_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'recentFiles', 'mdHistoryBegun', 'logWindows', 'notesWindow', 'termTabs', 'termActive', 'termHistory', 'apiDocs'];
+const SESSION_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'recentFiles', 'mdHistoryBegun', 'knowledge', 'logWindows', 'notesWindow', 'termTabs', 'termActive', 'termHistory', 'apiDocs'];
 const SECRET_FIELD = /(secret|password|passwd|token|api[-_]?key|assertion)/i;
 const isVarRef = (s) => !s || /^\s*\{\{[^}]+\}\}\s*$/.test(s);
 
@@ -32,8 +32,8 @@ function stripSourceSecrets(t) {
 }
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
-const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines', 'schedules', 'watches'];
-export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || !!g.aws?.logGroups?.length || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length);
+const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'schemaComparisons', 'pipelines', 'schedules', 'watches'];
+export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'].some((k) => g.aws?.[k]?.length) || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length || !!g.settingsCheck || !!g.localAws || !!g.reach || !!g.codeQueries);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
 // What main/backup.js should read for these projects: certificate files and .proto files (with includes).
@@ -177,8 +177,11 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
       if (r.spec?.specId) r.spec.specId = specIds.get(r.spec.specId) || r.spec.specId;
     }
     const fresh = (list) => new Map(list.map((x) => [x.id, (x.id = uid())]));
-    const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights); fresh(p.changelogs);
-    for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots, ...p.changelogs]) x.databaseId = dbIds.get(x.databaseId) || '';
+    const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights), changelogIds = fresh(p.changelogs); fresh(p.schemaComparisons);
+    for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots, ...p.changelogs, ...p.schemaComparisons]) x.databaseId = dbIds.get(x.databaseId) || '';
+    for (const x of p.schemaComparisons) { x.otherId = dbIds.get(x.otherId) || ''; x.changelogId = changelogIds.get(x.changelogId) || ''; }
+    if (p.codeQueries) p.codeQueries.databaseId = dbIds.get(p.codeQueries.databaseId) || '';
+    for (const e of p.settingsCheck?.environments || []) e.databaseId = dbIds.get(e.databaseId) || '';
     if (p.logScan?.queryId) p.logScan.queryId = queryIds.get(p.logScan.queryId) || '';
     for (const x of p.jobCauses || []) x.queryId = queryIds.get(x.queryId) || '';
     for (const x of p.timeline?.queries || []) x.queryId = queryIds.get(x.queryId) || '';
@@ -202,13 +205,16 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
       const was = t.id; t.id = same?.id || uid(); taskIds.set(was, t.id);
       if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight;
       if (t.snapshots) t.snapshots = setIds.get(t.snapshots) || t.snapshots;
+      if (t.repeat?.snapshots) t.repeat.snapshots = setIds.get(t.repeat.snapshots) || t.repeat.snapshots;
+      t.repeats = same?.repeats || []; // their runs aren't in a backup
     }
+    for (const t of p.tasks) if (t.repeat?.resetId) t.repeat.resetId = taskIds.get(t.repeat.resetId) || t.repeat.resetId;
     const logIds = new Map([...taskIds, ...fresh(p.logSources)]);
     // Earlier runs of a pipeline are filed under its id too.
     const pipelinesWere = p.pipelines.map((x) => [x.id, x]);
     for (const x of p.pipelines) {
       x.id = (old && old.pipelines.find((y) => y.name === x.name)?.id) || uid();
-      const stepIds = fresh(x.steps), ids = { folder: folderIds, databaseId: dbIds, queryId: queryIds, sourceId: logIds, taskId: taskIds, until: stepIds };
+      const stepIds = fresh(x.steps), ids = { folder: folderIds, databaseId: dbIds, queryId: queryIds, otherId: queryIds, sourceId: logIds, taskId: taskIds, preflightId: checkIds, until: stepIds };
       for (const s of x.steps) for (const [k, map] of Object.entries(ids)) if (s[k]) s[k] = map.get(s[k]) || s[k];
     }
     // Restored schedules are off: the ones they came from may still be running, here or on another computer.

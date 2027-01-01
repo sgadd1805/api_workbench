@@ -161,6 +161,27 @@ async function log({ folder, scope = 'all', limit = 300, query = '', file = '' }
   return { commits: commits.slice(0, n), more: commits.length > n, connected: !file && !q };
 }
 
+// Your own commits on local branches, written from one time to another, by the email address this repository commits with.
+// → { repo, commits: [{ hash, date, subject, branch, merge }] }, branch only for one that no other local branch has: else it can't be told whose it is
+async function mine({ folder, since, until }) {
+  const top = await topOf(folder), email = (await run(top, ['config', 'user.email'], { okCodes: [0, 1] })).trim().toLowerCase();
+  if (!email) throw new Error('Git has no user.email here, so it can\'t tell which commits are yours');
+  // A commit is never committed before it was written, so --since leaves out none of them.
+  const from = Math.floor(since / 1000), after = `--since=${new Date(from * 1000).toISOString().replace('.000', '')}`;
+  const born = (await run(top, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim();
+  const out = await run(top, ['log', '--no-show-signature', after, `--format=${RECORD}${['%H', '%P', '%ae', '%aI', '%s'].join(FIELD)}`, '--branches', ...(born ? ['HEAD'] : []), '--']);
+  const commits = out.split(RECORD).filter((s) => s.trim()).flatMap((rec) => {
+    const [hash, parents, by, date, subject] = rec.trimEnd().split(FIELD), at = Date.parse(date);
+    return by.toLowerCase() !== email || at < since || at >= until ? [] : [{ hash, date, subject, branch: '', merge: parents.includes(' ') }];
+  });
+  if (!commits.length) return { repo: top, commits };
+  const refs = await run(top, ['for-each-ref', '--sort=-committerdate', '--count=50', `--format=%(committerdate:unix)${FIELD}%(refname)`, 'refs/heads']), on = new Map();
+  await Promise.all(refs.split('\n').map((l) => l.split(FIELD)).filter(([t, ref]) => ref && +t >= from).map(async ([, ref]) => {
+    for (const hash of (await run(top, ['rev-list', after, ref, '--'])).split('\n')) on.set(hash, on.has(hash) ? '' : ref.slice('refs/heads/'.length));
+  }));
+  return { repo: top, commits: commits.map((c) => ({ ...c, branch: on.get(c.hash) || '' })) };
+}
+
 // `--name-status -z` / `--numstat -z` output → [{ status, path, from?, added, removed }] (added null = binary)
 function parseChanges(names, stats) {
   const count = new Map(), s = stats.split('\0');
@@ -422,19 +443,21 @@ async function pushTag({ folder, name }) {
 }
 async function init({ folder }) { await run(folder, ['init']); return overview(folder); }
 
-const OPS = { log, commitDetail, fileDiff, stage, unstage, discard, undoDiscard, applyPatch, commit, fetch, pull, push, createBranch, switchTo, renameBranch, deleteRef, merge, rebase, pick, reset, operation, takeSide, stashSave, stashUse, stashRestore, createTag, pushTag, init, overview: ({ folder }) => overview(folder) };
+const OPS = { log, mine, commitDetail, fileDiff, stage, unstage, discard, undoDiscard, applyPatch, commit, fetch, pull, push, createBranch, switchTo, renameBranch, deleteRef, merge, rebase, pick, reset, operation, takeSide, stashSave, stashUse, stashRestore, createTag, pushTag, init, overview: ({ folder }) => overview(folder) };
 
 // One channel: ('git-repo', { op, folder, … }) → { ok, … } | { ok: false, error }
 function register(ipcMain) {
   const { copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain } = require('./gitcopies'); // these two use this file
-  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...require('./gitcompare'), suspects: require('./suspects').suspects };
+  const { reading: _reading, ...compare } = require('./gitcompare');
+  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...compare, suspects: require('./suspects').suspects,
+    coverage: require('./coverage').coverage, coverageCommand: ({ folder }) => require('./coverage').commandFor({ folder, dir: require('electron').app.getPath('userData') }) };
   const trash = (file) => require('electron').shell.trashItem(file);
   ipcMain.handle('git-repo', async (_e, { op, ...opts } = {}) => {
     try {
       if (!Object.hasOwn(all, op)) throw new Error(`Unknown git operation ${op}`);
       if (!opts.folder) throw new Error('Choose a code folder first');
       return { ok: true, ...(await all[op](opts, trash)) };
-    } catch (err) { return { ok: false, error: err.message }; }
+    } catch (err) { return { ok: false, error: err.message, missing: !!err.missing }; }
   });
 }
 

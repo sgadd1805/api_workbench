@@ -49,7 +49,7 @@ function compare({ file, changes }, ran, { contexts = '', labels = '' } = {}) {
         : !contextsAllow(c, given) ? `Only for context: ${[...c.inherited.contexts, c.contexts].filter(Boolean).join(' and ')}`
           : !labelsAllow(c, filter) ? `Labels: ${[...c.inherited.labels, c.labels].filter(Boolean).join(', ') || 'none'}` : '';
     const status = row ? (c.runAlways && !why ? 'again' : 'ran') : why ? 'skipped' : 'pending';
-    return { index, status, id: c.id, author: c.author, file: name, disk: c.disk, line: c.line, does: c.does, ...(row && { at: row.at, type: row.type, tag: row.tag }), ...(status === 'skipped' && { why }), ...(c.runOnChange && { onChange: true }) };
+    return { index, status, id: c.id, author: c.author, file: name, disk: c.disk, line: c.line, does: c.does, ...(row && { at: row.at, type: row.type, tag: row.tag, sum: row.sum }), ...(status === 'skipped' && { why }), ...(c.runOnChange && { onChange: true }) };
   });
   const missing = [...rows].filter(([key]) => !used.has(key)).map(([, r]) => ({ index: -1, status: 'missing', id: r.id, author: r.author, file: r.file, at: r.at, type: r.type, tag: r.tag }));
   // Under another path it's another changeset to Liquibase, which would run it a second time.
@@ -80,7 +80,7 @@ async function readTable(query, schema, table) {
   };
   const { columns, rows } = await read(at);
   if (['id', 'author', 'filename'].some((c) => !columns.includes(c))) throw new Error(`${at.join('.')} isn't a table of Liquibase's: it has no id, author and filename`);
-  const ran = rows.map((r) => ({ id: r.id ?? '', author: r.author ?? '', file: r.filename ?? '', at: r.dateexecuted ?? '', type: r.exectype ?? '', tag: r.tag ?? '', n: Number(r.orderexecuted) || 0 }))
+  const ran = rows.map((r) => ({ id: r.id ?? '', author: r.author ?? '', file: r.filename ?? '', at: r.dateexecuted ?? '', type: r.exectype ?? '', tag: r.tag ?? '', sum: r.md5sum ?? '', n: Number(r.orderexecuted) || 0 }))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.n - b.n));
   // Whether an update is under way, or stopped halfway. Not every login may read it.
   const lockTable = tables.find(([s, t]) => s === at[0] && same(t, 'databasechangeloglock'));
@@ -109,4 +109,4 @@ function register(ipcMain) {
   ipcMain.handle('liquibase-source', (_e, opts) => source(opts || {}));
 }
 
-module.exports = { compare, check, source, register };
+module.exports = { compare, readTable, check, source, register };

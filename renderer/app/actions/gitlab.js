@@ -4,7 +4,7 @@ import { notify } from '../../shared/notify.js';
 import { emit } from '../../shared/bus.js';
 import { S, currentProject, choosePlace, saveDB, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
-import { gitlabState, filesOf, isGoing } from '../gitlab.js';
+import { forgetServers, gitlabState, filesOf, isGoing } from '../gitlab.js';
 import { mergeRequestMd } from '../gitlabmd.js';
 import { fileNameOf } from '../reviewmd.js';
 import { parsePatch } from '../gitpatch.js';
@@ -35,7 +35,8 @@ const needMarkdown = () => { loadingMd ||= import('../mdrender.js').then((m) => 
 async function locate(st, p) {
   const r = await ask('find', { folder: p.codeFolder || '' });
   if (!r.ok) { st.error = r.error; return; }
-  const chosen = p.gitlab && r.servers.some((s) => s.id === p.gitlab.server) ? p.gitlab : null, place = chosen || r.place;
+  const known = p.gitlab && r.servers.find((s) => s.id === p.gitlab.server || s.url === p.gitlab.server); // by its address when a setup file came before the server
+  const chosen = known ? { ...p.gitlab, server: known.id } : null, place = chosen || r.place;
   if (JSON.stringify(place) !== JSON.stringify(st.place)) { st.open = null; st.diff = null; for (const l of Object.values(st.lists)) Object.assign(l, { items: null, next: 0, error: '' }); }
   Object.assign(st, { servers: r.servers, hosts: r.hosts || [], place, error: '', folder: p.codeFolder });
 }
@@ -55,6 +56,7 @@ export async function loadGitlab({ again = false } = {}) {
   if (again && st.open) await openItem(st, st.open.kind, st.open.iid || st.open.id, { again: true });
   return null;
 }
+export function gitlabServersChanged() { forgetServers(); if (wanted()) loadGitlab(); } // from a setup file
 // Another project came to the front.
 export function followGitlab() { const st = now(), p = currentProject(); if (p && wanted() && (!st.servers || st.folder !== p.codeFolder) && !st.finding) { st.finding = true; loadGitlab().finally(() => { st.finding = false; }); } watch(); }
 
@@ -181,6 +183,7 @@ export const gitlabActions = {
   },
   'gitlab-refresh'() { return loadGitlab({ again: true }); },
   'gitlab-tab'(d) { const st = now(); st.tab = d.tab; rerender(st); if (!st.lists[d.tab].items) readList(st); },
+  'gitlab-everyone'() { const st = now(), l = st.lists[st.tab]; l.query = { ...l.query, mine: '' }; return readList(st); },
   'gitlab-more'() { readList(now(), { more: true }); },
   'gitlab-open'(d) { const st = now(), back = d.kind === 'pipeline' && st.open?.kind === 'mr' ? st.open.iid : 0; show(); return openItem(st, d.kind, +d.id, { back }); },
   'gitlab-part'(d) { const st = now(); st.open.tab = d.tab; rerender(st); return readPart(st); },

@@ -177,7 +177,7 @@ function parseYaml(text) {
     for (const [k, x] of entries) if (typeof x === 'string') attrs[k] = x;
     const children = name === 'changeSet' ? entries.flatMap(([k, x]) => (k === 'changes' ? nodes(x, place) : typeof x === 'object' && x ? [{ name: k, attrs: {}, children: [] }] : []))
       : name === 'modifyChangeSets' ? nodes(Array.isArray(v) ? v : Object.values(v || {}).flat(), place) : [];
-    return { name, attrs, children, ...place };
+    return { name, attrs, children, value: v, ...place };
   };
   return { attrs: Object.create(null), children: nodes(list), ofLog: (list || []).flatMap((x) => (x && typeof x === 'object' ? Object.entries(x) : [])).filter(([, v]) => typeof v === 'string') };
 }
@@ -235,12 +235,25 @@ function summary(node) {
 
 // ---- reading a changelog and everything it includes
 
-// file: the main changelog; contexts, labels: as given to Liquibase, comma separated.
+// What the changes of a changeset name, for main/schemadiff.js: SQL as it's written, or a change's kind and the names in it.
+const NAME_KEY = /names?$/i, WRITTEN = /([A-Za-z]\w*)\s*[=:]\s*(?:"([^"]*)"|'([^']*)')/g;
+function namesIn(value, out = []) {
+  if (Array.isArray(value)) for (const x of value) namesIn(x, out);
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) { if (typeof v !== 'string') namesIn(v, out); else if (NAME_KEY.test(k)) out.push(v); }
+  return out;
+}
+const sqlIn = (written) => { // <sql>…</sql>, or Groovy's sql('…')
+  if (written[0] === '<') return written.replace(/^<[^>]*>/, '').replace(/<\/[^<>]*>$/, '').split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((x) => (x.startsWith('<![CDATA[') ? x.slice(9, -3) : unescapeXml(x))).join('');
+  const m = /'''|"""|['"]/.exec(written), end = m ? written.lastIndexOf(m[0]) : -1;
+  return m && end > m.index ? written.slice(m.index + m[0].length, end) : '';
+};
+
+// file: the main changelog; contexts, labels: as given to Liquibase, comma separated; parts: also tell what each changeset names.
 // → { file, changes, warnings }, changes in the order Liquibase would run them:
 //   { id, author, names: [name] (the first is the one it's stored under; it may already have run under the second), disk, line, does, source,
-//     contexts, labels, dbms, inherited: { contexts, labels, ignore }, ignore, runAlways, runOnChange }
+//     contexts, labels, dbms, inherited: { contexts, labels, ignore }, ignore, runAlways, runOnChange, parts?: [{ sql } | { change: 'addColumn', names }] }
 // A file that can't be read is a warning, except the main one.
-function readChangelog(file, { contexts = '', labels = '' } = {}) {
+function readChangelog(file, { contexts = '', labels = '', parts = false } = {}) {
   const main = path.resolve(file), roots = foldersAbove(main);
   const properties = new Properties(splitList(contexts), splitList(labels));
   const changes = [], warnings = [], reading = new Set(), listing = new Set();
@@ -264,6 +277,14 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
     return at ? { disk: at, name: { text: normalizePath(text) } } : null;
   };
 
+  const partOf = (log, c) => {
+    const full = (s) => properties.expand(log, s), written = () => (c.value === undefined && c.end ? log.text.slice(c.start, c.end) : '');
+    if (c.name === 'sql') return { sql: c.written ?? full(c.attrs.sql ?? (typeof c.value === 'string' ? c.value : sqlIn(written()))) };
+    if (c.name === 'sqlFile') { const at = c.attrs.path && locate(log, c.attrs.path, isTrue(c.attrs.relativeToChangelogFile), isFile); return { sql: at ? full(load(at.disk)) : '' }; }
+    const names = c.value === undefined ? [...written().matchAll(WRITTEN)].filter((m) => NAME_KEY.test(m[1])).map((m) => m[2] ?? m[3]) : namesIn(c.value);
+    return { change: c.name, names: names.flatMap((n) => full(n).split(',')).map((n) => n.trim()).filter(Boolean) };
+  };
+
   const add = (log, node, line, source, own = '') => {
     if (changes.length >= LIMITS.changes) throw new Error(`The changelog has more than ${LIMITS.changes} changesets`);
     const a = node.attrs, around = [];
@@ -277,7 +298,8 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
     }
     changes.push({ id: a.id ?? '', author: a.author ?? '', names, disk: log.disk, line, does: summary(node), source: source.length > LIMITS.source ? `${source.slice(0, LIMITS.source)}\n…` : source,
       contexts: a.contextFilter || a.context || '', labels: a.labels || '', dbms: a.dbms || '', ignore: isTrue(a.ignore), runAlways: isTrue(a.runAlways ?? a.alwaysRun), runOnChange: isTrue(a.runOnChange),
-      inherited: { contexts: around.flatMap((l) => [l.contexts, l.include.contexts]).filter(Boolean), labels: around.map((l) => l.include.labels).filter(Boolean), ignore: log.include.ignore } });
+      inherited: { contexts: around.flatMap((l) => [l.contexts, l.include.contexts]).filter(Boolean), labels: around.map((l) => l.include.labels).filter(Boolean), ignore: log.include.ignore },
+      ...(parts && { parts: node.children.filter((c) => !NOT_CHANGES.has(c.name)).map((c) => partOf(log, c)) }) });
   };
 
   const setProperties = (log, a) => {
@@ -331,14 +353,14 @@ function readChangelog(file, { contexts = '', labels = '' } = {}) {
   }
 
   function readFile(log) {
-    const text = load(log.disk), expand = (attrs) => { const out = Object.create(null); for (const k of Object.keys(attrs)) out[k] = properties.expand(log, attrs[k]); return out; };
+    const text = log.text = load(log.disk), expand = (attrs) => { const out = Object.create(null); for (const k of Object.keys(attrs)) out[k] = properties.expand(log, attrs[k]); return out; };
     if (/\.sql$/i.test(log.disk)) {
       const sql = parseSql(text);
-      if (!sql) return add(log, { raw: true, attrs: { id: 'raw', author: 'includeAll' }, children: [{ name: 'sql', attrs: {} }] }, 1, text);
+      if (!sql) return add(log, { raw: true, attrs: { id: 'raw', author: 'includeAll' }, children: [{ name: 'sql', attrs: {}, written: text }] }, 1, text);
       log.logical = sql.logicalFilePath || '';
       for (const { property, change } of sql.items) {
         if (property) setProperties(log, expand(property));
-        else add(log, { attrs: expand(change.attrs), children: [{ name: 'sql', attrs: {} }] }, change.start + 1, sql.lines.slice(change.start, change.end).join('\n').trimEnd());
+        else { const written = sql.lines.slice(change.start, change.end).join('\n').trimEnd(); add(log, { attrs: expand(change.attrs), children: [{ name: 'sql', attrs: {}, written: parts ? properties.expand(log, written) : '' }] }, change.start + 1, written); }
       }
       return;
     }

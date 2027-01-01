@@ -5,11 +5,11 @@ import { DB, currentProject, uid } from '../store.js';
 import { chatOn } from '../chats.js';
 import { cachedTokenValues } from '../tokens.js';
 import { ALL, AROUND, EACH, given, nextNote, readNotes, reviewFiles, reviewOf, reviewText, working, worthReading } from '../review.js';
-import { branchState } from '../branches.js';
+import { branchState, compareFolder } from '../branches.js';
 import { openBranchFile, rerenderBranches, sideArgs } from './branches.js';
 import { openSetup, topicAbout } from './chat.js';
 
-const now = () => branchState(currentProject()?.codeFolder || '');
+const now = () => branchState(compareFolder());
 const call = (op, args) => window.electronAPI.claudeChat(op, args);
 const sideName = (s) => (s.kind === 'commit' ? s.name.slice(0, 7) : s.name);
 const failed = (kind, text) => Object.assign(new Error(text), { kind });

@@ -9,7 +9,7 @@
 // run started (asked). None of it is in the command line or the log, and passwords among it are removed from the kept run.
 //
 // Runs are kept as userData/pipeline-runs/<pipeline id>/<run id>.json: { version, id, pipelineId, startedAt, endedAt, state, body }
-//   body: { name, steps: [{ id, kind, name, state, message, ms, lines: [{ level, text, cont }] }] }, encrypted when the app encrypts its
+//   body: { name, steps: [{ id, kind, name, state, message, ms, lines: [{ level, text, cont }], checks: a script's own }] }, encrypted when the app encrypts its
 //   secrets. Known secrets are removed first, and a database step's rows are never in it.
 // Must not require Electron at load time (tests run it in plain Node).
 const fs = require('fs');
@@ -25,7 +25,7 @@ const KEEP = 30, LINES = 1000, TEXT = 4000;
 const WINDOWS_SHELLS = ['cmd', 'powershell', 'pwsh'];
 const HARMLESS = /^[\w .:/\\@,+=-]*$/;
 const given = new Set(); // passwords handed to steps since the app started, in memory only: save() removes them
-let store = null; // { dir, vault, secrets() → [known secret values] }, set by register()
+let store = null; // { dir, vault, secrets() → [known secret values], excess?(runs, KEEP) → [ids to delete], ended?() after each save }, set by register()
 
 // ---- command lines
 
@@ -110,8 +110,10 @@ async function start(def) {
   const { command, shell, cwd, env } = commandOf(def);
   const own = def.kind === 'script' ? [...await connectionEnv(def.connection), ...envRows(def.env, def.vars), ...Object.entries(def.asked || {}).map(([k, v]) => ({ k, v: String(v), on: true }))] : [];
   for (const r of own) if (r.v && (isSecretName(r.k) || Object.hasOwn(def.asked || {}, r.k))) given.add(r.v);
-  return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env: [...own, ...env], mavenSettings: def.mavenSettings || '', readyLog: NEVER, noInput: true });
+  return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env: [...own, ...env], mavenSettings: def.mavenSettings || '', readyLog: NEVER, noInput: true, network: def.network || null });
 }
+
+const handedOut = () => [...given]; // for the command line, which prints what steps say
 
 // ---- what a script takes, read from its text (it isn't run)
 
@@ -120,13 +122,19 @@ const WRITES = /\b(INSERT(?=\s+INTO\s)|UPDATE(?=\s+(?:ONLY\s+)?[\w."$\{\}]+(?:\s
 // → { options: [{ name, value }], choices: ['before', 'after'] (its first word, from a Usage line), env: [names it reads when they are set],
 //     secrets: [those of env that are passwords], asks: it asks for input,
 //     long: it waits for something, or puts things back when it ends, so a time limit could cut it off half-way,
-//     writes: ['UPDATE', …]: what its own SQL would change data with. Only a hint: it can't be seen what a program it runs does }
+//     writes: ['UPDATE', …]: what its own SQL would change data with. Only a hint: it can't be seen what a program it runs does,
+//     does: ['jobs': it submits AWS Batch jobs, 'aws': it starts or stops other work in AWS], real: the argument without which it only says
+//     what it would do, dry: the one with which it does, both going by their names, or '' }
+const REAL = /^--(?:i-(?:understand|know|am-sure|really)[\w-]*|yes|apply|execute|for-real|no-dry-run|really[\w-]*)$/, DRY = /^--(?:dry-?run|preview|what-?if|no-?op|simulate)$/;
+// Commands of the AWS CLI that start or stop something
+const AWS_WORK = /\b(?:batch\s+(?:cancel|terminate)-job|stepfunctions\s+(?:start|stop)-(?:sync-)?execution|glue\s+(?:start-(?:job-run|crawler|workflow-run)|batch-stop-job-run)|ecs\s+(?:run|start|stop)-task|ecs\s+update-service|lambda\s+invoke|codebuild\s+(?:start|stop)-build|codepipeline\s+(?:start|stop)-pipeline-execution|emr\s+add-steps|ec2\s+(?:run|start|stop|reboot|terminate)-instances|sqs\s+send-message|sns\s+publish|events\s+put-events)\b/;
 function scanScript(text) {
   const src = String(text).replace(/\r/g, ''), code = src.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   const options = [], seen = new Set();
   for (const m of code.matchAll(/^[ \t]*(-{1,2}[A-Za-z][\w-]*(?:[ \t]*\|[ \t]*-{1,2}[A-Za-z][\w-]*)*)\)([\s\S]*?);;/gm)) {
     const names = m[1].split('|').map((x) => x.trim()), name = names.find((x) => x.startsWith('--')) || names[0];
     if (seen.has(name) || names.includes('--help')) continue;
+    if (names.filter((x) => x.startsWith('--')).length > 1 && !/\bshift\b/.test(m[2])) continue; // a check of several, before the one that reads them
     seen.add(name); options.push({ name, value: /\$\{?2\b|shift\s+2/.test(m[2]) });
   }
   const choices = /usage:\s*\S+\s+<?([a-z][\w-]*(?:\|[a-z][\w-]*)+)>?(?=\s|$)/im.exec(src)?.[1].split('|') || [];
@@ -135,8 +143,10 @@ function scanScript(text) {
     const first = code.search(new RegExp(`\\$\\{${n}:?[-?=]`)), set = code.search(new RegExp(`(?:^|[;&|\\s])(?:${n}=|(?:read|for|local|declare)\\b[^\\n;]*\\b${n}\\b)`, 'm'));
     return n !== 'BASH_SOURCE' && (set < 0 || first <= set || new RegExp(`^\\s*(?:export\\s+)?${n}=["']?\\$\\{${n}:?-`, 'm').test(code));
   });
-  const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]*\bEXIT\b)/m.test(code);
-  return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code) };
+  const writes = [...new Set([...code.matchAll(WRITES)].map((m) => m[1].toUpperCase()))], long = /(?:^|[;&|{(\s])(?:sleep\s+["$\d]|trap\s+(?!-)[^\n]{0,1000}\bEXIT\b)/m.test(code);
+  return { options, choices, env, long, writes, secrets: env.filter(isSecretName), asks: /(?:^|[;&|{(\s])read\s+(?:-\w+\s+)*-\w*p/m.test(code),
+    does: [...(/\bbatch\s+(?:\\\n\s*)?submit-job\b/.test(code) ? ['jobs'] : []), ...(AWS_WORK.test(code.replace(/\\\n/g, ' ')) ? ['aws'] : [])],
+    real: options.find((o) => !o.value && REAL.test(o.name))?.name || '', dry: options.find((o) => !o.value && DRY.test(o.name))?.name || '' };
 }
 function scan({ file, base }) {
   const full = path.resolve(home(base || '') || os.homedir(), home(String(file || '').trim())), st = fs.statSync(full, { throwIfNoEntry: false });
@@ -170,11 +180,13 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, wa
     inKey = hide && !ends;
     return { level: l.level || '', text: hide ? '[REDACTED]' : text(l.text), ...(l.cont && { cont: true }) };
   };
-  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), lines: (s.lines || []).slice(-LINES).map(line) })) };
+  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), ...(s.job && { job: String(s.job).slice(0, 200) }), ...(s.checks && { checks: s.checks.map((c) => ({ state: c.state, name: text(c.name), text: text(c.text) })) }), ...(s.checksCut && { checksCut: true }), ...(s.net && { net: s.net }), lines: (s.lines || []).slice(-LINES).map(line) })) };
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
   replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });
-  for (const old of list(pipelineId).slice(KEEP)) fs.rmSync(fileOf(pipelineId, old.id), { force: true });
+  const all = list(pipelineId), old = store.excess ? store.excess(all, KEEP) : all.slice(KEEP).map((x) => x.id); // main/retention.js: pinned ones and other limits
+  for (const x of old) removeRun(pipelineId, x);
+  store.ended?.();
 }
 
 async function open(pipelineId, id) {
@@ -184,13 +196,15 @@ async function open(pipelineId, id) {
   try { return { ...summary(file), ...(file.body?.$secret ? JSON.parse(await store.vault.decrypt(file.body.$secret)) : file.body) }; } catch { throw new Error('That run can\'t be decrypted here: it was saved on another computer or user account'); }
 }
 
+const removeRun = (pipelineId, id) => fs.rmSync(fileOf(pipelineId, id), { force: true });
 const remove = (pipelineId) => fs.rmSync(dirOf(pipelineId), { recursive: true, force: true });
 const clearAll = () => { if (store) fs.rmSync(store.dir, { recursive: true, force: true }); };
 
 const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
 
 function register(ipcMain) {
-  store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets };
+  store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets,
+    excess: (runs, keep) => require('./retention').excess(runs, keep), ended: () => require('./retention').soon() };
   ipcMain.handle('pipeline-shells', guard(() => ({ shells: scriptShells() })));
   ipcMain.handle('pipeline-script-scan', guard((opts) => ({ scan: scan(opts) })));
   ipcMain.handle('pipeline-step-start', guard((def) => start(def)));
@@ -200,4 +214,4 @@ function register(ipcMain) {
   ipcMain.handle('pipeline-run-delete', guard(({ pipelineId }) => { remove(pipelineId); }));
 }
 
-module.exports = { scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, clearAll, KEEP, setStore: (s) => { store = s; }, register };
+module.exports = { handedOut, scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, removeRun, clearAll, KEEP, setStore: (s) => { store = s; }, register };

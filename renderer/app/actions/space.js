@@ -7,13 +7,15 @@ import { clearAllTimings } from '../timings.js';
 import { forgetLines } from '../tasks.js';
 import { renderAll, renderPage, renderHistoryViews } from '../views/index.js';
 import { space, CACHES, KEPT, sizeText, sumOf } from '../views/space.js';
+import { loadKept } from '../retention.js';
 import { setPage } from './core.js';
 import { loadMeetings } from './meetings.js';
 import { loadRuns } from './runs.js';
+import { knowledgeCleared } from './knowledge.js';
 
 const api = () => window.electronAPI;
-async function measure() {
-  const r = await api().cleanupSizes();
+export async function measure() {
+  const [r] = await Promise.all([api().cleanupSizes(), loadKept()]);
   Object.assign(space, r.ok ? { sizes: r.kinds, error: '' } : { error: r.error });
   renderPage('space');
 }
@@ -34,6 +36,7 @@ async function remove(kind) {
   // The page holds these two itself, and main writes them shortly after.
   if (kind === 'history') { clearHistory(); S.history.id = null; renderHistoryViews(); } else if (kind === 'timings') clearAllTimings(); else r = await api().cleanupClear([kind]);
   if (kind === 'history' || kind === 'timings') await new Promise((done) => setTimeout(done, 700));
+  if (kind === 'knowledge' && r.ok) knowledgeCleared();
   if (kind === 'recordings' && S.meetings.list) await loadMeetings();
   if (kind === 'runs') { S.runs.for = null; await loadRuns(); }
   space.busy = ''; await measure();

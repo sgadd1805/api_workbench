@@ -76,7 +76,7 @@ async function describe(file, size) {
 const cut1 = (s) => { const one = s.replace(/\s+/g, ' ').trim(); return one.length > 200 ? `${one.slice(0, 200)}…` : one; };
 
 // ---- one session
-async function readSession(file) {
+async function readSession(file, most = TEXT) {
   const items = [], steps = new Map(), seen = new Set();
   for await (const line of readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
     const x = parse(line); if (!x || x.isSidechain || (x.type !== 'user' && x.type !== 'assistant')) continue;
@@ -86,9 +86,9 @@ async function readSession(file) {
       for (const b of blocksOf(x)) if (b.type === 'tool_result') { const s = steps.get(b.tool_use_id); if (s) { s.result = cut(resultText(b.content), RESULT); s.failed = !!b.is_error; } }
       if (x.isCompactSummary) { items.push({ who: 'note', text: 'The conversation so far was summed up here to make room', at }); continue; }
       const text = promptOf(x), pictures = ofPerson(x) ? blocksOf(x).filter((b) => b.type === 'image').length : 0;
-      if (text || pictures) items.push({ who: 'you', text: cut([text, pictures && `(${pictures === 1 ? 'a picture' : `${pictures} pictures`})`].filter(Boolean).join('\n'), TEXT), at });
+      if (text || pictures) items.push({ who: 'you', text: cut([text, pictures && `(${pictures === 1 ? 'a picture' : `${pictures} pictures`})`].filter(Boolean).join('\n'), most), at });
     } else for (const b of blocksOf(x)) {
-      if (b.type === 'text' && String(b.text ?? '').trim()) items.push({ who: 'claude', text: cut(String(b.text), TEXT), at });
+      if (b.type === 'text' && String(b.text ?? '').trim()) items.push({ who: 'claude', text: cut(String(b.text), most), at });
       else if (b.type === 'tool_use') { const s = { who: 'step', name: String(b.name || ''), what: cut(about(b.input), RESULT), result: '', failed: false, at }; steps.set(b.id, s); items.push(s); }
     }
   }
@@ -115,9 +115,10 @@ function createSessions({ folder = folderOf } = {}) {
       return { folder: dir, sessions: sessions.sort((a, b) => b.at - a.at) };
     },
     // → { items, earlier: how many came before them }. Item: { who: 'you' | 'claude' | 'note', text, at } | { who: 'step', name, what, result, failed, at }
-    async open({ project, id, all }) {
+    // whole: nothing that was said is cut short.
+    async open({ project, id, all, whole }) {
       for (const x of [project, id]) if (typeof x !== 'string' || !x || x === '.' || x === '..' || /[\\/\0]/.test(x)) throw new Error('No such session');
-      const items = await readSession(path.join(folder(), project, `${id}.jsonl`)).catch((err) => { throw err.code === 'ENOENT' ? new Error('This session is no longer there') : err; });
+      const items = await readSession(path.join(folder(), project, `${id}.jsonl`), whole ? Infinity : TEXT).catch((err) => { throw err.code === 'ENOENT' ? new Error('This session is no longer there') : err; });
       const from = all ? 0 : Math.max(0, items.length - ITEMS);
       return { items: items.slice(from), earlier: from };
     },

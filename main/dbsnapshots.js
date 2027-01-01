@@ -111,6 +111,68 @@ function compare(set, before, after, { pairs = false, swap = false } = {}) {
   return { status, warnings, queries };
 }
 
+// ---- two tables, or two queries, at one moment (a pipeline's Compare tables step)
+
+const TABLE = /^(?:"(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*)(?:\s*\.\s*(?:"(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*))?$/u;
+const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+// `x IN ({{ids}})`, with 'a, b' as the value of ids, becomes one for each. → { text, vars }
+function spreadLists(text, vars) {
+  const more = {};
+  const out = String(text).replace(/(\bin\s*\(\s*)\{\{\s*([\w.-]+)\s*\}\}(\s*\))/gi, (all, open, name, close) => {
+    if (!Object.hasOwn(vars, name)) return all; // refused by db.bindVariables, which names it
+    const list = String(vars[name]).split(',').map((x) => x.trim()).filter(Boolean);
+    if (!list.length) throw new Error(`{{${name}}} is empty, so there are no rows to compare`);
+    return open + list.map((v, i) => { more[`${name}.item-${i + 1}`] = v; return `{{${name}.item-${i + 1}}}`; }).join(', ') + close;
+  });
+  return { text: out, vars: { ...vars, ...more } };
+}
+
+// left, right: { name, sql } (a saved query) or { name } (a table: schema.table, or in the connection's schema); where: for tables.
+// ignore: columns left out, also ones that only one side has. rows: how many each side should have ('' = any number but none).
+// → { same, message, table: { sql: what was compared, columns, rows, more } }; throws when they can't be compared.
+async function compareTables({ id, connection, left, right, keys, ignore = [], where = '', rows = '', vars = {} }) {
+  if (!connection) throw new Error('Choose a connection');
+  if (!keys?.length) throw new Error('Choose the columns that rows are matched by');
+  const lower = (list) => list.map((x) => x.toLowerCase()), skip = lower(ignore), both = lower(keys).find((k) => skip.includes(k));
+  if (both) throw new Error(`"${both}" is both matched by and left out`);
+  const cond = String(where || '').trim(), given = spreadLists(cond, vars);
+  const sqlOf = (side) => {
+    if (side.sql) return side.sql;
+    if (!TABLE.test(side.name)) throw new Error(`"${side.name}" isn't the name of a table. Write table or schema.table`);
+    return `SELECT * FROM ${side.name}${cond ? ` WHERE (\n${given.text}\n)` : ''}`;
+  };
+  const sides = [left, right], statements = sides.map(sqlOf);
+  const [a, b] = await db.withDatabase(connection, async ({ query }) => {
+    const out = [];
+    for (const [i, side] of sides.entries()) {
+      try { out.push(await query(statements[i], side.sql ? vars : given.vars, MAX_ROWS)); } catch (err) { throw err.message === 'Canceled' ? err : new Error(`${side.name}: ${err.message}`); }
+    }
+    return out;
+  }, { id });
+  for (const name of ignore) if (![a, b].some((r) => lower(r.columns).includes(name.toLowerCase()))) throw new Error(`Neither has a column "${name}" to leave out`);
+  const [x, y] = [a, b].map((r) => { const at = r.columns.flatMap((c, i) => (skip.includes(c.toLowerCase()) ? [] : [i])); return { ...r, columns: at.map((i) => r.columns[i]), rows: r.rows.map((row) => at.map((i) => row[i])) }; });
+  const only = (p, q, side) => { const l = p.columns.filter((c) => !q.columns.includes(c)); return l.length ? [`only in ${side.name}: ${l.join(', ')}`] : []; }, odd = [...only(x, y, left), ...only(y, x, right)];
+  if (odd.length) throw new Error(`The columns differ, ${odd.join('; ')}. Leave out the ones that shouldn't count`);
+  const r = compareQuery({ keys, sides: [left.name, right.name] }, x, y);
+  if (r.status === 'error') throw new Error(r.error);
+  const n = r.counts, want = String(rows ?? '').trim(), wrong = want === '' ? [] : [[left, n.before], [right, n.after]].filter(([, k]) => k !== Number(want));
+  const said = [
+    ...wrong.map(([side, k]) => `${side.name} has ${plural(k, 'row')}, not ${want}`),
+    n.changed && `${plural(n.changed, 'row')} differ${n.changed === 1 ? 's' : ''}`,
+    n.removed && `${n.removed} missing from ${right.name}`, n.added && `${n.added} missing from ${left.name}`,
+    n.same && `${n.same} the same`, r.status === 'nothing' && want === '' && 'Neither has any rows, so nothing was compared', r.status === 'nothing' && want === '0' && 'Neither has any rows, as expected',
+  ].filter(Boolean);
+  const at = positions(y.columns, keys, 'key'), lines = [
+    ...r.changed.flatMap((c) => c.cells.map((v) => [...c.key, v.column, v.before, v.after])),
+    ...r.removed.map((row) => [...at.map((i) => row[i]), '(whole row)', 'there', 'missing']), ...r.added.map((row) => [...at.map((i) => row[i]), '(whole row)', 'missing', 'there']),
+  ];
+  const same = !wrong.length && (r.status === 'same' || (r.status === 'nothing' && want === '0'));
+  return { same, message: same && n.same ? `${plural(n.same, 'row')}, ${n.same === 1 ? 'the same in both' : 'all the same'}` : said.join('; '), table: {
+    sql: `${left.name} (${plural(n.before, 'row')}) with ${right.name} (${plural(n.after, 'row')}), matched by ${keys.join(', ')}${ignore.length ? `, without ${ignore.join(', ')}` : ''}${cond && !left.sql ? `\nwhere ${cond}` : ''}`,
+    columns: lines.length ? [...keys, 'column', left.name, right.name] : null, rows: lines.slice(0, SHOWN), more: lines.length > SHOWN || [n.changed, n.removed, n.added].some((k) => k > SHOWN) } };
+}
+
 // ---- taking one
 
 // Runs every query of the set in one transaction, so they all see the same moment. Nothing is kept unless all of
@@ -197,6 +259,7 @@ const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn
 function register(ipcMain) {
   store = { dir: path.join(require('electron').app.getPath('userData'), 'db-snapshots'), vault: require('./vault') };
   ipcMain.handle('db-snapshot-take', guard(async (opts) => ({ snapshot: await save(await take(opts)) })));
+  ipcMain.handle('db-compare-tables', guard((opts) => compareTables(opts)));
   ipcMain.handle('db-snapshot-list', guard(({ setId }) => ({ snapshots: list(setId) })));
   ipcMain.handle('db-snapshot-delete', guard(({ setId, id }) => { remove(setId, id); return {}; }));
   ipcMain.handle('db-snapshot-compare', guard(async ({ set, before, after, pairs }) => {
@@ -206,4 +269,4 @@ function register(ipcMain) {
   }));
 }
 
-module.exports = { compareQuery, compare, take, save, open, list, remove, clearAll, MAX_ROWS, SHOWN, setStore: (s) => { store = s; }, register };
+module.exports = { compareQuery, compare, compareTables, take, save, open, list, remove, clearAll, MAX_ROWS, SHOWN, setStore: (s) => { store = s; }, register };

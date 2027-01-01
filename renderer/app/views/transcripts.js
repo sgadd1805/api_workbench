@@ -8,6 +8,22 @@ export const whisperSet = () => ({ kind: 'cpp', program: '', model: '', url: '',
 export const whisperReady = (w = whisperSet()) => (w.kind === 'server' ? !!w.url.trim() : w.kind === 'python' || !!w.model.trim());
 const KINDS = { cpp: 'whisper.cpp (whisper-cli)', python: 'Python command (whisper)', server: 'A server on this computer' };
 
+// What "Find my Whisper" found: the one it uses, others that are there, or what is missing with the commands to get it.
+function foundHtml(memory) {
+  const { finding, found: f } = S.transcripts, data = memory ? 'data-memory="1"' : '';
+  const button = `<button class="${whisperReady() ? 'btn-ghost small' : 'btn-primary'}" data-action="whisper-find" ${data} ${finding || S.transcripts.testing ? 'disabled' : ''}>${f?.steps.length ? 'Look again' : 'Find my Whisper'}</button>`;
+  const row = (text) => `<div class="whisper-find">${button}<span role="status" class="${finding || !f ? 'hint' : f.using ? 'assert-pass' : 'warn-text'}">${esc(text)}</span></div>`;
+  if (finding) return row(finding.step);
+  if (!f) return row('Looks for one on this computer, fills in the settings below and tests them. It downloads nothing.');
+  const others = f.others.length ? `<ul class="whisper-others">${f.others.map((o, i) => `<li><span class="grow">${esc(o.name)}${o.error ? `<br><span class="hint">${esc(o.error)}</span>` : ''}</span><button class="btn-ghost small" data-action="whisper-use" data-i="${i}" ${data}>Use this one</button></li>`).join('')}</ul>` : '';
+  if (f.using) return `${row(`Found ${f.using}. It works, and is filled in below.`)}${others && `<p class="hint">Also on this computer:</p>${others}`}`;
+  if (!f.steps.length) return `${row('Found Whisper, but its test failed.')}${others}`;
+  return `${row(f.partly ? 'Whisper is on this computer, but something it needs is missing.' : 'No Whisper was found on this computer.')}
+    <p>${f.steps.length > 1 ? 'Run these' : 'Run this'} in ${f.platform === 'win32' ? 'PowerShell' : 'a terminal'}${f.steps.length > 1 ? ', one after the other' : ''}, then press <b>Look again</b>. The app doesn't download anything itself.</p>
+    <ol class="whisper-steps">${f.steps.map((s) => `<li>${esc(s.text)} ${s.link ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.link)}</a>` : `<div><code>${esc(s.command)}</code><button class="btn-ghost small" data-action="copy-text" data-text="${esc(s.command)}">Copy</button></div>`}</li>`).join('')}</ol>
+    <p class="hint">Is it installed somewhere else? Choose it below.</p>`;
+}
+
 // memory: for speaking to Claude (actions/voice.js), which gives Whisper the sound without a file: the test does so too
 export function whisperHtml({ memory = false } = {}) {
   const w = whisperSet(), t = S.transcripts;
@@ -20,11 +36,12 @@ export function whisperHtml({ memory = false } = {}) {
     server: () => field('url', 'Address', 'http://127.0.0.1:8080', false, 'whisper.cpp\'s <code>whisper-server</code>, or the full address of one that works like OpenAI\'s, ending in <code>/v1/audio/transcriptions</code>. Only this computer\'s own address is accepted.') + field('model', 'Model', 'Only if the server asks for one', false),
   };
   return `<details id="whisper-setup" ${t.setup ? 'open' : ''}><summary>Speech to text with your own Whisper${whisperReady(w) ? ` <span class="hint">${esc(KINDS[w.kind])}</span>` : ' <span class="hint">not set up</span>'}</summary>
+    ${foundHtml(memory)}
     <div class="runner-form audio-controls">
       <div class="spec-row"><label class="hint net-label" for="whisper-kind">Whisper</label><select id="whisper-kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === w.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${fields[w.kind]()}
       ${field('language', 'Language', 'Found by Whisper', false, 'A code such as <code>en</code>. Naming it gives better text when there are long silences.')}
-      <div class="spec-row"><span class="net-label"></span><button class="btn-ghost small" data-action="whisper-test" ${memory ? 'data-memory="1" ' : ''}${t.testing ? 'disabled' : ''}>${t.testing ? 'Testing…' : 'Test'}</button>
+      <div class="spec-row"><span class="net-label"></span><button class="btn-ghost small" data-action="whisper-test" ${memory ? 'data-memory="1" ' : ''}${t.testing || t.finding ? 'disabled' : ''}>${t.testing ? 'Testing…' : 'Test'}</button>
         <span id="whisper-result" role="status" class="${t.tested ? (t.tested.ok ? 'assert-pass' : 'warn-text') : 'hint'}">${esc(t.tested?.text || 'Loads the model and lets it listen to two seconds of a tone.')}</span></div>
     </div></details>`;
 }

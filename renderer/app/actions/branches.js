@@ -1,9 +1,9 @@
 // Comparing two branches of the project's repository, or of its other clones (views/branches.js, main/gitcompare.js).
 import { notify } from '../../shared/notify.js';
-import { currentProject, viewOpen } from '../store.js';
+import { viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { gitPage } from '../gitpage.js';
-import { branchState, sideOf, sideKey, firstSides, exists, filesShown } from '../branches.js';
+import { branchState, compareFolder, sideOf, sideKey, firstSides, exists, filesShown } from '../branches.js';
 import { parsePatch } from '../gitpatch.js';
 import { reviewOf } from '../review.js';
 import { comparisonMd, fileNameOf } from '../reviewmd.js';
@@ -18,11 +18,15 @@ import { setPage } from './core.js';
 import { openFile as openInEditor } from './files.js';
 import { showView } from './panel.js';
 
-const now = () => branchState(currentProject()?.codeFolder || '');
+const now = () => branchState(compareFolder());
 const api = (op, opts) => window.electronAPI.gitRepo(op, opts);
 const wanted = () => showing('branches') || viewOpen('branches');
 const side = (s) => ({ folder: s.folder, ref: { kind: s.kind, name: s.name } });
 export const sideArgs = side;
+
+// Reading the test coverage (actions/coverage.js, which uses this file)
+let readCoverage = () => {};
+export const bindCoverage = (fn) => { readCoverage = fn; };
 
 export { rerender as rerenderBranches, openFile as openBranchFile };
 function rerender() { const el = pageEl('branches'); if (el) keepingPlace(el, () => renderPage('branches')); else renderPage('branches'); }
@@ -39,7 +43,7 @@ export async function loadBranches({ quiet = false } = {}) {
   st.hashes = hashes;
   st.refs = r.refs.filter((x, i) => !i || x.local.length || x.remote.length);
   if (!st.a || !st.b) { const first = firstSides(st.refs); st.a ||= first.a; st.b ||= first.b; }
-  if (quiet && same) return null;
+  if (quiet && same) { readCoverage(st); return null; }
   return compare(st);
 }
 
@@ -52,7 +56,7 @@ async function compare(st) {
   if (st.comparing !== asked) return null;
   st.loading = false;
   if (!r.ok) { st.result = null; st.diff = null; st.error = r.error; return rerender(); }
-  st.result = r;
+  st.result = r; readCoverage(st);
   // Keep the open file if it still differs, else open the first.
   const file = r.files.find((f) => f.path === st.diff?.file) || r.files[0];
   if (!file) { st.diff = null; return rerender(); }
@@ -119,6 +123,7 @@ export const branchActions = {
       fields: [{ key: 'with', label: 'Include', type: 'checklist', options: [{ value: 'diffs', label: 'The diff of every file', checked: true }] }],
       onOk: (v) => (st.result ? saveMarkdown(st, { diffs: v.with.includes('diffs') }) : null) });
   },
+  async 'bc-folder'() { const folder = await window.electronAPI.pickFolder(); if (folder) { compareFolder(folder); rerender(); await loadBranches(); } },
   'bc-refresh'() { return loadBranches(); },
   'bc-list'(d) { now().list = d.list; rerender(); },
   'bc-file'(_d, el) {
@@ -137,6 +142,7 @@ export function onBranchesInput(el) {
 export function onBranchesChange(el) {
   const st = now();
   if (el.id === 'bc-a' || el.id === 'bc-b') { if (el.value) choose(el.id.slice(3), sideOf(el.value)); return true; }
+  if (el.id === 'bc-folder') { if (el.value) { compareFolder(el.value); rerender(); loadBranches(); } return true; }
   if (el.id === 'bc-since') { st.since = el.value === 'yes'; compare(st); return true; }
   if (el.id === 'bc-spaces') { st.spaces = !el.checked; compare(st); return true; }
   return el.id === 'bc-filter';
