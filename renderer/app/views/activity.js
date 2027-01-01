@@ -17,6 +17,7 @@ import { todosHtml } from './todos.js';
 import { commandsHtml } from './commands.js';
 import { swaggerSideHtml } from './swagger.js';
 import { topicsHtml } from './chat.js';
+import { setupSideHtml } from './claudesetup.js';
 import { gitlabSideHtml } from './gitlab.js';
 import { rallySideHtml } from './rally.js';
 import { vaultSideHtml } from './vault.js';
@@ -25,21 +26,22 @@ import { inOrder, grouped, groupOf } from '../bar.js';
 import { showing } from '../groups.js';
 import { hasEditor } from './vscode.js';
 
-export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['stories', 'Story changes', 'layers'], ['rally', 'Rally', 'rally'], ['gitlab', 'GitLab', 'gitlab'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['pipelines', 'Pipelines', 'pipeline'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['vault', 'Obsidian vault', 'vault'], ['swagger', 'Swagger viewer', 'book'], ['claude', 'Claude chat', 'chat'], ['tools', 'Tools', 'tools']];
+export const VIEWS = [['requests', 'Requests', 'requests'], ['files', 'Files', 'files'], ['search', 'Search in files', 'search'], ['git', 'Source control', 'git'], ['branches', 'Compare branches', 'branches'], ['stories', 'Story changes', 'layers'], ['rally', 'Rally', 'rally'], ['gitlab', 'GitLab', 'gitlab'], ['database', 'Database', 'database'], ['run', 'Tasks and logs', 'run'], ['pipelines', 'Pipelines', 'pipeline'], ['commands', 'Project commands', 'commands'], ['todos', 'To-do list', 'todos'], ['vault', 'Obsidian vault', 'vault'], ['swagger', 'Swagger viewer', 'book'], ['claude', 'Claude chat', 'chat'], ['claudesetup', 'Claude Code setup', 'gear'], ['tools', 'Tools', 'tools']];
 // The views that hold a page's lists.
-export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', stories: 'stories', gitlab: 'gitlab', rally: 'rally', database: 'database', tasks: ['run', 'pipelines'], swagger: 'swagger', claude: 'claude' };
+export const VIEW_OF_PAGE = { git: 'git', branches: 'branches', stories: 'stories', gitlab: 'gitlab', rally: 'rally', database: 'database', tasks: ['run', 'pipelines'], swagger: 'swagger', claude: 'claude', claudesetup: 'claudesetup' };
 const L = () => DB.settings.layout;
 
 // The bar's pages: the views above, and pages and panels without a list of their own. bar.js groups them; they can be rearranged (actions/bar.js).
 const view = ([id, title, name], action = 'show-view') => ({ id, title, name, action, on: () => viewOpen(id) });
-const PAIRED = { branches: 'branches-toggle', stories: 'stories-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', vault: 'vault-toggle', run: 'tasks-toggle', pipelines: 'pipelines-toggle', swagger: 'swagger-icon', claude: 'claude-icon' }; // views that open their page as well
-export const ICONS = [...VIEWS.slice(0, -2).flatMap((v) => [view(v, PAIRED[v[0]]), ...(v[0] === 'stories' ? [{ id: 'mdhistory', title: 'Markdown history', name: 'history', action: 'open-mdhistory', on: () => showing('mdhistory') }, { id: 'morning', title: 'Morning', name: 'morning', action: 'open-morning', on: () => showing('morning') }] : []), ...(v[0] === 'commands' ? [{ id: 'dashboard', title: 'Dashboard', name: 'dashboard', action: 'open-dashboard', on: () => showing('dashboard') }] : [])]),
+const PAIRED = { branches: 'branches-toggle', stories: 'stories-toggle', gitlab: 'gitlab-toggle', rally: 'rally-toggle', vault: 'vault-toggle', run: 'tasks-toggle', pipelines: 'pipelines-toggle', swagger: 'swagger-icon', claude: 'claude-icon', claudesetup: 'claudesetup-icon' }; // views that open their page as well
+export const ICONS = [...VIEWS.slice(0, -3).flatMap((v) => [view(v, PAIRED[v[0]]), ...(v[0] === 'stories' ? [{ id: 'mdhistory', title: 'Markdown history', name: 'history', action: 'open-mdhistory', on: () => showing('mdhistory') }, { id: 'morning', title: 'Morning', name: 'morning', action: 'open-morning', on: () => showing('morning') }] : []), ...(v[0] === 'commands' ? [{ id: 'dashboard', title: 'Dashboard', name: 'dashboard', action: 'open-dashboard', on: () => showing('dashboard') }, { id: 'hang', title: 'Why it hangs', name: 'threads', action: 'open-hang', on: () => showing('hang') }] : [])]),
   ...(hasEditor() ? [{ id: 'vscode', title: 'VS Code', name: 'plugins', action: 'open-vscode', on: () => showing('vscode') }] : []),
   { id: 'aws', title: 'AWS Batch', name: 'cloud', action: 'open-aws', on: () => showing('aws') },
   { id: 'cloudwatch', title: 'CloudWatch logs', name: 'cloudlogs', action: 'open-cloudwatch', on: () => showing('cloudwatch') },
   { id: 's3', title: 'S3 files', name: 'bucket', action: 'open-s3', on: () => showing('s3') },
   { id: 'sqs', title: 'SQS queues', name: 'queue', action: 'open-sqs', on: () => showing('sqs') },
-  view(VIEWS.at(-2), PAIRED.claude),
+  view(VIEWS.at(-3), PAIRED.claude), view(VIEWS.at(-2), PAIRED.claudesetup),
+  { id: 'knowledge', title: 'Knowledge', name: 'knowledge', action: 'open-knowledge', on: () => showing('knowledge') },
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
   { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
   { id: 'performance', title: 'Performance', name: 'pulse', action: 'open-performance', on: () => showing('performance') }, view(VIEWS.at(-1))];
@@ -57,7 +59,7 @@ export const pageOn = (id) => (id === 'notes' || !L().barOpen ? !!iconOf(id)?.on
 // The page a group's icon opens: the one it was on last. Notes is a panel at the side, so it isn't one to go back to.
 export const pageToOpen = (g) => g.pages.find((x) => x.id === L().barLast?.[g.id])?.id || g.pages.find((x) => x.id !== 'notes')?.id || g.pages[0].id;
 
-const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', s3: 'S3', sqs: 'SQS', search: 'Search', swagger: 'Swagger', claude: 'Claude', performance: 'Perf', mdhistory: 'Markdown' }; // under a pinned icon
+const SHORT = { git: 'Git', branches: 'Compare', stories: 'Stories', run: 'Tasks', hang: 'Hangs', commands: 'Commands', todos: 'To-do', vault: 'Vault', aws: 'Batch', cloudwatch: 'Logs', s3: 'S3', sqs: 'SQS', search: 'Search', swagger: 'Swagger', claude: 'Claude', claudesetup: 'Setup', performance: 'Perf', mdhistory: 'Markdown' }; // under a pinned icon
 const WHAT = { git: 'changed files', run: 'flagged log lines' };
 const badges = () => { const p = currentProject(); return { git: p?.codeFolder ? gitPage(p.codeFolder).overview?.files.length || 0 : 0, run: unseenCount(currentPlace().id) }; };
 const titled = (title, ids, badge) => { const some = ids.filter((id) => badge[id]); return title + (some.length ? ` (${some.map((id) => `${badge[id]} ${WHAT[id]}`).join(', ')})` : ''); };
@@ -99,8 +101,8 @@ function renderPageList(groups, badge) {
 
 const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
-  ['Watch traffic', [['open-dashboard', 'Dashboard', 'dashboard'], ['open-tasks', 'Tasks & logs', 'run'], ['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes']]],
-  ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-compose', 'Describe a request', 'edit']]],
+  ['Watch traffic', [['open-dashboard', 'Dashboard', 'dashboard'], ['open-tasks', 'Tasks & logs', 'run'], ['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-hang', 'Why a Java service hangs', 'threads'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes']]],
+  ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-claudesetup', 'Claude Code setup', 'gear'], ['open-knowledge', 'Knowledge: past sessions', 'knowledge'], ['open-compose', 'Describe a request', 'edit']]],
   ['AWS', [['open-aws', 'AWS Batch', 'cloud'], ['open-cloudwatch', 'CloudWatch logs', 'cloudlogs'], ['open-s3', 'S3 files', 'bucket'], ['open-sqs', 'SQS queues', 'queue']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
   ['More', [['side-toggle-notes', 'Notes', 'edit'], ['open-mdhistory', 'Markdown history', 'history'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse'], ...(hasEditor() ? [['open-vscode', 'VS Code and its plugins', 'plugins']] : [])]],
@@ -108,7 +110,7 @@ const TOOLS = [
 const toolsHtml = () => TOOLS.map(([title, items]) => `<div class="side-list-title">${title}</div>${items.map(([action, label, name]) =>
   `<div class="sidebar-item" data-action="${action}">${icon(name)}<span class="item-name">${esc(label)}</span></div>`).join('')}`).join('');
 
-const HTML = { files: filesViewHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, stories: storiesSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, vault: vaultSideHtml, database: databaseListHtml, run: () => taskListHtml({ side: true }), pipelines: pipelinesSideHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, claude: topicsHtml, tools: toolsHtml };
+const HTML = { files: filesViewHtml, search: fileSearchHtml, git: gitSideHtml, branches: branchSideHtml, stories: storiesSideHtml, gitlab: gitlabSideHtml, rally: rallySideHtml, vault: vaultSideHtml, database: databaseListHtml, run: () => taskListHtml({ side: true }), pipelines: pipelinesSideHtml, commands: commandsHtml, todos: todosHtml, swagger: swaggerSideHtml, claude: topicsHtml, claudesetup: setupSideHtml, tools: toolsHtml };
 const TITLE = Object.fromEntries(VIEWS.map(([id, title]) => [id, title]));
 const PAGE = { git: ['open-git-page', 'Show the commit graph'], database: ['open-database', 'Open the Database page'], run: ['open-tasks', 'Open the Tasks page'], pipelines: ['open-tasks', 'Open the Tasks page'], swagger: ['open-swagger', 'Show the document'] };
 

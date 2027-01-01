@@ -24,12 +24,14 @@ import { cloudwatchPageHtml } from './cloudwatch.js';
 import { s3PageHtml } from './s3.js';
 import { sqsPageHtml } from './sqs.js';
 import { jobCausePageHtml } from './jobcause.js';
+import { hangPageHtml } from './hang.js';
 import { claudePageHtml, topicTabHtml } from './chat.js';
 import { gitPageHtml } from './gitpage.js';
 import { branchesPageHtml } from './branches.js';
 import { storiesPageHtml } from './stories.js';
 import { versionsPageHtml } from './localhistory.js';
 import { mdHistoryPageHtml } from './mdhistory.js';
+import { knowledgePageHtml } from './knowledge.js';
 import { spacePageHtml } from './space.js';
 import { perfPageHtml } from './perf.js';
 import { vscodePageHtml } from './vscode.js';
@@ -51,6 +53,7 @@ import { specsPageHtml } from './specs.js';
 import { proxyPageHtml } from './proxy.js';
 import { actuatorPageHtml } from './actuator.js';
 import { swaggerPageHtml } from './swagger.js';
+import { setupPageHtml } from './claudesetup.js';
 import { icon } from '../../shared/icons.js';
 
 export { renderSidebar, renderRequestRows, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
@@ -58,7 +61,7 @@ export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWin
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { cause: jobCausePageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, s3: s3PageHtml, sqs: sqsPageHtml, claude: claudePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { cause: jobCausePageHtml, hang: hangPageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, s3: s3PageHtml, sqs: sqsPageHtml, claude: claudePageHtml, claudesetup: setupPageHtml, knowledge: knowledgePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onClaudeChat: (cb) => { ipcRenderer.on('claude-chat-event', (_e, x) => cb(x)); },
   // main/sessions.js
   claudeSessions: (op, args) => inv('claude-sessions', { ...args, op }),
+  // main/knowledge.js: the kept, searchable copy of those sessions; op: 'state' | 'update' | 'search' | 'open' | 'remove' | 'clear'
+  knowledge: (op, args) => inv('knowledge', { ...args, op }),
+  onKnowledge: (cb) => { ipcRenderer.on('knowledge', (_e, m) => cb(m)); },
+  // main/claudesetup.js
+  claudeSetup: (op, args) => inv('claude-setup', { ...args, op }),
   // main/har.js
   harCount: () => inv('har-count'),
   harEntries: () => inv('har-entries'),
@@ -163,6 +168,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stories: (op, args) => inv('stories', { ...args, op }),
   // main/perf.js. level: 0 off, 1 for the status bar, 2 with processes
   perfWatch: (level, folder) => inv('perf-watch', { level, folder }),
+  // main/threaddump.js; op: 'list' | 'dump' | 'open'
+  threadDump: (op, opts) => inv('thread-dump', { ...opts, op }),
   onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },
   // main/terminal.js
   termShells: () => inv('term-shells'),
