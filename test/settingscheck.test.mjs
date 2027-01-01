@@ -52,6 +52,7 @@ test('code: the fields of @ConfigurationProperties in Java classes, records and 
 test('files: values as they are written, with their lines; documents; profile expressions', () => {
   const [a, b] = parseSettings('# x\na:\n  b: 010\n  "c.d": yes\n  text: |\n    k: v\n  list:\n    - x\n    - y: 1\n  none:\n---\nz: 2026-01-01\n', 'application.yml');
   assert.deepEqual([...a].map(([k, x]) => [k, x.value, x.line]), [['a.b', '010', 3], ['a.c.d', 'yes', 4], ['a.text', 'k: v\n', 5], ['a.list[0]', 'x', 7], ['a.list[1].y', '1', 7], ['a.none', '', 10]]); assert.deepEqual([...b], [['z', { value: '2026-01-01', line: 12 }]]);
+  assert.deepEqual([...parseSettings('export A = "x y"  \r\nB=\n#C=1\nD= \'z\'', '.env')[0]].map(([k, x]) => [k, x.value, x.line]), [['A', 'x y', 1], ['B', '', 2], ['D', 'z', 4]]);
   const p = parseSettings('a = 1\n! note\nb: two\\\n   more\nc\\ d=\\u0041\n#---\na=2', 'x.properties'); assert.deepEqual(p.map((d) => [...d].map(([k, x]) => [k, x.value, x.line])), [[['a', '1', 1], ['b', 'twomore', 3], ['c d', 'A', 5]], [['a', '2', 7]]]);
   for (const [e, on, fits] of [['test', ['test'], true], ['!test', ['test'], false], ['a & (b | !c)', ['a'], true], ['a & b', ['a'], false], ['a,b', ['b'], true]]) assert.equal(profileFits(e, on), fits, e);
 });

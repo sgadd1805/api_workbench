@@ -123,6 +123,17 @@ test('a module\'s project, and its settings for Hibernate', () => {
   assert.deepEqual(java.hibernateSettings(path.join(at, 'app')), { hib: { 'hibernate.default_schema': 'shop', 'hibernate.dialect': 'my.Dialect' }, physical: 'my.Names', implicit: null });
 });
 
+test('letters outside the usual ones in a comment move nothing, and an enum knows the type it is in', () => {
+  const [q] = code.readQueries('interface R extends JpaRepository<A, Long> {\n  // \u{1F600}\u{1F600}\u{1F600}\u{1F600}\n  @Query("select a from A a where a.id = :id")\n  A one(@Param("id") Long id);\n}');
+  assert.deepEqual([q.line, q.method, q.text, q.params[0].type], [3, 'one', 'select a from A a where a.id = :id', 'Long']);
+  assert.deepEqual(code.readEnums('class A { enum B { X } static class C { enum D { Y } } enum E { Z } }\nenum F { V }'), [['B', 'A', 'X'], ['D', 'C', 'Y'], ['E', 'A', 'Z'], ['F', '', 'V']].map(([name, outer, v]) => ({ name, outer, values: [v] })));
+});
+test('a folder\'s name is never run as a command', { skip: process.platform === 'win32' && 'Windows has no $(…)' }, async () => {
+  const name = "it's $(touch ran) `touch ran`", file = put(`${name}/src/main/java/A.java`, ''), at = path.join(root, name); put(`${name}/pom.xml`, '<project/>');
+  put(`${name}/mvnw`, '#!/bin/sh\nfor a in "$@"; do case "$a" in -Dmdep.outputFile=*) echo > "${a#*=}";; esac; done\n'); fs.mkdirSync(path.join(at, 'target', 'classes'), { recursive: true });
+  assert.deepEqual(await java.classpath(java.projectOf(file)), [path.join(at, 'target', 'classes')]); assert.equal(fs.existsSync(path.join(at, 'ran')), false);
+});
+
 const PROJECT = process.env.AW_TEST_SPRING;
 test('a real project\'s Hibernate', { skip: !PROJECT && 'set AW_TEST_SPRING' }, async () => {
   const { queries } = await spring.find({ root: PROJECT }), q = queries.find((x) => x.method === 'moveAll'), dir = path.join(root, 'helper');
