@@ -357,6 +357,16 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
   setting says otherwise. Its format can change with its versions; what isn't recognised is left out.
 
+### Knowledge: past Claude Code sessions
+**Claude > Knowledge** keeps a copy of what you and Claude said in your Claude Code sessions and searches all of it, also after Claude Code has deleted them. It is off
+until you press *Turn on*, and nothing of it is sent.
+- **Search:** every word has to be in the same passage; if none has them all, those with some of them are shown. *deadlocks* also finds *deadlock*, `"in quotes"` finds the exact
+  words, and the last word may be unfinished. Choose a folder or a time to narrow it. Click a passage to read the session from there.
+- **What is kept:** your messages and Claude's answers, from every project on this computer. Commands, their output, pictures and subagents are left out.
+  Passwords and tokens that the app recognises are taken out before anything is written. One written in an ordinary sentence can be missed, and one you save in the app later stays in what was kept before.
+- **When:** at each start, when you open the page, and with *Update now*. Only sessions that changed are read again. A copy stays when Claude Code deletes or shortens its own file.
+- **Settings…** turns it off, leaves out folders, and deletes everything. *Delete…* in a session deletes that copy for good. Claude Code's own files are only ever read.
+
 ### Claude Code setup
 What [Claude Code](https://code.claude.com/docs) works with on this computer, to see and change: **Claude > Claude Code setup** in the left bar. It works without a project
 too, and then shows what is yours in every project. *Project* chooses whose setup is shown with it.
@@ -433,6 +443,14 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - It lists every Java program on this computer, also ones it didn't start. This needs a JDK, which has `jcmd`; a JRE isn't enough.
   - For a service in Docker or on a server, give its Actuator address with `threaddump` allowed. Or open or paste a dump you already have.
   - **Have Claude explain it**, once Claude chat is set up, sends what is stuck and the stacks behind it, and shows first what that is.
+- **Settings check** (in the left bar, under *Code*): what each setting of a program is in each environment, side by side.
+  - It shows the default in the code, the value in `application.yml` or `.properties` and in the file of the profile, one in another settings file (`.env` too), and
+    one in a database table that you name. It marks which one wins, in an order you can change.
+  - It flags settings that are **missing** (the code has no default), **different**, or **not read by the code**. One that is *Meant to differ* can be left out from then on.
+  - Java and Kotlin with Spring are understood best: `@Value`, `@ConfigurationProperties`, `@ConditionalOnProperty`, `getProperty`, profile groups and documents for a
+    profile. In other code it finds settings whose whole name stands in quotes. A name that is put together as the code runs isn't found.
+  - Passwords, keys, tokens and values that look like one are compared but never shown. Add names to hide. Values are kept only while the page is open.
+  - Files and the database are only read. Variables set on a server, `spring.config.import` and a config server aren't seen.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
@@ -470,7 +488,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
-  Why it hangs and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+  Why it hangs, Settings check and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
@@ -619,6 +637,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - Responses come from an attached spec's examples, from your own samples, or from recorded traffic.
   - A **scenario** makes some of them slow or fail, for every route or one: a delay, an error status, an empty body, a
     dropped connection or no answer, for a share of calls or only the first ones. Switch scenarios while they run.
+  - **Only when…** limits a scenario's line or a response to some requests, by a part of the address, a query parameter, a
+    header, a body field or the body's text: customer 2 fails while everyone else succeeds. The request list says which applied.
 - **Secrets:**
   - **What's encrypted:** tokens, passwords, cookies, secret variables, certificate passphrases,
     Session test-account passwords and TOTP secrets, and the proxy's CA key. They're encrypted on disk
@@ -1156,7 +1176,8 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 |---|---|
 | `db.json` | Projects, features, notes, to-dos, epics, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
-| `chats.json` | The last 50 Claude chats, with credentials removed (readable by your user only). |
+| `chats.json` | The last 500 Claude chats, with credentials removed (readable by your user only). |
+| `knowledge/` | Knowledge, once it's turned on: what was said in Claude Code sessions, without the credentials that were recognised, and an index of it. Not encrypted (readable by your user only), and not in a backup. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
@@ -1176,7 +1197,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `mcp.json` | While the MCP server is on: its address and token, for `bin/api-workbench-mcp.js` (readable by your user only). |
 
 **Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
-log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats and meeting recordings are deleted one
+log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats, Knowledge and meeting recordings are deleted one
 kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
 
 **One window, shared data.** Starting the app while it's open brings its window to the front. When the VS Code extension
@@ -1199,7 +1220,9 @@ main/
   grpcreflect.js        gRPC server reflection: services and descriptors from the server, without a .proto file
   proxy.js, proxyca.js  Intercepting proxy; local CA + leaf certificates (node-forge)
   mock.js               Mock server from a spec's route table; stateful store and faults
+  fakewhen.js           Conditions on a request, for the fake services
   load.js               Load test runner and statistics
+  settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
@@ -1250,6 +1273,7 @@ main/
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
+  knowledge.js          Knowledge: runs knowledge-worker.js (the kept copy of those sessions, its index and the search) in a thread
   claudesetup.js        Claude Code's setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins, permissions
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
@@ -1299,6 +1323,7 @@ renderer/
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
+    knowledge.js        Knowledge: its state, and the words that were found
     mdhistory.js        Markdown history: its state, and the list by day and by file
     groups.js           The editor area: open tabs, the two sides and the windows of tabs
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
@@ -1306,6 +1331,7 @@ renderer/
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
+    settingscheck.js    Settings check: its setup, and what each result means in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

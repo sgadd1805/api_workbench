@@ -20,6 +20,7 @@ import { gitlabActions } from './gitlab.js';
 import { rallyActions } from './rally.js';
 import { localHistoryActions } from './localhistory.js';
 import { mdHistoryActions } from './mdhistory.js';
+import { knowledgeActions } from './knowledge.js';
 import { branchActions } from './branches.js';
 import { storyActions } from './stories.js';
 import { reviewActions } from './review.js';
@@ -64,6 +65,7 @@ import { sqsActions } from './sqs.js';
 import { dynamoActions } from './dynamo.js';
 import { jobCauseActions } from './jobcause.js';
 import { hangActions } from './hang.js';
+import { settingsCheckActions } from './settingscheck.js';
 import { chatActions } from './chat.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
@@ -97,8 +99,8 @@ import { setupActions } from './claudesetup.js';
 export const ACTIONS = {
   ...menuActions, ...barActions, ...swaggerActions, ...setupActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
-  ...localHistoryActions, ...mdHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...dynamoActions, ...jobCauseActions, ...hangActions, ...chatActions, ...cookieActions,
+  ...localHistoryActions, ...mdHistoryActions, ...knowledgeActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
+  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...dynamoActions, ...jobCauseActions, ...hangActions, ...settingsCheckActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -152,6 +154,7 @@ export { onSqsInput, onSqsChange } from './sqs.js';
 export { onDdbInput, onDdbChange } from './dynamo.js';
 export { onJobCauseInput, onJobCauseChange } from './jobcause.js';
 export { onHangInput, onHangChange } from './hang.js';
+export { onSettingsCheckInput, onSettingsCheckChange } from './settingscheck.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';
@@ -167,6 +170,7 @@ export { onStoryCheckChange } from './storycheck.js';
 export { onStoryPathInput, onStoryPathChange } from './storypath.js';
 export { onBuildFixChange } from './buildfix.js';
 export { initMdHistory, onMdHistoryInput } from './mdhistory.js';
+export { initKnowledge, onKnowledgeInput, onKnowledgeChange } from './knowledge.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';
