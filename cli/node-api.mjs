@@ -7,12 +7,14 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+// cli/app.mjs adds the calls for running programs, once a command needs them.
 import { SandboxWorker } from './sandbox.mjs';
 
 const require = createRequire(import.meta.url);
 const http = require('../main/http.js');
 const protocols = require('../main/protocols.js');
 const specs = require('../main/specs.js');
+const { readSqlFile } = require('../main/db.js');
 
 const state = { dataDir: null, specDocs: new Map() }; // spec id → document (attached by --config)
 
@@ -39,6 +41,8 @@ export const nodeApi = {
     if (!state.dataDir) throw new Error('No spec store');
     return { doc: JSON.parse(fs.readFileSync(specFile(id), 'utf8')) };
   }),
+  // main/db.js
+  dbFile: async (opts) => readSqlFile(opts),
   // Writes the app would make; a command-line run leaves the app's data as it was.
   storageSet: () => true,
   historyAppend: () => true,

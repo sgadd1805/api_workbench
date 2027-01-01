@@ -44,6 +44,8 @@ export function painter(on) {
 const ghData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const ghProp = (s) => ghData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
+export const githubError = (title, text) => `::error title=${ghProp(title)}::${ghData(text)}\n`;
+
 // out: a writable stream. info: { label, envName, count, passes, nameWidth, verbose, color, github, processEnv }
 export function consoleReporter(out, { label, envName, count, passes, nameWidth = 0, verbose = false, color = false, github = false, processEnv = process.env }) {
   const c = painter(color);
@@ -65,7 +67,7 @@ export function consoleReporter(out, { label, envName, count, passes, nameWidth 
       if (!r.passed) {
         if (r.url) line(`          ${c.dim(hide(r.url))}`);
         for (const f of r.failures) line(`          ${c.red('×')} ${hide(f)}`);
-        if (github) out.write(`::error title=${ghProp(hide(`${r.method} ${r.name}`))}::${ghData(r.failures.map(hide).join('\n'))}\n`);
+        if (github) out.write(githubError(hide(`${r.method} ${r.name}`), r.failures.map(hide).join('\n')));
       }
       if (verbose || !r.passed) for (const w of res.warnings || []) line(`          ${c.yellow('!')} ${hide(w)}`);
       if (verbose) for (const l of res.scriptLogs || []) line(`          ${c.dim('log')} ${hide(l)}`);
