@@ -39,6 +39,7 @@ export const ICONS = [...VIEWS.slice(0, -3).flatMap((v) => [view(v, PAIRED[v[0]]
   { id: 'aws', title: 'AWS Batch', name: 'cloud', action: 'open-aws', on: () => showing('aws') },
   { id: 'cloudwatch', title: 'CloudWatch logs', name: 'cloudlogs', action: 'open-cloudwatch', on: () => showing('cloudwatch') },
   view(VIEWS.at(-3), PAIRED.claude), view(VIEWS.at(-2), PAIRED.claudesetup),
+  { id: 'knowledge', title: 'Knowledge', name: 'knowledge', action: 'open-knowledge', on: () => showing('knowledge') },
   { id: 'notes', title: 'Notes', name: 'edit', action: 'side-toggle-notes', on: () => L().sideOpen && L().sideTab === 'notes' },
   { id: 'audio', title: 'Audio', name: 'audio', action: 'open-audio', on: () => showing('audio') },
   { id: 'performance', title: 'Performance', name: 'pulse', action: 'open-performance', on: () => showing('performance') }, view(VIEWS.at(-1))];
@@ -99,7 +100,7 @@ function renderPageList(groups, badge) {
 const TOOLS = [
   ['Test', [['open-runner', 'Collection runner', 'run'], ['open-load', 'Load test', 'gauge'], ['open-fuzz', 'Fuzz from spec', 'warning'], ['toggle-compare', 'Compare', 'compare']]],
   ['Watch traffic', [['open-dashboard', 'Dashboard', 'dashboard'], ['open-tasks', 'Tasks & logs', 'run'], ['open-proxy', 'Intercepting proxy', 'requests'], ['session-toggle', 'Session toolbar', 'globe'], ['open-actuator', 'Spring Boot Actuator', 'gauge'], ['open-hang', 'Why a Java service hangs', 'threads'], ['open-timeline', 'Record timeline', 'timeline'], ['open-fakes', 'Fake services', 'fakes']]],
-  ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-claudesetup', 'Claude Code setup', 'gear'], ['open-compose', 'Describe a request', 'edit']]],
+  ['Claude', [['open-claude', 'Claude chat', 'chat'], ['open-claudesetup', 'Claude Code setup', 'gear'], ['open-knowledge', 'Knowledge: past sessions', 'knowledge'], ['open-compose', 'Describe a request', 'edit']]],
   ['AWS', [['open-aws', 'AWS Batch', 'cloud'], ['open-cloudwatch', 'CloudWatch logs', 'cloudlogs']]],
   ['Set up', [['open-envs', 'Environments', 'globe'], ['open-specs', 'API specs', 'file'], ['open-swagger', 'Swagger viewer', 'book'], ['open-tokens', 'Token sources', 'key'], ['open-test-accounts', 'Test accounts', 'key']]],
   ['More', [['side-toggle-notes', 'Notes', 'edit'], ['open-mdhistory', 'Markdown history', 'history'], ['side-toggle-tools', 'JWT, Base64, JSON, Diff…', 'tools'], ['open-audio', 'Audio', 'audio'], ['open-performance', 'Performance', 'pulse'], ...(hasEditor() ? [['open-vscode', 'VS Code and its plugins', 'plugins']] : [])]],

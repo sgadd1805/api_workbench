@@ -20,6 +20,7 @@ export const KEPT = [
   ['mdhistory', 'Markdown history', 'Which Markdown files you opened, and when. The files themselves stay as they are.', 'open-mdhistory'],
   ['reads', 'Read marks of Story changes', 'Which files you ticked off, with their text at the time.', 'open-stories'],
   ['chats', 'Claude chats', 'The last 500, without passwords and tokens.', 'open-claude'],
+  ['knowledge', 'Knowledge', 'The kept copy of what was said in Claude Code sessions, and its index. Sessions that Claude Code has deleted are only here. Keeping them is turned off as well.', 'open-knowledge'],
   ['recordings', 'Meeting recordings', 'The sound, and transcripts if there are any.', 'open-audio'],
 ];
 export const sizeText = (n) => (!n ? 'Empty' : n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${(n / 1e9).toFixed(1)} GB`);
