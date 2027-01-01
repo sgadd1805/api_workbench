@@ -3,7 +3,8 @@
 //
 // Project.storyPath: { tests: { pipeline: id } | { command } | null (what to run), branches: { ticket: branchKey } (picked by hand) }
 // Path: { step: the open one, '' = the first that isn't done, name: typed name for the branch | null, from: where it starts, busy: what is going on, error,
-//         info: { key, commits, more, behind } | null (what the branch has that main hasn't), tests: Tests | null, log: its output shows,
+//         info: { key, from, to (the commits compared), commits, more, behind } | null (what the branch has that main hasn't), tests: Tests | null, log: its output shows,
+//         cover: Coverage of the branch's changes (coverage.js) | null,
 //         place: { url, path } of the project in GitLab | null | undefined (not read), mr: merge request | null | undefined, target: branch to merge into }
 // Tests: { pipelineId, run (pipelines.js), state, message, hash: the commit they ran on, dirty: files that weren't committed then }
 import { DB, currentProject } from './store.js';
@@ -15,7 +16,7 @@ export const STEPS = ['branch', 'tests', 'check', 'merge'];
 const all = new Map(); // one for each ticket and folder, for the session
 export function pathOf(folder, id) {
   const key = `${folder}\n${id}`;
-  if (!all.has(key)) all.set(key, { step: '', name: null, from: '', busy: '', error: '', info: null, tests: null, log: false, place: undefined, mr: undefined, target: '' });
+  if (!all.has(key)) all.set(key, { cover: null, step: '', name: null, from: '', busy: '', error: '', info: null, tests: null, log: false, place: undefined, mr: undefined, target: '' });
   return all.get(key);
 }
 

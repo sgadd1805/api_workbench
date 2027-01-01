@@ -90,6 +90,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   // ---- Pages, panels and tools
   page('Request editor', () => setPage('request'), 'home main');
   page('Settings', act('open-settings'), 'preferences options');
+  page('Setup as JSON: app settings', act('setupjson-app'), 'config edit text preferences api-client.json');
+  page(`Setup as JSON: ${currentPlace().name}`, act('setupjson-project'), 'config edit text project api-client.json');
   page('Maven settings.xml…', act('maven-browse'), 'mvn mvnw repository mirror -s');
   page('Environments', act('open-envs'), 'variables');
   page('Session test accounts', () => openAccounts(), 'creds logins passwords totp');
@@ -111,8 +113,12 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
+  page('S3 files: look through buckets, read and download files', act('open-s3'), 'amazon aws bucket object folder csv json browse');
+  page('SQS queues: waiting messages and dead-letter queues', act('open-sqs'), 'amazon aws message queue dlq redrive backlog');
+  page('DynamoDB: find items by their key', act('open-ddb'), 'amazon aws dynamo table nosql item index query');
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
   page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
+  page('Claude Code setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins', act('open-claudesetup'), 'claude code settings permissions rules agents memory manage');
   page('Claude Code sessions saved on this computer', act('open-claude'), 'history previous conversations resume transcript');
   page('Set up Claude chat (Amazon Bedrock)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
@@ -120,7 +126,9 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
-  page('Morning: what failed, reviews, stories and to-dos', act('open-morning'), 'today overview start day standup overnight waiting');
+  page('Projects: folder, branch, tasks and latest run of each', act('open-projects'), 'all overview list switch repositories');
+  page('Morning: what failed, reviews, stories and to-dos', act('open-morning'), 'today overview start day overnight waiting');
+  page('End of day: what you did, as a summary for a standup', act('open-day-end'), 'today yesterday daily status report commits stories claude draft copy');
   page('Rally: stories, defects and tasks', act('open-rally'), 'ticket iteration sprint backlog user story agile');
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
   if (hasEditor()) page('VS Code: a full editor with its plugins', act('open-vscode'), 'extensions vsix open vsx codium marketplace ide');
@@ -128,6 +136,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Markdown history: every Markdown file you opened', act('open-mdhistory'), 'md files recent opened when list history page');
+  page('Knowledge: search what was said in past Claude Code sessions', act('open-knowledge'), 'claude history find archive conversation transcript base kept');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');
   page('Story changes: what changed per story or branch, and what you read', act('open-stories'), 'git review read files epic tag ticket branch claude ai');
   const copies = p && gitPage(p.codeFolder).copies;
@@ -148,6 +157,9 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
+  page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
+  page('Settings check: values by environment', act('open-settingscheck'), 'config configuration properties application.yml compare environments missing default database table profile');
+  page('Local AWS: a stand-in on this computer', act('open-localaws'), 'localstack floci moto queue table bucket secret parameter topic test data offline fake');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
   page('Compare', act('toggle-compare'), 'diff a/b environments');
   page('Recent messages (notifications)', act('notifications'), 'errors alerts');

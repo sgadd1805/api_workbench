@@ -5,15 +5,19 @@
 // features, tasks, log sources, pipelines, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
-import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
+import { DB, GENERAL, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
+import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
+import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
-import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
-import { FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
-import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS } from './fakes.js';
+import { BUILD_KINDS, FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
+import { KINDS as AWS_KINDS, isKind, itemProblem, localAwsSetup, newItem, fieldsOf } from './localaws.js';
+import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS, FROMS, OPS as FAKE_OPS, needsValue as comparesValue, conditionProblem } from './fakes.js';
 import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
@@ -24,13 +28,8 @@ import { safeRepoSubdir } from './repo.js';
 
 export const CONFIG_FILE = 'api-client.json';
 const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
-// App settings a project file may set. Turning Claude chat on and letting other devices
-// use the proxy (opens a port to the network) stay switches only the user flips in the app.
-const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
-const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
-const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'];
+const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LOCAL = ['caFile', 'proxy', 'filesDir'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
 const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
-const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
 
 // { name: value | { value, enabled: false } } → [Row]
@@ -132,26 +131,18 @@ function applyTokenSource(c, count) {
   if (c.signIn) { t.kind = 'browser'; t.oauth = oauthFields({ ...t.oauth, ...pick(c.signIn, SIGN_IN_KEYS), ...(c.signIn.params && { params: rows(c.signIn.params) }) }); }
 }
 
-function applySettings(c) {
-  const s = DB.settings;
-  if (c.theme) s.theme = c.theme;
-  if (c.zoom !== undefined) s.zoom = c.zoom;
-  if (c.editorWrap !== undefined) s.editorWrap = !!c.editorWrap;
-  if (c.layout) s.layout = { ...LAYOUT_DEFAULTS, ...s.layout, ...pick(c.layout, LAYOUT_KEYS) };
-  if (c.otel) s.otel = { autoStart: false, httpPort: 4318, grpcPort: 4317, ...s.otel, ...pick(c.otel, OTEL_KEYS) };
-  if (c.proxy) s.proxy = { ...s.proxy, ...pick(c.proxy, PROXY_KEYS), ...(Array.isArray(c.proxy.breakpoints) && { breakpoints: c.proxy.breakpoints.join('\n') }) };
-  if (c.aiPrompt) s.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...s.aiPrompt, ...pick(c.aiPrompt, Object.keys(AI_PROMPT_DEFAULTS)) };
-}
-
 // { sql: string or a list of lines }
 const sqlText = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
-const ruleFrom = (p, c) => newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
-  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride });
-const ruleOut = (p, r) => ({ ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
+// A rule about AWS: { name, aws: queue | compute | version, op and value (version), some (compute), level, allowOverride }
+const awsRuleOut = (r) => ({ ...(r.name && { name: r.name }), aws: r.aws, ...(r.aws === 'version' && { op: r.op || 'number', value: String(r.value ?? '') }), ...(r.aws === 'compute' && r.some && r.some !== 'warn' && { some: r.some }),
+  ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && r.aws !== 'compute' && { allowOverride: true }) });
+const ruleFrom = (p, c) => (c.aws ? newAwsRule(c.aws, { name: '', ...awsRuleOut(c) }) : newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
+  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride }));
+const ruleOut = (p, r) => (r.aws ? awsRuleOut(r) : { ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
   ...(needsValue(r.op) && { value: r.value }), ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && { allowOverride: true }) });
 
 // A rule as written in a file, in ruleOut's form, so an unchanged one compares equal.
-const normalRule = (c) => ({ ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
+const normalRule = (c) => (c.aws ? awsRuleOut(c) : { ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
   ...(needsValue(c.op || 'atMost') && { value: c.value === undefined ? '' : String(c.value) }), ...(c.level === 'warn' && { level: 'warn' }), ...(c.allowOverride && { allowOverride: true }) });
 
 // { query, keys: [column], ignore: [column] } ↔ a set's query
@@ -189,8 +180,15 @@ function applyDatabases(p, cfg, base, count, warnings) {
     if (!c.name) { warnings.push('A preflight check without a name was skipped'); continue; }
     const f = upsert(p.preflights, c.name, newPreflight, 'preflight checks');
     linkDatabase(f, c, 'Preflight check');
+    if (c.queue !== undefined) f.queue = String(c.queue);
+    if (c.jobDefinition !== undefined) f.definition = String(c.jobDefinition);
     if (c.rules) f.rules = c.rules.map((r) => {
       const rule = ruleFrom(p, r);
+      if (rule.aws) { // one that isn't known stays, and blocks
+        if (!AWS_RULES.some(([v]) => v === rule.aws)) warnings.push(`Preflight check "${c.name}": unknown AWS rule "${rule.aws}"`);
+        if (rule.aws === 'version' && !VERSION_OPS.some(([v]) => v === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
+        return rule;
+      }
       if (!rule.queryId) warnings.push(`Preflight check "${c.name}": no query "${r.query}"`);
       if (!OPS.some(([op]) => op === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
       return rule;
@@ -229,21 +227,27 @@ function applyDatabases(p, cfg, base, count, warnings) {
 // A pipeline's steps in the file ↔ in the app. Per kind: [the file's key, the step's, what it names by name: a list of the project]
 const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
-  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
+  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['confirm'], ['realArg'], ['dryArg'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
-  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
+  compare: [['of'], ['left'], ['right'], ['query', 'queryId', (p) => p.queries], ['against', 'otherId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['keys'], ['where'], ['ignore'], ['rows']],
+  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']], batch: [['queue'], ['jobName']], preflight: [['preflight', 'preflightId', (p) => p.preflights]],
 };
 const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
 const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, own = key, list]) => ({ key, own, list }));
 const plainStep = (type) => newStep(type, { id: '' });
 // A script's variables: a list of 'NAME=value', or { NAME: value }
 const envText = (v) => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(String).join('\n') : Object.entries(v || {}).map(([k, x]) => `${k}=${x}`).join('\n')).trim();
+// The totals a job is judged by, as written in a file: what is as usual is left out.
+const totalOut = (t) => { const { find, op, limit, take, need } = { ...TOTAL_DEFAULTS, ...t }; return { find, ...(op !== TOTAL_DEFAULTS.op && { op }), limit: Number(limit), ...(take !== 'last' && { take }), ...(!need && { need }) }; };
+const totalIn = (c) => ({ id: uid(), ...TOTAL_DEFAULTS, find: String(c.find ?? ''), limit: String(c.limit ?? 0), ...(TOTAL_OPS.some(([v]) => v === c.op) && { op: c.op }), ...(c.take === 'sum' && { take: 'sum' }), ...(c.need === false && { need: false }) });
+const totalsOut = (list) => filled(list).map(totalOut), normalTotals = (list) => totalsOut([].concat(list || []).map(totalIn));
 // As written in a file, in stepOut's form, so an unchanged one compares equal.
 function normalStep(c) {
   const type = Object.hasOwn(STEP_KINDS, c.type) ? c.type : 'script', plain = plainStep(type);
   return { type, ...Object.fromEntries(stepFields(type).flatMap(({ key, own }) => {
     if (c[key] === undefined) return [];
-    const v = key === 'env' ? envText(c[key]) : ['patterns', 'ask', 'warnCodes', 'failOn', 'mustSay'].includes(key) ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
+    if (key === 'totals') { const l = normalTotals(c.totals); return l.length ? [[key, l]] : []; }
+    const v = key === 'env' ? envText(c[key]) : ['patterns', 'ask', 'warnCodes', 'failOn', 'mustSay', 'keys', 'ignore'].includes(key) ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
     return v === plain[own] ? [] : [[key, key === 'env' ? v.split('\n') : v]];
   })) };
 }
@@ -253,6 +257,11 @@ function stepOut(p, s, steps) {
 }
 // until: a later step, by its place in the list (from 1) or its name
 const untilStep = (steps, v) => (v === undefined || v === '' ? undefined : steps[Number(v) - 1] || steps.find((x) => x.name === v));
+// What runs may reach (reach.js). In the file: { addresses: [{ host, port, note }], gotPast: 'stop' | 'report', newRuns }
+function reachIn(list, warnings = []) {
+  return [].concat(list).map((a) => ({ ...readAddress(a?.host ?? a, a?.port), note: String(a?.note ?? '') })).filter((a) => { const why = addressProblem(a); if (why) warnings.push(`project.reach: ${why}`); return !why; });
+}
+const reachOut = ({ hosts, stop, newOn }) => ({ addresses: hosts.map(({ host, port, note }) => ({ host, ...(port && { port: Number(port) }), ...(note && { note }) })), gotPast: stop ? 'stop' : 'report', newRuns: newOn });
 // What a task or pipeline is for, and its tags
 function applyTags(x, c) { if (c.label !== undefined) x.label = String(c.label); if (c.tags !== undefined) x.tags = parseTags([].concat(c.tags).join(',')); }
 const tagsOut = (x) => ({ ...(x.label && { label: x.label }), ...(x.tags?.length && { tags: [...x.tags] }) });
@@ -264,17 +273,30 @@ function applyPipelines(p, cfg, base, count, warnings) {
     applyTags(pl, c);
     if (!c.steps) continue;
     const known = c.steps.filter((x) => { const ok = Object.hasOwn(STEP_KINDS, x.type); if (!ok) warnings.push(`Pipeline "${c.name}": unknown step type "${x.type}"`); return ok; });
+    // A limit that the file doesn't mention stays on a step that runs the same thing.
+    const had = pl.steps, same = (s, x) => s.kind === x.type && (s.file ?? s.command) === (x.file ?? x.command);
     pl.steps = known.map((x) => {
-      const from = normalStep(x), s = newStep(x.type);
+      const from = normalStep(x), s = limitNew(p, newStep(x.type));
+      if ('onlyListed' in s) s.onlyListed = !!(x.onlyListed ?? had.find((y) => same(y, x))?.onlyListed ?? s.onlyListed);
       for (const { key, own, list } of stepFields(x.type)) {
-        if (from[key] === undefined || key === 'until') continue;
-        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = key === 'env' ? from[key].join('\n') : from[key];
+        if (from[key] === undefined || key === 'until' || key === 'onlyListed') continue;
+        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = key === 'env' ? from[key].join('\n') : key === 'totals' ? from[key].map(totalIn) : from[key];
       }
       return s;
     });
     known.forEach((x, i) => { const s = pl.steps[i], u = untilStep(pl.steps, x.until); if (s.kind !== 'logs' || !x.until) return; if (u) s.until = u.id; else warnings.push(`Pipeline "${c.name}": no step "${x.until}" to watch until`); });
   }
 }
+
+// A file's conditions. One that can't be used stays, and is named, so its line or response doesn't start applying to every request.
+function fakeWhen(list, path, where, warnings) {
+  const when = (Array.isArray(list) ? list : []).map((c) => ({ from: String(c.from ?? ''), name: String(c.name ?? ''), op: String(c.op ?? 'is'), value: String(c.value ?? '') }));
+  const odd = when.find((c) => !FROMS.some(([v]) => v === c.from) || !FAKE_OPS.some(([v]) => v === c.op));
+  const why = odd ? `unknown condition "${odd.from} ${odd.op}".` : conditionProblem(when, path);
+  if (why) warnings.push(`${where}: ${why} It fits no request until that's changed`);
+  return when;
+}
+const whenOut = (when) => (when?.length ? { when: when.map((c) => ({ from: c.from, ...(c.from !== 'text' && { name: c.name }), op: c.op, ...(comparesValue(c) && { value: c.value }) })) } : {});
 
 function applyFakes(p, cfg, base, count, warnings) {
   const f = p.fakes, specs = new Set([...p.specs.map((s) => s.source.location), ...(cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location))]);
@@ -288,7 +310,7 @@ function applyFakes(p, cfg, base, count, warnings) {
     if (c.responses) s.routes = c.responses.flatMap((r) => {
       const method = String(r.method || 'GET').toUpperCase(), status = Number(r.status ?? 200);
       if (!METHODS.includes(method) || !r.path || !/^[2-5]\d\d$/.test(status)) { warnings.push(`${where}: a response needs a method, a path and a status from 200 to 599; "${method} ${r.path || ''} ${r.status ?? ''}" was left out`); return []; }
-      return [newRoute({ method, path: r.path, status, contentType: r.contentType ?? (r.json !== undefined ? 'application/json' : 'text/plain'), body: r.json !== undefined ? jsonText(r.json) : String(r.body ?? '') })];
+      return [newRoute({ method, path: r.path, status, contentType: r.contentType ?? (r.json !== undefined ? 'application/json' : 'text/plain'), body: r.json !== undefined ? jsonText(r.json) : String(r.body ?? ''), when: fakeWhen(r.when, r.path, `${where}, ${method} ${r.path}`, warnings) })];
     });
   }
   for (const c of cfg.fakeScenarios || []) {
@@ -299,7 +321,7 @@ function applyFakes(p, cfg, base, count, warnings) {
       const serviceId = f.services.find((x) => x.name === r.service)?.id || '', answer = String(r.answer ?? '');
       if (!serviceId) warnings.push(`Fake scenario "${c.name}": no fake service "${r.service}"`);
       if (!isAnswer(answer)) warnings.push(`Fake scenario "${c.name}": unknown answer "${answer}"; it answers as usual`);
-      return newFakeRule({ serviceId, route: r.route || '', answer: isAnswer(answer) ? answer : '', delayMs: ruleNumber('delayMs', r.delayMs ?? 0), percent: ruleNumber('percent', r.percent ?? 100), first: ruleNumber('first', r.first ?? 0) });
+      return newFakeRule({ serviceId, route: r.route || '', answer: isAnswer(answer) ? answer : '', delayMs: ruleNumber('delayMs', r.delayMs ?? 0), percent: ruleNumber('percent', r.percent ?? 100), first: ruleNumber('first', r.first ?? 0), when: fakeWhen(r.when, String(r.route || '').replace(/^\S+ /, ''), `Fake scenario "${c.name}"`, warnings) });
     });
   }
 }
@@ -309,30 +331,84 @@ const fakesOut = (p, base) => {
     ...(services.length && { fakeServices: services.map((s) => ({ name: s.name, ...(portOf(s.port) && { port: portOf(s.port) }), ...(s.spec && { spec: rel(base, s.spec) }),
       ...(s.routes.length && { responses: s.routes.map((r) => {
         const json = r.contentType === 'application/json' ? parsed(r.body) : undefined;
-        return { method: r.method, path: r.path, status: r.status, ...(json && typeof json === 'object' ? { json } : { contentType: r.contentType, ...(r.body && { body: r.body }) }) };
+        return { method: r.method, path: r.path, status: r.status, ...whenOut(r.when), ...(json && typeof json === 'object' ? { json } : { contentType: r.contentType, ...(r.body && { body: r.body }) }) };
       }) }) })) }),
-    ...(scenarios.length && { fakeScenarios: scenarios.map((x) => ({ name: x.name, rules: x.rules.filter((r) => name(r.serviceId)).map((r) => ({ service: name(r.serviceId), ...(r.route && { route: r.route }), ...(r.answer && { answer: r.answer }), ...(r.delayMs && { delayMs: r.delayMs }), ...(r.percent !== 100 && { percent: r.percent }), ...(r.first && { first: r.first }) })) })) }),
+    ...(scenarios.length && { fakeScenarios: scenarios.map((x) => ({ name: x.name, rules: x.rules.filter((r) => name(r.serviceId)).map((r) => ({ service: name(r.serviceId), ...(r.route && { route: r.route }), ...(r.answer && { answer: r.answer }), ...(r.delayMs && { delayMs: r.delayMs }), ...(r.percent !== 100 && { percent: r.percent }), ...(r.first && { first: r.first }), ...whenOut(r.when) })) })) }),
   };
 };
 
+// What Local AWS creates, and how it runs. Where the program is stays this computer's own, and a secret's value is never taken from a file.
+function applyLocalAws(p, c, count, warnings) {
+  const s = localAwsSetup(p.localAws);
+  if (['floci', 'moto', 'running'].includes(c.program)) s.kind = c.program; else if (c.program !== undefined) warnings.push(`Local AWS: unknown program "${c.program}"`);
+  if (c.port !== undefined) { if (portOf(c.port) >= 1024) s.port = portOf(c.port); else warnings.push(`Local AWS: "${c.port}" isn't a port from 1024 to 65535`); }
+  for (const k of ['region', 'address']) if (c[k] !== undefined) s[k] = String(c[k]);
+  if (c.keep !== undefined) s.keep = !!c.keep;
+  for (const x of c.create || []) {
+    const where = `Local AWS, ${x?.kind} "${x?.name ?? ''}"`; if (!isKind(x?.kind)) { warnings.push(`${where}: the kind must be one of ${Object.keys(AWS_KINDS).join(', ')}`); continue; }
+    const had = s.items.find((i) => i.kind === x.kind && i.name === x.name), it = newItem(x.kind, { ...had, name: String(x.name ?? '') });
+    for (const k of fieldsOf(x.kind)) {
+      if (x[k] === undefined) continue;
+      if (k === 'file' || k === 'folder') { const f = String(x[k]).trim(); if (f && !isInsideRel(f)) warnings.push(`${where}: "${f}" was left out; files must be inside the code folder (a relative path without "..")`); else it[k] = f; }
+      else it[k] = k === 'secure' ? !!x[k] : k === 'tries' ? Math.min(1000, Math.max(1, Math.round(Number(x[k])) || 3)) : k === 'queues' ? columnList(x[k]) : String(x[k]);
+    }
+    if (x.value !== undefined && (it.kind === 'secret' || it.secure)) { it.value = had?.value || ''; warnings.push(`${where}: its value was ignored; enter a made-up one in the app`); }
+    const problem = itemProblem(it, s.items); if (problem) { warnings.push(`${where} was left out. ${problem}`); continue; }
+    if (had) Object.assign(had, it); else { s.items.push(it); count('things in Local AWS'); }
+  }
+  p.localAws = s;
+}
+function localAwsOut(p, warnings) {
+  const s = p.localAws, base = p.codeFolder || '';
+  return { program: s.kind, ...(s.kind === 'running' ? { address: s.address } : { port: s.port }), region: s.region, ...(s.keep && { keep: true }), ...(s.items.length && { create: s.items.map((it) => {
+    const plain = newItem(it.kind), out = { kind: it.kind, name: it.name }, hidden = it.kind === 'secret' || it.secure;
+    for (const k of fieldsOf(it.kind)) if (it[k] !== plain[k] && !(k === 'value' && hidden)) out[k] = k === 'queues' ? splitColumns(it[k]) : k === 'file' || k === 'folder' ? rel(base, it[k]) : it[k];
+    if (hidden && it.value) warnings.push(`Local AWS, ${it.kind} "${it.name}": its value was left out`);
+    return out;
+  }) }) };
+}
+
+// What a file says of the app itself
+const applyTokenSources = (cfg, count, warnings) => { for (const tc of cfg.tokenSources || []) if (tc.name) applyTokenSource(tc, count); else warnings.push('A token source without a name was skipped'); };
+function applyAppParts(cfg, count, warnings) {
+  if (cfg.todos) applyTodos(cfg.todos, { count, warnings });
+  if (cfg.settings) { applySettings(cfg.settings, { warnings }); count('app settings'); }
+}
+function applyNotes(cfg, p, count, warnings) {
+  for (const nc of cfg.notes || []) {
+    if (!nc.title) { warnings.push('A note without a title was skipped'); continue; }
+    const projectId = nc.global || !p || p.id === GENERAL ? null : p.id;
+    let n = DB.notes.find((x) => x.title === nc.title && x.projectId === projectId);
+    if (!n) { n = { id: uid(), title: nc.title, body: '', tags: [], projectId, createdAt: Date.now(), updatedAt: Date.now() }; DB.notes.unshift(n); count('notes'); }
+    if (nc.body !== undefined) n.body = nc.body;
+    if (nc.tags) n.tags = nc.tags.map((t) => String(t).replace(/^#/, '').toLowerCase());
+    n.updatedAt = Date.now();
+  }
+}
+const accountsIn = (cfg) => (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
+export const newServers = (cfg, known) => (cfg.settings?.servers || []).filter((x) => x?.url && ['gitlab', 'rally'].includes(x.type) && !known.some((s) => s.kind === x.type && (x.type === 'rally' || s.url.replace(/\/+$/, '').toLowerCase() === String(x.url).trim().replace(/\/+$/, '').toLowerCase())));
+
 // → { project, created: bool, summary: { [what]: n }, specs: [locations to attach],
 //     links: [{ id: requestId, operation }] (linkOperations), accounts: [{ label, user, env }] (saved by the
-//     caller: they live in the main process), settings: bool (app settings changed), warnings: [] }
-// codeFolder: the file's folder, for relative paths; adoptCodeFolder: make it the project's code folder if it has none.
-export function applyConfig(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true } = {}) {
+//     caller: they live in the main process), servers: [{ type, url, caFile, proxy }] (the same), settings: bool (app settings changed), warnings: [] }
+// project is null for a file that is only about the app itself (APP_PARTS).
+// servers: the GitLab and Rally servers there are: [{ id, kind, url }]. codeFolder: the file's folder, for relative paths; adoptCodeFolder: make it the project's code folder if it has none.
+const APP_PARTS = new Set(['$schema', 'version', 'settings', 'todos', 'tokenSources', 'accounts']);
+export const isAppOnly = (cfg) => Object.keys(cfg || {}).some((k) => k === 'settings' || k === 'todos') && Object.keys(cfg).every((k) => APP_PARTS.has(k) || (k === 'notes' && cfg.notes.every((n) => n.global)));
+export function applyConfig(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true, servers = [] } = {}) {
   const warnings = [], summary = {}, links = [];
   const count = (k) => { summary[k] = (summary[k] || 0) + 1; };
   if (!cfg || typeof cfg !== 'object') throw new Error('api-client.json must contain a JSON object');
   if (cfg.version !== undefined && cfg.version !== 1) warnings.push(`Unknown version ${cfg.version}; applied as version 1`);
   const pc = cfg.project || {};
   let p = target || (pc.name && DB.projects.find((x) => x.name === pc.name)) || null;
+  if (!p && isAppOnly(cfg)) { applyTokenSources(cfg, count, warnings); applyNotes(cfg, null, count, warnings); applyAppParts(cfg, count, warnings); return { project: null, created: false, summary, specs: [], links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings }; }
   const created = !p;
   if (!p) { p = addProject(pc.name || 'New project'); count('project'); }
   if (adoptCodeFolder && codeFolder && !p.codeFolder) p.codeFolder = codeFolder;
   const base = adoptCodeFolder ? p.codeFolder || codeFolder : codeFolder || p.codeFolder;
 
-  // Token sources first: requests, folders and the project refer to them by name.
-  for (const tc of cfg.tokenSources || []) { if (tc.name) applyTokenSource(tc, count); else warnings.push('A token source without a name was skipped'); }
+  applyTokenSources(cfg, count, warnings); // token sources first: requests, folders and the project refer to them by name
 
   const auth = authFrom(pc.auth); if (auth) p.auth = auth;
   if (pc.correlation !== undefined) p.correlation = !!pc.correlation;
@@ -342,7 +418,11 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
   if ((pc.repoDir !== undefined && repoDirOk) || pc.repoSync !== undefined) p.repo = { ...(p.repo || {}), ...(pc.repoDir !== undefined && repoDirOk && { dir: pc.repoDir }), ...(pc.repoSync !== undefined && { auto: !!pc.repoSync }) };
   if (pc.actuatorBase !== undefined) p.actuatorBase = pc.actuatorBase;
-  if (pc.aws) { for (const k of AWS_KEYS) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); if (Array.isArray(pc.aws.logGroups)) p.aws.logGroups = [...new Set(pc.aws.logGroups.map(String).filter(Boolean))]; if (pc.aws.profile) p.aws.source = 'profile'; }
+  if (pc.aws) { for (const k of [...AWS_KEYS, ...AWS_LOCAL]) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); for (const k of AWS_LISTS) if (Array.isArray(pc.aws[k])) p.aws[k] = [...new Set(pc.aws[k].map(String).filter(Boolean).map((x) => (k !== 's3Places' ? x : x.replace(/^s3:\/\//, '').replace(/\/?$/, '/'))))]; if (pc.aws.profile) p.aws.source = 'profile'; }
+  if (pc.reach) {
+    const { addresses, gotPast, newRuns } = pc.reach, now = reachOf(p);
+    p.reach = { ...now, ...(addresses && { hosts: reachIn(addresses, warnings) }), ...(gotPast !== undefined && { stop: gotPast !== 'report' }), ...(newRuns !== undefined && { newOn: !!newRuns }) };
+  }
   if (pc.logWatch) {
     const w = pc.logWatch;
     p.logWatch = { ...LOG_WATCH_DEFAULTS, ...p.logWatch, ...pick(w, ['levels', 'notify']), ...(w.patterns !== undefined && { patterns: Array.isArray(w.patterns) ? w.patterns.join(', ') : w.patterns }) };
@@ -429,23 +509,27 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (query && !q) warnings.push(`project.logScan: no query "${query}"`);
   }
   for (const c of [].concat(pc.jobCauses || [])) { // the code folder is each computer's own
-    const { job, idPattern, query, changed, findBy } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
-    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }) });
+    const { job, idPattern, query, changed, findBy, buildNumber, buildPattern } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
+    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }), ...(BUILD_KINDS.some(([v]) => v === buildNumber) && { buildKind: buildNumber }), ...(buildPattern !== undefined && { buildPattern: String(buildPattern) }) });
     if (query && !q) warnings.push(`project.jobCauses: no query "${query}"`);
   }
 
+  if (cfg.localAws && typeof cfg.localAws === 'object') applyLocalAws(p, cfg.localAws, count, warnings);
   for (const tc of cfg.tasks || []) {
     if (!tc.name) continue;
     let t = p.tasks.find((x) => x.name === tc.name);
-    if (!t) { t = newTask({ name: tc.name }); p.tasks.push(t); count('tasks'); }
+    if (!t) { t = limitNew(p, newTask({ name: tc.name })); p.tasks.push(t); count('tasks'); }
     applyTags(t, tc);
     for (const k of ['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl']) if (tc[k] !== undefined) t[k] = tc[k];
     if (tc.waitForReady !== undefined) t.waitForReady = !!tc.waitForReady;
+    if (tc.localAws !== undefined) t.localAws = !!tc.localAws;
     if (tc.preflight !== undefined) {
       const check = p.preflights.find((x) => x.name === tc.preflight);
       if (tc.preflight && !check) warnings.push(`Task "${tc.name}": no preflight check "${tc.preflight}", so it can't start until one is chosen`);
       t.preflight = tc.preflight ? check?.id || 'missing' : '';
     }
+    if (tc.totals !== undefined) t.totals = [].concat(tc.totals || []).map(totalIn);
+    if (tc.onlyListed !== undefined) t.onlyListed = !!tc.onlyListed;
     if (tc.record !== undefined) t.record = !!tc.record;
     if (tc.snapshots !== undefined) {
       const set = p.dbSnapshots.find((x) => x.name === tc.snapshots);
@@ -467,31 +551,26 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
 
   applyPipelines(p, cfg, base, count, warnings); // after all that its steps name
 
-  for (const nc of cfg.notes || []) {
-    if (!nc.title) { warnings.push('A note without a title was skipped'); continue; }
-    const projectId = nc.global ? null : p.id;
-    let n = DB.notes.find((x) => x.title === nc.title && x.projectId === projectId);
-    if (!n) { n = { id: uid(), title: nc.title, body: '', tags: [], projectId, createdAt: Date.now(), updatedAt: Date.now() }; DB.notes.unshift(n); count('notes'); }
-    if (nc.body !== undefined) n.body = nc.body;
-    if (nc.tags) n.tags = nc.tags.map((t) => String(t).replace(/^#/, '').toLowerCase());
-    n.updatedAt = Date.now();
-  }
+  applyRepeats(p, cfg.tasks || [], warnings);
+  applySchedules(p, cfg.schedules || [], warnings);
+  applyAlerts(p, cfg.alerts || [], { servers, count, warnings });
+  applyProjectParts(p, pc, { base, servers, warnings });
+  applyNotes(cfg, p, count, warnings);
+  applyAppParts(cfg, count, warnings);
 
-  if (cfg.settings) { applySettings(cfg.settings); count('app settings'); }
   // Last, as cookies without a site need the project's requests to tell which it is.
   if (typeof pc.cookies === 'string') { p.cookies = pc.cookies; adoptCookies(p); if (p.cookies) warnings.push('project.cookies doesn\'t say which site it is for, so it isn\'t sent yet: write { "api.example.com": "a=1" }, or choose the site in Project → Cookies…'); }
   else for (const [site, text] of Object.entries(pc.cookies || {})) if (!assignCookies(p, site, text)) warnings.push(`project.cookies: "${site}" isn't a site, such as api.example.com`);
-  const accounts = (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
 
   const specs = (cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location)).filter((loc) => !p.specs.some((x) => x.source.location === loc));
-  return { project: p, created, summary, specs, links, accounts, settings: !!cfg.settings, warnings };
+  return { project: p, created, summary, specs, links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings };
 }
 
 // What applying cfg would change that runs code on this computer or weakens TLS: task and log-source
 // commands, scripts, certificate checks, CAs and proxies. Applying replaces these on entries matched by
 // name, so the caller shows them before a file from the code folder (a git pull, a teammate's PR) is applied.
 // Same options as applyConfig; nothing is changed. → [{ what, name, field, before, after }] ('' = not set)
-export function riskyChanges(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true } = {}) {
+export function riskyChanges(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true, servers = [] } = {}) {
   if (!cfg || typeof cfg !== 'object') return [];
   const out = [];
   const pc = cfg.project || {};
@@ -518,6 +597,14 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     diff('Environment', e.name, 'proxy', old.proxy, e.network.proxy);
     diff('Environment', e.name, 'CA file', old.caFile, e.network.caFile && join(base, e.network.caFile));
   }
+  // What limited runs can connect to
+  const reach = cfg.project?.reach, hostsText = (list) => list.map((a) => `${a.host}${a.port ? `:${a.port}` : ''}`).join('\n');
+  if (reach) {
+    const was = reachOf(p || {}), name = cfg.project.name || p?.name || '';
+    if (reach.addresses) diff('Project', name, 'what runs may reach', hostsText(was.hosts), hostsText(reachIn(reach.addresses)));
+    if (reach.gotPast !== undefined) flag('Project', name, 'go on when a connection gets past the list', !was.stop, reach.gotPast === 'report');
+    if (reach.newRuns !== undefined) flag('Project', name, 'new runs can reach any address', !!p?.reach && !was.newOn, !reach.newRuns);
+  }
   // Whose AWS sign-in on this computer is used
   if (cfg.project?.aws?.profile) diff('Project', cfg.project.name || p?.name || '', 'AWS profile', p?.aws.profile, String(cfg.project.aws.profile));
   for (const tc of cfg.tasks || []) {
@@ -543,6 +630,8 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (!c.name) continue;
     const f = p?.preflights.find((x) => x.name === c.name);
     if (c.database !== undefined) diff('Preflight check', c.name, 'database', p?.databases.find((x) => x.id === f?.databaseId)?.name, c.database);
+    if (c.queue !== undefined) diff('Preflight check', c.name, 'job queue', f?.queue, String(c.queue));
+    if (c.jobDefinition !== undefined) diff('Preflight check', c.name, 'job definition', f?.definition, String(c.jobDefinition));
     if (c.rules) diff('Preflight check', c.name, 'rules', f ? JSON.stringify(f.rules.map((r) => ruleOut(p, r)), null, 1) : '', JSON.stringify(c.rules.map((r) => normalRule(r)), null, 1));
   }
   // An added ignored column would hide a change.
@@ -571,7 +660,10 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
     if (!tc.name) continue;
     const t = p?.tasks.find((x) => x.name === tc.name);
+    if (tc.totals !== undefined) diff('Task', tc.name, 'totals', t?.totals?.length ? JSON.stringify(totalsOut(t.totals), null, 1) : '', normalTotals(tc.totals).length ? JSON.stringify(normalTotals(tc.totals), null, 1) : '');
+    if (tc.onlyListed !== undefined) flag('Task', tc.name, 'can reach any address', t ? !t.onlyListed : !p?.reach?.newOn, !tc.onlyListed);
     if (tc.record !== undefined) flag('Task', tc.name, 'record runs', t?.record, tc.record);
+    if (tc.localAws !== undefined) flag('Task', tc.name, 'use Local AWS', t?.localAws, tc.localAws); // without it, its calls go to the real AWS
     if (tc.snapshots !== undefined) diff('Task', tc.name, 'snapshots', p?.dbSnapshots.find((x) => x.id === t?.snapshots)?.name, tc.snapshots);
   }
   for (const lc of cfg.logSources || []) {
@@ -588,6 +680,8 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     const pl = p?.pipelines.find((x) => x.name === c.name);
     diff('Pipeline', c.name, 'steps', pl ? JSON.stringify(pl.steps.map((s) => stepOut(p, s, pl.steps)), null, 1) : '', JSON.stringify(c.steps.map(normalStep), null, 1));
   }
+  riskyParts(cfg, p, diff);
+  for (const x of cfg.settings?.servers || []) if (x?.url && !servers.some((y) => y.url === x.url)) diff('App settings', x.type === 'rally' ? 'Rally' : 'GitLab', 'server', '', x.url);
   const proxy = cfg.settings?.proxy;
   if (proxy) for (const k of ['insecureUpstream', 'decryptHttps']) flag('App settings', 'proxy', k, DB.settings.proxy?.[k], proxy[k]);
   return out;
@@ -692,11 +786,26 @@ function requestOut(r, base, warnings) {
   return c;
 }
 
+function tokenSourceOut(t, warnings) {
+  if (t.kind === 'browser') {
+    const signIn = Object.fromEntries(SIGN_IN_KEYS.filter((k) => t.oauth[k] !== OAUTH_DEFAULTS[k]).map((k) => [k, t.oauth[k]]));
+    if (!isVarRef(signIn.clientSecret)) { delete signIn.clientSecret; warnings.push(`Token source "${t.name}": a literal client secret was left out; use {{variable}}`); }
+    if (t.oauth.params.some((x) => x.k)) signIn.params = objOf(t.oauth.params);
+    return { name: t.name, url: t.url, tokenPath: t.tokenPath, signIn };
+  }
+  const s = { name: t.name, method: t.method, url: t.url, tokenPath: t.tokenPath };
+  if (t.headers?.some((h) => h.k)) s.headers = objOf(t.headers);
+  if (t.body?.type === 'form') s.body = { type: 'form', fields: Object.fromEntries(t.body.form.filter((x) => x.k).map((x) => [x.k, x.v])) };
+  else if (t.body?.type === 'json' && t.body.text) s.json = parsed(t.body.text) ?? t.body.text;
+  else if (t.body?.text) s.body = t.body.text;
+  return s;
+}
 // p → { config: api-client.json object, warnings }. Secret values never leave: secret variables become
 // { "secret": true }, literal tokens and passwords are blanked, and the cookie jar and certificate
 // passphrases are left out. accounts: the Session toolbar's test accounts (main/accounts.js public list).
 // settings: include the app settings a project file may set.
-export function exportConfig(p, { accounts = [], settings = false } = {}) {
+// local: also what is this computer's own, for the page that shows it here (setupjson.js).
+export function exportConfig(p, { accounts = [], settings = false, servers = [], local = false } = {}) {
   const warnings = [], base = p.codeFolder || '';
   const cfg = { version: 1 };
   const proj = { name: p.name };
@@ -708,35 +817,25 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.repo?.auto !== undefined) proj.repoSync = !!p.repo.auto;
   if (p.actuatorBase) proj.actuatorBase = p.actuatorBase;
   const aws = Object.fromEntries(AWS_KEYS.filter((k) => p.aws[k] && (k !== 'profile' || p.aws.source === 'profile')).map((k) => [k, p.aws[k]]));
-  if (p.aws.logGroups.length) aws.logGroups = [...p.aws.logGroups];
+  if (local) { for (const k of AWS_LOCAL) if (p.aws[k]) aws[k] = k === 'proxy' ? withoutLogin(p.aws[k]) : p.aws[k]; if (p.codeFolder) proj.codeFolder = p.codeFolder; }
+  for (const k of AWS_LISTS) if (p.aws[k].length) aws[k] = [...p.aws[k]];
   if (Object.keys(aws).length) proj.aws = aws;
+  if (p.reach) proj.reach = reachOut(p.reach);
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
-  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }) }; }).filter((x) => Object.keys(x).length > 1);
+  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }), ...(x.findBy === 'build' && x.buildKind && x.buildKind !== 'iid' && { buildNumber: x.buildKind }), ...(x.findBy === 'build' && x.buildPattern && { buildPattern: x.buildPattern }) }; }).filter((x) => Object.keys(x).length > 1);
   if (jobs.length) proj.jobCauses = jobs;
   const tl = p.timeline, tq = tl.queries.flatMap((x) => { const q = p.queries.find((y) => y.id === x.queryId); return q ? [{ query: q.name, time: x.time, ...(x.title && { title: x.title }) }] : []; });
   if (tq.length || tl.databaseZone !== 'local' || tl.logZone !== 'local') proj.timeline = { ...(tq.length && { queries: tq }), ...(tl.databaseZone !== 'local' && { databaseZone: tl.databaseZone }), ...(tl.logZone !== 'local' && { logZone: tl.logZone }) };
+  Object.assign(proj, projectPartsOut(p, servers));
   cfg.project = proj;
 
   const sourceIds = new Set();
   const noteAuth = (a) => { if (a?.type === 'token' && a.sourceId) sourceIds.add(a.sourceId); };
   noteAuth(p.auth); p.folders.forEach((f) => { noteAuth(f.auth); f.requests.forEach((r) => noteAuth(r.auth)); }); p.requests.forEach((r) => noteAuth(r.auth));
   const sources = DB.tokenSources.filter((t) => sourceIds.has(t.id));
-  if (sources.length) cfg.tokenSources = sources.map((t) => {
-    if (t.kind === 'browser') {
-      const signIn = Object.fromEntries(SIGN_IN_KEYS.filter((k) => t.oauth[k] !== OAUTH_DEFAULTS[k]).map((k) => [k, t.oauth[k]]));
-      if (!isVarRef(signIn.clientSecret)) { delete signIn.clientSecret; warnings.push(`Token source "${t.name}": a literal client secret was left out; use {{variable}}`); }
-      if (t.oauth.params.some((x) => x.k)) signIn.params = objOf(t.oauth.params);
-      return { name: t.name, url: t.url, tokenPath: t.tokenPath, signIn };
-    }
-    const s = { name: t.name, method: t.method, url: t.url, tokenPath: t.tokenPath };
-    if (t.headers?.some((h) => h.k)) s.headers = objOf(t.headers);
-    if (t.body?.type === 'form') s.body = { type: 'form', fields: Object.fromEntries(t.body.form.filter((x) => x.k).map((x) => [x.k, x.v])) };
-    else if (t.body?.type === 'json' && t.body.text) s.json = parsed(t.body.text) ?? t.body.text;
-    else if (t.body?.text) s.body = t.body.text;
-    return s;
-  });
+  if (sources.length) cfg.tokenSources = sources.map((t) => tokenSourceOut(t, warnings));
 
   if (p.envs.length) cfg.environments = p.envs.map((e) => {
     const env = { name: e.name };
@@ -762,7 +861,8 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.localAws) cfg.localAws = localAwsOut(p, warnings);
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(t.localAws && { localAws: true }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.onlyListed && { onlyListed: true }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }), ...(t.repeat && { repeat: repeatOut(p, t.repeat) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);
@@ -770,7 +870,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   });
   if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), ...(q.file ? { file: rel(base, q.file) } : { sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }),
     ...(Object.keys(q.schemas || {}).length && { schemas: { ...q.schemas } }), ...((q.sec ?? 30) !== 30 && { timeoutSec: q.sec }), ...(q.mark?.rows && { check: { ...q.mark } }) }));
-  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
+  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), ...(f.queue && { queue: f.queue }), ...(f.definition && { jobDefinition: f.definition }), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
   if (p.changelogs.length) cfg.changelogs = p.changelogs.map((c) => ({ name: c.name, ...dbName(c.databaseId), ...Object.fromEntries(CHANGELOG_FIELDS.filter((k) => c[k]).map((k) => [k, k === 'file' ? rel(base, c[k]) : c[k]])) }));
   if (p.schemaComparisons.length) cfg.schemaComparisons = p.schemaComparisons.map((c) => {
@@ -788,15 +888,20 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
     return out;
   });
   if (p.pipelines.length) cfg.pipelines = p.pipelines.map((pl) => ({ name: pl.name, ...tagsOut(pl), steps: pl.steps.map((s) => { const c = stepOut(p, s, pl.steps); return { ...c, ...(c.file && { file: rel(base, c.file) }) }; }) }));
+  if (p.schedules.length) cfg.schedules = p.schedules.filter((x) => targetName(p, x)).map((x) => scheduleOut(p, x));
+  if (p.watches.length) cfg.alerts = p.watches.map((w) => alertOut(w, servers));
   const notes = DB.notes.filter((n) => n.projectId === p.id && n.title);
   if (notes.length) cfg.notes = notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }) }));
   if (accounts.length) cfg.accounts = accounts.map((a) => ({ label: a.label, user: a.user, ...(a.env && { env: a.env }) }));
-  if (settings) {
-    const s = DB.settings;
-    cfg.settings = { theme: s.theme, zoom: s.zoom, editorWrap: !!s.editorWrap, layout: pick(s.layout, LAYOUT_KEYS),
-      ...(s.otel && { otel: pick(s.otel, OTEL_KEYS) }), ...(s.proxy && { proxy: pick(s.proxy, PROXY_KEYS) }), aiPrompt: { ...s.aiPrompt } };
-  }
+  if (settings) { cfg.settings = settingsOut(DB.settings, servers); if (DB.todos.length) cfg.todos = todosOut(); }
   return { config: cfg, warnings };
+}
+
+// What belongs to the app and to no project: its settings, every token source, notes of no project, and to-dos
+export function exportApp({ servers = [] } = {}) {
+  const warnings = [], notes = DB.notes.filter((n) => !n.projectId && n.title);
+  return { warnings, config: { version: 1, settings: settingsOut(DB.settings, servers), ...(DB.tokenSources.length && { tokenSources: DB.tokenSources.map((t) => tokenSourceOut(t, warnings)) }),
+    ...(notes.length && { notes: notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }), global: true })) }), ...(DB.todos.length && { todos: todosOut() }) } };
 }
 
 // ---- Importing just the requests of an api-client.json

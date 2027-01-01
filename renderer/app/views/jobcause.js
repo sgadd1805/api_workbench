@@ -4,7 +4,7 @@ import { icon } from '../../shared/icons.js';
 import { DB, currentPlace, currentProject } from '../store.js';
 import { RECORD_VAR } from '../logscan.js';
 import { chatOn, modelName, offlineHint, wayName } from '../chats.js';
-import { FIND_BY, RATES, ROWS_SHOWN, busy, causeOf, causeTitle, changedSince, codeAt, imageName, rated, sameImage, shortType, standoutText, usable, working } from '../jobcause.js';
+import { BUILD_KINDS, FIND_BY, RATES, ROWS_SHOWN, busy, causeOf, causeTitle, changedSince, codeAt, imageName, rated, sameImage, shortType, standoutText, usable, working } from '../jobcause.js';
 import { btn, plural, when } from './gitpage.js';
 import { sentBoxHtml } from './review.js';
 
@@ -87,6 +87,8 @@ function rowsHtml(c, p) {
 
 // ---- commits
 const day = (d) => esc(when(d));
+export const fetchBtn = (action, going) => btn(action, going ? 'Fetching…' : 'Fetch and read again', 'Gets the newest commits from the repository\'s remotes. Nothing that is checked out changes.', { off: going });
+const pipeline = (b) => `<button class="link-btn" data-action="jc-pipeline" data-id="${esc(b.id)}" title="Open its pipeline in GitLab">build ${esc(b.number)}</button> on ${esc(b.ref)}`;
 function commitHtml(x, link) {
   const id = esc(x.hash.slice(0, 7));
   return `<div class="jc-row"><b class="jc-rate jc-${x.rate}">${RATES[x.rate]}</b><div class="grow"><div>${link && x.parent ? `<button class="link-btn mono" data-action="jc-commit" data-id="${esc(x.hash)}" title="See what it changed">${id}</button>` : `<span class="mono">${id}</span>`} ${esc(x.subject)} <span class="hint">${day(x.date)}</span></div><div class="hint">${esc(x.reason)}</div></div></div>`;
@@ -96,31 +98,38 @@ function commitsHtml(c) {
   if (g.state === 'reading') return section('git', title, reading('Looking for the commits…'));
   const now = job.images[0], was = last.item?.images[0];
   if (sameImage(c)) return section('git', title, `<p><b>None, so this is probably not a commit.</b></p><p class="hint">This run used image ${img(now)}, the same one that passed before. Look at the data first, then at what the job calls.</p>`);
-  if (g.skipped || g.error) return section('git', title, g.skipped ? skipped(g) : wrong(g));
+  if (g.skipped || g.error) return section('git', title, g.skipped ? skipped(g) : wrong(g), g.missing ? fetchBtn('jc-fetch', g.fetching) : '');
   const link = !!currentProject() && currentProject().codeFolder === g.folder, list = rated(g), near = list.filter((x) => x.rate !== 'unlikely'), far = list.filter((x) => x.rate === 'unlikely'), n = `${plural(list.length, 'commit')}${g.more ? ' or more' : ''}`;
   const rest = !far.length ? '' : far.length === 1 || (!near.length && far.length <= 5) ? far.map((x) => commitHtml(x, link)).join('') : `<details class="jc-far"><summary class="jc-row"><b class="jc-rate jc-unlikely">Unlikely</b><span class="grow"><span class="link-btn">${far.length}${near.length ? ' more' : ''}</span> ${esc(far.slice(0, 4).map((x) => x.subject).join(', ').slice(0, 160))}<span class="hint jc-why">Changed no file that the errors name.</span></span></summary>${far.map((x) => commitHtml(x, link)).join('')}</details>`;
   const how = g.by === 'time'
-    ? `${g.why === 'no tag' ? (was && now ? `The images ${img(was)} and ${img(now)} don't say which commit they were built from.` : last.item ? 'AWS doesn\'t say which image was used.' : 'No earlier run that passed is known.') : esc(g.why)} So these are the ${n} on ${g.branch ? `<span class="mono">${esc(g.branch)}</span>` : 'what is checked out'} ${last.item ? 'between the two runs' : 'in the week before this run'}. That is a guess, since it can't be seen what was deployed, so none is called likely.`
+    ? `${g.why === 'no tag' ? (was && now ? `The images ${img(was)} and ${img(now)} don't say which commit they were built from.` : last.item ? 'AWS doesn\'t say which image was used.' : 'No earlier run that passed is known.') : esc(ended(g.why))} So these are the ${n} on ${g.branch ? `<span class="mono">${esc(g.branch)}</span>` : 'what is checked out'} ${last.item ? 'between the two runs' : 'in the week before this run'}. That is a guess, since it can't be seen what was deployed, so none is called likely.`
+    : g.builds ? (g.week ? `This run used ${pipeline(g.builds.now)}. ${g.builds.wasError ? `The build of the last run that passed isn't known: ${esc(ended(g.builds.wasError))}` : 'No earlier run that passed is known.'} So these are its ${n} from the week before this run, and none is called likely.` : `This run used ${pipeline(g.builds.now)} and the last one that passed used ${pipeline(g.builds.was)}, by the numbers in their images' tags. ${list.length === 1 ? '1 commit is' : `${n} are`} between them.`)
     : `This run used image ${img(now)} and the last one that passed used ${img(was)}. Both ${g.by === 'tag' ? 'are tags in your repository' : 'hold a commit id'}, with ${n} between them.`;
   const back = g.back ? `<p class="warn-text">This run is ${plural(g.back, 'commit')} behind the last one that passed on another line of work: something may have been taken back.</p>` : '';
   const means = list.length ? ` <b>Likely</b> means the commit changed a line the error comes from, <b>possible</b> a file in the stack trace, <b>unlikely</b> neither.` : '';
-  return section('git', title, `${list.length ? `<div class="jc-box">${near.map((x) => commitHtml(x, link)).join('')}${rest}</div>` : '<p><b>None.</b></p>'}${back}<p class="hint">${how}${means}</p>`, link && g.was && list.length ? btn('jc-compare', `Compare ${esc(g.was.name)} with ${esc(g.now.name)}`) : '');
+  return section('git', title, `${list.length ? `<div class="jc-box">${near.map((x) => commitHtml(x, link)).join('')}${rest}</div>` : '<p><b>None.</b></p>'}${back}<p class="hint">${how}${means}</p>`, link && g.was && list.length ? btn('jc-compare', `Compare ${esc(g.builds?.was ? g.builds.was.number : g.was.name)} with ${esc(g.builds ? g.builds.now.number : g.now.name)}`) : '');
 }
 
 // ---- What it reads
 function settingsHtml(c, p) {
   const d = c.draft, groups = [...new Set(c.job.logs.map((l) => l.group))], pick = (id, list, value) => `<select id="${id}">${list.map(([v, t, off]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const on = (q) => p.databases.find((x) => x.id === q.databaseId)?.name || 'no connection', input = (id, v, hint) => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(hint)}" spellcheck="false"/>`;
-  const found = d.error ? `<span class="error-text">${esc(d.error)}</span>` : !d.idPattern.trim() ? 'A regular expression. Its first group is the id.' : d.count ? `Found in the last log: ${d.found.map((x) => `<span class="mono">${esc(x)}</span>`).join(', ')}${d.count > d.found.length ? ` and ${plural(d.count - d.found.length, 'other')}` : ''}.` : 'Nothing in the last log fits this.';
+  const found = !c.job.logs.length || c.log.state === 'reading' ? 'A regular expression. Its first group is the id.' : d.error ? `<span class="error-text">${esc(d.error)}</span>` : !d.idPattern.trim() ? 'A regular expression. Its first group is the id.' : d.count ? `Found in the last log: ${d.found.map((x) => `<span class="mono">${esc(x)}</span>`).join(', ')}${d.count > d.found.length ? ` and ${plural(d.count - d.found.length, 'other')}` : ''}.` : 'Nothing in the last log fits this.';
   const row = (label, id, field, hint = '') => `<div class="jc-field"><label for="${id}">${label}</label><div>${field}${hint ? `<p class="hint">${hint}</p>` : ''}</div></div>`;
+  const t = d.build, asBuild = d.findBy === 'build', made = t?.build;
+  const tried = !t ? '' : t.state === 'reading' ? '<p class="jc-box jc-row hint" role="status">Asking GitLab…</p>' : t.error ? `<p class="jc-box jc-row error-text">${esc(ended(t.error))}</p>`
+    : `<p class="jc-box jc-row"><span><b class="gl-success">✓ Found</b> <span class="mono">${esc(imageName(c.job.images[0]))}</span> is build ${esc(made.number)} of ${esc(when(made.created))}, commit <span class="mono">${esc(made.sha.slice(0, 7))}</span> on ${esc(made.ref)}.</span></p>`;
+  const remote = asBuild && t?.path ? `Its remote is ${esc(t.path)} on ${esc(t.url.replace(/^https?:\/\//, ''))}, which you are connected to.` : '';
+  const numbers = !asBuild ? '' : row('Which number', 'jc-buildKind', pick('jc-buildKind', BUILD_KINDS, d.buildKind), 'A small number that goes up by one is usually the pipeline number in the project.') + row('Where it is in the tag', 'jc-buildPattern', input('jc-buildPattern', d.buildPattern, 'e.g. build-(\\d+)'), 'A regular expression whose first group is the number. Leave it empty to take the last number in the tag.') + tried;
   return `<div class="page-head jc-title"><h3>What it reads for ${esc(c.key)}</h3></div><p class="hint">Kept for this job name. Anything left empty is skipped, and the page says so. Works without a project too.</p>
     ${row('Log', '', groups.length ? `${esc(groups.join(', '))}, every attempt` : 'None', 'Comes from the job itself.')}
     ${row('Record ids in the log', 'jc-idPattern', input('jc-idPattern', d.idPattern, 'e.g. order=(\\d+)'), found)}
     ${row('Query for the rows', 'jc-queryId', pick('jc-queryId', [['', 'None'], ...p.queries.map((q) => [q.id, usable(q) ? `${q.name}, on ${on(q)}` : `${q.name} (doesn't use {{${RECORD_VAR}}})`, !usable(q)])], d.queryId), `One of your saved queries that finds a record by <span class="mono">{{${RECORD_VAR}}}</span>. The connection is read only.${p.queries.some(usable) ? '' : ' <button class="link-btn" data-action="open-database">Make one on the Database page</button>'}`)}
     ${row('When a row changed', 'jc-changed', input('jc-changed', d.changed, 'e.g. updated_at'), 'The column of that query that says so.')}
-    ${row('Code folder', 'jc-folder-path', `<div class="ai-row jc-pick">${input('jc-folder-path', d.folder, 'A git repository on this computer')}${btn('jc-folder', 'Choose…')}</div>`)}
+    ${row('Code folder', 'jc-folder-path', `<div class="ai-row jc-pick">${input('jc-folder-path', d.folder, 'A git repository on this computer')}${btn('jc-folder', 'Choose…')}</div>`, remote)}
     ${row('Find the commit by', 'jc-findBy', pick('jc-findBy', FIND_BY, d.findBy), 'By time is a guess, because it can\'t see what was deployed, so nothing is then called likely. AWS keeps finished jobs for about a week: if none passed in that time, it goes by time too.')}
-    <div class="ai-row">${btn('jc-settings-save', 'Save and read again', '', { cls: 'btn-primary' })}${btn('jc-settings', 'Cancel')}</div>`;
+    ${numbers}
+    <div class="ai-row">${btn('jc-settings-save', 'Save and read again', '', { cls: 'btn-primary' })}${btn(c.only ? 'jb-back' : 'jc-settings', 'Cancel')}</div>`;
 }
 
 export function jobCausePageHtml() {

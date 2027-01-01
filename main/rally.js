@@ -88,6 +88,7 @@ function createRally({ store }) {
       const user = await me({ ...c, id: 'new' });
       return { server: await store.put({ ...c, id: had?.id, kind: 'rally', user: user.name }), user };
     },
+    async keep({ id, url, caFile, proxy }) { return { server: await store.keep({ id: id || '', kind: 'rally', url: url || '', caFile, proxy }) }; }, // from a setup file, without contacting it
     async disconnect({ id }) { await store.remove(id); return {}; },
 
     async start({ c }) {
@@ -150,7 +151,7 @@ function createRally({ store }) {
         tasks: tasks.list.map(itemOf), defects: defects.list.map(itemOf), talk: talk.list.map((p) => ({ who: nameOf(p.User) || 'Someone', at: p.CreationDate, text: p.Text || '' })), talkError: talk.error || '' } };
     },
   };
-  const FREE = new Set(['servers', 'connect', 'disconnect']);
+  const FREE = new Set(['servers', 'connect', 'keep', 'disconnect']);
   return async (op, args = {}) => {
     if (!Object.hasOwn(ops, op)) throw new Error(`Unknown operation ${op}`);
     return ops[op](FREE.has(op) ? args : { ...args, c: await store.find(args.server) });

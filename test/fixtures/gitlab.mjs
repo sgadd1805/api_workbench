@@ -6,7 +6,7 @@ const ana = u('Ana Ruiz', 'ana'), ben = u('Ben Okafor', 'ben');
 const T = (h) => `2026-03-02T${String(h).padStart(2, '0')}:15:00.000Z`;
 export const TOKEN = 'glpat-made-up';
 
-export async function startGitlab({ prefix = '', newDiffs = true, token = TOKEN } = {}) {
+export async function startGitlab({ prefix = '', newDiffs = true, token = TOKEN, byIids = true, builds = [] } = {}) {
   const calls = [], state = { running: true, log: 'section_start:1:prepare\r\x1b[0KPreparing\n\x1b[32;1m$ mvn test\x1b[0;m\nTests run: 41\n' };
   const web = () => `http://127.0.0.1:${server.address().port}${prefix}/shop/orders`;
   const mr = (iid, x = {}) => ({ iid, title: `Refund ${iid}`, state: 'opened', draft: false, author: ana, source_branch: `feature/refund-${iid}`, target_branch: 'main', created_at: T(8), updated_at: T(9), labels: [], user_notes_count: 0, web_url: `${web()}/-/merge_requests/${iid}`, ...x });
@@ -26,6 +26,10 @@ export async function startGitlab({ prefix = '', newDiffs = true, token = TOKEN 
   const P = '/projects/shop%2Forders';
   const answer = (path, q) => {
     const m = (re) => re.exec(path);
+    // Builds by number, in a project of their own. byIids: GitLab 19.6 and later can be asked for a number. builds: [{ id, iid, sha, child, … }], newest first
+    const B = '/projects/shop%2Fbuilds', hit = m(/^\/projects\/shop%2Fbuilds\/(pipelines|jobs|repository\/commits)\/(\w+)$/);
+    if (path === `${B}/pipelines`) return { page: builds.filter((b) => (byIids && q.get('iids[]') ? b.iid === Number(q.get('iids[]')) : !!b.child === (q.get('source') === 'parent_pipeline'))).map((b) => pipeline(b.id, 'success', b)) };
+    if (hit) { const b = builds.find((x) => (hit[1] === 'pipelines' ? x.id : hit[1] === 'jobs' ? x.id * 10 : x.sha) === (hit[1] === 'repository/commits' ? hit[2] : Number(hit[2]))); return !b ? null : hit[1] === 'pipelines' ? pipeline(b.id, 'success', b) : hit[1] === 'jobs' ? { ...job(b.id * 10, 'image', 'build', 'success'), pipeline: pipeline(b.id, 'success', b) } : { id: b.sha, title: `Commit of ${b.iid}` }; }
     if (path === '/user') return ana;
     if (path === '/projects') return [{}];
     if (path === P) return { name_with_namespace: 'Shop / orders', path_with_namespace: 'shop/orders', web_url: web(), default_branch: 'main' };
