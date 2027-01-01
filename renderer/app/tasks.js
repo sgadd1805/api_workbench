@@ -4,12 +4,18 @@
 // Project.tasks: [{ id, name, label, tags (runnables.js), command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
 //   preflight: id of the check that must pass before it starts (database.js),
 //   mavenSettings: the settings.xml for its Maven calls ('' = the one in the app's settings),
-//   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
+//   totals: [Total]: numbers in its log that a run is judged by besides its exit code (shared/jobtotals.js),
+//   localAws: its AWS calls go to the project's stand-in (localaws.js),
+//   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run,
+//   repeat, repeats: its runs with different options: what was last filled in, and the record of each time (repeat.js),
+//   onlyListed: it can reach only the addresses on the project's list (reach.js) }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
 import { DB, uid, findReq, general, GENERAL } from './store.js';
 import { otelEnvFor } from './actions/otel.js';
 import { connectionDef, snapshotDef } from './database.js';
 import { activeVars } from './vars.js';
+import { localAwsDef } from './localaws.js';
+import { networkFor } from './reach.js';
 
 const MAX_LINES = 5000;
 const states = new Map(); // task id → { state: 'starting' | 'ready' | 'stopping' | 'stopped' | 'failed', port, … }
@@ -19,6 +25,8 @@ const waiters = new Map(); // task id → [resolve] waiting for 'ready' (or a fi
 
 export const taskState = (id) => states.get(id)?.state || 'stopped';
 export const taskInfo = (id) => states.get(id) || { state: 'stopped' };
+// Why it ended badly
+export const endedWhy = (info) => info.problem || (info.exitCode == null ? 'It was ended or couldn\'t be started' : `Exit code ${info.exitCode}`);
 export const logLines = (id) => lines.get(id) || [];
 // Emptied where they are: a view may hold a list.
 export function forgetLines() { for (const [id, list] of lines) { list.length = 0; changed({ log: id }); } }
@@ -41,7 +49,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', totals: [], localAws: false, onlyListed: false, repeat: null, repeats: [], ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
@@ -67,7 +75,7 @@ export function taskDef(p, t) {
   const base = p.codeFolder || '';
   const at = (path) => (/^([/\\]|[A-Za-z]:|~([/\\]|$))/.test(path) || !base ? path : `${base.replace(/[/\\]$/, '')}/${path}`);
   const own = (t.mavenSettings || '').trim();
-  return { ...t, cwd: t.cwd ? at(t.cwd) : base, mavenSettings: own ? at(own) : DB.settings.mavenSettings || '', env: [...t.env.filter((r) => r.on && r.k), ...otelEnvFor(t)] };
+  return { ...t, network: networkFor(p, t), cwd: t.cwd ? at(t.cwd) : base, mavenSettings: own ? at(own) : DB.settings.mavenSettings || '', localAws: t.localAws ? localAwsDef(p) : null, env: [...t.env.filter((r) => r.on && r.k), ...otelEnvFor(t)] };
 }
 
 // What starting it takes: a recorded task also carries what its snapshots read. Nothing for a set that no longer

@@ -10,6 +10,7 @@
 //   task:     taskId: its state }
 export const SOURCES = [['query', 'Database query'], ['logs', 'Log errors'], ['requests', 'Request results'], ['task', 'Task state']];
 export const SHAPES = [['number', 'Number'], ['table', 'Table'], ['bar', 'Bar chart'], ['line', 'Line chart']];
+export const AS_SHAPES = SHAPES.map(([v]) => v);
 export const WIDTHS = [[3, 'Small'], [4, 'A third'], [6, 'Half'], [8, 'Two thirds'], [12, 'Full width']];
 export const REFRESH = [['30', 'Every 30 seconds while this page is shown'], ['60', 'Every minute while this page is shown'], ['300', 'Every 5 minutes while this page is shown'], ['3600', 'Every hour while this page is shown'], ['0', 'Only when I press Refresh']];
 export const BUILT_IN = { schedule: 'Schedule', pipelines: 'Pipelines', alerts: 'Alerts' };

@@ -31,7 +31,7 @@ function rerender() {
 // ---- where to look
 async function readServer() {
   const r = await ask('servers'); if (!r.ok) { rally.error = r.error; return; }
-  rally.server = r.servers[0] || null; rally.error = rally.server?.unreadable ? 'The API key was encrypted on another computer or for another user: enter it again' : '';
+  rally.server = r.servers[0] || null; rally.error = rally.server?.unreadable ? 'The API key was encrypted on another computer or for another user: enter it again' : rally.server && !rally.server.hasToken ? `Enter the API key for ${rally.server.url} first` : '';
 }
 let starting = null;
 export { start as startRally };
@@ -63,6 +63,7 @@ async function readList() {
   if (r.ok) for (const x of [...r.stories, ...r.defects, ...r.tasks]) rally.titles.set(x.id, { item: x, at: Date.now() });
   rerender();
 }
+export function rallyServerChanged() { rally.server = undefined; rally.list.items = null; followRally(); } // from a setup file
 export function followRally() {
   if (rally.server === undefined && !starting && (wanted() || DB.settings.rally)) start().then(() => { if (viewOpen('todos')) renderSideView(); renderStatusBar(); });
 }

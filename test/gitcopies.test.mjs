@@ -16,7 +16,7 @@ const skip = !hasGit && 'git not installed';
 // base/code/orders with one commit, in a folder of its own
 function makeRepo(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'copies-')));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  t.after(() => fs.promises.rm(base, { recursive: true, force: true, maxRetries: 10 }));
   const folder = path.join(base, 'code', 'orders'), g = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   fs.mkdirSync(path.join(folder, 'api'), { recursive: true });
   g(folder, 'init', '-q', '-b', 'main');

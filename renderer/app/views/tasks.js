@@ -2,21 +2,27 @@
 // renderer used by the response's Logs tab.
 import { $, esc } from '../../shared/html.js';
 import { DB, S, currentPlace, GENERAL, viewOpen } from '../store.js';
-import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
+import { taskInfo, logLines, sourceParts, SEARCHABLE, taskDef } from '../tasks.js';
 import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
+import { refreshTotalSays, totalsFieldsHtml, totalsFoundHtml } from './totals.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
+import { going } from './repeat.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 import { pipelineHtml, pipelineListHtml } from './pipelines.js';
 import { buildFixHtml } from './buildfix.js';
+import { hangButtonHtml } from './hang.js';
 import { logScanHtml } from './logscan.js';
+import { blockedHtml, reachButton, reachHtml, reachShown } from './reach.js';
+import { lookIn, netCount } from '../reach.js';
 import { icon } from '../../shared/icons.js';
 import { keepingPlace } from './keep.js';
 import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RANK } from '../../shared/logview.js';
 
 export { stateChip, logEntriesHtml, searchResultsHtml, LEVEL_RANK };
 
+const localAwsField = (t) => (currentPlace().localAws || t.localAws ? `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-localAws" ${t.localAws ? 'checked' : ''}/> Use Local AWS: its AWS calls go to the stand-in on this computer, which is started first</label></div>` : '');
 function preflightField(t) {
   const list = currentPlace().preflights;
   if (!list.length && !t.preflight) return '';
@@ -51,7 +57,8 @@ function taskEditor(t) {
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     ${currentPlace().id === GENERAL ? '' : `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>`}
-    ${preflightField(t)}${recordFields(t)}
+    <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-onlyListed" ${t.onlyListed ? 'checked' : ''}/> Can reach only the addresses on the list</label></div>
+    ${localAwsField(t)}${preflightField(t)}${totalsFieldsHtml(t, logLines(t.id))}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
@@ -158,26 +165,28 @@ export function tasksPageHtml() {
   const p = currentPlace();
   const all = inList(p), sel = chosen(all);
   const controls = !sel ? '' : sel.kind === 'task'
-    ? (() => { const st = taskInfo(sel.item.id).state; const on = st === 'starting' || st === 'ready' || st === 'stopping';
-        return `<button class="btn-primary small" data-action="task-start" ${on ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
+    ? (() => { const st = taskInfo(sel.item.id).state, on = st === 'starting' || st === 'ready' || st === 'stopping', busy = going.taskId === sel.item.id; // between two of its repeated runs
+        return `<button class="btn-primary small" data-action="task-start" ${on || busy ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
           <button class="btn-ghost small" data-action="task-stop" ${on ? '' : 'disabled'}>${icon('stop')} Stop</button>
-          <button class="btn-ghost small" data-action="task-restart" ${sel.item.command ? '' : 'disabled'}>↻ Restart</button>
-          ${taskInfo(sel.item.id).port && st === 'ready' ? `<button class="btn-ghost small" data-action="open-actuator" data-port="${taskInfo(sel.item.id).port}" title="Health, environment, mappings and log levels of this running app">Actuator</button>` : ''}`; })()
+          <button class="btn-ghost small" data-action="task-restart" ${sel.item.command && !busy ? '' : 'disabled'}>↻ Restart</button>
+          ${taskInfo(sel.item.id).port && st === 'ready' ? `<button class="btn-ghost small" data-action="open-actuator" data-port="${taskInfo(sel.item.id).port}" title="Health, environment, mappings and log levels of this running app">Actuator</button>` : ''}${hangButtonHtml(sel.item, st === 'starting' || st === 'ready')}`; })()
     : `<button class="btn-primary small" data-action="ls-start" ${sel.item.running ? 'disabled' : ''}>▶ Follow</button>
        <button class="btn-ghost small" data-action="ls-stop" ${sel.item.running ? '' : 'disabled'}>${icon('stop')} Stop</button>`;
   const searchView = S.tasks.view === 'search';
   const flaggedView = S.tasks.view === 'flagged';
   const scanView = S.tasks.view === 'scan';
+  const net = sel?.kind === 'task' ? taskInfo(sel.item.id).net : null, blocked = netCount(net), blockedView = S.tasks.view === 'blocked' && sel?.kind === 'task';
   const runsView = S.tasks.view === 'runs' && sel?.kind === 'task';
   const flaggedCount = hitsFor(p.id).length;
-  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView || runsView || scanView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
+  const viewTabs = sel ? `<div class="tabs log-view-tabs"><button class="tab${searchView || flaggedView || runsView || scanView || blockedView ? '' : ' active'}" data-action="log-view" data-view="live">Live</button>
     ${sel.kind === 'task' ? `<button class="tab${runsView ? ' active' : ''}" data-action="log-view" data-view="runs">Runs</button>` : ''}
     <button class="tab${scanView ? ' active' : ''}" data-action="log-view" data-view="scan" title="This log's errors, grouped by cause">Errors</button>
+    ${sel.kind === 'task' && (sel.item.onlyListed || net || blockedView) ? `<button class="tab${blockedView ? ' active' : ''}" data-action="log-view" data-view="blocked" title="The addresses it was refused">Blocked${blocked ? ` <span class="badge-err">${blocked}</span>` : ''}</button>` : ''}
     <button class="tab${searchView ? ' active' : ''}" data-action="log-view" data-view="search">${icon('search')} Search logs</button>
     <button class="tab${flaggedView ? ' active' : ''}" data-action="log-view" data-view="flagged">Flagged${flaggedCount ? ` <span class="badge-err">${flaggedCount}</span>` : ''}</button></div>` : '';
-  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : scanView ? logScanHtml(p, { kind: 'live', id: sel.item.id }) : runsView ? runsHtml(p, sel.item) : searchView
+  const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : scanView ? logScanHtml(p, { kind: 'live', id: sel.item.id }) : runsView ? runsHtml(p, sel.item) : blockedView ? blockedHtml(p, sel.item, lookIn(p, taskInfo(sel.item.id).cwd || taskDef(p, sel.item).cwd)) : searchView
     ? `${searchForm(p, sel)}<div id="log-search-results">${searchResultsHtml(S.tasks.search.results, S.tasks.search)}</div>`
-    : `<div class="log-toolbar">
+    : `${sel.kind === 'task' ? totalsFoundHtml(taskInfo(sel.item.id).totals) : ''}<div class="log-toolbar">
       <input type="text" id="log-filter" placeholder="Filter lines…" value="${esc(S.tasks.filter)}" spellcheck="false"/>
       <select id="log-level">${['all', 'INFO', 'WARN', 'ERROR'].map((l) => `<option value="${l}" ${S.tasks.level === l ? 'selected' : ''}>${l === 'all' ? 'All levels' : l + '+'}</option>`).join('')}</select>
       <label class="hint"><input type="checkbox" id="log-follow" ${S.tasks.follow ? 'checked' : ''}/> Follow</label>
@@ -187,7 +196,7 @@ export function tasksPageHtml() {
   return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">
       ${viewOpen('run') || viewOpen('pipelines') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
-      <div class="tasks-main">${onPipeline(p) ? pipelineHtml(p) : sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${popOut}</div>
+      <div class="tasks-main">${reachShown(p) ? reachHtml(p) : onPipeline(p) ? pipelineHtml(p) : sel ? `<div class="spec-row wrap"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${sel.kind === 'task' ? reachButton() : ''}${popOut}</div>
         ${sel.kind === 'task' ? taskEditor(sel.item) : sourceEditor(sel.item)}${viewTabs}${logs}` : '<p class="hint">Add a task to start a local service (e.g. a Spring Boot app), or a log source to follow and search logs on a server (SSH), in Kubernetes or Docker, or in a file.</p>'}</div></div>`;
 }
 
@@ -197,5 +206,6 @@ export function refreshLogView() {
   const p = currentPlace();
   const id = S.tasks.id || p.tasks[0]?.id || p.logSources[0]?.id;
   view.innerHTML = logEntriesHtml(logLines(id), { filter: S.tasks.filter, minLevel: S.tasks.level });
+  const t = p.tasks.find((x) => x.id === id); if (t?.totals.length && ['stopped', 'failed'].includes(taskInfo(id).state)) refreshTotalSays(t, logLines(id));
   if (S.tasks.follow) view.scrollTop = view.scrollHeight;
 }
