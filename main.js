@@ -65,6 +65,7 @@ for (const mod of [
   require('./main/liquibase'),
   require('./main/runs'),
   require('./main/timeline'),
+  require('./main/netguard'),
   require('./main/tasks'),
   require('./main/pipelines'),
   require('./main/schedules'),
