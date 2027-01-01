@@ -34,7 +34,7 @@ Making a release: [docs/RELEASING.md](docs/RELEASING.md).
 ```bash
 npm install
 npm start      # run the app
-npm test       # unit tests (Node's built-in runner)
+npm test       # unit tests (Node's built-in runner); the Tests workflow runs them on Windows, macOS and Linux
 npm run dist   # installers for this system, in dist/
 ```
 
@@ -139,6 +139,9 @@ guide's feature map lists which key covers which feature.
   - Secret values are not in Bruno's files, and `.env` files are not read. Both become empty secret variables to fill in.
 - **In both:** variables and headers set on a folder are written into its requests, because folders here have none.
   The list of what was left out and what to check is the same as for Postman.
+- **Setup as JSON:** **Project → Setup as JSON…** shows everything that can be set, for the app, a project or no project, as text in an
+  editor. It suggests names and values, and lists what your edits would add, change and remove before anything happens. Passwords and
+  secret values stay out of it. See [CONFIGURING.md](docs/CONFIGURING.md#setup-as-json-the-same-thing-inside-the-app).
 - **Setup as a file:** **Project → Export as api-client.json…** writes the project's setup (no
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
@@ -180,6 +183,14 @@ guide's feature map lists which key covers which feature.
   - cURL import and export (`-F`, `--form-string`, `--data-binary @file`) and Code ▾ handle both.
 - **Code ▾** (next to cURL) copies the request as JavaScript fetch or axios, Python requests, Java
   (Spring RestClient or java.net.http) or C# HttpClient, with variables resolved.
+- **JUnit test…** (in Code ▾, or ⌘K "Java test") turns the request and its checks into a JUnit 5 test class, to copy or to save with
+  the project's tests:
+  - It sends the request with `java.net.http` (Java 11 or later). Assertions, `test(…)` and Postman's `pm.test(…)` become JUnit assertions,
+    with Jackson 2 or 3 for the body. A check that can't be turned into Java is listed, and left as a `TODO` in the code.
+  - Credentials never go into the code: the test reads them from environment variables, and says which one is missing. Other variables
+    become constants with their value now, which an environment variable of the same name replaces, such as another `BASE_URL`.
+  - The class goes into the package of the tests that are there, and never replaces a file.
+  - Not included: snapshots, scripts before sending, certificates and proxies, and AWS, Digest or NTLM sign-in. The dialog says so when one applies.
 - **Editor tabs:** Params, Headers, Body (raw / JSON / form / multipart / file), Auth (see below), and More:
   - Extract rules;
   - Assertions;
@@ -302,6 +313,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Where it goes:** without a private address, what you ask about goes over the internet, encrypted, to Bedrock in your AWS account. The
   setup and the line under each question say so. With a private address it never does: before each question the app looks the address up,
   and sends nothing unless it is on a private network. With the VPN off it says so, and there is no other route it falls back on.
+- **Folder and branch:** the last line of each chat names the code folder of the chat's project and the Git branch it is on, so chats about different
+  worktrees are easy to tell apart. It follows when you switch branches, also in a terminal. Point at it for the full path. A Claude Code session shows the
+  ones that were saved with it.
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
 - **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
   the chat page work without a project too.
@@ -322,9 +336,14 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   branch changes: what is done, what can still go wrong, what is missing, each with the lines to look at. Only commits count. The open points can go on
   your to-do list, and Claude can write the title and description of the merge request, for you to change. Without a project open, choose the one that
   has the code. Rally is only read.
+- **Draft a QA test plan:** on a story or defect of the **Rally** page, Claude drafts one from the acceptance criteria and, when there is a branch for it, from
+  what that changes. You read it, change it, and save it as a note in your Obsidian vault. It follows the app's own format, or a note of yours: a template
+  (`{{id}}`, `{{name}}`, `{{url}}`, `{{branch}}`, `{{title}}`, `{{date}}` and `{{time}}` are filled in) or a plan you already have, of which only the shape is
+  taken over. The folder, the way the note is named and the format are remembered. A note that is there is never replaced unless you press *Replace it*.
+  Claude also lists what it wasn't sure about. Works without a project, then from the ticket alone.
 - **Speak instead of typing:** the microphone button beside the message listens until you press **Done** (ten minutes at most), and the
   [Whisper you have installed](#speech-to-text) writes down what you said, in the language you spoke. The text goes into the message box, for you to
-  look at and send. Choose the Whisper under *Chat settings*; it is the same one the Audio page uses.
+  look at and send. The first time, it finds your Whisper by itself; it is also under *Chat settings*, and it is the same one the Audio page uses.
   - No file is saved: the sound is only in memory, goes from there to your Whisper on this computer, and is then forgotten. Claude gets only the text you send.
     One exception is yours to avoid: whisper.cpp's `whisper-server` makes a temporary file itself when it was started with `--convert`, which isn't needed here.
   - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
@@ -356,6 +375,32 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   was said with the steps in between, and use *Copy resume command* to go on with it in a terminal. They are read from `~/.claude/projects` (or
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
   setting says otherwise. Its format can change with its versions; what isn't recognised is left out.
+
+### Knowledge: past Claude Code sessions
+**Claude > Knowledge** keeps a copy of what you and Claude said in your Claude Code sessions and searches all of it, also after Claude Code has deleted them. It is off
+until you press *Turn on*, and nothing of it is sent.
+- **Search:** every word has to be in the same passage; if none has them all, those with some of them are shown. *deadlocks* also finds *deadlock*, `"in quotes"` finds the exact
+  words, and the last word may be unfinished. Choose a folder or a time to narrow it. Click a passage to read the session from there.
+- **What is kept:** your messages and Claude's answers, from every project on this computer. Commands, their output, pictures and subagents are left out.
+  Passwords and tokens that the app recognises are taken out before anything is written. One written in an ordinary sentence can be missed, and one you save in the app later stays in what was kept before.
+- **When:** at each start, when you open the page, and with *Update now*. Only sessions that changed are read again. A copy stays when Claude Code deletes or shortens its own file.
+- **Settings…** turns it off, leaves out folders, and deletes everything. *Delete…* in a session deletes that copy for good. Claude Code's own files are only ever read.
+
+### Claude Code setup
+What [Claude Code](https://code.claude.com/docs) works with on this computer, to see and change: **Claude > Claude Code setup** in the left bar. It works without a project
+too, and then shows what is yours in every project. *Project* chooses whose setup is shown with it.
+- **Skills, slash commands and subagents:** yours, the project's and those from plugins. Turn a skill on or off, or let it start only when you type it; change when it is
+  used, what it may do without asking and its instructions; copy one between you and the project; make a new one, also with [Claude's help](#claude-chat), which is the only button here that sends
+  anything: what you write and what the form holds. A slash command can't be turned off, only deleted.
+- **CLAUDE.md and rules:** which files Claude Code reads, and why one isn't read. They open in the editor.
+- **Hooks and MCP servers:** add, change, delete, and turn a server off for one project or approve one from the project's `.mcp.json`. The whole command is shown before one is added or
+  approved, because Claude Code then runs it on this computer. Keys and tokens stay hidden until you press *Show*.
+- **Plugins** go on and off here. Installing, updating and removing them downloads or deletes what isn't the app's, so that stays with `/plugin` in Claude Code.
+- **Permissions and settings files:** the rules from every file, and the files themselves.
+- *Things to look at* lists what Claude Code would skip without a word: a second skill of the same name, a file that isn't valid, a server without a type.
+- Everything is read from `~/.claude`, `~/.claude.json` (or `CLAUDE_CONFIG_DIR`) and the project's folder. A change to a settings file touches only that entry and has *Undo*; earlier texts of skills are in
+  local history while that is on; deleted files go to the recycle bin. A file that changed since it was read isn't written over. What your organization's settings decide can't be changed here.
+  Skills and CLAUDE.md files in folders inside the project aren't listed.
 
 ### Specs (OpenAPI / Swagger)
 - **Attaching specs:**
@@ -410,16 +455,48 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - Mappings: **Create requests**, a folder per controller with `{{baseUrl}}` and path variables.
   - Loggers: **change log levels live**, e.g. DEBUG on one package. **Reset all** puts back
     everything you changed.
+- **Why it hangs** (in the left bar, under *Run*, or *Why does it hang?* on a running Java task): what a local Java service is stuck on.
+  - It takes three thread dumps a few seconds apart, and the service goes on running. What is at the same place in all three is stuck.
+  - It names deadlocks, locks and who holds them, an empty connection pool and who uses its connections, waits for a database or another
+    service, request threads that are all taken, loops that keep a core busy, and memory that is almost full. Click a line of your code to open it.
+  - **Virtual threads** (Java 21 and later) are listed too, those that wait at the same place on one line. It says when they can't start because all the
+    threads that run them are taken. Java 25 also says who holds a lock that they wait for.
+  - It lists every Java program on this computer, also ones it didn't start. This needs a JDK, which has `jcmd`; a JRE isn't enough.
+  - For a service in Docker or on a server, give its Actuator address with `threaddump` allowed. Or open or paste a dump you already have.
+  - **Have Claude explain it**, once Claude chat is set up, sends what is stuck and the stacks behind it, and shows first what that is.
+- **Settings check** (in the left bar, under *Code*): what each setting of a program is in each environment, side by side.
+  - It shows the default in the code, the value in `application.yml` or `.properties` and in the file of the profile, one in another settings file (`.env` too), and
+    one in a database table that you name. It marks which one wins, in an order you can change.
+  - It flags settings that are **missing** (the code has no default), **different**, or **not read by the code**. One that is *Meant to differ* can be left out from then on.
+  - Java and Kotlin with Spring are understood best: `@Value`, `@ConfigurationProperties`, `@ConditionalOnProperty`, `getProperty`, profile groups and documents for a
+    profile. In other code it finds settings whose whole name stands in quotes. A name that is put together as the code runs isn't found.
+  - Passwords, keys, tokens and values that look like one are compared but never shown. Add names to hide. Values are kept only while the page is open.
+  - Files and the database are only read. Variables set on a server, `spring.config.import` and a config server aren't seen.
+- **Local AWS** (in the left bar, under *Run*): a stand-in for AWS on this computer, with the queues, topics, DynamoDB tables, S3 buckets, secrets
+  and parameters your program needs, and test data in them. Your program can then start without an AWS account.
+  - It runs [Floci](https://github.com/floci-io/floci) (one program file, no Docker), [moto](https://github.com/getmoto/moto) (with your Python), or uses a
+    stand-in that runs already. **The app downloads neither**: you get the program yourself and choose it. *Check* shows its version and SHA-256.
+  - *Start* creates your list with data from JSON files and folders; *Start again empty* forgets everything and creates it anew.
+  - **Found in your code** lists names that the code and settings files use and that aren't on the list. Only names are read, never values.
+  - **Use it for** chooses tasks. They start it when needed, and get its address and made-up keys in place of your AWS sign-in; they don't start without it.
+    The older AWS library for Java (1.x) ignores the address, so the page warns about builds that have it. Scripts in pipelines don't get it.
+  - The S3, SQS and DynamoDB pages can show what is in it, until you press *Back to AWS*.
+  - The app asks only `127.0.0.1` for this, with made-up keys, so it never creates anything in the real AWS. Batch jobs and Lambda functions don't really run
+    in it, and permissions aren't checked.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
   or restart (*at most 100 rows waiting*, *email is off*). The app never changes data
   in a database: every query runs in a read-only transaction that Postgres enforces and that is rolled back, on a
   database whose name and schema are checked first. A query that calls a function which could get around that, or one that
-  can't be checked for it, is refused. Also `api-workbench preflight <check>` for scripts.
+  can't be checked for it, is refused. Scripts can use [preflight checks and snapshots](#pipelines-tasks-and-snapshots) too.
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
+  - A check can look at **AWS Batch** too, with the sign-in of the AWS Batch page: the job queue is on, its compute environments can take jobs, and the newest
+    version of the job has the number or the image tag you expect. AWS is only read. Your role needs `batch:DescribeJobQueues`, `batch:DescribeComputeEnvironments`
+    and `batch:DescribeJobDefinitions`. When AWS can't be asked, the start is blocked. Each rule blocks or warns.
+  - A **Preflight** step in a pipeline goes on only if the check isn't blocked; warnings are shown. Nobody can override it there.
 - **Ask the database** (Database page, choose a connection; needs [Claude chat](#claude-chat) set up): write a question, and Claude writes the
   query. You see the SQL first and press **Run**, edit it, or save it with your other queries. It runs like any other query
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
@@ -431,14 +508,31 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   a sort that didn't fit in memory, statistics that are out of date. Where an index might help, its `CREATE INDEX` is there to
   copy; the app can't create it. At first it only asks for the plan. **Run and measure** runs the query, for at most 30
   seconds and as read-only as **Run** is, for the real times and row counts. Nothing of it is sent to Claude.
+- **SQL reports** (Database page → **Open .sql file…**): runs a `.sql` file you already have, read again at each run, without `psql`. It works without a project.
+  - **Several queries in one file** each get a tab, named by a numbered comment before it (`-- #2: Late orders`), and see the same moment. If one of them isn't a
+    query, none is run. Commands of `psql` that only change how it prints are skipped.
+  - **Another environment's schema:** when the file names one schema and your connection uses another, a line says so, and your connection's is read
+    instead unless you choose otherwise. The file isn't changed. A query typed into the page is run as written, with the same line and choice.
+  - **Show as a report:** rows that only have a name become headings, and empty rows gaps. **Check the rows that start with** a text you choose, and values
+    that aren't what you expect (0, or anything else) are marked and named above the table.
+  - **Copy** pastes as a formatted table into an email or a document, and as columns into a spreadsheet. **Save as CSV…** keeps every column.
+  - A query may take up to 15 minutes if you set that; it is 30 seconds at first.
+- **Queries in code** (*Run query* above each Spring `@Query` in a Java file, or Database page → **Queries in code**): fill in a query's values and see
+  its rows, or its SQL. It works without a project.
+  - Queries that use **Java class names** are put into SQL by your project's own Hibernate, in a separate Java program that has no connection to a database. The
+    project has to be compiled, and a JDK has to be on the computer. **Build the project** compiles it with your Maven or Gradle, which may download
+    what it is missing; nothing is built until you press it. Queries with `nativeQuery = true` need neither.
+  - Queries that **change data are never run**. You see the rows they would change, add or delete, with each new value beside the old one.
+  - **Why is it slow?** and **Save as query** work as for other queries. The values you type aren't saved.
+  - Named queries, and queries whose text is put together from something that can't be found in the code, can't be run. Kotlin files aren't read.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
-- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator and
-  Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
+  Why it hangs, Settings check, Local AWS and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
@@ -450,6 +544,15 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Your stories:** what is yours in the current Rally iteration and isn't done, with blocked ones first. **To-do:** tick off, edit and add to-dos.
   - It opens by itself the first time you start the app each day. The menu at its top right turns that off, hides parts, and includes everyone's pipelines.
   - It only reads, and only from the services you have connected, while the page is shown.
+  - **End of day** (the switch at its top, or ⌘K → "end of day"): what you did today, or on the last working day, as a summary for a standup.
+    - It lists your commits on local branches (by the email address Git commits with), the merge requests you opened, your Rally stories, recorded runs of tasks and
+      pipelines, and the to-dos you ticked off. Untick what doesn't belong, and add what the app can't know, such as a meeting. **Copy** takes the text.
+    - **Write it with Claude** joins what belongs together into a few lines, only when you press it, and only from the ticked rows. *See what's sent* shows them.
+    - Nothing is posted anywhere. An open merge request that only changed, and what only a schedule ran, start unticked. The summary is gone when the app closes.
+- **Projects** (in the left bar, under *Work*): every project in one list, with its code folder, branch, tasks and latest run.
+  - The branch comes with how many files are changed and how many commits are left to push or pull. Nothing is fetched: what is left to pull is as of your last fetch.
+  - Open a row to start or stop its tasks, see its latest runs (pipelines, tasks that record their runs, and scheduled tasks) and what is scheduled next, or switch to it.
+  - Filter by name, folder or branch, and order by last used, name or when it was added. Tasks, pipelines and logs of no project have a row of their own.
 - **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.
@@ -479,16 +582,38 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
   - **Labels and tags:** give a task or pipeline a label that says what it is for, and tags such as `smoke`. Click a tag above the list to see only those.
     Claude can run one by its name, or all with a tag, [in a topic](#claude-chat) or [from Claude Code](#mcp-server-claude-code-claude-desktop-).
+  - **Job result** (in a task's settings): a job can end with exit code 0 though some records failed. Say where its log has the totals and set a
+    limit, such as *failed is at most 0*. A run over it is marked failed, also in pipelines, schedules and for Claude. *Pick from the log…* lists
+    the numbers of the last run. A total that never comes fails the run too, unless you say it may be missing.
+  - **What runs may reach…** (on a task or pipeline): starting a fake doesn't stop your code from calling the real service if one setting is missed. List
+    the addresses a run may connect to, such as this computer and a test server, and choose the tasks, script steps and test steps it counts for. Anything
+    else is refused, and the task's **Blocked** tab lists it with the setting it comes from. Needs no administrator rights and no change in your code.
+    - **Java** (8 and later) is blocked from inside by a small add-on, which the app passes in `JAVA_TOOL_OPTIONS`: HTTP clients, JDBC, Kafka and the usual AWS clients.
+      The Gradle daemon is off for such a run.
+    - **Programs that follow the proxy variables**, such as curl, git, the AWS CLI, Python's `urllib` and PowerShell 7, get a proxy on this computer that refuses.
+      It reads only the address. What is allowed still goes through a proxy you had set.
+    - **Anything else can't be blocked.** Its connections are looked at about once a second. One to another address is reported, and stops the run unless you choose
+      otherwise, but some data may have been sent by then, and a very short connection can be missed.
+    - **What gets past the first two:** Java libraries with their own network code (AWS's CRT client, Netty's epoll), Windows PowerShell 5, and programs that ignore
+      proxy settings. **What isn't seen at all:** UDP, such as HTTP/3 and DNS lookups, and programs in Docker, in WSL, on other computers, or that were already running.
+    - A tunnel or proxy on this computer can lead to a real server: list the ports you need instead of *any*.
+    - Maven and Gradle can't download anything then, unless you list their servers. A step that starts a task follows the task's setting. Requests and database steps are the app itself and aren't limited.
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
+  - **Repeat with different options** (a task's Runs tab): run a job several times with other arguments, JVM options, Spring profiles or variables, one
+    run after another, and see times, error lines and totals side by side. Choose a task that puts the data back before each run, and a snapshot set
+    to check it: everything stops, with the changed rows, when a run would start from other rows than the first. A difference in time only counts when
+    the times of the two options don't overlap.
   - **Pipelines** (*+ Pipeline*): steps you put in the order you like, run with one button. Each step can stop the pipeline when it fails.
     - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
       - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each
         time it runs, such as a password, which are never saved.
-      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, and what its output must or must not say.
+      - A script that tries to change data over one of your saved connections is ended there. Its settings say when its SQL would.
+      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, what its output must or must not say, and limits for its totals.
     - **Import scripts…** makes a pipeline from `.sh` files you have, with a step for each. One that is run `before` and `after` something gets
       two steps, to put the job between. A step's settings list the arguments and variables its script takes.
+      One that waits for something, or puts things back when it ends, gets no time limit.
     - **Tests:** Maven, Gradle or any test command. **Requests:** a folder of requests with their own tests.
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
@@ -498,7 +623,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       - It waits for the newest job whose name begins with what you enter, started since the pipeline began, and follows its log.
       - It needs the sign-in of the *AWS Batch* page, which is checked before the first step runs. If that expires while it waits, sign in again and it goes on.
       - After its time limit (4 hours unless you change it), *Run from step* picks the same job up again.
-    - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs.
+    - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs. *Pin* keeps one for good.
+    - **Compare two runs:** a finished run says what changed since the run before: which steps, script checks, requests and tests newly fail or warn, which
+      checks are no longer reported, and which got better. *Compare…* lists them and lets you choose another earlier run; *Save report* then includes it.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
       password. Follow runs `tail -F`. Search runs `grep` on the server, including rotated `.gz` files.
@@ -590,6 +717,8 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - Responses come from an attached spec's examples, from your own samples, or from recorded traffic.
   - A **scenario** makes some of them slow or fail, for every route or one: a delay, an error status, an empty body, a
     dropped connection or no answer, for a share of calls or only the first ones. Switch scenarios while they run.
+  - **Only when…** limits a scenario's line or a response to some requests, by a part of the address, a query parameter, a
+    header, a body field or the body's text: customer 2 fails while everyone else succeeds. The request list says which applied.
 - **Secrets:**
   - **What's encrypted:** tokens, passwords, cookies, secret variables, certificate passphrases,
     Session test-account passwords and TOTP secrets, and the proxy's CA key. They're encrypted on disk
@@ -658,7 +787,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       a project), recent ones, Save As, Save All, Auto Save (a second after the last edit), Revert and Reopen Closed Tab.
     - *Edit and Selection:* comments, copying and moving lines, more than one cursor, growing the selection step by step,
       and **Replace in Files**, which asks first and leaves each file's earlier text in its local history.
-    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and both sides.
+    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and the sides.
     - *Go:* Back and Forward through the places you were, the last edit, a line, a bracket, or a symbol of the open file
       (its classes, functions and headings; `@` in the Ctrl+P / ⌘P box does the same).
     - *Run and Terminal:* the open file with its own program (Node, Python, Go, Java and others), the selected text, and this project's tasks.
@@ -666,9 +795,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Tab history:** the clock at the end of the tabs, Go → Tab History… or Ctrl+Alt+H (⌃⌥H) lists the tabs you had in front,
     newest first, open or closed. Type to narrow it, and Enter goes to one. It keeps the last 100, also after a restart, and
     Reopen Closed Tab uses it too. **Clear** empties it.
-  - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
-    divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
-    of it that comes alive when you click it.
+  - **Up to six sides:** drag a tab to the right part of a side to open a new one after it, or use the button at the end of
+    the tabs, which also moves a tab to a side you have. Drag a divider to resize, and double-click one to make all sides
+    equally wide. Ctrl+1 to Ctrl+6 (⌘1 to ⌘6) go to a side. When they don't all fit, the area scrolls sideways. Each page is
+    open once. Requests can be side by side; those you aren't in are pictures that come alive when you click them.
   - **Windows of their own:** drag a tab out of the window, or right-click it → Move to its own window, and put it on another
     screen. More tabs can be dragged into that window, and any tab back. Sending, unsaved text and live logs go on as before.
     Closing such a window moves its tabs back to the main one; after a restart the windows are where they were. A request in
@@ -751,7 +881,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **SQL in notes:** a <code>```sql</code> block gets a **Run** button. Choose one of your **Database** connections for the note, and the rows show below the block,
     the first 200. Nothing runs until you press Run, and it can only read, like on the Database page. The rows aren't saved in the note unless you press
     **Put in the note as a table**.
-  - Obsidian's own query blocks (Dataview, `query`) are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
+  - **Dataview queries:** a <code>```dataview</code> block shows its result, without the Dataview plugin: `TABLE`, `LIST`, `TASK` and `CALENDAR` with `FROM`, `WHERE`,
+    `SORT`, `GROUP BY`, `FLATTEN` and `LIMIT`, its functions, and `` `= this.due` `` within a sentence. Results follow the vault's files as they change. **Edit
+    query** shows the block's text; a click on a task opens its note at that line. If the vault has Dataview's settings, its date formats and column names are used.
+    The app only reads: a task is ticked in its own note. `dataviewjs` blocks are JavaScript, so they are shown as text and never run. `FROM csv(…)` isn't there yet.
+  - Obsidian's own `query` blocks are shown as text. Renaming a note here doesn't change the links to it; renaming it in Obsidian does.
 - **Git page** (the source control icon → **Graph**, or Ctrl+Shift+G): the project's repository, with your own git, its
   config, hooks and sign-ins.
   - **Graph** of every branch, tag and commit, with search, one file's history, and a commit's files and diffs.
@@ -768,7 +902,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     branches or tags, also ones that only another clone has (nothing is fetched). Either what one changed since the two
     split, as in a pull request, or everything that differs; spaces can be ignored. Alt+↑ / Alt+↓ go from file to file.
     Uncommitted changes aren't part of it. **Save as Markdown…** writes the files, commits and, if you like, every diff to a
-    document and opens it in the editor.
+    document and opens it in the editor. Without a project open, choose the project or the folder that has the code.
+    - **Test coverage** (Java and other JVM code with Maven or Gradle): which of the changed lines no test runs, read from the JaCoCo reports in the build
+      folders. Each such line says so, lines with several ways through say how many are tested, and *Next untested line* goes through them.
+    - *Run the tests with coverage…* shows the command first and remembers it. A build without JaCoCo needs no change: the command brings it along, and your
+      build tool downloads it. A file that was written after the tests ran, or has edits that aren't committed, is named and not counted.
   - **Story changes** (its own icon): what changed for each story or branch, in one place, and how much of it you have read. It counts
     commits and what isn't committed yet, compared with the main branch. A ticket ID in a branch's name makes it that story's.
     - **Files in reading order:** database, security and logic first. Tests, changes that are only spaces, and generated files are
@@ -895,11 +1033,12 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **From here to the merge request:** four steps across a ticket's page, which you can take in any order.
     1. **Branch:** makes one, such as `feature/US1042-refund-reasons`, from the main branch as it is on the server, and switches to it. Or use one you have.
     2. **Tests:** runs a command or one of the project's pipelines and lists the tests that failed. The result is for the commit it ran on, and
-       the step says so when the branch has changed since. *Ask Claude why* opens a topic with the output, without passwords and tokens.
+       the step says so when the branch has changed since. With a coverage report, it also lists the changed lines that have no test. *Ask Claude why* opens a topic with the output, without passwords and tokens.
     3. **Acceptance criteria:** Claude holds them against the branch ([Is this ticket done?](#claude-chat)).
     4. **Merge request:** a title and description, written by Claude or started from your commits, and what is still open before you ask for a review.
        *Push and open in GitLab* pushes the branch and opens GitLab's own page in your browser with all of it filled in; you press *Create* there. A
        description that is too long for a link is copied, to paste. Then the step shows the merge request's pipeline and whether it can be merged.
+  - **QA test plan:** Claude drafts one, for you to check and save in your Obsidian vault ([Draft a QA test plan](#claude-chat)).
   - **Customize** (on a ticket) chooses what its page shows: tick or untick the fields at the top and the sections, move them with the arrows or by
     dragging, and put a section in the other column. *Add a field from Rally* lists your workspace's other fields, its custom ones too, as Rally names
     them. A field with formatted text becomes a section. The page follows at once. The choices hold for every story, defect and task, stay
@@ -911,8 +1050,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Connect:** the server's address and a token with the scope `read_api` (GitLab: *Preferences → Access tokens*). A company certificate
     and a proxy can be given too. The token goes to that address and nowhere else; the page never gets it. Without a token, public projects
     can be read, but not discussions or job logs. The project is found from the folder's Git remote; *Choose the project…* picks another.
-  - **Merge requests** by state, by who they belong to (yours, waiting for your review) and by text. One has its description and discussion,
-    commits, pipelines, and its **changes** in the same diff as the Git page: side by side, F7 between changes, Alt+↑/↓ between files, auto-scroll.
+  - **Merge requests** start with your own open ones. Choose everyone's, those assigned to you or waiting for your review, another state, or
+    search by text. One has its description and discussion, commits, pipelines, and its **changes** in the same diff as the Git page: side by
+    side, F7 between changes, Alt+↑/↓ between files, auto-scroll.
   - **Save as Markdown…** makes a merge request a `.md` file and opens it: title, author, branches, status, description, commits, changed files
     and, if you like, every file's diff and the discussion.
   - **Pipelines** by branch and status, each with its jobs by stage and their logs (the last 3 MB). One that is running is read again every 10 seconds.
@@ -927,6 +1067,10 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
   - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
     log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - **Build**, on any job whose image has a GitLab build number in its tag, such as `orders:build-4821`: the build's commit, branch and time, and the commits since
+    the last good run of that job. *Set it up* once for each job name: whether the number is the pipeline's in its project (`CI_PIPELINE_IID`), the pipeline's ID
+    (`CI_PIPELINE_ID`) or the ID of the job that built the image (`CI_JOB_ID`), and where it is in the tag. It is tried on the open job before you save. It needs the
+    job's code folder, and its GitLab connected on the *GitLab* page. GitLab is only asked once this is set up, and only read.
   - **Find the cause**, on a failed job: a page of its own that brings together what there is to know about it. It works without a project too, and only reads.
     - **Errors in its log:** those of every attempt, grouped by cause, with how often and when. A file of your code opens at its line, and *Open the log
       at the first error* goes there.
@@ -934,7 +1078,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       errors and of the others in the log, and says what sets them apart, such as a column that is empty in all of the first and in none of the others. With
       the column that says when a row changed, it says which changed since the job last passed. AWS doesn't record which rows a job changed.
     - **Commits that were new in this run:** the image's tag of this run and of the last one that passed are looked up in your repository, as a git tag or as
-      a commit id. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
+      a commit id, or in GitLab as a build number. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
       nothing it goes by time, and then calls nothing likely. The same image as before means it is probably not a commit.
     - **Write it up:** with [Claude chat](#claude-chat) on, Claude writes the cause, how sure that is, what isn't known and what would settle it. *See what's
       sent* shows it all first. The rows' values are left out unless you tick them.
@@ -945,6 +1089,24 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
     are read every 10 seconds while the page is open; untick *Follow* to stop. *Save…* writes what is shown to a file.
   - Your role needs `logs:FilterLogEvents`, and `logs:DescribeLogGroups` to list the groups; without that one, type a group's full name.
+- **S3 files** (under *Data* in the left bar, or ⌘K → *S3 files*): your buckets and what is in them, with the same AWS sign-in. It only reads.
+  - **Go through** a bucket's folders, by name, newest or largest first, or only names with a certain beginning. Keep the folders you use at the top of the
+    project's list, or paste an `s3://` address. Addresses in a Batch job's command, parameters and environment are links to this page.
+  - **Read** the start of a file (its first MB): CSV as a table, JSON set out over lines, other text as it is, and any of them gzipped. Nothing is saved on
+    this computer until you press *Download…*, which writes the whole file, of any size, where you say.
+  - Your role needs `s3:ListBucket` and `s3:GetObject`, and `s3:ListAllMyBuckets` to list the buckets; without that one, type a bucket's name.
+- **SQS queues** (under *Data*, or ⌘K → *SQS queues*): how many messages wait in each queue, how many are being worked on, how long the oldest has waited, and where
+  failed messages go. The open queue is read again every 10 seconds.
+  - **Messages** are shown for dead-letter queues only. SQS has no way to look at a message without receiving it, which adds 1 to its receive count and, in a
+    queue that sends failed messages on, can move it to the dead-letter queue. So the app asks you before each look, hides the messages for only 15 seconds, reads
+    at most 100, and never deletes one. *Save…* writes them to a file.
+  - Your role needs `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sqs:GetQueueUrl` and `sqs:ListDeadLetterSourceQueues`; `sqs:ReceiveMessage` to look at messages,
+    and `cloudwatch:GetMetricStatistics` for the oldest message's age.
+- **DynamoDB** (under *Data*, or ⌘K → *DynamoDB*): your tables, and the items in them by key. It only reads.
+  - **Search** a table or one of its indexes: the whole value of the partition key and, if you like, a value, beginning or range of the sort key. Up to 50 items
+    are read at a time, and the page says how many read units that used. Click one to see it as JSON, with or without DynamoDB's types; *Save as JSON…* keeps those read so far.
+  - ***Show 25 items*** reads 25 in no order, to see what a table holds. The app never reads a whole table, because that can slow down the programs that use it.
+  - Your role needs `dynamodb:DescribeTable` and `dynamodb:Query`, `dynamodb:ListTables` for the list (without it, type a table's name), and `dynamodb:Scan` for *Show 25 items*.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -970,7 +1132,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
       System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
       started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
     - With speakers, the microphone also hears the others. A headset keeps the two tracks apart.
-  - <a id="speech-to-text"></a>**Speech to text** writes down a recording with the Whisper you have installed. Set it up on the Audio page, and press Test.
+  - <a id="speech-to-text"></a>**Speech to text** writes down a recording with the Whisper you have installed. On the Audio page (or in *Chat settings*), press **Find my Whisper**.
+    - It looks for whisper.cpp, the Python command and their models in the usual folders, tests what is there, and fills in the first that works. Others that it
+      found are listed, to use instead. It only tries a model that is already on the computer, so that nothing is downloaded.
+    - When there is none, or a part is missing, it shows the commands to get it, with a copy button. You run them yourself, then press **Look again**.
+    - Is yours somewhere else? Fill in the settings by hand, and press **Test**.
     - It can be [whisper.cpp](https://github.com/ggml-org/whisper.cpp)'s `whisper-cli` with a model file, the Python `whisper` command
       (or one that takes the same options, or a `python` that has it), or a server running on this computer: whisper.cpp's
       `whisper-server`, or one that works like OpenAI's `/v1/audio/transcriptions`.
@@ -1039,7 +1205,7 @@ and nothing goes to History.
 | `-k, --insecure`, `--ca-file`, `--cert` + `--key`, `--pfx`, `--proxy`, `--http2` | Override the environment's Network settings. The certificate passphrase comes from `AW_PASSPHRASE`. |
 | `--junit <file>`, `--json <file>` | Write JUnit XML (as the Runner page exports it) or the results as JSON. |
 | `-v, --verbose` | Also show script `log()` output and warnings for passing requests. |
-| `list` | `api-workbench list [--data <dir> \| --config <file>]` lists projects, environments and folders. |
+| `list` | `api-workbench list [--data <dir> \| --config <file>]` lists projects, environments, folders, pipelines, tasks, snapshot sets and preflight checks. |
 
 **Secrets.** Secret variables are blank in `api-client.json`, so the run needs their values from CI:
 
@@ -1058,8 +1224,8 @@ Actions (`GITHUB_ACTIONS=true`), failures also become `::error` annotations. Col
 terminal; `NO_COLOR=1` or `--no-color` turns it off, and `FORCE_COLOR=1` turns it on for CI logs.
 
 **What doesn't run:** WebSocket, SSE and GraphQL subscription requests fail in a run, as they do in the app's runner, so
-keep them out of the folders you run. Tasks (local services) aren't started: start the service
-under test in an earlier CI step.
+keep them out of the folders you run. `run` doesn't start tasks (local services): start the service
+under test in an earlier CI step, or with a pipeline that has both.
 
 **Scripts** run in a worker thread with a fresh JavaScript context, as in the app: no `require`,
 `process`, files or network, an empty environment, and the same 5 s limit. Node's `vm` is not as
@@ -1097,6 +1263,39 @@ jobs:
 `set AW_VAR_token=…` (Command Prompt) or `$env:AW_VAR_token = '…'` (PowerShell), and quote names
 that contain spaces with double quotes.
 
+### Pipelines, tasks and snapshots
+
+Scripts and build servers can also run a saved pipeline or task, and compare database rows before and after a job:
+
+```bash
+set -e
+api-workbench snapshot take "Job rows" --out before.json
+./run-job.sh                       # or: api-workbench task "Nightly load", or: api-workbench pipeline "Check the export"
+api-workbench snapshot take "Job rows" --out after.json
+api-workbench snapshot compare "Job rows" before.json after.json --allow added
+```
+
+| Command | Exit code |
+|---|---|
+| `pipeline <name>` | **0** passed, also with warnings. **1** a step failed, or it was stopped. **2** it couldn't begin. |
+| `task <name>` | **0** the task ended with exit code 0. **1** it failed or was stopped. It has no time limit. |
+| `snapshot take <set> --out <file>` | **0** saved. **2** not saved; an earlier snapshot in that file is removed first, so a script can't compare an old one. |
+| `snapshot compare <set> <before> <after>` | **0** nothing differs. **1** rows differ, or there were none on either side. **2** they can't be compared. |
+
+- They find things by name, also those that belong to no project. When two projects have one of that name, add `--project <name>`. `list` shows the names.
+- **Steps mean the same as in the app.** A failed step shows its last 30 lines; `--verbose` shows all output while it runs. `--json` and, except for a
+  task, `--junit` write the result to a file.
+- **What a script asks for** when it runs (`ask`) comes from `AW_VAR_<name>` or `--var`. Without it, the pipeline doesn't begin.
+- **Database passwords** come from `AW_DB_PASSWORD`, or from `AW_DB_PASSWORD_<CONNECTION>` (`AW_DB_PASSWORD_ORDERS_TEST` for *Orders test*) when a
+  project has several connections, or from the connection's password command.
+- **Everything that was started is stopped** when the command ends, including services that a pipeline in the app would leave running.
+- **Differences that are fine:** `--allow added,removed,changed` takes any of the three, and `--allow-empty` accepts no rows at all. `--pairs` compares
+  each query with the one it is paired with, such as an old version's table with the new one's; one snapshot is enough for that.
+- **A snapshot file holds the rows as they are, unencrypted**, readable by your user only. Keep it out of a build's artifacts when the rows are
+  sensitive. The result names how many rows differ; `--verbose` and `--json` also show the rows.
+- **What runs may reach** counts here too. `--json` has the addresses that were refused (`refused`) and those that got past (`gotPast`).
+- Nothing goes into the app's data: no earlier runs, no recorded runs, and these snapshots don't show on the Database page.
+
 ## Data
 
 The app's data lives in its user-data folder (macOS: `~/Library/Application Support/api-workbench/`):
@@ -1105,7 +1304,8 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 |---|---|
 | `db.json` | Projects, features, notes, to-dos, epics, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
-| `chats.json` | The last 50 Claude chats, with credentials removed (readable by your user only). |
+| `chats.json` | The last 500 Claude chats, with credentials removed (readable by your user only). |
+| `knowledge/` | Knowledge, once it's turned on: what was said in Claude Code sessions, without the credentials that were recognised, and an index of it. Not encrypted (readable by your user only), and not in a backup. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
@@ -1115,7 +1315,8 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `md-history.jsonl` | Markdown history: the path of each Markdown file you opened and when, not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
-| `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
+| `retention.json`, `pins/` | Automatic cleanup: its limits, and the ids of pinned runs and snapshots. |
+| `pipeline-runs/` | The last 30 runs of each pipeline, or as many as automatic cleanup is set to: results and output without known secrets, encrypted like recorded runs. |
 | `schedule-runs/` | When each schedule last ran and how it went (the last 20 runs, with the message of a failed one), not encrypted (readable by your user only). |
 | `alerts/` | What each alert last found: ids of failed jobs and pipelines, and the last 50 failures with their names and reasons, not encrypted (readable by your user only). |
 | `specs/` | Attached spec documents. |
@@ -1125,8 +1326,12 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `mcp.json` | While the MCP server is on: its address and token, for `bin/api-workbench-mcp.js` (readable by your user only). |
 
 **Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
-log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats and meeting recordings are deleted one
+log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats, Knowledge and meeting recordings are deleted one
 kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
+
+**Automatic cleanup,** on the same page, is off until you turn it on. Choose how many recorded runs, pipeline runs and snapshots to keep and for how long. *See
+what would be deleted…* lists every one before you agree. After that it runs when the app or the VS Code extension opens, and after each run. It never deletes
+what you pinned, the latest run of a task or pipeline, its latest run that worked, or a run that is still going. A run's snapshots stay and go with it.
 
 **One window, shared data.** Starting the app while it's open brings its window to the front. When the VS Code extension
 uses the same folder, what it saves shows up in the app within a second, and changes made in both are merged: different
@@ -1148,16 +1353,26 @@ main/
   grpcreflect.js        gRPC server reflection: services and descriptors from the server, without a .proto file
   proxy.js, proxyca.js  Intercepting proxy; local CA + leaf certificates (node-forge)
   mock.js               Mock server from a spec's route table; stateful store and faults
+  fakewhen.js           Conditions on a request, for the fake services
   load.js               Load test runner and statistics
+  springquery.js        Queries in code: a Spring @Query as SQL, through the project's own Hibernate (java/QuerySql.java); springcode.js reads them from the
+                        code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
+  netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
+  settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
+  localaws.js           Local AWS: runs the stand-in and creates what is on the list; awsnames.js finds the names in the code
+  threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
   git.js                Endpoint history, branches, file versions
   gitrepo.js            The Git page: graph, staging, commits, branches, merging, stashes, remotes
   gitcopies.js          Worktrees and other clones of a repository
   gitcompare.js         Comparing two branches, also between clones
+  coverage.js           Test coverage of changed lines, from JaCoCo's reports; the command that makes one
   suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
+  awsstore.js           S3 files and SQS queues, for aws.js
+  dynamo.js             DynamoDB: tables and their items by key, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
@@ -1173,10 +1388,12 @@ main/
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
+  retention.js          Automatic cleanup: limits, pins, and deleting runs and snapshots past them
   localhistory.js       Local history: versions of files on each save or change on disk
   mdhistory.js          Markdown history: every Markdown file that was opened, and when
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
-  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags
+  obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags;
+                        dataview/: Dataview queries (parse.js reads them, notes.js a note's fields and tasks, engine.js answers in the file index's thread)
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
@@ -1185,6 +1402,7 @@ main/
   projectcommands.js    Finds .vscode command files and Spring services below a folder
   audio.js              Audio page: recording (ffmpeg / sox), playing and saving text as sound, decoding WAVs
   meetings.js           Meeting recordings: files, permission to capture; oggopus.js writes the Ogg files
+  whisperfind.js        Finds the Whisper on this computer and its models, and has the commands to get one
   whisper.js            Speech to text: runs the local Whisper program or asks the local server; transcript.js makes a recording's transcript.md
   dictate.js            Speaking to the Claude chat: listens and has Whisper write it down, in memory only
   yaml.js               Reading YAML: text that repeats its parts too many times is refused
@@ -1195,6 +1413,8 @@ main/
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
+  knowledge.js          Knowledge: runs knowledge-worker.js (the kept copy of those sessions, its index and the search) in a thread
+  claudesetup.js        Claude Code's setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins, permissions
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
 cli/
@@ -1202,6 +1422,8 @@ cli/
   load.mjs              db.json or api-client.json → in-memory DB; project / environment / scope, --var and AW_VAR_
   node-api.mjs          window.electronAPI for Node: calls main/http.js, protocols.js and specs.js directly
   sandbox.mjs, sandbox-thread.cjs   Script sandbox for Node (worker thread + vm context)
+  app.mjs               For saved things: by name, database passwords, and main/'s tasks and logs without the app's window
+  jobs.mjs, snapshot.mjs, preflight.mjs   The pipeline and task, snapshot, and preflight commands
   report.mjs            Console progress, JUnit / JSON files, secrets redacted
 
 renderer/
@@ -1226,29 +1448,41 @@ renderer/
     verify.js           Assertions, snapshot and spec checks on a finished send (app and command line)
     tokens.js           Token sources, JWT inspection
     tasks.js            Task / log state in the renderer
+    pipelines.js, pipelinecompare.js   Pipelines: the order their steps run in; what newly fails since an earlier run
     runnables.js        Tasks and pipelines by name or tag, for Claude
     batchwait.js        A pipeline's step that waits for an AWS Batch job
-    repo.js, config.js  Requests as repo files; api-client.json applying and export
+    repo.js, config.js  Requests as repo files; api-client.json applying and export (configparts.js: its later sections)
+    setupjson.js        The Setup as JSON page: what an edited text changes; jsonat.js: lines and suggestions in it
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
-    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes
+    vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes; dataview.js: Dataview queries
     bar.js              The left bar's icons: their order
+    claudesetup.js      The Claude Code setup page: what is shown of it, and in which words
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes
     apidocs.js          The Swagger viewer's documents
     reviewmd.js         A branch comparison written out as Markdown
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
+    coverage.js           Which changed lines no test runs, on Compare branches and in a ticket's Tests step
     storypath.js, storycheck.js   From a Rally ticket to its merge request: the four steps, and holding its acceptance criteria against a branch
+    testplan.js         A QA test plan from a Rally ticket: its format, what Claude is given, where it is saved
     rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
+    knowledge.js        Knowledge: its state, and the words that were found
     mdhistory.js        Markdown history: its state, and the list by day and by file
-    groups.js           The editor area: open tabs, the two sides and the windows of tabs
+    groups.js           The editor area: open tabs, the sides and the windows of tabs
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
+    actions/jobbuild.js   The GitLab build a Batch run used: the card on the AWS Batch page, and what Find the cause goes by
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
+    hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
+    codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
+    reach.js            What runs may reach: the list, reading addresses, and what a run is given
+    settingscheck.js    Settings check: its setup, and what each result means in words
+    localaws.js         Local AWS: its setup, rules for names, and what an item is in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

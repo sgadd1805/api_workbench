@@ -14,7 +14,31 @@ import { openFile } from './files.js';
 
 const T = S.transcripts;
 export const whisperSettings = () => { const w = whisperSet(); return Object.fromEntries(Object.entries(w).map(([k, v]) => [k, String(v).trim()])); };
-const change = (key, value) => { DB.settings.audio.whisper = { ...whisperSet(), [key]: value }; T.tested = null; saveDB(); };
+const change = (key, value) => { DB.settings.audio.whisper = { ...whisperSet(), [key]: value }; T.tested = null; T.finding = null; saveDB(); };
+const works = (r) => ({ ok: true, text: `It works. Loading and listening took ${r.seconds.toFixed(1)} s.` });
+const LONGEST = 120; // seconds, for one that was found: loading a model can take a minute
+// Looks for the Whisper on this computer (main/whisperfind.js), and tries what there is until one works. Only that one is filled in. → does one
+export async function findWhisper({ memory = false } = {}) {
+  if (T.finding || T.testing) return false;
+  const mine = T.finding = { step: 'Looking…' }; T.found = null; T.tested = null; drawSetup();
+  const step = (text) => { mine.step = text; drawSetup(); }, api = window.electronAPI, others = [];
+  let r, using = '';
+  try {
+    r = await api.whisperFind({ language: whisperSet().language.trim() || navigator.language || '' }); if (!r.ok) throw new Error(r.error);
+    for (const x of r.ready) {
+      if (T.finding !== mine) return false; // the settings were changed by hand meanwhile
+      if (using) { others.push(x); continue; }
+      step(`Testing ${x.name}. The first time can take a minute…`);
+      const t = await api.dictateCheck({ settings: x.settings, memory, wait: LONGEST }); if (T.finding !== mine) return false;
+      if (t.ok) { using = x.name; DB.settings.audio.whisper = { ...x.settings }; T.tested = works(t); saveDB(); } else others.push({ ...x, error: t.error });
+    }
+    if (T.finding !== mine) return false;
+    T.found = { using, others, steps: r.steps, platform: r.platform, partly: r.partly };
+  } catch (err) { notify(`Whisper could not be looked for. ${err.message}`, 'error', 10000); }
+  if (T.finding === mine) T.finding = null;
+  drawSetup();
+  return !!using;
+}
 const recording = (id) => S.meetings.list?.find((x) => x.id === id);
 
 // The setup is on the Audio page and in the Claude chat's.
@@ -43,7 +67,7 @@ export async function loadTranscript(id) {
 export function askTranscribe(id) {
   const x = recording(id); if (!x) return;
   if (T.job) { notify('Another recording is being transcribed.'); return; }
-  if (!whisperReady()) { T.setup = true; renderMeetings(); $('whisper-kind')?.focus(); notify('First choose the Whisper to use.', 'info', 6000); return; }
+  if (!whisperReady()) { T.setup = true; renderMeetings(); $('whisper-setup')?.scrollIntoView({ block: 'center' }); findWhisper(); return; }
   if (!x.transcript) { make(x); return; }
   openModal({ title: `Transcribe ${titleOf(x)} again?`, ok: 'Transcribe again', cancel: true, fields: [], hint: 'This replaces its transcript, with any changes you made to it.', onOk: () => make(x) });
 }
@@ -69,11 +93,17 @@ export const transcriptActions = {
     const file = await window.electronAPI.pickFile({ title: d.key === 'model' ? 'Choose the model file' : 'Choose the Whisper program' });
     if (file) { change(d.key, file); drawSetup(); }
   },
+  'whisper-find'(d) { return findWhisper({ memory: !!d.memory }); },
+  'whisper-use'(d) {
+    const x = T.found?.others[+d.i]; if (!x || T.testing || T.finding) return null;
+    DB.settings.audio.whisper = { ...x.settings }; T.found = null; saveDB();
+    return transcriptActions['whisper-test'](d);
+  },
   async 'whisper-test'(d) {
-    if (T.testing) return;
+    if (T.testing || T.finding) return;
     T.testing = true; T.tested = null; drawSetup();
     const r = await window.electronAPI.dictateCheck({ settings: whisperSettings(), memory: !!d.memory });
-    T.testing = false; T.tested = r.ok ? { ok: true, text: `It works. Loading and listening took ${r.seconds.toFixed(1)} s.` } : { ok: false, text: r.error };
+    T.testing = false; T.tested = r.ok ? works(r) : { ok: false, text: r.error };
     drawSetup();
   },
 };

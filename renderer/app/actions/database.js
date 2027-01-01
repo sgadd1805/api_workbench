@@ -1,14 +1,20 @@
 // Database page (S.page === 'database'; views/database.js): edit connections, queries, snapshot sets and preflight checks,
 // run them, take and compare snapshots, and start a guarded task once its check allows it (main/preflight.js decides; this only asks).
-import { $ } from '../../shared/html.js';
+import { loadKept } from '../retention.js';
+import { $, copyTable, copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, uid } from '../store.js';
 import { showing } from '../groups.js';
 import { activeVars } from '../vars.js';
 import { taskDef, startDef } from '../tasks.js';
-import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, connectionDef, preflightDef, snapshotDef, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
+import { readQueryFile, readFilesOf } from './queryfiles.js';
+import { openFile } from './files.js';
+import { toCsv, toClipboard } from '../dbreport.js';
+import { isAbsPath, joinPath } from '../../shared/paths.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, ruleLines, awsPlace, newSnapshotSet, newSnapshotQuery, newChangelog, connectionDef, preflightDef, snapshotDef, sqlOf, otherSchemas, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
-import { selectedDb, snapshotTitle } from '../views/database.js';
+import { selectedDb, snapshotTitle, shownRows, queryRowsHtml } from '../views/database.js';
+import { typedFor } from '../views/preflight.js';
 import { openModal } from '../modal.js';
 import { undoable } from '../undo.js';
 import { changelogActions, onChangelogFind } from './changelog.js';
@@ -22,8 +28,9 @@ const MAKE = { database: newDatabase, changelog: newChangelog, query: newQuery, 
 const rerender = () => renderPage('database');
 const toFront = () => (showing('database') ? rerender() : setPage('database')); // chosen in the sidebar
 
-function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false }); }
-function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
+function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, part: 0, fileError: '', alone: false }); }
+export const selectIn = (kind, id) => select(kind, id);
+function cancelRun() { if (D().runId) { api().dbCancel(D().runId); if (D().kind === 'code') api().springQuery('cancel', { id: D().runId }); } D().runId = null; }
 
 // Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
 export async function execute(item, work, doing = 'Running…') {
@@ -41,12 +48,12 @@ export async function execute(item, work, doing = 'Running…') {
 }
 
 // Why a query is slow: Postgres's plan, and with measure the query is run for it too (main/db.js explainQuery).
-export const explain = (item, { connection, sql, measure }) => execute(item, (id) => api().dbExplain({ id, connection, sql, vars: activeVars(p()), measure }), measure ? 'Running it to measure…' : 'Asking Postgres for its plan…');
+export const explain = (item, { connection, sql, measure, part, sec }) => execute(item, (id) => api().dbExplain({ id, connection, sql, vars: activeVars(p()), measure, part, sec }), measure ? 'Running it to measure…' : 'Asking Postgres for its plan…');
 
 // The saved snapshots of the selected set; the two latest are offered for comparing.
 async function loadTaken({ latest = true } = {}) {
   const sel = selectedDb(); if (sel?.kind !== 'snapshot') return;
-  const r = await api().dbSnapshotList({ setId: sel.item.id });
+  const [r] = await Promise.all([api().dbSnapshotList({ setId: sel.item.id }), loadKept()]);
   if (!r.ok) return notify(r.error, 'error');
   if (selectedDb()?.item !== sel.item) return;
   const st = D(), has = (id) => r.snapshots.some((x) => x.id === id);
@@ -55,10 +62,21 @@ async function loadTaken({ latest = true } = {}) {
   rerender();
 }
 
+// A query from a .sql file is shown as the file is now.
+async function showFile() {
+  const sel = selectedDb(); if (sel?.kind !== 'query' || !sel.item.file) return;
+  const was = sel.item.sql, error = await readQueryFile(p(), sel.item);
+  if (selectedDb()?.item !== sel.item || (error === D().fileError && was === sel.item.sql)) return;
+  D().fileError = error; rerender();
+}
+const SQL_FILES = [{ name: 'SQL', extensions: ['sql'] }];
+const pickSql = () => api().pickFile({ title: 'SQL file', from: p().codeFolder || '', filters: SQL_FILES });
+const setFile = (q, file) => { Object.assign(q, { file, schemas: {} }); Object.assign(D(), { result: null, fileError: '' }); saveDB(); return showFile(); };
+
 async function runCheck(f) {
   const proj = p(), st = D();
   const task = proj.tasks.find((t) => t.id === st.taskId && t.preflight === f.id);
-  const r = await execute(f, (id) => api().preflightRun({ id, connection: connectionDef(proj, f.databaseId), preflight: preflightDef(proj, f.id), vars: activeVars(proj), ...(task && { task: taskDef(proj, task) }) }));
+  const r = await execute(f, async (id) => { await readFilesOf(proj, f.rules.map((x) => x.queryId)); return api().preflightRun({ id, connection: connectionDef(proj, f.databaseId), preflight: preflightDef(proj, f.id), vars: activeVars(proj), ...(task && { task: taskDef(proj, task) }) }); });
   if (r && task && r.outcome !== 'refused') setTimeout(() => { if (D().result === r) { r.expired = true; rerender(); } }, Math.max(0, r.expiresAt - Date.now()));
 }
 
@@ -76,7 +94,7 @@ export function openPreflightFor(t, { restart = false } = {}) {
 // databaseId: the connection it must run on.
 export function runQuery({ name, sql, writtenFor = '', databaseId = '' }) {
   const proj = p();
-  let q = proj.queries.find((x) => x.sql.trim() === sql && (!databaseId || x.databaseId === databaseId));
+  let q = proj.queries.find((x) => !x.file && x.sql.trim() === sql && (!databaseId || x.databaseId === databaseId));
   if (!q) {
     const fit = proj.databases.filter((d) => d.database === writtenFor), one = fit.length === 1 ? fit[0] : proj.databases.length === 1 ? proj.databases[0] : null;
     q = newQuery({ name, sql, databaseId: databaseId || one?.id || '' });
@@ -91,10 +109,11 @@ export function runQuery({ name, sql, writtenFor = '', databaseId = '' }) {
 
 export const databaseActions = {
   ...changelogActions(execute),
-  'open-database'() { setPage('database'); return loadTaken(); },
+  'open-database'() { setPage('database'); showFile(); return loadTaken(); },
   // The first changelog, or a new one to fill in.
   'open-changelogs'() { const first = p().changelogs[0]; return first ? databaseActions['db-select']({ kind: 'changelog', id: first.id }) : databaseActions['db-new']({ kind: 'changelog' }); },
-  'db-select'(d) { select(d.kind, d.id); toFront(); return loadTaken(); },
+  'open-database-front': toFront,
+  'db-select'(d) { select(d.kind, d.id); toFront(); showFile(); return loadTaken(); },
   'db-new'(d) {
     const proj = p();
     const only = proj.databases.length === 1 && d.kind !== 'database' ? { databaseId: proj.databases[0].id } : {};
@@ -104,7 +123,7 @@ export const databaseActions = {
     $('db-name')?.select();
   },
   async 'db-delete'() {
-    const sel = selectedDb(); if (!sel) return;
+    const sel = selectedDb(); if (!sel || sel.kind === 'code') return;
     if (sel.kind === 'snapshot') { // its files would stay behind with nothing to show them
       const r = await api().dbSnapshotList({ setId: sel.item.id });
       if (!r.ok || r.snapshots.length) return notify(r.ok ? 'Delete its saved snapshots first' : r.error, 'error');
@@ -122,22 +141,64 @@ export const databaseActions = {
     const sel = selectedDb(), proj = p(); if (sel?.kind !== 'query') return;
     const connection = connectionDef(proj, sel.item.databaseId);
     if (!connection) return notify('Choose a connection for this query', 'error');
-    await execute(sel.item, (id) => api().dbRun({ id, connection, sql: sel.item.sql, vars: activeVars(proj), limit: D().limit }));
+    const q = sel.item; D().part = 0;
+    await execute(q, async (id) => {
+      D().fileError = await readQueryFile(proj, q); if (D().fileError) return { ok: false, error: '' };
+      return api().dbRunAll({ id, connection, sql: sqlOf(proj, q), vars: activeVars(proj), limit: D().limit, sec: q.sec });
+    });
+  },
+  async 'db-open-sql'() {
+    const file = await pickSql(); if (!file) return;
+    const proj = p(); let q = proj.queries.find((x) => x.file && (x.file === file || (proj.codeFolder && !isAbsPath(x.file) && joinPath(proj.codeFolder, x.file) === file)));
+    if (!q) { q = newQuery({ name: file.split(/[\\/]/).pop().replace(/\.sql$/i, ''), file, databaseId: proj.databases.length === 1 ? proj.databases[0].id : '' }); proj.queries.push(q); saveDB(); }
+    return databaseActions['db-select']({ kind: 'query', id: q.id });
+  },
+  async 'db-file-pick'() {
+    const sel = selectedDb(); if (sel?.kind !== 'query') return;
+    const file = await pickSql(); if (!file || selectedDb()?.item !== sel.item) return;
+    const r = await api().dbFile({ file }); if (!r.ok) return notify(r.error, 'error');
+    Object.assign(D(), { result: null, fileError: '' });
+    undoable(`${sel.item.name} now comes from ${file.split(/[\\/]/).pop()}`, () => { Object.assign(sel.item, { file, sql: r.sql, schemas: {} }); });
+  },
+  'db-file-edit'() { const sel = selectedDb(), f = sel?.item.file; if (f) openFile(isAbsPath(f) || f.startsWith('~') || !p().codeFolder ? f : joinPath(p().codeFolder, f)); },
+  'db-file-drop'() { const sel = selectedDb(); if (sel?.kind !== 'query') return; const q = sel.item; q.schemas = Object.fromEntries(otherSchemas(q, p().databases.find((x) => x.id === q.databaseId)).map((x) => [x.name, x.swap ? 'swap' : 'keep'])); q.file = ''; D().fileError = ''; saveDB(); rerender(); },
+  'db-part'(d) { D().part = +d.index; rerender(); },
+  async 'db-copy'() {
+    const sel = selectedDb(), { result, report } = shownRows(sel.item); if (!result?.columns) return;
+    try { await copyTable(toClipboard(result, report)); notify(`Copied ${result.rows.length} row${result.rows.length === 1 ? '' : 's'}${result.truncated ? ', but there are more: raise "Show up to" for all' : ''}`, 'info'); } catch (err) { notify(`Couldn't copy: ${err.message}`, 'error'); }
+  },
+  async 'db-csv'() {
+    const sel = selectedDb(), { result } = shownRows(sel.item), many = D().result.results.length > 1; if (!result?.columns) return;
+    const r = await api().saveTextFile(`${sel.item.name.replace(/[^\w.-]+/g, '-')}${many ? `-${D().part + 1}` : ''}.csv`, toCsv(result));
+    if (r.ok) notify(`Saved ${r.filePath}${result.truncated ? '. There are more rows: raise "Show up to" for all' : ''}`, 'info'); else if (!r.canceled) notify(r.error, 'error');
   },
   async 'db-explain'(o) {
     const sel = selectedDb(); if (sel?.kind !== 'query') return;
     const connection = connectionDef(p(), sel.item.databaseId);
     if (!connection) return notify('Choose a connection for this query', 'error');
-    await explain(sel.item, { connection, sql: sel.item.sql, measure: !!o?.measure });
+    const error = await readQueryFile(p(), sel.item); if (error) { D().fileError = error; return rerender(); }
+    await explain(sel.item, { connection, sql: sqlOf(p(), sel.item), measure: !!o?.measure, part: D().part, sec: sel.item.sec });
   },
   'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage('database'); },
+  // The first time all three, then one that isn't there yet.
+  'db-rule-add-aws'() {
+    const sel = selectedDb(); if (sel?.kind !== 'preflight') return;
+    const f = sel.item, kinds = AWS_RULES.map(([v]) => v), left = kinds.filter((v) => !f.rules.some((r) => r.aws === v));
+    for (const v of left.length === kinds.length ? kinds : [left[0] || 'queue']) f.rules.push(newAwsRule(v));
+    f.queue ||= p().aws.queue; D().result = null; saveDB(); renderPage('database');
+  },
+  async 'db-check-copy'() {
+    const r = D().result, sel = selectedDb(); if (!r?.rules || sel?.kind !== 'preflight') return;
+    const places = [r.identity && `${r.identity.database} · ${r.identity.schema}`, r.aws?.identity && awsPlace(r.aws.identity)].filter(Boolean);
+    try { await copyText([`Preflight check: ${sel.item.name}`, ...places, ...ruleLines(r.rules).map((l) => l.text)].join('\n')); notify('Copied', 'info'); } catch (err) { notify(`Couldn't copy: ${err.message}`, 'error'); }
+  },
   'db-rule-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.splice(+d.index, 1); D().result = null; saveDB(); renderPage('database'); },
   'db-snap-query-add'() { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.push(newSnapshotQuery()); D().result = null; saveDB(); renderPage('database'); },
   'db-snap-query-delete'(d) { const sel = selectedDb(); if (sel?.kind !== 'snapshot') return; sel.item.queries.splice(+d.index, 1); D().result = null; saveDB(); renderPage('database'); },
   'db-snap-list'() { return loadTaken(); },
   async 'db-snap-take'() {
     const sel = selectedDb(), proj = p(); if (sel?.kind !== 'snapshot') return;
-    const r = await execute(sel.item, (id) => api().dbSnapshotTake({ id, connection: connectionDef(proj, sel.item.databaseId), set: snapshotDef(proj, sel.item.id), vars: activeVars(proj), label: D().label }));
+    const r = await execute(sel.item, async (id) => { await readFilesOf(proj, sel.item.queries.flatMap((x) => [x.queryId, x.otherId])); return api().dbSnapshotTake({ id, connection: connectionDef(proj, sel.item.databaseId), set: snapshotDef(proj, sel.item.id), vars: activeVars(proj), label: D().label }); });
     if (r?.ok) { D().label = ''; D().result = null; await loadTaken(); }
   },
   async 'db-snap-compare'() {
@@ -160,7 +221,7 @@ export const databaseActions = {
     const res = await (st.restart ? api().taskRestart(def) : api().taskStart(def));
     if (!res.ok) { if (res.needsPreflight) st.result = null; rerender(); return notify(res.error, 'error', 9000); }
     r.used = true;
-    S.tasks.id = task.id; S.tasks.view = 'live'; S.runs.id = null;
+    S.tasks.id = task.id; S.tasks.view = 'live'; S.runs.id = S.runs.repeat = null;
     setPage('tasks'); renderStatusBar();
   },
 };
@@ -173,12 +234,14 @@ export function onDatabaseInput(el) {
   if (el.type === 'checkbox' || el.tagName === 'SELECT') return false;
   if (el.id === 'db-confirm') {
     D().confirm = el.value;
-    const b = document.querySelector('[data-action="db-start"]'); if (b) b.disabled = el.value.trim() !== D().result?.connection;
+    const b = document.querySelector('[data-action="db-start"]'); if (b) b.disabled = el.value.trim() !== D().result?.confirm;
     return true;
   }
   if (el.id === 'db-label') { D().label = el.value; return true; }
   if (el.id === 'db-find') { onChangelogFind(el.value); return true; }
   const sel = selectedDb(); if (!sel) return false;
+  const mark = { 'db-markRows': 'rows', 'db-markValue': 'value' }[el.id];
+  if (mark) { if (sel.kind === 'query') { sel.item.mark[mark] = el.value; saveDB(); const box = $('db-rows'); if (box) box.innerHTML = queryRowsHtml(sel.item); } return true; }
   const snap = /^dbs-(\d+)-(keys|ignore)$/.exec(el.id);
   if (snap && sel.kind === 'snapshot') {
     sel.item.queries[+snap[1]][snap[2]] = el.value; edited(); saveDB();
@@ -188,13 +251,14 @@ export function onDatabaseInput(el) {
   const rule = /^dbr-(\d+)-(name|column|value)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') { sel.item.rules[+rule[1]][rule[2]] = el.value; edited(); saveDB(); return true; }
   const key = /^db-(\w+)$/.exec(el.id)?.[1];
-  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : sel.kind === 'changelog' ? ['name', ...CHANGELOG_FIELDS] : ['name'];
+  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : sel.kind === 'changelog' ? ['name', ...CHANGELOG_FIELDS] : sel.kind === 'preflight' ? ['name', 'queue', 'definition'] : ['name'];
   if (!allowed.includes(key)) return false;
   sel.item[key] = el.value;
   if (key === 'name') { const label = document.querySelector(':is(.tasks-list, .side-database) .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
   if (sel.kind === 'changelog') { if (key === 'name') { const h = document.querySelector('.lb-head h3'); if (h) h.textContent = el.value; } else { D().result = null; document.querySelector('.lb-result')?.remove(); } }
   if (key === 'file') { const b = document.querySelector('[data-action="lb-check"]'); if (b) b.disabled = !el.value.trim() || !p().databases.some((d) => d.id === sel.item.databaseId); }
   if (key === 'sql') { for (const b of document.querySelectorAll('.db-main :is([data-action="db-run"], [data-action="db-explain"])')) b.disabled = !el.value.trim() || !sel.item.databaseId; }
+  if (sel.kind === 'preflight' && key !== 'name') { edited(); for (const x of document.querySelectorAll('.db-typed')) x.textContent = typedFor(sel.item); }
   saveDB(); return true;
 }
 
@@ -205,11 +269,19 @@ export function onDatabaseChange(el) {
   if (el.id === 'db-before' || el.id === 'db-after') { st[el.id.slice(3)] = el.value; st.result = null; renderPage('database'); return true; }
   if (el.id === 'db-pairs') { st.pairs = !!el.value; st.result = null; renderPage('database'); return true; }
   if (!sel) return false;
+  if (sel.kind === 'code' && el.id === 'db-show') { sel.item.show = el.value; rerender(); return true; }
+  if (sel.kind === 'query' && ['db-file', 'db-schema', 'db-show', 'db-sec'].includes(el.id)) {
+    const q = sel.item;
+    if (el.id === 'db-file') { const file = el.value.trim(); if (file) setFile(q, file).then(rerender); else { q.file = ''; st.fileError = ''; st.result = null; } } else if (el.id === 'db-schema') { q.schemas = { ...q.schemas, [el.dataset.schema]: el.value }; st.result = null; } else if (el.id === 'db-show') q.show = el.value; else q.sec = +el.value;
+    saveDB(); rerender(); return true;
+  }
   const snap = /^dbs-(\d+)-(queryId|otherId)$/.exec(el.id);
   if (snap && sel.kind === 'snapshot') { sel.item.queries[+snap[1]][snap[2]] = el.value; st.result = null; saveDB(); renderPage('database'); return true; }
-  const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride)$/.exec(el.id);
+  const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride|aws|some)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') {
-    sel.item.rules[+rule[1]][rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
+    const list = sel.item.rules, i = +rule[1], r = list[i];
+    if (rule[2] === 'aws') list[i] = newAwsRule(el.value, { id: r.id, level: r.level, ...(r.name && !AWS_RULES.some(([, , n]) => n === r.name) && { name: r.name }) });
+    else r[rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
     st.result = null; saveDB(); renderPage('database'); return true;
   }
   if (['db-tls', 'db-databaseId'].includes(el.id)) { sel.item[el.id.slice(3)] = el.value; st.result = null; saveDB(); renderPage('database'); return true; }

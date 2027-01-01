@@ -159,10 +159,12 @@ export function diffHtml(rows, { numbers = false, context = Infinity, expanded }
   }).join(''))).join('');
 }
 
+// mark(row) → { cls, tag: html, line } | null, for a line of B (renderer/app/views/coverage.js).
 // Side-by-side view: A on the left, B on the right; removed and added lines of a change share rows.
-export function sideBySideHtml(rows, { context = Infinity, expanded } = {}) {
+export function sideBySideHtml(rows, { context = Infinity, expanded, mark } = {}) {
   const hunk = hunkIds(rows);
-  const cell = (r, side) => (r ? `<td class="diff-ln">${r[side] ?? ''}</td><td class="diff-cell ${CLS[r.type]}">${lineText(r)}</td>` : '<td class="diff-ln"></td><td class="diff-cell diff-empty"></td>');
+  const marked = (r, side) => { const m = side === 'b' && mark?.(r); return m ? ` ${m.cls}" data-cover-line="${m.line}">${m.tag}` : '">'; };
+  const cell = (r, side) => (r ? `<td class="diff-ln">${r[side] ?? ''}</td><td class="diff-cell ${CLS[r.type]}${marked(r, side)}${lineText(r)}</td>` : '<td class="diff-ln"></td><td class="diff-cell diff-empty"></td>');
   const body = collapse(rows, context, expanded).map((seg) => {
     if (seg.kind === 'gap') return `<tr><td colspan="4">${gapHtml(seg)}</td></tr>`;
     const out = [];

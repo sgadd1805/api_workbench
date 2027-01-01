@@ -1,3 +1,6 @@
+import { currentProject } from './store.js';
+import { codeFolders } from './rally.js';
+
 // The branch compare page's state (views/branches.js draws it, actions/branches.js changes it), one per code folder for
 // the session. A side is { folder: the clone it's in ('' = this project's), kind, name }.
 const states = new Map();
@@ -13,10 +16,19 @@ const fresh = (folder) => ({
   filter: '', list: 'files', // the list shown: 'files' | 'commits'
   diff: null,            // the open file: { file, from, patch, text, truncated, error }
   split: false, picked: new Set(),
+  cover: null, coverRun: null, // which changed lines no test runs (coverage.js)
 });
 export function branchState(folder) {
   if (!states.has(folder)) states.set(folder, fresh(folder));
   return states.get(folder);
+}
+
+// The folder that is compared in: the project's, else the one chosen, else the only one a project has. pick: chooses one
+let chosen = '';
+export function compareFolder(pick) {
+  if (pick) chosen = pick;
+  const p = currentProject(); if (p) return p.codeFolder || '';
+  const l = codeFolders(); return chosen || (l.length === 1 ? l[0].codeFolder : '');
 }
 
 export const sideKey = (s) => (s ? [s.folder, s.kind, s.name].join('\n') : '');

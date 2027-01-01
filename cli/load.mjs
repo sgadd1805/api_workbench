@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { DB, normalizeDB, addEnv, activeEnv, uid, findReq, NETWORK_DEFAULTS } from '../renderer/app/store.js';
+import { DB, normalizeDB, addEnv, activeEnv, uid, findReq, places, NETWORK_DEFAULTS } from '../renderer/app/store.js';
 import { applyConfig, linkOperations, CONFIG_FILE } from '../renderer/app/config.js';
 import { cacheSpec, specAnalysis } from '../renderer/app/openapi/registry.js';
 import { validateSchema } from '../renderer/app/openapi/schema.js';
@@ -28,7 +28,7 @@ export function defaultDataDir(platform = process.platform, env = process.env, h
 }
 
 export function resetDB() {
-  Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } });
+  Object.assign(DB, { projects: [], general: null, features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } });
   normalizeDB(DB);
   forgetTokens();
 }
@@ -74,6 +74,7 @@ export async function loadConfigFile(file) {
   const warnings = (await schemaIssues(cfg)).map((i) => `${path.basename(file)}: ${i}`);
   let res;
   try { res = applyConfig(cfg, { codeFolder: path.dirname(path.resolve(file)) }); } catch (err) { throw new SetupError(err.message); }
+  if (!res.project) throw new SetupError(`${file} only has settings of the app, and nothing to run`);
   warnings.push(...res.warnings);
   const api = window.electronAPI;
   for (const location of res.specs) {
@@ -97,6 +98,7 @@ function byName(list, name, what, where = '', nameOf = (x) => x.name) {
   throw new SetupError(`No ${what} "${name}"${where}. ${names ? `Available: ${names}` : `There are none.`}`);
 }
 
+export const findPlace = (name) => byName(places(), name, 'project'); // also what belongs to none ("No project")
 export const findProject = (name) => byName(DB.projects, name, 'project');
 
 // Makes the named environment (or the project's active one) the one the run uses. → env | null

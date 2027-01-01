@@ -1,19 +1,22 @@
 // "Why <job> failed": what is brought together about a failed AWS Batch job, and what Claude is given of it. No DOM. Reading is
 // actions/jobcause.js, drawing views/jobcause.js; main/joblog.js groups the errors, main/suspects.js finds the commits.
 //
-// Project.jobCauses: [{ job: the name it is kept for (jobKey), idPattern, queryId, changed: the column that says when a row changed, folder, findBy: 'tag' | 'id' | 'time' }]
+// Project.jobCauses: [{ job: the name it is kept for (jobKey), idPattern, queryId, changed: the column that says when a row changed, folder, findBy: 'tag' | 'id' | 'build' | 'time',
+//   buildKind: which of GitLab's numbers the image's tag holds, buildPattern: where it is in the tag }]
 //   What is left empty comes from the project where it has the same thing: its log scan's id pattern and query, its code folder.
 //
 // Cause: { key, place: project id, job: main/aws.js detailOf, back, run: {} of the reading under way, last: { state, item, error }: the last run that passed,
 //   log: { state, error, logs: [{ stream, group, region, lines, older, newer }], ...main/joblog.js }, rows: { state, error, skipped, source, columns, records, ... },
-//   commits: { state, error, skipped, folder, ...main/suspects.js }, all: show every row, draft: the settings being edited | null, ai: Ai }
+//   commits: { state, error, skipped, folder, builds: { now, was }, ...main/suspects.js }, all: show every row, draft: the settings being edited | null, ai: Ai,
+//   only: opened from the AWS Batch page just for its settings, instead: the cause that was here before }
 // Ai: { id, state: 'idle' | 'reading' | 'asking' | 'done' | 'failed', view: 'answer' | 'sent', problem, parts: [{ key, title, sub, text }] | null, off: Set of keys left out, answer, sent: the keys that were sent }
 import { usesRecordId, scanOptions } from './logscan.js';
 import { parseTime } from './timeline.js';
 import { isCredentialName } from '../shared/redact.js';
 
-export const FIND_BY = [['tag', 'The image\'s tag is a git tag'], ['id', 'The image\'s tag holds a commit id'], ['time', 'By time']];
-export const JOB_FIELDS = { idPattern: '', queryId: '', changed: '', folder: '', findBy: 'tag' };
+export const FIND_BY = [['tag', 'The image\'s tag is a git tag'], ['id', 'The image\'s tag holds a commit id'], ['build', 'The image\'s tag holds a GitLab build number'], ['time', 'By time']];
+export const BUILD_KINDS = [['iid', 'Pipeline number in the project (CI_PIPELINE_IID)'], ['id', 'The pipeline\'s ID (CI_PIPELINE_ID)'], ['job', 'ID of the job that built it (CI_JOB_ID)']];
+export const JOB_FIELDS = { idPattern: '', queryId: '', changed: '', folder: '', findBy: 'tag', buildKind: 'iid', buildPattern: '' };
 export const ROWS_SHOWN = 5, MOST_FAILING = 50, MOST_OTHERS = 120;
 
 // Runs of the same job often differ in a date or an id at the end of their name.
@@ -31,12 +34,21 @@ export function imageOf(image) {
 export const imageName = (image) => { const { name, tag, digest } = imageOf(image); return tag ? `${name}:${tag}` : digest ? `${name}@${digest.slice(0, 19)}…` : name; };
 // A tag that is moved from build to build says nothing about which build ran.
 export const moves = (image) => { const { tag, digest } = imageOf(image); return !digest && (!tag || /^(latest|main|master|develop|dev|staging|stage|prod|production|release|stable|current|test|qa)$/i.test(tag)); };
+// The build number in an image's tag → 0: there is none. pattern: a regular expression whose first group is the number. Without one it is the
+// last number that stands by itself or after a word, so 'main-4821' and 'b4821' have one and the commit id 'a1b2c3d' has none.
+export function numberIn(tag, pattern = '') {
+  let found = ''; const own = pattern.trim();
+  if (own) { let re; try { re = new RegExp(own); } catch { throw new Error(`"${own}" isn't a valid regular expression`); } const m = re.exec(tag); found = m ? m[1] ?? m[0] : ''; } else found = [...String(tag).matchAll(/(?<![a-z0-9])[a-z]*(\d+)(?![a-z0-9])/gi)].at(-1)?.[1] || '';
+  const n = /^\d+$/.test(found) ? Number(found) : 0; return Number.isSafeInteger(n) ? n : 0;
+}
+// Whether a tag looks as if it held a build number, and not only a version or a date
+export const mayHoldBuild = (image) => { const { tag } = imageOf(image); return !!tag && !/^v?\d+(\.\d+)+$|^\d{4}-?\d\d-?\d\d/.test(tag) && numberIn(tag) > 0; };
 
 const same = (a, b) => (typeof a === 'string' ? a.trim() : a) || b || '';
 export const savedFor = (p, key) => p.jobCauses.find((x) => x.job === key) || null;
 export function settingsFor(p, key) {
   const s = { ...JOB_FIELDS, ...savedFor(p, key) };
-  return { idPattern: same(s.idPattern, p.logScan?.idPattern), queryId: same(s.queryId, p.logScan?.queryId), changed: s.changed.trim(), folder: same(s.folder, p.codeFolder), findBy: s.findBy };
+  return { idPattern: same(s.idPattern, p.logScan?.idPattern), queryId: same(s.queryId, p.logScan?.queryId), changed: s.changed.trim(), folder: same(s.folder, p.codeFolder), findBy: s.findBy, buildKind: s.buildKind, buildPattern: s.buildPattern };
 }
 export function saveFor(p, key, draft) {
   const clean = Object.fromEntries(Object.keys(JOB_FIELDS).map((k) => [k, String(draft[k] ?? '').trim()]));
@@ -51,10 +63,13 @@ const newAi = () => ({ id: '', state: 'idle', view: 'answer', problem: null, par
 export function startCause(place, job, back = '') {
   const c = { place, key: jobKey(job.name), job, back, all: false, draft: null, ...freshReading() }; causes.set(place, c); return c;
 }
+// Only the settings of a job, for the AWS Batch page; what was found about another job comes back afterwards.
+export function startSettings(place, job, back = '') { const instead = causes.get(place) || null, c = startCause(place, job, back); return Object.assign(c, { only: true, instead: instead?.only ? instead.instead : instead }); }
+export function endSettings(c) { if (c.instead) causes.set(c.place, c.instead); else causes.delete(c.place); }
 export const freshReading = () => ({ run: {}, last: waiting(), log: waiting(), rows: waiting(), commits: waiting(), ai: newAi() });
 export const causeOf = (place) => causes.get(place) || null;
 export const nameOf = (job) => `${job.name}${job.index == null ? '' : ` #${job.index}`}`;
-export const causeTitle = (place) => { const c = causeOf(place); return c ? `Why ${nameOf(c.job)} failed` : 'Why a job failed'; };
+export const causeTitle = (place) => { const c = causeOf(place); return c?.only ? `What it reads for ${c.key}` : c ? `Why ${nameOf(c.job)} failed` : 'Why a job failed'; };
 export const busy = (c) => [c.last, c.log, c.rows, c.commits].some((x) => x.state === 'reading');
 export const working = (ai) => ai.state === 'reading' || ai.state === 'asking';
 
@@ -103,11 +118,12 @@ export function changedSince({ columns = [], records = [] }, column, t, zone) {
 export const usable = (q) => usesRecordId(q?.sql);
 
 // ---- commits
-// How likely a commit is the cause. Going by time it isn't known what was deployed, so nothing is called likely.
+// How likely a commit is the cause. Going by time it isn't known what was deployed, and without an earlier build not what was new, so nothing is called likely.
+const unsure = (found) => (found.by === 'time' ? ' It isn\'t known whether it was deployed.' : found.week ? ' It isn\'t known whether it was new in this run.' : '');
 export function rateOf(commit, found) {
   if (!found.named) return ['unknown', 'The errors name no file of this code, so nothing ties it to them.'];
   const n = (p) => p.split('/').pop();
-  if (commit.line) return found.by === 'time' ? ['possible', `Changed line ${commit.line.line} of ${n(commit.line.path)}, where the error comes from. It isn't known whether it was deployed.`] : ['likely', `Changed line ${commit.line.line} of ${n(commit.line.path)}, where the error comes from.`];
+  if (commit.line) return unsure(found) ? ['possible', `Changed line ${commit.line.line} of ${n(commit.line.path)}, where the error comes from.${unsure(found)}`] : ['likely', `Changed line ${commit.line.line} of ${n(commit.line.path)}, where the error comes from.`];
   if (commit.files.length) return ['possible', `Changed ${commit.files.map(n).join(' and ')}, which ${commit.files.length > 1 ? 'are' : 'is'} in the stack trace, but not the line the error comes from.`];
   return ['unlikely', 'Changed no file that the errors name.'];
 }
@@ -125,12 +141,13 @@ export function partsOf(c, zone) {
   const { job, last, log, rows, commits } = c, out = [], add = (key, title, sub, text) => { if (text.trim()) out.push({ key, title, sub, text }); };
   add('run', 'The run', 'job, times and images', [`Job: ${nameOf(job)}`, `Exit code: ${job.exitCode ?? 'none'}`, `Reason AWS gives: ${[job.why, job.reason].filter(Boolean).join('. ') || 'none'}`, `Attempts: ${job.attempts || 1}`,
     `Started: ${iso(job.started)}, ended: ${iso(job.stopped)}`, `Image: ${job.images.map(imageName).join(', ') || 'not known'}`,
+    ...(commits.builds ? [`GitLab build: ${commits.builds.now.number}, from ${commits.builds.now.ref}${commits.builds.was ? `. The last run that passed used build ${commits.builds.was.number}, from ${commits.builds.was.ref}` : ''}`] : []),
     last.item ? `Last run that passed started: ${iso(last.item.started)}, image: ${last.item.images.map(imageName).join(', ')}${last.item.definition !== job.definition ? `. The job definition changed from ${last.item.definition} to ${job.definition}` : ''}` : 'No earlier run that passed is known.'].join('\n'));
   const groups = (log.groups || []).slice(0, 10), named = log.failingCount !== undefined && (log.failingCount || log.otherCount) ? `\nThe log names ${log.failingCount + log.otherCount} records, ${log.failingCount} of them in errors.` : '';
   add('errors', 'Errors in its log', `${log.total || 0} kinds of error`, `${groups.length ? groups.map((g) => `${g.count} times, first at ${iso(g.first.at)}, last at ${iso(g.last.at)}:\n${cut(g.example.slice(0, 40).join('\n'), 6000)}`).join('\n\n') : `No errors were recognised. The last lines of the log:\n${cut((log.tail || []).join('\n'), 8000)}`}${named}`);
   add('code', 'The code the errors name', (commits.code || []).map((f) => f.path.split('/').pop()).join(', '), (commits.code || []).map((f) => `${f.path}, as it was in this run:\n${cut(f.text.split('\n').map((l, i) => `${f.from + i}| ${l}`).join('\n'), 12000)}`).join('\n\n'));
   const list = commits.commits ? rated(commits) : [], how = commits.state !== 'done' ? '' : sameImage(c) ? 'This run used the same image as the last one that passed, so the code did not change.'
-    : `${commits.by === 'time' ? `It is not known what was deployed. These are the commits on ${commits.branch || 'the checked-out branch'} between the two runs.` : 'These commits were in this run and not in the last one that passed.'}`;
+    : `${commits.by === 'time' ? `It is not known what was deployed. These are the commits on ${commits.branch || 'the checked-out branch'} between the two runs.` : commits.week ? 'The build of this run is known, but not that of an earlier one that passed. These commits are in this run and from the week before it.' : 'These commits were in this run and not in the last one that passed.'}`;
   if (how) add('commits', 'Commits that were new', `${sameImage(c) ? 0 : list.length} commits`, sameImage(c) ? how : [how, ...list.slice(0, 30).map((x) => { const p = commits.patches.find((y) => y.hash === x.hash); return `${x.hash.slice(0, 7)} ${x.date} ${x.subject}\nRated ${x.rate}: ${x.reason}${p ? `\n${p.text}` : ''}`; }), ...(list.length > 30 ? [`and ${list.length - 30} more`] : []), ...(list.length ? [] : ['There are none.'])].join('\n\n'));
   if (rows.state === 'done' && !rows.skipped && !rows.error) {
     const found = rows.records.filter((r) => r.failing && r.rows.length), ch = rows.changed ? changedSince(rows, rows.changed, job.started, zone) : null, since = rows.changed && last.item ? changedSince(rows, rows.changed, last.item.started, zone) : null;

@@ -8,6 +8,8 @@ import { timeText } from '../schedules.js';
 import { shownTodos } from '../todos.js';
 import { dot } from './rally.js';
 import { btn, plural } from './gitpage.js';
+import { day } from '../dayend.js';
+import { dayEndHtml } from './dayend.js';
 
 export const settings = () => DB.settings.morning;
 const MOST = 8; // rows of a part before the rest is behind a link
@@ -65,11 +67,13 @@ function todosHtml() {
 }
 
 const HTML = { failed: failedHtml, reviews: reviewsHtml, stories: storiesHtml, todos: todosHtml };
+const switcher = () => `<div class="md-modes mn-switch" role="group" aria-label="Part of the day">${[['', 'Start of day'], ['end', 'End of day']].map(([v, label]) => `<button class="${(v === 'end') === day.shown ? 'on' : ''}" aria-pressed="${(v === 'end') === day.shown}" data-action="day-show" data-v="${v}">${label}</button>`).join('')}</div>`;
 export function morningPageHtml() {
+  if (day.shown) return dayEndHtml(switcher());
   const s = settings(), show = (list) => list.filter((x) => !s.hidden.includes(x)).map((x) => HTML[x]()).join(''), left = show(['failed', 'reviews']), right = show(['stories', 'todos']);
   const option = (v) => { const words = sinceText(v); return `<option value="${v}" ${v === s.since ? 'selected' : ''}>${esc(words[0].toUpperCase() + words.slice(1))}</option>`; };
   return `<div class="mn-top"><div class="grow"><h2>${esc(new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))}</h2><p class="hint" role="status">${esc(summary(s))}</p></div>
-      <select id="mn-since" aria-label="Show what failed">${['evening', 'day', 'week'].map(option).join('')}</select>${btn('morning-refresh', morning.busy.size ? 'Reading…' : 'Refresh', morning.at ? `Read at ${timeText(morning.at, Date.now(), { soon: false })}` : '', { off: morning.busy.size > 0 })}
+      ${switcher()}<select id="mn-since" aria-label="Show what failed">${['evening', 'day', 'week'].map(option).join('')}</select>${btn('morning-refresh', morning.busy.size ? 'Reading…' : 'Refresh', morning.at ? `Read at ${timeText(morning.at, Date.now(), { soon: false })}` : '', { off: morning.busy.size > 0 })}
       <button class="row-btn" data-action="morning-menu" title="More" aria-label="More">${icon('more')}</button></div>
     ${left || right ? `<div class="mn-cols${left && right ? '' : ' one'}">${left ? `<div>${left}</div>` : ''}${right ? `<div>${right}</div>` : ''}</div>` : '<p class="hint">Every part is hidden. Bring them back with the menu at the top right.</p>'}`;
 }
