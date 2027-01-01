@@ -1566,3 +1566,10 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 .sc-value { font-family: ui-monospace, Menlo, Consolas, monospace; } .sc-sub { display: block; } .sc-table .sc-why { min-width: 210px; } .sc-why b { display: block; } .sc-absent { color: var(--error); }
 .sc-layers { max-height: none; } .sc-wins { display: inline-block; border: 1px solid var(--success); border-radius: var(--r-sm); padding: 0 6px; } .sc-tag { color: var(--success); font-size: 12px; }
 @media (max-width: 700px) { .sc-env { grid-template-columns: 1fr 1fr; } .sc-env.hint { display: none; } .sc-label { width: 110px; } }
+
+/* What runs may reach (views/reach.js) */
+.rc-row { display: grid; grid-template-columns: minmax(0, 5fr) 80px minmax(0, 5fr) 34px; gap: 10px; align-items: center; margin-bottom: 6px; } .rc-row input { width: 100%; min-width: 0; } .rc-row .hint { overflow-wrap: anywhere; }
+.rc-use { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; } .rc-use input { margin-top: 3px; flex: none; } .rc-use .hint { display: block; overflow-wrap: anywhere; }
+.rc-past { border-color: var(--error); } .rc-past h4 { color: var(--error); } .rc-sum { font-size: inherit; }
+.rc-table { margin-bottom: 8px; } .rc-table :is(th, td) { min-width: 0; } .rc-table td:first-child { min-width: 110px; } .rc-table th:nth-child(2) { min-width: 56px; } .rc-place { display: block; text-align: left; } .rc-do .small { white-space: nowrap; margin: 0 6px 4px 0; }
+.rc-program { display: flex; gap: 10px; margin: 4px 0; } .rc-program b { width: 76px; flex: none; font-size: inherit; } .rc-program span { overflow-wrap: anywhere; }

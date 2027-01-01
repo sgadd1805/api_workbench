@@ -188,6 +188,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/tasks.js + main/logs.js
   taskDetect: (folder) => inv('task-detect', folder),
   taskStart: (def) => inv('task-start', def),
+  netPlaces: (args) => inv('net-places', args),
   taskStop: (id) => inv('task-stop', id),
   taskRestart: (def) => inv('task-restart', def),
   mavenCommand: (opts) => inv('maven-command', opts),
