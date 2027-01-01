@@ -74,6 +74,7 @@ export function startPrograms(warn) {
   const file = require.resolve('../main/windows.js'), broadcast = (channel, payload) => { for (const fn of handlers[channel] || []) fn(payload); };
   require.cache[file] ||= { id: file, filename: file, loaded: true, children: [], paths: [], exports: { broadcast, windows: {}, alive: () => null } };
   const logs = require('../main/logs.js'), tasks = require('../main/tasks.js'), pipelines = require('../main/pipelines.js'), preflight = require('../main/preflight.js'), db = require('../main/db.js');
+  const { aws } = require('../main/aws.js'), { compareTables } = require('../main/dbsnapshots.js');
   // What limited programs need (main/netguard.js) goes with the command's end.
   const limits = fs.mkdtempSync(path.join(os.tmpdir(), 'api-workbench-')); require('../main/netguard.js').setBase(limits);
   process.on('exit', () => { try { fs.rmSync(limits, { recursive: true, force: true }); } catch { /* still in use */ } });
@@ -85,7 +86,12 @@ export function startPrograms(warn) {
     pipelineRunSave: async () => ({ ok: true }),
     logsLines: async (id, after) => logs.linesSince(id, after), logsRunning: async () => [], logsClear: async (id) => { logs.clear(id); return true; },
     logsSourceStart: async (def) => logs.startSource(def), logsSourceStop: async (id) => { logs.stopSource(id); return true; },
-    preflightRun: async (opts) => preflight.run(opts), dbCancel: async (id) => db.cancel(id),
+    preflightRun: async (opts) => preflight.run(opts), dbCancel: async (id) => db.cancel(id), dbCompareTables: guard((opts) => compareTables(opts)),
+    // As main/aws.js answers the app's pages. Only reading is offered.
+    aws: async (op, args) => {
+      if (!['state', 'jobs', 'job', 'children', 'log'].includes(op)) return { ok: false, error: 'Unknown operation' };
+      try { return { ok: true, ...await aws()(op, args) }; } catch (err) { return { ok: false, error: err.message, signIn: !!err.signIn, denied: !!err.denied, sso: !!err.sso }; }
+    },
   });
   // A log source that ended by itself
   on('log-source-state')(({ id, running }) => { const s = places().flatMap((p) => p.logSources).find((x) => x.id === id); if (s) s.running = running; });
