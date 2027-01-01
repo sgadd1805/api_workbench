@@ -5,6 +5,7 @@ import { LOG_SCAN_DEFAULTS, RECORD_VAR, scanOptions } from '../logscan.js';
 import { connectionDef } from '../database.js';
 import { activeVars } from '../vars.js';
 import { renderPage } from '../views/index.js';
+import { currentSql } from './queryfiles.js';
 
 const st = () => S.scan;
 const api = () => window.electronAPI;
@@ -38,7 +39,7 @@ export const logScanActions = {
     if (st().rows?.busy) api().dbCancel(st().rows.runId);
     const mine = { group: +d.group, id: d.id, runId: uid(), busy: true };
     st().rows = mine; rerender();
-    const r = await api().dbRun({ id: mine.runId, connection, sql: q.sql, vars: { ...activeVars(p), [RECORD_VAR]: d.id }, limit: 200 });
+    let r; try { r = await api().dbRun({ id: mine.runId, connection, sql: await currentSql(p, q), vars: { ...activeVars(p), [RECORD_VAR]: d.id }, limit: 200 }); } catch (err) { r = { ok: false, error: err.message }; }
     if (st().rows !== mine) return;
     st().rows = { ...r, group: mine.group, id: mine.id, query: q.name, connection: connection.name }; rerender();
   },

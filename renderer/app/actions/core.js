@@ -13,6 +13,7 @@ import { sendStreamRequest } from './protocols.js';
 import { openFile, askUnsaved, filesClosed } from './files.js';
 import { noteClosed } from '../tabhistory.js';
 import { LATE } from '../logwatch.js';
+import { forgetValues } from '../settingscheck.js';
 import { openModal } from '../modal.js';
 
 // Opens the request in its tab (creating the tab if needed) and shows the editor.
@@ -38,12 +39,13 @@ function closeNow(keys) {
   noteClosed(keys);
   for (const key of keys) { const tab = closeKey(key); if (tab?.sending) cancelSend(tab.sending); }
   filesClosed(keys);
+  if (keys.includes('p:settingscheck')) for (const id of forgetValues()) window.electronAPI.settingsCheck('cancel', { id }); // its values are kept only while it's open
   renderAll();
 }
 
 // A page's own action reads its data; a tab kept from the last start needs that once. (bindPages: actions/index.js.)
-const PAGE_ACTION = { morning: 'open-morning', dashboard: 'open-dashboard', envs: 'open-envs', accounts: 'open-test-accounts', specs: 'open-specs', tokens: 'open-tokens', tasks: 'open-tasks', runner: 'open-runner', load: 'open-load', fuzz: 'open-fuzz',
-  audio: 'open-audio', database: 'open-database', timeline: 'open-timeline', fakes: 'open-fakes', aws: 'open-aws', cloudwatch: 'open-cloudwatch', cause: 'open-cause', claude: 'open-claude', compose: 'open-compose', git: 'open-git-page', branches: 'open-branches', stories: 'open-stories', versions: 'open-versions', mdhistory: 'open-mdhistory', space: 'open-space', performance: 'open-performance', vscode: 'open-vscode', gitlab: 'open-gitlab', rally: 'open-rally', vault: 'open-vault', proxy: 'open-proxy', actuator: 'open-actuator' };
+const PAGE_ACTION = { projects: 'open-projects', morning: 'open-morning', dashboard: 'open-dashboard', envs: 'open-envs', accounts: 'open-test-accounts', specs: 'open-specs', tokens: 'open-tokens', tasks: 'open-tasks', runner: 'open-runner', load: 'open-load', fuzz: 'open-fuzz',
+  audio: 'open-audio', database: 'open-database', timeline: 'open-timeline', fakes: 'open-fakes', aws: 'open-aws', cloudwatch: 'open-cloudwatch', s3: 'open-s3', sqs: 'open-sqs', ddb: 'open-ddb', cause: 'open-cause', hang: 'open-hang', settingscheck: 'open-settingscheck', localaws: 'open-localaws', claude: 'open-claude', claudesetup: 'open-claudesetup', knowledge: 'open-knowledge', compose: 'open-compose', git: 'open-git-page', branches: 'open-branches', stories: 'open-stories', versions: 'open-versions', mdhistory: 'open-mdhistory', space: 'open-space', performance: 'open-performance', vscode: 'open-vscode', gitlab: 'open-gitlab', rally: 'open-rally', vault: 'open-vault', proxy: 'open-proxy', actuator: 'open-actuator', setupjson: 'open-setupjson' };
 let actions = {};
 export const bindPages = (table) => { actions = table; };
 

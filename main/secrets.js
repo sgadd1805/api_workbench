@@ -5,7 +5,7 @@
 //
 // Secrets: auth.token / auth.pass, and auth.user for AWS, the access key ID (requests, folders, projects), project.cookies, env.network.passphrase,
 // environment variables marked { secret: true }, database passwords (project.databases), the proxy for AWS
-// (project.aws.proxy), the client secret of a browser sign-in (tokenSources[].oauth), and the MCP server's token
+// (project.aws.proxy), secrets for Local AWS (project.localAws.items), the client secret of a browser sign-in (tokenSources[].oauth), and the MCP server's token
 // (settings.mcp.token).
 
 const isSealed = (v) => v && typeof v === 'object' && typeof v.$secret === 'string';
@@ -25,6 +25,7 @@ function walk(db, fn) {
     for (const d of p.databases || []) fn(d, 'password');
     for (const c of p.cookieJar || []) fn(c, 'value'); // project.cookies: those from before cookies had a site
     if (p.aws) fn(p.aws, 'proxy'); // its address can hold a password
+    for (const x of p.localAws?.items || []) if (x.kind === 'secret' || x.secure) fn(x, 'value');
   }
 }
 

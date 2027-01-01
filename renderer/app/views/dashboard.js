@@ -134,7 +134,7 @@ const PANELS = {
   task(p, x) {
     const t = p.tasks.find((k) => k.id === x.taskId); if (!t) return { sub: 'task', body: '<p class="warn-text">Its task was deleted. Choose another with Change.</p>' };
     const i = taskInfo(t.id), on = ['starting', 'ready'].includes(i.state);
-    return { sub: 'task', body: `<div class="ds-value ds-task">${stateChip(i.state)}</div><div class="hint">${on && i.startedAt ? `since ${esc(today(i.startedAt))}${i.port ? `, port ${esc(i.port)}` : ''}` : i.state === 'failed' && i.exitCode != null ? `exit code ${esc(i.exitCode)}` : '&nbsp;'}</div>`,
+    return { sub: 'task', body: `<div class="ds-value ds-task">${stateChip(i.state)}</div><div class="hint">${on && i.startedAt ? `since ${esc(today(i.startedAt))}${i.port ? `, port ${esc(i.port)}` : ''}` : i.state === 'failed' && (i.problem || i.exitCode != null) ? esc(i.problem || `exit code ${i.exitCode}`) : '&nbsp;'}</div>`,
       foot: `<span class="hint">${esc(t.name)}</span><span class="grow"></span><button class="link-btn" data-action="task-select" data-id="${esc(t.id)}">Open</button>` };
   },
   schedule: scheduleHtml, pipelines: pipelinesHtml, alerts: alertsHtml,

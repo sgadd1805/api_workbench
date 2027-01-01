@@ -72,4 +72,4 @@ async function comparePatches({ folder, a, b, from, to, files, spaces = true, ea
   return { patches };
 }
 
-module.exports = { branchesIn, compareBranches, compareFile, comparePatches };
+module.exports = { reading, branchesIn, compareBranches, compareFile, comparePatches };

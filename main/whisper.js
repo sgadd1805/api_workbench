@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { killTree } = require('./logs');
 const { findExecutable } = require('./audio');
+const { downloaded, isFaster } = require('./whisperfind');
 
 const RATE = 16000; // what Whisper listens to
 const loopback = new net.BlockList(); loopback.addSubnet('127.0.0.0', 8); loopback.addAddress('::1', 'ipv6');
@@ -66,7 +67,7 @@ function pipedCommandOf({ kind, program, model, language }) {
   // -of names a file that isn't written without -oj and the like. Left out, its name would be "-" as well, and then nothing is printed.
   if (kind !== 'python') return { args: ['-m', model, '-f', '-', '-of', 'out', '-l', language || 'auto', '-np'], block: null };
   // OpenAI's hands the name to ffmpeg's command line; the others open it with ffmpeg's library, which has no "-".
-  const input = /ctranslate2|faster/i.test(path.basename(program || '')) ? 'pipe:' : '-', { args } = commandOf({ kind, program: program || '', model, language }, input, '.');
+  const input = isFaster(program) ? 'pipe:' : '-', { args } = commandOf({ kind, program: program || '', model, language }, input, '.');
   return { args, block: `${input}.json` };
 }
 
@@ -101,17 +102,19 @@ async function run(settings, wav, { signal, on = () => {} } = {}) {
   const file = programOf(settings), dir = path.dirname(wav), { args, out } = commandOf(settings, wav, dir);
   fs.rmSync(out, { force: true });
   let tail = '';
-  const end = await runProgram(file, args, { cwd: dir, signal, onText: (d) => { tail = (tail + d).slice(-4000); const t = lastTime(tail); if (t !== null) on(t); } });
+  const end = await runProgram(file, args, { cwd: dir, signal, offline: offlineFor(file, settings), onText: (d) => { tail = (tail + d).slice(-4000); const t = lastTime(tail); if (t !== null) on(t); } });
   if (end.code || end.sig || !fs.existsSync(out)) throw new Error(whyEnded(file, end, tail));
   return segmentsOf(JSON.parse(fs.readFileSync(out, 'utf8')));
 }
 const whyEnded = (file, { code, sig, err }, printed) => `${path.basename(file)} ${sig ? `was stopped (${sig})` : code ? `ended with code ${code}` : 'wrote no transcript'}. ${(err || printed).trim().split('\n').filter(Boolean).slice(-3).join(' ').slice(-500)}`.trim();
 
-// input: what the program gets on stdin. → { code, sig, err } once it has ended
-function runProgram(file, args, { cwd, signal, input = null, onText }) {
+// whisper-ctranslate2 asks huggingface.co about its model each time, also for one it has.
+const offlineFor = (file, { kind, model }) => kind === 'python' && isFaster(file) && downloaded({ faster: true }).includes(model);
+// input: what the program gets on stdin. offline: with offlineFor(). → { code, sig, err } once it has ended
+function runProgram(file, args, { cwd, signal, input = null, offline = false, onText }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new Error('Stopped')); return; }
-    const env = { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' };
+    const env = { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', ...(offline && { HF_HUB_OFFLINE: '1' }) };
     // The Python command runs ffmpeg by name, which an app started from the Dock doesn't have in its path.
     const ffmpeg = findExecutable('ffmpeg'), key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
     env[key] = [env[key], path.dirname(file), ffmpeg && path.dirname(ffmpeg)].filter(Boolean).join(path.delimiter);
@@ -140,7 +143,7 @@ async function hear(settings, pcm, { signal } = {}) {
   try {
     if (stream) fs.writeFileSync(stream, '', { mode: 0o444 }); else if (block) fs.mkdirSync(path.join(dir, block));
     let printed = '';
-    const end = await runProgram(file, args, { cwd: dir, signal, input: wav, onText: (d) => { printed += d; } });
+    const end = await runProgram(file, args, { cwd: dir, signal, input: wav, offline: offlineFor(file, settings), onText: (d) => { printed += d; } });
     // Python's ends by failing to write its file, some with an error code: then everything has been printed.
     const said = `${printed}\n${end.err}`, done = !!block && /\b(IsADirectory|Permission|FileExists)Error\b/.test(said) && said.includes(block);
     if (end.sig || (!done && (end.code || /^Skipping .* due to /m.test(printed)))) throw new Error(whyEnded(file, end, printed));

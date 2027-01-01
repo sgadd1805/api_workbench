@@ -36,7 +36,9 @@ function isExecutable(file, platform) {
 // → the full path of a program on PATH (or in EXTRA_DIRS), or null.
 function findExecutable(name, { env = process.env, platform = process.platform, isFile = isExecutable } = {}) {
   const p = platform === 'win32' ? path.win32 : path.posix;
-  const dirs = [...(env.PATH || env.Path || '').split(platform === 'win32' ? ';' : ':'), ...(EXTRA_DIRS[platform] || [])].filter(Boolean);
+  // Where winget puts what it installs: a running app's PATH doesn't have it yet.
+  const winget = platform === 'win32' && env.LOCALAPPDATA ? [p.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links')] : [];
+  const dirs = [...(env.PATH || env.Path || '').split(platform === 'win32' ? ';' : ':'), ...(EXTRA_DIRS[platform] || []), ...winget].filter(Boolean);
   const names = platform === 'win32' ? [`${name}.exe`] : [name];
   for (const dir of dirs) for (const n of names) { const file = p.join(dir, n); if (isFile(file, platform)) return file; }
   return null;

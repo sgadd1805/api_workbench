@@ -6,18 +6,20 @@ import { propertiesEnd } from './mdlinks.js';
 const SQL = /^(sql|pgsql|postgres|postgresql)\b/i;
 export const isSql = (info) => SQL.test(info.trim());
 
-// The blocks of a note, at the left margin → [{ sql, from, to }]: from its first fence's line to the end of its last
-export function sqlBlocks(text) {
+// The code blocks of a note whose first line says so (is(info)), at the left margin → [{ info, code, from, to }]: from its first
+// fence's line to the end of its last
+export function codeBlocks(text, is) {
   const out = []; let at = propertiesEnd(text), open = null;
   for (const line of text.slice(at).split('\n')) {
     const end = at + line.length, m = /^ {0,3}(`{3,}|~{3,})([^\n]*?)\s*$/.exec(line);
     if (open) {
-      if (m && !m[2].trim() && m[1][0] === open.fence[0] && m[1].length >= open.fence.length) { if (open.sql) out.push({ sql: open.lines.join('\n').trim(), from: open.from, to: end - (line.endsWith('\r') ? 1 : 0) }); open = null; } else open.lines.push(line.replace(/\r$/, ''));
-    } else if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { fence: m[1], sql: isSql(m[2]), from: at, lines: [] };
+      if (m && !m[2].trim() && m[1][0] === open.fence[0] && m[1].length >= open.fence.length) { if (is(open.info)) out.push({ info: open.info, code: open.lines.join('\n').trim(), from: open.from, to: end - (line.endsWith('\r') ? 1 : 0) }); open = null; } else open.lines.push(line.replace(/\r$/, ''));
+    } else if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { fence: m[1], info: m[2].trim(), from: at, lines: [] };
     at = end + 1;
   }
-  return out.filter((b) => b.sql);
+  return out;
 }
+export const sqlBlocks = (text) => codeBlocks(text, isSql).filter((b) => b.code).map(({ code, from, to }) => ({ sql: code, from, to }));
 
 // ---- the connection a note's queries run on: DB.settings.noteDatabases { note's path: [place id, connection id] }
 export const connections = () => places().flatMap((p) => p.databases.map((d) => ({ place: p, database: d, where: p.id === GENERAL ? '' : p.name })));

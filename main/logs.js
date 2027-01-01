@@ -6,6 +6,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const { shellCommand } = require('./terminal');
 const { broadcast } = require('./windows');
+const { killTree } = require('./killtree');
 const { scanLines, lineOf, CONTINUATION } = require('./logscan');
 
 const MAX_LINES = 20000;
@@ -136,11 +137,6 @@ function stopSource(id) {
   const src = sources.get(id); if (!src) return;
   if (src.watcher) { clearInterval(src.watcher); src.watcher = null; }
   if (src.proc) { killTree(src.proc); src.proc = null; }
-}
-
-function killTree(proc, signal = 'SIGTERM') {
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
-  else { try { process.kill(-proc.pid, signal); } catch { try { proc.kill(signal); } catch {} } }
 }
 
 // Every source's lines, which are only held in memory
