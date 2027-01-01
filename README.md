@@ -1107,6 +1107,17 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       sent* shows it all first. The rows' values are left out unless you tick them.
     - **What it reads** sets this for each job name. A date or id at the end of the name doesn't count.
   - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
+- **Job schedules** (under *Data* in the left bar, or ⌘K → *Job schedules*): when AWS starts each Batch job next, in your own time, with the same AWS sign-in. It only reads:
+  it can't add, change or turn off a schedule.
+  - **Where they are:** EventBridge Scheduler and the older scheduled rules of EventBridge. *Everything that AWS starts on a schedule* also lists Step Functions, Lambda and
+    others. Jobs started from outside AWS, such as by a GitLab schedule, aren't known here.
+  - **Overlaps:** a job is marked when a run of it is still going and the next start is within 60 minutes (or as many as you set), or before that run would usually end. How
+    long it usually takes is the middle one of its last five runs that succeeded.
+  - **Before a run:** a pipeline script that submits Batch jobs says so above *Run it for real*, and a preflight check can have the rule *No scheduled start of this job
+    within … minutes*. Both warn; the rule only blocks when you set it to.
+  - ***About*:** for a rule such as *every 6 hours*, AWS doesn't say since when it counts, so the page goes by the last run.
+  - Your role needs `scheduler:ListSchedules`, `scheduler:GetSchedule`, `events:ListRules` and `events:ListTargetsByRule`, and `batch:ListJobs` for the runs. When one of the
+    first four is missing, the page says which, with the text to ask for it.
 - **CloudWatch logs** (its icon in the left bar, or ⌘K → *CloudWatch logs*): any log group, not only those of Batch jobs, with the same AWS sign-in. Read-only too.
   - **Find** log groups by a part of their name, and keep the ones you use at the top of the project's list.
   - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
@@ -1395,6 +1406,7 @@ main/
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   awsstore.js           S3 files and SQS queues, for aws.js
+  awsschedules.js       what AWS starts on a schedule, for aws.js
   dynamo.js             DynamoDB: tables and their items by key, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications

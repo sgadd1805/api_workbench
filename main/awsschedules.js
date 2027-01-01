@@ -8,7 +8,7 @@
 const { enc } = require('./awssign');
 
 const PAGES = 20, AT_ONCE = 5; // of 100 schedules or rules; of the questions that take one schedule each
-const USUAL = 5;               // how many runs say how long a job usually takes
+const USUAL = 5, RUN_PAGES = 5; // how many runs say how long a job usually takes; of 100 jobs, which AWS may fill less
 const OVER = new Set(['SUCCEEDED', 'FAILED']);
 
 const last = (arn) => String(arn || '').split('/').at(-1);
@@ -80,8 +80,9 @@ function scheduleOps({ send, call, jobs, homeRegion, regionOf, otherAddress, end
     // The newest runs of a job definition in a queue, whoever started them and whatever they were called.
     // → { going: [{ id, name, status, since }], usual: ms (0 = not known), of: how many runs say so, last: when the newest one was made }
     async jobRuns({ queue, definition, ...at }) {
-      const r = await jobs(at, { jobQueue: last(queue), maxResults: 100, filters: [{ name: 'JOB_DEFINITION', values: [bare(definition)] }] }), sortedJobs = r.jobs.sort((a, b) => b.created - a.created);
-      const took = sortedJobs.filter((j) => j.status === 'SUCCEEDED' && j.started && j.stopped > j.started).slice(0, USUAL).map((j) => j.stopped - j.started);
+      const found = [], good = () => found.filter((j) => j.status === 'SUCCEEDED' && j.started && j.stopped > j.started); let nextToken = '';
+      for (let i = 0; i < RUN_PAGES && (!i || nextToken) && good().length < USUAL; i++) { const r = await jobs(at, { jobQueue: last(queue), maxResults: 100, filters: [{ name: 'JOB_DEFINITION', values: [bare(definition)] }], ...(nextToken && { nextToken }) }); found.push(...r.jobs); nextToken = r.next; }
+      const sortedJobs = found.sort((a, b) => b.created - a.created), took = good().slice(0, USUAL).map((j) => j.stopped - j.started);
       return { going: sortedJobs.filter((j) => !OVER.has(j.status)).map((j) => ({ id: j.id, name: j.name, status: j.status, since: j.started || j.created })), usual: median(took), of: took.length, last: sortedJobs[0]?.created || 0 };
     },
   };

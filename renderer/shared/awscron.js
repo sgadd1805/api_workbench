@@ -101,7 +101,7 @@ function dayWords(dom, dow) {
   const nth = /^(\w+)#(\d)$/.exec(dow), last = /^(\w+)L$/.exec(dow), name = (s) => DAYS[[...valuesOf(s, 4)][0] - 1];
   if (nth) return `the ${ordinal(+nth[2])} ${name(nth[1])} of the month`; if (last) return `the last ${name(last[1])} of the month`;
   const key = sorted(dow === 'L' ? new Set([7]) : valuesOf(dow, 4));
-  return key.length === 7 ? 'every day' : key.join('') === '23456' ? 'weekdays' : key.join('') === '17' ? 'weekends' : `every ${list(key.map((d) => DAYS[d - 1]))}`;
+  return key.length === 7 ? 'every day' : key.join('') === '23456' ? 'weekdays' : key.join('') === '17' ? 'weekends' : key.length > 2 && key.at(-1) - key[0] === key.length - 1 ? `${DAYS[key[0] - 1]} to ${DAYS[key.at(-1) - 1]}` : `every ${list(key.map((d) => DAYS[d - 1]))}`;
 }
 // 'every day at 02:00 UTC'. One that has no short words is given as it is written.
 export function inWords(expression, zone = '') {
