@@ -15,13 +15,15 @@
 //   logs:     sourceId (a task or a log source), mode: 'watch' (fails when a line matches, while later steps run) | 'wait' (until a line does)
 //             watch: levels (ERROR and FATAL lines), patterns ('text, /regex/i'), until: id of the last step it covers ('' = the last one)
 //             wait: text ('text' or '/regex/'), since: 'run' (lines since the run began count) | 'step'
-//   task:     taskId, wait: 'ready' | 'end', stopAfter: stop it when the pipeline ends }
+//   task:     taskId, wait: 'ready' | 'end', stopAfter: stop it when the pipeline ends
+//   preflight: preflightId: a check (database.js). A blocked one fails the step, also where a person could override it; warnings pass }
 //
 // Run: { id, pipelineId, name, startedAt, endedAt, state: 'running' | 'passed' | 'failed' | 'stopped' | 'interrupted' (only when read), steps:
 //   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table,
+//   check: what a preflight step found (main/preflight.js), only while the app runs
 //   net: what a limited one was refused (reach.js) }] }
 import { S, uid, currentPlace } from './store.js';
-import { OPS, needsValue } from './database.js';
+import { OPS, needsValue, preflightProblem } from './database.js';
 import { patternOf } from './logwatch.js';
 import { totalsJudge, totalsProblem, foundText } from '../shared/jobtotals.js';
 import { isCredentialName } from '../shared/redact.js';
@@ -35,6 +37,7 @@ export const KINDS = {
   db: { label: 'Database query', icon: 'database', hint: 'Run a saved query and check its result', make: { databaseId: '', queryId: '', column: '', op: 'atMost', value: '', timeoutSec: 30 } },
   logs: { label: 'Watch logs', icon: 'cloudlogs', hint: 'Fail on errors, or wait for a line', make: { sourceId: '', mode: 'watch', levels: true, patterns: '', until: '', text: '', since: 'run', timeoutSec: 120 } },
   task: { label: 'Start a task', icon: 'run', hint: 'Start a service and wait until it is ready', make: { taskId: '', wait: 'ready', stopAfter: false, timeoutSec: 180 } },
+  preflight: { label: 'Preflight', icon: 'database', hint: 'Go on only if a preflight check lets you: database and AWS rules', make: { preflightId: '', timeoutSec: 120 } },
 };
 export const newStep = (kind, f = {}) => ({ id: uid(), kind, name: '', off: false, onFail: 'stop', ...KINDS[kind].make, ...f });
 export const newPipeline = (f = {}) => ({ id: uid(), name: 'New pipeline', label: '', tags: [], steps: [], ...f });
@@ -49,7 +52,7 @@ const sourceName = (p, id) => nameIn([...p.tasks, ...p.logSources], id);
 const fileName = (f) => f.split(/[\\/]/).pop();
 export const stepName = (p, s) => s.name || {
   script: () => fileName(s.file), tests: () => (s.command ? 'Tests' : ''), requests: () => nameIn(p.folders, s.folder) || 'All requests', db: () => nameIn(p.queries, s.queryId),
-  logs: () => s.sourceId && (s.mode === 'watch' ? `Errors in ${sourceName(p, s.sourceId)}` : `A line in ${sourceName(p, s.sourceId)}`), task: () => nameIn(p.tasks, s.taskId),
+  logs: () => s.sourceId && (s.mode === 'watch' ? `Errors in ${sourceName(p, s.sourceId)}` : `A line in ${sourceName(p, s.sourceId)}`), task: () => nameIn(p.tasks, s.taskId), preflight: () => nameIn(p.preflights, s.preflightId),
 }[s.kind]() || 'New step';
 
 const lineText = (s) => [...(s.levels ? ['errors'] : []), ...s.patterns.split(',').map((x) => x.trim()).filter(Boolean)].join(', ');
@@ -60,6 +63,10 @@ export function stepWhat(p, s) {
   if (s.kind === 'requests') { const f = p.folders.find((x) => x.id === s.folder), n = f ? f.requests.length : p.requests.length + p.folders.reduce((k, x) => k + x.requests.length, 0); return `${f ? `folder ${f.name}` : 'the whole project'}, ${n} request${n === 1 ? '' : 's'}`; }
   if (s.kind === 'db') return s.queryId ? `${s.column || (needsValue(s.op) ? 'first column' : nameIn(p.queries, s.queryId))} ${OPS.find(([op]) => op === s.op)?.[1] || s.op}${needsValue(s.op) ? ` ${s.value}` : ''}` : '';
   if (s.kind === 'task') return s.taskId ? `${s.name ? `${nameIn(p.tasks, s.taskId)}, ` : ''}${s.wait === 'end' ? 'until it ends' : 'until it is ready'}` : '';
+  if (s.kind === 'preflight') {
+    const f = p.preflights.find((x) => x.id === s.preflightId), n = f?.rules.filter((r) => r.aws).length, count = (k, what) => k > 0 && `${k} ${what} rule${k === 1 ? '' : 's'}`;
+    return f ? [s.name && f.name, count(f.rules.length - n, 'database'), count(n, 'AWS')].filter(Boolean).join(', ') : '';
+  }
   const on = sourceName(p, s.sourceId); if (!on) return '';
   return s.mode === 'wait' ? `wait for "${s.text}" in ${on}` : `${lineText(s) || 'nothing'} in ${on}, ${s.until ? 'while the next steps run' : 'during all the steps below'}`;
 }
@@ -83,6 +90,7 @@ export function stepProblem(p, s, steps = []) {
   if (s.kind === 'requests') return s.folder ? gone(p.folders, s.folder, 'a folder') : p.requests.length || p.folders.some((f) => f.requests.length) ? '' : 'There are no requests here';
   if (s.kind === 'db') return gone(p.queries, s.queryId, 'a query') || gone(p.databases, s.databaseId || p.queries.find((q) => q.id === s.queryId).databaseId, 'a database') || (needsValue(s.op) && !String(s.value).trim() ? 'Enter the value to compare with' : '');
   if (s.kind === 'task') return gone(p.tasks, s.taskId, 'a task');
+  if (s.kind === 'preflight') return gone(p.preflights, s.preflightId, 'a check') || preflightProblem(p.preflights.find((x) => x.id === s.preflightId));
   const no = gone([...p.tasks, ...p.logSources], s.sourceId, 'a log'); if (no) return no;
   if (s.mode === 'wait') return s.text.trim() ? '' : 'Enter the text to wait for';
   if (!s.levels && !s.patterns.trim()) return 'Choose which lines count as a failure';
@@ -104,7 +112,7 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   const watches = new Map(); // index → { ctrl, last, over: promise }
   const end = (why) => { if (ending) return; ending = why; current?.abort(why); };
 
-  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }) }); changed(); };
+  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }), ...(res.check && { check: res.check }) }); changed(); };
   const attempt = async (fn) => { try { return await fn(); } catch (err) { return { ok: false, message: err.message }; } };
   const begin = (rec, state) => { Object.assign(rec, { state, startedAt: now() }); changed(); };
 

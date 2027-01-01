@@ -67,6 +67,7 @@ import { s3Actions } from './s3.js';
 import { sqsActions } from './sqs.js';
 import { dynamoActions } from './dynamo.js';
 import { jobCauseActions } from './jobcause.js';
+import { jobBuildActions } from './jobbuild.js';
 import { hangActions } from './hang.js';
 import { reachActions } from './reach.js';
 import { settingsCheckActions } from './settingscheck.js';
@@ -102,6 +103,7 @@ import { swaggerActions } from './swagger.js';
 import { setupActions } from './claudesetup.js';
 
 export const ACTIONS = {
+  ...jobBuildActions,
   ...menuActions, ...barActions, ...swaggerActions, ...setupActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...mdHistoryActions, ...knowledgeActions, ...spaceActions, ...retentionActions, ...perfActions, ...gitlabActions, ...rallyActions,

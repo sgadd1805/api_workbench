@@ -10,12 +10,12 @@ import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
-import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
+import { BUILD_KINDS, FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
 import { KINDS as AWS_KINDS, isKind, itemProblem, localAwsSetup, newItem, fieldsOf } from './localaws.js';
-import { FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
 import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS, FROMS, OPS as FAKE_OPS, needsValue as comparesValue, conditionProblem } from './fakes.js';
 import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
@@ -148,13 +148,16 @@ function applySettings(c) {
 
 // { sql: string or a list of lines }
 const sqlText = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
-const ruleFrom = (p, c) => newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
-  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride });
-const ruleOut = (p, r) => ({ ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
+// A rule about AWS: { name, aws: queue | compute | version, op and value (version), some (compute), level, allowOverride }
+const awsRuleOut = (r) => ({ ...(r.name && { name: r.name }), aws: r.aws, ...(r.aws === 'version' && { op: r.op || 'number', value: String(r.value ?? '') }), ...(r.aws === 'compute' && r.some && r.some !== 'warn' && { some: r.some }),
+  ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && r.aws !== 'compute' && { allowOverride: true }) });
+const ruleFrom = (p, c) => (c.aws ? newAwsRule(c.aws, { name: '', ...awsRuleOut(c) }) : newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
+  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride }));
+const ruleOut = (p, r) => (r.aws ? awsRuleOut(r) : { ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
   ...(needsValue(r.op) && { value: r.value }), ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && { allowOverride: true }) });
 
 // A rule as written in a file, in ruleOut's form, so an unchanged one compares equal.
-const normalRule = (c) => ({ ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
+const normalRule = (c) => (c.aws ? awsRuleOut(c) : { ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
   ...(needsValue(c.op || 'atMost') && { value: c.value === undefined ? '' : String(c.value) }), ...(c.level === 'warn' && { level: 'warn' }), ...(c.allowOverride && { allowOverride: true }) });
 
 // { query, keys: [column], ignore: [column] } ↔ a set's query
@@ -192,8 +195,15 @@ function applyDatabases(p, cfg, base, count, warnings) {
     if (!c.name) { warnings.push('A preflight check without a name was skipped'); continue; }
     const f = upsert(p.preflights, c.name, newPreflight, 'preflight checks');
     linkDatabase(f, c, 'Preflight check');
+    if (c.queue !== undefined) f.queue = String(c.queue);
+    if (c.jobDefinition !== undefined) f.definition = String(c.jobDefinition);
     if (c.rules) f.rules = c.rules.map((r) => {
       const rule = ruleFrom(p, r);
+      if (rule.aws) { // one that isn't known stays, and blocks
+        if (!AWS_RULES.some(([v]) => v === rule.aws)) warnings.push(`Preflight check "${c.name}": unknown AWS rule "${rule.aws}"`);
+        if (rule.aws === 'version' && !VERSION_OPS.some(([v]) => v === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
+        return rule;
+      }
       if (!rule.queryId) warnings.push(`Preflight check "${c.name}": no query "${r.query}"`);
       if (!OPS.some(([op]) => op === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
       return rule;
@@ -224,7 +234,7 @@ const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
   script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
-  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
+  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']], preflight: [['preflight', 'preflightId', (p) => p.preflights]],
 };
 const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
 const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, own = key, list]) => ({ key, own, list }));
@@ -480,8 +490,8 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (query && !q) warnings.push(`project.logScan: no query "${query}"`);
   }
   for (const c of [].concat(pc.jobCauses || [])) { // the code folder is each computer's own
-    const { job, idPattern, query, changed, findBy } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
-    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }) });
+    const { job, idPattern, query, changed, findBy, buildNumber, buildPattern } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
+    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }), ...(BUILD_KINDS.some(([v]) => v === buildNumber) && { buildKind: buildNumber }), ...(buildPattern !== undefined && { buildPattern: String(buildPattern) }) });
     if (query && !q) warnings.push(`project.jobCauses: no query "${query}"`);
   }
 
@@ -606,6 +616,8 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (!c.name) continue;
     const f = p?.preflights.find((x) => x.name === c.name);
     if (c.database !== undefined) diff('Preflight check', c.name, 'database', p?.databases.find((x) => x.id === f?.databaseId)?.name, c.database);
+    if (c.queue !== undefined) diff('Preflight check', c.name, 'job queue', f?.queue, String(c.queue));
+    if (c.jobDefinition !== undefined) diff('Preflight check', c.name, 'job definition', f?.definition, String(c.jobDefinition));
     if (c.rules) diff('Preflight check', c.name, 'rules', f ? JSON.stringify(f.rules.map((r) => ruleOut(p, r)), null, 1) : '', JSON.stringify(c.rules.map((r) => normalRule(r)), null, 1));
   }
   // An added ignored column would hide a change.
@@ -772,7 +784,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
-  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }) }; }).filter((x) => Object.keys(x).length > 1);
+  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }), ...(x.findBy === 'build' && x.buildKind && x.buildKind !== 'iid' && { buildNumber: x.buildKind }), ...(x.findBy === 'build' && x.buildPattern && { buildPattern: x.buildPattern }) }; }).filter((x) => Object.keys(x).length > 1);
   if (jobs.length) proj.jobCauses = jobs;
   const tl = p.timeline, tq = tl.queries.flatMap((x) => { const q = p.queries.find((y) => y.id === x.queryId); return q ? [{ query: q.name, time: x.time, ...(x.title && { title: x.title }) }] : []; });
   if (tq.length || tl.databaseZone !== 'local' || tl.logZone !== 'local') proj.timeline = { ...(tq.length && { queries: tq }), ...(tl.databaseZone !== 'local' && { databaseZone: tl.databaseZone }), ...(tl.logZone !== 'local' && { logZone: tl.logZone }) };
@@ -830,7 +842,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   });
   if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), ...(q.file ? { file: rel(base, q.file) } : { sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }),
     ...(Object.keys(q.schemas || {}).length && { schemas: { ...q.schemas } }), ...((q.sec ?? 30) !== 30 && { timeoutSec: q.sec }), ...(q.mark?.rows && { check: { ...q.mark } }) }));
-  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
+  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), ...(f.queue && { queue: f.queue }), ...(f.definition && { jobDefinition: f.definition }), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
   if (p.changelogs.length) cfg.changelogs = p.changelogs.map((c) => ({ name: c.name, ...dbName(c.databaseId), ...Object.fromEntries(CHANGELOG_FIELDS.filter((k) => c[k]).map((k) => [k, k === 'file' ? rel(base, c[k]) : c[k]])) }));
   Object.assign(cfg, fakesOut(p, base));

@@ -177,7 +177,7 @@ and `settings`. All are optional.
 | `timeline` | `{ "queries": [{ "query": "Pet events", "time": "created_at", "title": "type" }], "databaseZone": "utc" }`. Saved queries that use `{{recordId}}`, with the column that says when and the one that says what. `databaseZone` and `logZone` say what times without a zone mean: `local` (default) or `utc`. Log lines are found with `logScan.idPattern`, or by the id as a separate word. |
 | `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. A task with `localAws` also reaches its own stand-in. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
 | `logScan` | `{ "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)", "query": "One pet" }`, all optional. Groups a log's errors by cause. `packages` is the project's own code. `idPattern` is a regular expression whose first group is a record's id, and `query` a saved query that looks one up as `{{recordId}}`. |
-| `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id) or `time`. |
+| `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id), `build` (it holds a GitLab build number) or `time`. With `build`, `buildNumber` is `iid` (the pipeline's number in its project, the default), `id` (the pipeline's ID) or `job` (the ID of the job that built the image), and `buildPattern` a regular expression whose first group is the number; without it, the last number in the tag is taken. |
 
 ### `environments[]`
 
@@ -413,9 +413,27 @@ Instead of `sql`, a query can have a `file`: a `.sql` file that is read again be
 | `query`, `column` | The saved query, and the column to test (default: the first). |
 | `op`, `value` | `equals` / `oneOf` (comma separated): every row must match. `atMost` / `atLeast`: one row, a number. `noRows`: finds nothing. `show`: only lists what it finds. |
 | `level` | `block` (default) or `warn`. |
-| `allowOverride` | A blocked rule can be overridden by typing the connection's name. |
+| `allowOverride` | A blocked rule can be overridden by typing the connection's name, or the job queue's for a rule about AWS. |
 
-A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
+A rule with `aws` instead of `query` is about AWS Batch. It signs in as `project.aws` says, or as each person does on the AWS Batch page, and only reads:
+
+```json
+{ "name": "Safe to export", "queue": "nightly-jobs", "jobDefinition": "orders-export", "rules": [
+  { "name": "The queue is on", "aws": "queue" },
+  { "name": "Its compute is healthy", "aws": "compute", "some": "warn" },
+  { "name": "The job version is in place", "aws": "version", "op": "number", "value": "{{jobVersion}}" }
+] }
+```
+
+| `aws` | Passes when |
+|---|---|
+| `queue` | The check's `queue` is on and valid. |
+| `compute` | All of the queue's compute environments are on, valid and allowed more than 0 vCPUs; one that is being updated doesn't count. When only some are, `some` says what happens: `warn` (default), `block` or `pass`. It can't be overridden. |
+| `version` | The newest active version of the check's `jobDefinition`, which a job gets when it names no version, has the number in `value` (`op` `number`, the default) or an image with that tag (`image`). |
+
+`queue`, `jobDefinition` and `value` may use `{{variables}}`. A check can have rules of both kinds, and needs `database` only for those with a `query`.
+
+A rule that can't be judged (SQL error, no rows, `NULL`, not a number, AWS that doesn't answer or refuses, a sign-in that has expired) always blocks. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
 or a task's `preflight`, `localAws`, `totals`, `onlyListed`, `record` or `snapshots`, or `project.reach`, lists it for review first.
 
@@ -486,6 +504,7 @@ A pipeline can have a `label` and `tags`, as a task can.
 | `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
 | `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
 | `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
+| `preflight` | `preflight`: a check in `preflights[]`. The step fails when it blocks, also where a person could override it, and passes with a warning when it only warns. |
 
 `script` and `tests` steps can have `onlyListed`: they can connect only to the addresses in `project.reach`. A step that doesn't say keeps what it had.
 
@@ -741,7 +760,8 @@ AW_DB_PASSWORD=… node bin/api-workbench.js preflight "Safe to run" --config ap
 ```
 
 Exit code: 0 may start; 1 a rule failed, or warned without `--allow-warnings`; 2 the check couldn't be completed. It
-can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`.
+can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`. Rules about AWS use the profile
+in `project.aws`, or else the script's own `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, or `AWS_PROFILE`.
 
 A script can also run a pipeline or a task of the file, and compare the rows of a snapshot set before and after a job:
 
