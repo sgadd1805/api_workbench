@@ -192,6 +192,7 @@ export function onTaskChange(el) {
   if (el.id === 'task-preflight' && sel.kind === 'task') { sel.item.preflight = el.value; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-record' && sel.kind === 'task') { sel.item.record = el.checked; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-snapshots' && sel.kind === 'task') { sel.item.snapshots = el.value; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
+  if (el.id === 'task-localAws' && sel.kind === 'task') { sel.item.localAws = el.checked; S.tasks.editing = true; saveDB(); return true; }
   if (el.id === 'task-onlyListed' && sel.kind === 'task') { sel.item.onlyListed = el.checked; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-waitForReady' && sel.kind === 'task') { sel.item.waitForReady = el.checked; saveDB(); return true; }
   if (el.id === 'task-name' || el.id === 'ls-name') { renderPage('tasks'); return true; } // refresh the list label

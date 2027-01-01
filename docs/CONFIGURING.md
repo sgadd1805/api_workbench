@@ -110,6 +110,7 @@ is a complete example that uses every section.
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Liquibase: which changes have run | `changelogs[]` | |
 | Fake services and their scenarios | `fakeServices[]`, `fakeScenarios[]` | Starting them and choosing a scenario |
+| Local AWS: a stand-in on this computer | `localAws`, `tasks[].localAws` | Where its program is, and the values of secrets |
 | AWS Batch jobs, CloudWatch logs, S3 files and SQS queues | `project.aws` | Signing in to AWS |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
@@ -174,7 +175,7 @@ and `settings`. All are optional.
 | `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-", "logGroups": ["/ecs/orders"], "s3Places": ["shop-exports/orders/"], "sqsQueues": ["orders-export"], "dynamoTables": ["shop-orders"] }`: the queue and the start of the job names on the AWS Batch page, and the log groups, buckets or folders, queues and tables kept on the CloudWatch logs, S3 files, SQS queues and DynamoDB pages. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. |
 | `logWatch` | `{ "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true }`. `levels` flags ERROR / FATAL; patterns are text or `/regex/flags`. |
 | `timeline` | `{ "queries": [{ "query": "Pet events", "time": "created_at", "title": "type" }], "databaseZone": "utc" }`. Saved queries that use `{{recordId}}`, with the column that says when and the one that says what. `databaseZone` and `logZone` say what times without a zone mean: `local` (default) or `utc`. Log lines are found with `logScan.idPattern`, or by the id as a separate word. |
-| `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
+| `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. A task with `localAws` also reaches its own stand-in. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
 | `logScan` | `{ "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)", "query": "One pet" }`, all optional. Groups a log's errors by cause. `packages` is the project's own code. `idPattern` is a regular expression whose first group is a record's id, and `query` a saved query that looks one up as `{{recordId}}`. |
 | `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id) or `time`. |
 
@@ -295,6 +296,31 @@ Stand-ins for the services your code calls, and named sets of faults for them:
 
 They answer on that computer only. Use made-up responses, since the file is shared.
 
+### `localAws`
+
+A stand-in for AWS on each person's own computer, and what is created in it at each start:
+
+```json
+{ "localAws": { "program": "floci", "port": 4566, "region": "us-east-1", "create": [
+  { "kind": "queue", "name": "orders-new-dead" },
+  { "kind": "queue", "name": "orders-new", "deadLetter": "orders-new-dead", "tries": 3, "file": "test-data/orders.json" },
+  { "kind": "table", "name": "customers", "key": "customerId", "file": "test-data/customers.json" },
+  { "kind": "bucket", "name": "invoices", "folder": "test-data/invoices" },
+  { "kind": "secret", "name": "orders/database" },
+  { "kind": "parameter", "name": "/orders/batch-size", "value": "200" },
+  { "kind": "topic", "name": "order-events", "queues": ["orders-new"] }
+] } }
+```
+
+| Field | Meaning |
+|---|---|
+| `program` | `floci` (default), `moto`, or `running`: one that runs already, with its `address` on this computer. Each person chooses where the program is in the app. |
+| `port`, `region`, `keep` | Default `4566` and `us-east-1`. With `keep`, Floci keeps what is in it when it stops. |
+| `create[]` | `kind` and `name`. One with the same kind and name is changed, and the others stay. |
+| `file` | A queue's messages or a table's items: a JSON list, or one JSON value a line. Files and folders are relative to the code folder and must be inside it. |
+| `key`, `keyType`, `sort`, `sortType` | A table's keys. The types are `S` (text, default), `N` (number) and `B` (binary). |
+| `secure` | A parameter that is a secure string. The value of one, and of a secret, is never in this file: each person enters a made-up one in the app, or gets one. |
+
 ### `tasks[]`
 
 | Field | Meaning |
@@ -307,6 +333,7 @@ They answer on that computer only. Use made-up responses, since the file is shar
 | `env` | Environment variables. |
 | `readyLog` / `readyUrl` | Ready when a log line matches the regex, or the URL answers below 400. |
 | `waitForReady` | Hold sends until the task is ready (default `true`). |
+| `localAws` | Its AWS calls go to the project's stand-in, which is started first (default `false`); see below. |
 | `preflight` | Name of a check in `preflights[]` that must pass before the task starts or restarts. `""` removes it. |
 | `totals` | Numbers in its log that a run is judged by, besides its exit code; see below. `[]` removes them. |
 | `onlyListed` | It can connect only to the addresses in `project.reach` (default: as `newRuns` there says for a new task). |
@@ -390,7 +417,7 @@ Instead of `sql`, a query can have a `file`: a `.sql` file that is read again be
 
 A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
-or a task's `preflight`, `totals`, `onlyListed`, `record` or `snapshots`, or `project.reach`, lists it for review first.
+or a task's `preflight`, `localAws`, `totals`, `onlyListed`, `record` or `snapshots`, or `project.reach`, lists it for review first.
 
 A Liquibase changelog shows which of its changesets have run on a database and which haven't. It only reads:
 
