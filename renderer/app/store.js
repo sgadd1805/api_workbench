@@ -25,7 +25,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -209,6 +209,7 @@ export function normalizeProject(p) {
   for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
   p.jobCauses ||= [];
+  p.settingsCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];
   for (const s of p.fakes.scenarios) s.rules ||= [];

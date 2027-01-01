@@ -2,10 +2,10 @@
 // what's saved, wherever it was changed (this page, a project file, undo, a deleted project).
 import { DB, S, currentProject, saveDB, onAfterSave } from '../store.js';
 import { notify } from '../../shared/notify.js';
-import { newService, newRoute, newScenario, newRule, serviceRoutes, basePathOf, rulesFor, activeScenario, routesFromTraffic, ruleNumber, RULE_LIMITS, portOf, mockId, keyOf } from '../fakes.js';
+import { newService, newRoute, newScenario, newRule, serviceRoutes, basePathOf, rulesFor, activeScenario, routesFromTraffic, ruleNumber, RULE_LIMITS, portOf, mockId, keyOf, newCondition, whenText } from '../fakes.js';
 import { recordedHosts } from '../recorded.js';
 import { ensureProjectSpecs, specLoadError } from '../openapi/registry.js';
-import { scenarioHtml, fakeHitsHtml, specOf } from '../views/fakes.js';
+import { scenarioHtml, fakeHitsHtml, specOf, whenWarning, routePath } from '../views/fakes.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { showing } from '../groups.js';
 import { openModal } from '../modal.js';
@@ -79,6 +79,11 @@ const rename = (title, value, ok) => openModal({ title, ok: 'Save', fields: [{ k
 // An action on the current project's fakes, then saved and shown.
 const change = (fn) => (d) => { const p = currentProject(); if (!p) return; fn(p.fakes, d, p); save(); rerender(); };
 const routeOf = (p, id) => { for (const s of p.fakes.services) { const r = s.routes.find((x) => x.id === id); if (r) return { s, r }; } return null; };
+// What a condition belongs to, from 'rule-<index>' or 'route-<id>'. → { x: the line or response, path: its route's }
+function ownerOf(p, at) {
+  const [, kind, id] = /^(rule|route)-(.+)$/.exec(at) || [], x = kind === 'rule' ? activeScenario(p)?.rules[+id] : kind && routeOf(p, id)?.r;
+  return x ? { x, path: kind === 'rule' ? routePath(x.route) : x.path } : null;
+}
 
 export const fakesActions = {
   async 'open-fakes'() {
@@ -126,6 +131,8 @@ export const fakesActions = {
   },
   'fakes-rule-add': change((f, _d, p) => { activeScenario(p)?.rules.push(newRule({ serviceId: f.services[0]?.id || '' })); }),
   'fakes-rule-delete': change((_f, d, p) => { activeScenario(p)?.rules.splice(+d.index, 1); }),
+  'fakes-when-add': change((_f, d, p) => { const o = ownerOf(p, d.at); if (o) (o.x.when ||= []).push(newCondition(o.path)); }),
+  'fakes-when-delete': change((_f, d, p) => { ownerOf(p, d.at)?.x.when?.splice(+d.index, 1); }),
   async 'fakes-reset'() { await Promise.all((currentProject()?.fakes.services || []).filter((s) => st().running[s.id]).map((s) => api().mockReset(mockId(s)))); notify('The first calls are counted from the start again'); },
   'fakes-hits-clear'() { st().hits = []; refresh('fk-hits', fakeHitsHtml); },
 };
@@ -135,6 +142,17 @@ export function onFakesInput(el) {
   const p = currentProject(); if (!p || !el.id?.startsWith('fk-')) return false;
   let m = /^fk-rule-(\d+)-(delayMs|percent|first)$/.exec(el.id);
   if (m && m[2] in RULE_LIMITS) { const r = activeScenario(p)?.rules[+m[1]]; if (r) { r[m[2]] = ruleNumber(m[2], el.value.trim() || (m[2] === 'percent' ? 100 : 0)); saveDB(); } return true; }
+  m = /^fk-(.+)-when-(\d+)-(name|value)$/.exec(el.id);
+  if (m && el.tagName !== 'SELECT') {
+    const o = ownerOf(p, m[1]), c = o?.x.when?.[+m[2]];
+    if (c) {
+      c[m[3]] = el.value.trim(); saveDB();
+      // Only the words about it change, so typing isn't interrupted.
+      const say = (id, text) => { const at = document.getElementById(id); if (at) at.textContent = text; };
+      say(`fk-${m[1]}-warn`, whenWarning(o.x.when, o.path)); say(`fk-${m[1]}-when`, `only when ${whenText(o.x.when)}`);
+    }
+    return true;
+  }
   m = /^fk-svc-(.+)-(name|port)$/.exec(el.id);
   if (m) { const s = p.fakes.services.find((x) => x.id === m[1]); if (s) { s[m[2]] = m[2] === 'port' ? el.value.trim() : el.value; saveDB(); refreshScenario(); } return true; }
   m = /^fk-route-(.+)-(path|status|contentType|body)$/.exec(el.id);
@@ -153,6 +171,12 @@ export function onFakesChange(el) {
   if (el.id === 'fk-scenario') { p.fakes.active = el.value; save(); rerender(); return true; }
   let m = /^fk-rule-(\d+)-(serviceId|route|answer)$/.exec(el.id);
   if (m) { const r = activeScenario(p)?.rules[+m[1]]; if (r) { r[m[2]] = el.value; if (m[2] === 'serviceId') r.route = ''; save(); rerender(); } return true; }
+  m = /^fk-(.+)-when-(\d+)-(from|name|op)$/.exec(el.id);
+  if (m && el.tagName === 'SELECT') {
+    const o = ownerOf(p, m[1]), c = o?.x.when?.[+m[2]];
+    if (c) { c[m[3]] = el.value; if (m[3] === 'from') c.name = el.value === 'path' ? newCondition(o.path).name : ''; save(); rerender(); }
+    return true;
+  }
   m = /^fk-svc-(.+)-spec$/.exec(el.id);
   if (m) { const s = p.fakes.services.find((x) => x.id === m[1]); if (s) { s.spec = el.value; save(); rerender(); } return true; }
   m = /^fk-route-(.+)-method$/.exec(el.id);

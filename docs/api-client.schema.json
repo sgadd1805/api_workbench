@@ -527,7 +527,7 @@
           },
           "responses": {
             "type": "array",
-            "description": "Replaces the service's responses. The same method and path may be listed again with another status: the first is the usual answer.",
+            "description": "Replaces the service's responses. The same method and path may be listed again with another status or with conditions: the first whose conditions fit answers, else the first without any.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -535,6 +535,55 @@
                 "path"
               ],
               "properties": {
+                "when": {
+                  "type": "array",
+                  "description": "Only for requests that meet all of these conditions. Without it: every request.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ],
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "path",
+                          "query",
+                          "header",
+                          "body",
+                          "text"
+                        ],
+                        "description": "The part of the request: a {part} of the path, a query parameter, a header, a field of a JSON or form body, or the whole body as text."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The {part}, parameter, header or field, e.g. \"customer.id\" or \"items[*].id\" (any of them). Not for text."
+                      },
+                      "op": {
+                        "enum": [
+                          "is",
+                          "not",
+                          "in",
+                          "contains",
+                          "matches",
+                          "more",
+                          "less",
+                          "there",
+                          "missing"
+                        ],
+                        "description": "Default: is. in: one of a comma-separated list; matches: a regular expression; more / less: numbers; there / missing: whatever the value."
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ],
+                        "description": "What to compare with. Not for there and missing."
+                      }
+                    }
+                  }
+                },
                 "method": {
                   "enum": [
                     "GET",
@@ -603,6 +652,55 @@
                 "route": {
                   "type": "string",
                   "description": "e.g. \"GET /orders/{id}\". Without it: every route that has no rule of its own."
+                },
+                "when": {
+                  "type": "array",
+                  "description": "Only for requests that meet all of these conditions. Without it: every request.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ],
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "path",
+                          "query",
+                          "header",
+                          "body",
+                          "text"
+                        ],
+                        "description": "The part of the request: a {part} of the path, a query parameter, a header, a field of a JSON or form body, or the whole body as text."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The {part}, parameter, header or field, e.g. \"customer.id\" or \"items[*].id\" (any of them). Not for text."
+                      },
+                      "op": {
+                        "enum": [
+                          "is",
+                          "not",
+                          "in",
+                          "contains",
+                          "matches",
+                          "more",
+                          "less",
+                          "there",
+                          "missing"
+                        ],
+                        "description": "Default: is. in: one of a comma-separated list; matches: a regular expression; more / less: numbers; there / missing: whatever the value."
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ],
+                        "description": "What to compare with. Not for there and missing."
+                      }
+                    }
+                  }
                 },
                 "answer": {
                   "type": "string",

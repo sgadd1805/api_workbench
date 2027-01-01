@@ -276,7 +276,8 @@ Stand-ins for the services your code calls, and named sets of faults for them:
   ],
   "fakeScenarios": [{ "name": "Payments slow, documents failing", "rules": [
     { "service": "payments", "delayMs": 5000 },
-    { "service": "documents", "route": "POST /documents", "answer": "503", "first": 2 }
+    { "service": "documents", "route": "POST /documents", "answer": "503", "first": 2 },
+    { "service": "payments", "route": "GET /payments/{id}", "answer": "503", "when": [{ "from": "path", "name": "id", "value": "2" }] }
   ] }]
 }
 ```
@@ -289,6 +290,7 @@ Stand-ins for the services your code calls, and named sets of faults for them:
 | `rules[]` | `service`, and `route` as `"METHOD /path"`; without a route, every other one. |
 | `answer` | A status, `empty` (no body), `drop` (the connection closes) or `hang` (no answer). Without it, the usual answer. |
 | `delayMs`, `percent`, `first` | How long to wait first, the share of calls it applies to, and only the first N calls to each address. |
+| `when[]` | On a response or a rule: only for requests that meet all of these. `from` is `path` (a `{part}`), `query`, `header`, `body` (a field of a JSON or form body, such as `customer.id` or `items[*].id`) or `text` (the whole body); `name` says which one; `op` is `is` (default), `not`, `in` (a comma-separated list), `contains`, `matches` (a regular expression), `more`, `less`, `there` or `missing`; then `value`. One with conditions goes before one without. |
 
 They answer on that computer only. Use made-up responses, since the file is shared.
 

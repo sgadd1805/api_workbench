@@ -443,6 +443,14 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - It lists every Java program on this computer, also ones it didn't start. This needs a JDK, which has `jcmd`; a JRE isn't enough.
   - For a service in Docker or on a server, give its Actuator address with `threaddump` allowed. Or open or paste a dump you already have.
   - **Have Claude explain it**, once Claude chat is set up, sends what is stuck and the stacks behind it, and shows first what that is.
+- **Settings check** (in the left bar, under *Code*): what each setting of a program is in each environment, side by side.
+  - It shows the default in the code, the value in `application.yml` or `.properties` and in the file of the profile, one in another settings file (`.env` too), and
+    one in a database table that you name. It marks which one wins, in an order you can change.
+  - It flags settings that are **missing** (the code has no default), **different**, or **not read by the code**. One that is *Meant to differ* can be left out from then on.
+  - Java and Kotlin with Spring are understood best: `@Value`, `@ConfigurationProperties`, `@ConditionalOnProperty`, `getProperty`, profile groups and documents for a
+    profile. In other code it finds settings whose whole name stands in quotes. A name that is put together as the code runs isn't found.
+  - Passwords, keys, tokens and values that look like one are compared but never shown. Add names to hide. Values are kept only while the page is open.
+  - Files and the database are only read. Variables set on a server, `spring.config.import` and a config server aren't seen.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
@@ -480,7 +488,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, Database, Record timeline, Spring Boot Actuator,
-  Why it hangs and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+  Why it hangs, Settings check and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
@@ -629,6 +637,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - Responses come from an attached spec's examples, from your own samples, or from recorded traffic.
   - A **scenario** makes some of them slow or fail, for every route or one: a delay, an error status, an empty body, a
     dropped connection or no answer, for a share of calls or only the first ones. Switch scenarios while they run.
+  - **Only when…** limits a scenario's line or a response to some requests, by a part of the address, a query parameter, a
+    header, a body field or the body's text: customer 2 fails while everyone else succeeds. The request list says which applied.
 - **Secrets:**
   - **What's encrypted:** tokens, passwords, cookies, secret variables, certificate passphrases,
     Session test-account passwords and TOTP secrets, and the proxy's CA key. They're encrypted on disk
@@ -1205,7 +1215,9 @@ main/
   grpcreflect.js        gRPC server reflection: services and descriptors from the server, without a .proto file
   proxy.js, proxyca.js  Intercepting proxy; local CA + leaf certificates (node-forge)
   mock.js               Mock server from a spec's route table; stateful store and faults
+  fakewhen.js           Conditions on a request, for the fake services
   load.js               Load test runner and statistics
+  settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
@@ -1313,6 +1325,7 @@ renderer/
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
+    settingscheck.js    Settings check: its setup, and what each result means in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)
