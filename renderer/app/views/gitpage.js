@@ -110,7 +110,7 @@ function conflictHtml(text) {
   }).join('')}</div>`;
 }
 
-// extra: what goes between the lines (views/review.js) → { top: html, below(hunk index, line index): html, under(hunk index): html, for side by side }
+// extra: what goes between the lines (views/review.js) → { top: html, below(hunk index, line index): html, under(hunk index): html, for side by side, mark(line): views/coverage.js coverMark() }
 export function diffBodyHtml(pg, extra = null) {
   const d = pg.diff, p = d.patch;
   if (d.error) return `<p class="error-text gp-pad">${esc(d.error)}</p>`;
@@ -131,9 +131,10 @@ export function diffBodyHtml(pg, extra = null) {
     const text = (l) => (l.words ? l.words.map((w) => (w.changed ? `<span class="diff-word">${esc(w.text)}</span>` : esc(w.text))).join('') : esc(l.text));
     const line = (l, k) => {
       const on = !!picked?.has(k), pick = live && l.type !== 'same' ? ` data-action="gp-line" data-hunk="${i}" data-line="${k}" role="checkbox" aria-checked="${on}" tabindex="-1"` : '';
-      return `<div class="diff-row${l.type === 'add' ? ' diff-add' : l.type === 'del' ? ' diff-del' : ''}${on ? ' gp-picked' : ''}"${pick}><span class="diff-ln">${l.a ?? ''}</span><span class="diff-ln">${l.b ?? ''}</span><span class="diff-sign">${{ add: '+', del: '-', same: ' ' }[l.type]}</span>${text(l)}${l.noEol ? '<span class="hint"> (no newline at end)</span>' : ''}</div>${extra ? extra.below(i, k) : ''}`;
+      const m = extra?.mark?.(l);
+      return `<div class="diff-row${l.type === 'add' ? ' diff-add' : l.type === 'del' ? ' diff-del' : ''}${on ? ' gp-picked' : ''}${m ? ` ${m.cls}" data-cover-line="${m.line}` : ''}"${pick}>${m ? m.tag : ''}<span class="diff-ln">${l.a ?? ''}</span><span class="diff-ln">${l.b ?? ''}</span><span class="diff-sign">${{ add: '+', del: '-', same: ' ' }[l.type]}</span>${text(l)}${l.noEol ? '<span class="hint"> (no newline at end)</span>' : ''}</div>${extra ? extra.below(i, k) : ''}`;
     };
-    return `<div class="gp-hunk"><div class="gp-hunk-head"><code class="grow">${esc(h.head)}</code>${actions}</div>${pg.split ? sideBySideHtml(h.lines) + (extra ? extra.under(i) : '') : `<div class="gp-lines">${h.lines.map(line).join('')}</div>`}</div>`;
+    return `<div class="gp-hunk"><div class="gp-hunk-head"><code class="grow">${esc(h.head)}</code>${actions}</div>${pg.split ? sideBySideHtml(h.lines, { mark: extra?.mark }) + (extra ? extra.under(i) : '') : `<div class="gp-lines">${h.lines.map(line).join('')}</div>`}</div>`;
   }).join('') + (d.truncated || shown > MAX_LINES ? '<p class="warn-text gp-pad">This diff is too long to show in full.</p>' : '');
 }
 

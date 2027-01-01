@@ -7,6 +7,8 @@ import { branchKey, hasWords, isDone, staleBy, working } from '../storycheck.js'
 import { STEPS, countsOf, failedStep, failedTests, isStale, pathNow, pushedState, startsFor, targetOf, targetsFor, testsLine } from '../storypath.js';
 import { duration } from '../pipelines.js';
 import { canMerge, isGoing, statusWord } from '../gitlab.js';
+import { linesText } from '../coverage.js';
+import { coverFact, ticketCoverHtml } from './coverage.js';
 import { checkStepHtml } from './storycheck.js';
 import { btn, plural } from './gitpage.js';
 
@@ -56,6 +58,11 @@ function resultHtml({ at, branch }) {
   return `<div>${what} <span class="hint">${took} ${on}</span>${stale ? '<div class="warn-text">The branch has changed since. Run them again.</div>' : ''}${step && !bad.length && step.message ? `<div>${esc(step.message)}</div>` : ''}</div>
     ${bad.length ? `<ul class="sc-points">${bad.slice(0, MOST_TESTS).map((t, i) => `<li class="sc-point sc-missing"><span class="sc-sign" aria-hidden="true">✕</span><div class="grow"><div class="mono sp-name">${esc(t.name)}</div>${t.why ? `<div class="hint">${esc(t.why)}</div>` : ''}</div>${t.line ? btn('sp-test', 'Open the test', '', { data: `data-i="${i}"` }) : ''}</li>`).join('')}</ul>${bad.length > MOST_TESTS ? `<p class="hint">and ${bad.length - MOST_TESTS} more</p>` : ''}` : ''}`;
 }
+const coverNow = ({ at, branch }) => (branch?.current && at.cover && at.cover.info === at.info?.key ? at.cover : null);
+function coverHtml(now, typed) {
+  const data = coverNow(now);
+  return ticketCoverHtml(data, linesText, typed && data?.command && now.p.storyPath.tests?.command !== data.command ? `<div class="ai-row"><span class="hint grow">With coverage, the tests also show which of your changed lines have no test.</span>${btn('sp-cover-on', 'Run with coverage', `Runs ${data.command}`, { off: !now.branch.current })}</div>` : '');
+}
 function logHtml({ tests, log }) {
   if (!log || !tests) return '';
   const s = failedStep(tests.run) || tests.run.steps.findLast((x) => x.lines?.length), lines = s?.lines || [];
@@ -69,14 +76,15 @@ function testsStep(now) {
   const failed = tests && !going && tests.state === 'failed';
   return `<div class="sp-fields">${what}${command}${typed && !t?.command && !going ? btn('sp-detect', 'Find it', 'Looks for a Maven or Gradle build') : ''}${going ? '' : btn('sp-run', tests ? 'Run again' : 'Run', '', { cls: 'btn-primary', off: !ready || !branch.current })}</div>
     ${branch.current || going ? '' : `<div class="ai-row"><span class="warn-text grow">Tests run on what is checked out, and that isn't ${esc(branch.name)}.</span>${btn('sp-switch', 'Switch to it', '', { off: !!at.busy })}</div>`}
-    ${tests ? resultHtml(now) : `<div class="hint">Your choice is remembered for ${esc(p.name)}. You can go on without running them.</div>`}${logHtml(at)}
+    ${tests ? resultHtml(now) : `<div class="hint">Your choice is remembered for ${esc(p.name)}. You can go on without running them.</div>`}${going ? '' : coverHtml(now, typed)}${logHtml(at)}
     ${going ? '' : `<div class="ai-row">${failed && chatOn() ? btn('sp-why', 'Ask Claude why', 'Opens a topic in Claude chat with the output, without passwords and tokens') : ''}${tests ? btn('sp-log', at.log ? 'Hide the output' : 'Show the output') : ''}${btn('sp-step', failed ? 'Go on anyway' : 'Go on', '', { data: 'data-step="check"' })}${failed ? '<span class="hint">The merge request step will say that tests failed.</span>' : ''}</div>`}`;
 }
 
 function beforeHtml(now, states) {
-  const { o, branch } = now, p = pushedState(branch, o.refs), dirty = branch.current ? o.refs.files.length : 0, { tests, check } = states;
+  const { o, branch } = now, p = pushedState(branch, o.refs), dirty = branch.current ? o.refs.files.length : 0, { tests, check } = states, cover = coverFact(coverNow(now));
   const line = (state, text) => `<li class="sp-${state}"><span class="sc-sign" aria-hidden="true">${SIGN[state]}</span><span>${text}</span></li>`;
   return `<div class="sp-before"><b>Before you open it</b><ul>${line(tests.state === 'ok' ? 'ok' : tests.state === 'bad' ? 'bad' : 'warn', tests.state === 'ok' ? 'Tests passed on your latest commit' : `Tests: ${esc(tests.line.toLowerCase())}`)}
+    ${cover ? line(cover.ok ? 'ok' : 'warn', esc(cover.text)) : ''}
     ${hasWords(o.item) ? line(check.state === 'ok' ? 'ok' : 'warn', check.state === 'ok' ? 'All acceptance criteria are done' : `Acceptance criteria: ${esc(check.line.toLowerCase())}`) : ''}
     ${line(dirty ? 'warn' : 'ok', dirty ? `${plural(dirty, 'file')} not committed` : 'Everything is committed')}${line(p.pushed ? 'ok' : 'warn', p.pushed ? 'Everything is pushed' : p.behind ? `The server has ${plural(p.behind, 'commit')} you don't have: pull first` : p.ahead ? `${plural(p.ahead, 'commit')} not pushed yet` : 'The branch is not pushed yet')}</ul></div>`;
 }
