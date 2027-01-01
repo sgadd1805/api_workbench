@@ -24,7 +24,7 @@ function ruleHtml(p, r, i) {
 }
 
 // Whose name is typed to start anyway, for a rule about AWS (main/preflight.js confirmOf)
-export const typedFor = (f) => (f.queue.trim() || f.rules.some((r) => r.aws && r.aws !== 'version') ? 'queue' : 'job definition');
+export const typedFor = (f) => (f.queue.trim() || f.rules.some((r) => ['queue', 'compute'].includes(r.aws)) ? 'queue' : 'job definition');
 const unknown = (list, v) => (v && !list.some(([x]) => x === v) ? [[v, `(unknown: ${v})`], ...list] : list);
 function awsRuleHtml(f, r, i) {
   const what = `<select id="${id(i, 'aws')}" aria-label="What to check">${options(unknown(AWS_RULES, r.aws), r.aws)}</select>`;
@@ -32,6 +32,7 @@ function awsRuleHtml(f, r, i) {
     <div class="spec-row wrap"><label class="hint" for="${id(i, 'level')}">If none can</label><select id="${id(i, 'level')}" class="db-short">${options(LEVELS, r.level)}</select>
       <label class="hint" for="${id(i, 'some')}">If only some can</label><select id="${id(i, 'some')}" class="db-short">${options([...LEVELS, ['pass', 'go on']], r.some)}</select></div></div>`;
   return `<div class="db-rule">${head(r, i)}<div class="spec-row wrap">${what}
+      ${r.aws === 'schedule' ? `<input type="text" id="${id(i, 'value')}" aria-label="Minutes" value="${esc(r.value)}" placeholder="60" class="js-minutes"/><span class="hint">minutes, or before this run would usually end</span>` : ''}
       ${r.aws === 'version' ? `<select id="${id(i, 'op')}" aria-label="Test" class="db-short">${options(unknown(VERSION_OPS, r.op), r.op)}</select><input type="text" id="${id(i, 'value')}" aria-label="Version" value="${esc(r.value)}" placeholder="${r.op === 'image' ? '1.9.0' : '42'} or {{variable}}" class="db-column"/>` : ''}</div>
     ${levelHtml(r, i, `<span class="db-typed">${typedFor(f)}</span>`)}</div>`;
 }
@@ -42,7 +43,7 @@ function awsHtml(p, f) {
   const rules = f.rules.map((r, i) => (r.aws ? awsRuleHtml(f, r, i) : '')).join('');
   return `<h4 class="section-title db-part-title">AWS</h4>${used ? `${row('Sign-in', 'db-aws-sign-in', `<span>${how ? `${how}${region ? `, ${esc(region)}` : ''}` : 'Not signed in'}</span><button class="btn-ghost small" id="db-aws-sign-in" data-action="aws-sign-in">${how ? 'Change…' : 'Sign in…'}</button>`)}
       ${row('Job queue', 'db-queue', `<input type="text" id="db-queue" value="${esc(f.queue)}" list="db-queues" placeholder="nightly-jobs or {{variable}}" spellcheck="false" autocomplete="off" class="grow mono"/><datalist id="db-queues">${(me.queues || []).map((q) => `<option value="${esc(q.name)}"></option>`).join('')}</datalist>`)}
-      ${f.rules.some((r) => r.aws === 'version') ? text('definition', 'Job definition', f.definition, 'its name, without a version') : ''}` : ''}
+      ${f.rules.some((r) => ['version', 'schedule'].includes(r.aws)) ? text('definition', 'Job definition', f.definition, 'its name, without a version') : ''}` : ''}
     ${rules}<div class="spec-row"><button class="btn-ghost small" data-action="db-rule-add-aws">+ AWS rule</button></div>`;
 }
 
