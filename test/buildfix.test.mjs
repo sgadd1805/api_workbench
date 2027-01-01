@@ -43,7 +43,7 @@ const OUTPUT = ['▶ ./mvnw clean verify   (in /x)', '[INFO] Running com.example
 let dir;
 const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
 const read = (rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
-before(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bf-'))); initTasks(); });
+before(() => { dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bf-'))); initTasks(); });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir); disk.clear(); calls.length = 0;

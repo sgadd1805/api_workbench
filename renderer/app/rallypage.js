@@ -4,7 +4,7 @@
 export const FIELDS = [['state', 'State'], ['defect', 'Defect'], ['blocked', 'Blocked'], ['owner', 'Owner'], ['estimate', 'Estimate'], ['priority', 'Priority'], ['severity', 'Severity'], ['iteration', 'Iteration'], ['release', 'Release'], ['team', 'Team'], ['partof', 'Part of']];
 export const LEFT = [['text', 'Description'], ['criteria', 'Acceptance criteria'], ['notes', 'Notes'], ['tasks', 'Tasks']];
 export const RIGHT = [['code', 'Your code'], ['todos', 'To-dos'], ['defects', 'Defects'], ['talk', 'Discussion']];
-export const TOP = [['path', 'From here to the merge request']]; // as wide as the page, above the columns
+export const TOP = [['path', 'From here to the merge request'], ['plan', 'QA test plan']]; // as wide as the page, above the columns
 export const LISTS = ['fields', 'top', 'left', 'right'];
 export const MOST_EXTRA = 40;
 const OWN = { fields: FIELDS, top: TOP, left: LEFT, right: RIGHT }, NAMES = new Map([...FIELDS, ...TOP, ...LEFT, ...RIGHT]);

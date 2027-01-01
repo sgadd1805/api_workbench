@@ -66,19 +66,34 @@ function bindVariables(sql, vars = {}) {
 
 // A .sql file's text as its queries. Commands of psql that only change how it prints are left out; others are refused.
 // → [{ title: what a numbered comment before it calls it ("-- #2: Each order"), or '', sql }]
-const PARTS = /([eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|\$([A-Za-z_]\w*)?\$[\s\S]*?\$\2\$)|(--[^\n]*|\/\*[\s\S]*?\*\/)|(;)|(?<=^[ \t]*)\\(\S+)[^\n]*/gm;
+const PARTS = /([eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|\$(?:[A-Za-z_]\w*)?\$)|(--[^\n]*|\/\*)|(;)|\\(?<=^[ \t]*\\)(\S+)[^\n]*/gm;
+// Its parts → { index, text, quoted, comment, end, command }. Where a $tag$ or a comment ends is looked up, not searched for from each
+// beginning: in a large file with many that never end, that would take minutes.
+function* partsOf(all) {
+  const last = new Map(), commentEnd = all.lastIndexOf('*/'), re = new RegExp(PARTS);
+  for (const m of all.matchAll(/\$(?=((?:[A-Za-z_]\w*)?\$))/g)) last.set(`$${m[1]}`, m.index);
+  for (let m; (m = re.exec(all));) {
+    const [, quoted, comment, end, command] = m, close = quoted?.[0] === '$' ? quoted : comment === '/*' ? '*/' : '';
+    if (close) {
+      const next = m.index + m[0].length;
+      if ((close === '*/' ? commentEnd : last.get(close)) < next) { re.lastIndex = m.index + 1; continue; }
+      re.lastIndex = all.indexOf(close, next) + close.length;
+    }
+    yield { index: m.index, text: all.slice(m.index, re.lastIndex), quoted, comment, end, command };
+  }
+}
 const PRINTING = /^(echo|qecho|pset|timing|x|t|a|title|encoding)$/;
 const titleOf = (comment) => /^[-/*\s]*(?:#\s*\d+|(?:query|step|part)\s+\d+|\d+(?=[.):]))\s*[-:.)]*\s*(\S.*)$/i.exec(comment)?.[1].split(/\s--\s|\.\s|\*\//)[0].trim().slice(0, 48) || '';
 function splitQueries(sql) {
   const out = []; let text = '', title = '', bare = '', from = 0; const all = String(sql ?? '');
   const add = (to) => { const piece = all.slice(from, to); text += piece; bare += piece; from = to; };
   const end = () => { if (bare.trim()) out.push({ title, sql: text.trim() }); text = title = bare = ''; };
-  for (const m of all.matchAll(PARTS)) {
-    add(m.index); from = m.index + m[0].length;
-    if (m[4]) { end(); continue; }
-    if (m[5]) { if (!PRINTING.test(m[5])) throw new Error(`\\${m[5]} is a command of psql, which can't run here`); continue; }
-    text += m[0];
-    if (!m[3]) bare += m[0]; else if (!bare.trim()) for (const line of m[0].split('\n')) title ||= titleOf(line);
+  for (const m of partsOf(all)) {
+    add(m.index); from = m.index + m.text.length;
+    if (m.end) { end(); continue; }
+    if (m.command) { if (!PRINTING.test(m.command)) throw new Error(`\\${m.command} is a command of psql, which can't run here`); continue; }
+    text += m.text;
+    if (!m.comment) bare += m.text; else if (!bare.trim()) for (const line of m.text.split('\n')) title ||= titleOf(line);
   }
   add(all.length); end();
   return out;

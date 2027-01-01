@@ -2,12 +2,16 @@
 // No DOM: the command-line runner uses it too.
 
 // Quoted text, comments, quoted names, names, and single characters, in the order they appear.
-const PIECES = /([eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|\$([A-Za-z_]\w*)?\$[\s\S]*?\$\2\$)|(--[^\n]*|\/\*[\s\S]*?\*\/)|("(?:""|[^"])*")|([A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*)|(\s+)|([\s\S])/g;
-function pieces(sql) {
-  const out = [];
-  for (const m of String(sql ?? '').matchAll(PIECES)) {
-    const kind = m[1] ? 'text' : m[3] ? 'comment' : m[4] || m[5] ? 'name' : m[6] ? 'space' : 'sign';
-    out.push({ kind, at: m.index, raw: m[0], name: m[4] ? m[4].slice(1, -1).replace(/""/g, '"') : m[5] ? m[5].toLowerCase() : '', quoted: !!m[4] });
+const PIECES = /([eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|\$(?:[A-Za-z_]\w*)?\$)|(--[^\n]*|\/\*)|("(?:""|[^"])*")|([A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*)|(\s+)|([\s\S])/g;
+function pieces(text) {
+  const out = [], sql = String(text ?? ''), re = new RegExp(PIECES), last = new Map(), commentEnd = sql.lastIndexOf('*/');
+  // Where a $tag$ or a comment ends is looked up: searching for it from each beginning takes minutes in a large file with many that never end.
+  for (const m of sql.matchAll(/\$(?=((?:[A-Za-z_]\w*)?\$))/g)) last.set(`$${m[1]}`, m.index);
+  for (let m; (m = re.exec(sql));) {
+    const close = m[1]?.[0] === '$' ? m[1] : m[2] === '/*' ? '*/' : '', next = m.index + m[0].length;
+    let kind = m[1] ? 'text' : m[2] ? 'comment' : m[3] || m[4] ? 'name' : m[5] ? 'space' : 'sign';
+    if (close && (close === '*/' ? commentEnd : last.get(close)) < next) { kind = 'sign'; re.lastIndex = m.index + 1; } else if (close) re.lastIndex = sql.indexOf(close, next) + close.length;
+    out.push({ kind, at: m.index, raw: sql.slice(m.index, re.lastIndex), name: m[3] ? m[3].slice(1, -1).replace(/""/g, '"') : m[4] ? m[4].toLowerCase() : '', quoted: !!m[3] });
   }
   return out;
 }

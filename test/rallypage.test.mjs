@@ -16,7 +16,7 @@ test('hiding, moving and adding', () => {
   assert.deepEqual(shown(toggled(start, 'notes'), 'left'), ['text', 'criteria', 'tasks']); assert.deepEqual(toggled(toggled(start, 'notes'), 'notes'), start);
   assert.deepEqual(stepped(start, 'criteria', -1).left, ['criteria', 'text', 'notes', 'tasks']); assert.equal(stepped(start, 'text', -1), start); assert.equal(stepped(start, 'tasks', 1), start);
   const l = placed(start, 'talk', 'left', 'notes'); assert.deepEqual([l.left, l.right], [['text', 'criteria', 'talk', 'notes', 'tasks'], ['code', 'todos', 'defects']]);
-  assert.equal(placed(start, 'talk', 'fields'), start); assert.equal(placed(start, 'owner', 'left'), start); assert.equal(placed(start, 'owner', 'fields', 'owner'), start); assert.deepEqual([start.top, placed(start, 'path', 'left'), placed(start, 'text', 'top')], [['path'], start, start]);
+  assert.equal(placed(start, 'talk', 'fields'), start); assert.equal(placed(start, 'owner', 'left'), start); assert.equal(placed(start, 'owner', 'fields', 'owner'), start); assert.deepEqual([start.top, placed(start, 'path', 'left'), placed(start, 'text', 'top')], [['path', 'plan'], start, start]);
   assert.deepEqual(placed(start, 'state', 'fields').fields.at(-1), 'state');
   const more = added(added(start, NOTES), RISK); assert.deepEqual([more.left.at(-1), more.fields.at(-1)], ['c_ReviewNotes', 'c_Risk']); assert.equal(added(more, RISK), more);
   assert.deepEqual(removed(removed(toggled(more, 'c_Risk'), 'c_Risk'), 'c_ReviewNotes'), start);

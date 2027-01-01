@@ -257,7 +257,7 @@ test('a script step\'s fields: what is wrong with them, old steps, and the setup
   p.pipelines.push({ id: 'old', name: 'Old', steps: [{ id: 's', kind: 'script', name: '', file: 'a.sh', args: '', cwd: '', shell: '', onFail: 'stop', off: false, timeoutSec: 1 }] }); normalizeDB(DB);
   assert.equal(DB.projects[0].pipelines[0].steps[0].env, '');
   fresh();
-  const step = { type: 'script', file: 'a.sh', env: ['A=1', 'B={{b}}'], database: 'test db', ask: 'X, Y', warnCodes: '1', failOn: 'boom', mustSay: 'done', confirm: true, realArg: '--yes', dryArg: '--dry-run' }, cfg = { ...FILE, pipelines: [{ name: 'S', steps: [step] }] };
+  const step = { type: 'script', file: 'a.sh', env: ['A=1', 'B={{b}}'], database: 'test db', ask: 'X, Y', warnCodes: '1', failOn: 'boom', mustSay: 'done', confirm: true, realArg: '--yes', dryArg: '--dry-run', totals: [{ find: 'failed', limit: 0 }, { find: '{n} read', op: 'atLeast', limit: 5, take: 'sum', need: false }] }, cfg = { ...FILE, pipelines: [{ name: 'S', steps: [step] }] };
   assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
   const { project: q, warnings } = applyConfig(cfg, { codeFolder: '/w' }), [s] = q.pipelines[0].steps;
   assert.deepEqual([warnings.filter((x) => /ipeline/.test(x)), s.env, s.databaseId], [[], 'A=1\nB={{b}}', q.databases[0].id]);

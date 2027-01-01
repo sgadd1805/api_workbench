@@ -8,32 +8,43 @@
 //             run starts, never saved); and what else its result depends on: warnCodes ('1, 3': exit codes that pass with a warning),
 //             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each); and how it is confirmed:
 //             confirm: ask before it runs (one that starts or stops work in AWS always asks, see confirmsWhy), realArg: the argument that makes it
-//             real, or dryArg: the one that keeps it from being real. With either, its dry run comes first and is shown with the question
+//             real, or dryArg: the one that keeps it from being real. With either, its dry run comes first and is shown with the question;
+//             totals ([Total]: numbers in its output that have to be within a limit, shared/jobtotals.js)
 //   tests:    command, cwd
+//   script and tests: onlyListed: they can reach only the addresses on the project's list (reach.js)
 //   requests: folder: id of a folder of requests ('' = all of the project)
 //   db:       databaseId ('' = the query's own), queryId, column, op, value (as a preflight rule, database.js)
 //   logs:     sourceId (a task or a log source), mode: 'watch' (fails when a line matches, while later steps run) | 'wait' (until a line does)
 //             watch: levels (ERROR and FATAL lines), patterns ('text, /regex/i'), until: id of the last step it covers ('' = the last one)
 //             wait: text ('text' or '/regex/'), since: 'run' (lines since the run began count) | 'step'
-//   task:     taskId, wait: 'ready' | 'end', stopAfter: stop it when the pipeline ends }
+//   task:     taskId, wait: 'ready' | 'end', stopAfter: stop it when the pipeline ends
+//   batch:    queue ('' = the one of the AWS Batch page), jobName: what the job's name begins with, both with {{variables}}. Somebody else starts
+//             the job: it is the newest one since the run began (batchwait.js)
+//   preflight: preflightId: a check (database.js). A blocked one fails the step, also where a person could override it; warnings pass }
 //
 // Run: { id, pipelineId, name, startedAt, endedAt, state: 'running' | 'passed' | 'failed' | 'stopped' | 'interrupted' (only when read), steps:
 //   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table,
-//   now: what a running one is at, in words, job: id of the AWS Batch job it submitted, ask: it waits for a yes: { why, command, dry, code, job } }] }
+//   checks: a script's PASS, WARN and FAIL lines (checkOf), checksCut: there were more
+//   now: what a running one is at, in words, job: id of the AWS Batch job it follows or submitted, ask: it waits for a yes: { why, command, dry, code, job }
+//   check: what a preflight step found (main/preflight.js), only while the app runs
+//   net: what a limited one was refused (reach.js) }] }
 import { S, uid, currentPlace } from './store.js';
-import { OPS, needsValue } from './database.js';
+import { OPS, needsValue, preflightProblem } from './database.js';
 import { patternOf } from './logwatch.js';
+import { totalsJudge, totalsProblem, foundText } from '../shared/jobtotals.js';
 import { isCredentialName } from '../shared/redact.js';
 
-export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '', confirm: false, realArg: '', dryArg: '' };
+export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '', confirm: false, realArg: '', dryArg: '', totals: [], onlyListed: false };
 
 export const KINDS = {
   script: { label: 'Shell script', icon: 'commands', hint: 'Run a .sh file with arguments', make: { file: '', args: '', cwd: '', shell: '', ...SCRIPT_DEFAULTS, timeoutSec: 600 } },
-  tests: { label: 'Tests', icon: 'check', hint: 'Maven, Gradle or any test command', make: { command: '', cwd: '', timeoutSec: 1800 } },
+  tests: { label: 'Tests', icon: 'check', hint: 'Maven, Gradle or any test command', make: { command: '', cwd: '', onlyListed: false, timeoutSec: 1800 } },
   requests: { label: 'Requests', icon: 'requests', hint: 'Send a folder of requests and check them', make: { folder: '', timeoutSec: 600 } },
   db: { label: 'Database query', icon: 'database', hint: 'Run a saved query and check its result', make: { databaseId: '', queryId: '', column: '', op: 'atMost', value: '', timeoutSec: 30 } },
   logs: { label: 'Watch logs', icon: 'cloudlogs', hint: 'Fail on errors, or wait for a line', make: { sourceId: '', mode: 'watch', levels: true, patterns: '', until: '', text: '', since: 'run', timeoutSec: 120 } },
   task: { label: 'Start a task', icon: 'run', hint: 'Start a service and wait until it is ready', make: { taskId: '', wait: 'ready', stopAfter: false, timeoutSec: 180 } },
+  batch: { label: 'AWS Batch job', icon: 'cloud', hint: 'You start it; wait until it has succeeded', make: { queue: '', jobName: '', timeoutSec: 14400 } },
+  preflight: { label: 'Preflight', icon: 'database', hint: 'Go on only if a preflight check lets you: database and AWS rules', make: { preflightId: '', timeoutSec: 120 } },
 };
 export const newStep = (kind, f = {}) => ({ id: uid(), kind, name: '', off: false, onFail: 'stop', ...KINDS[kind].make, ...f });
 export const newPipeline = (f = {}) => ({ id: uid(), name: 'New pipeline', label: '', tags: [], steps: [], ...f });
@@ -48,7 +59,7 @@ const sourceName = (p, id) => nameIn([...p.tasks, ...p.logSources], id);
 const fileName = (f) => f.split(/[\\/]/).pop();
 export const stepName = (p, s) => s.name || {
   script: () => fileName(s.file), tests: () => (s.command ? 'Tests' : ''), requests: () => nameIn(p.folders, s.folder) || 'All requests', db: () => nameIn(p.queries, s.queryId),
-  logs: () => s.sourceId && (s.mode === 'watch' ? `Errors in ${sourceName(p, s.sourceId)}` : `A line in ${sourceName(p, s.sourceId)}`), task: () => nameIn(p.tasks, s.taskId),
+  logs: () => s.sourceId && (s.mode === 'watch' ? `Errors in ${sourceName(p, s.sourceId)}` : `A line in ${sourceName(p, s.sourceId)}`), task: () => nameIn(p.tasks, s.taskId), batch: () => s.jobName, preflight: () => nameIn(p.preflights, s.preflightId),
 }[s.kind]() || 'New step';
 
 const lineText = (s) => [...(s.levels ? ['errors'] : []), ...s.patterns.split(',').map((x) => x.trim()).filter(Boolean)].join(', ');
@@ -59,6 +70,11 @@ export function stepWhat(p, s) {
   if (s.kind === 'requests') { const f = p.folders.find((x) => x.id === s.folder), n = f ? f.requests.length : p.requests.length + p.folders.reduce((k, x) => k + x.requests.length, 0); return `${f ? `folder ${f.name}` : 'the whole project'}, ${n} request${n === 1 ? '' : 's'}`; }
   if (s.kind === 'db') return s.queryId ? `${s.column || (needsValue(s.op) ? 'first column' : nameIn(p.queries, s.queryId))} ${OPS.find(([op]) => op === s.op)?.[1] || s.op}${needsValue(s.op) ? ` ${s.value}` : ''}` : '';
   if (s.kind === 'task') return s.taskId ? `${s.name ? `${nameIn(p.tasks, s.taskId)}, ` : ''}${s.wait === 'end' ? 'until it ends' : 'until it is ready'}` : '';
+  if (s.kind === 'batch') return s.jobName ? `until ${s.jobName.replace(/\*$/, '')}* has succeeded, in ${s.queue || p.aws.queue || 'a queue'}` : '';
+  if (s.kind === 'preflight') {
+    const f = p.preflights.find((x) => x.id === s.preflightId), n = f?.rules.filter((r) => r.aws).length, count = (k, what) => k > 0 && `${k} ${what} rule${k === 1 ? '' : 's'}`;
+    return f ? [s.name && f.name, count(f.rules.length - n, 'database'), count(n, 'AWS')].filter(Boolean).join(', ') : '';
+  }
   const on = sourceName(p, s.sourceId); if (!on) return '';
   return s.mode === 'wait' ? `wait for "${s.text}" in ${on}` : `${lineText(s) || 'nothing'} in ${on}, ${s.until ? 'while the next steps run' : 'during all the steps below'}`;
 }
@@ -76,12 +92,15 @@ export function stepProblem(p, s, steps = []) {
     if (words(s.warnCodes).some((c) => !/^\d+$/.test(c))) return 'Exit codes are numbers, with commas between';
     if ([s.realArg, s.dryArg].some((a) => a.trim() && !/^-{1,2}[A-Za-z][\w-]*(=[\w.-]+)?$/.test(a.trim()))) return 'For the dry run, write one argument, such as --yes or --dry-run';
     try { [...words(s.failOn), ...words(s.mustSay)].forEach(patternOf); } catch (err) { return err.message; }
+    const why = totalsProblem(s.totals); if (why) return why;
     return s.databaseId ? gone(p.databases, s.databaseId, 'a database') : '';
   }
   if (s.kind === 'tests') return s.command.trim() ? '' : 'Enter the command that runs the tests';
   if (s.kind === 'requests') return s.folder ? gone(p.folders, s.folder, 'a folder') : p.requests.length || p.folders.some((f) => f.requests.length) ? '' : 'There are no requests here';
   if (s.kind === 'db') return gone(p.queries, s.queryId, 'a query') || gone(p.databases, s.databaseId || p.queries.find((q) => q.id === s.queryId).databaseId, 'a database') || (needsValue(s.op) && !String(s.value).trim() ? 'Enter the value to compare with' : '');
   if (s.kind === 'task') return gone(p.tasks, s.taskId, 'a task');
+  if (s.kind === 'batch') return !s.jobName.replace(/\*$/, '').trim() ? 'Enter what the job\'s name begins with' : s.queue.trim() || p.aws.queue ? '' : 'Enter the job queue';
+  if (s.kind === 'preflight') return gone(p.preflights, s.preflightId, 'a check') || preflightProblem(p.preflights.find((x) => x.id === s.preflightId));
   const no = gone([...p.tasks, ...p.logSources], s.sourceId, 'a log'); if (no) return no;
   if (s.mode === 'wait') return s.text.trim() ? '' : 'Enter the text to wait for';
   if (!s.levels && !s.patterns.trim()) return 'Choose which lines count as a failure';
@@ -92,7 +111,7 @@ export function stepProblem(p, s, steps = []) {
 
 // Runs the steps in order. steps: [Step] as they were when it began; from: the first one to run (log watches before it still cover the rest).
 // describe(step) → { name, what }
-// exec: { run(step, record, signal) → { ok, message, lines?, table? }, watch(step, record, signal) → the same once it ends: at its first
+// exec: { run(step, record, signal) → { ok, message, lines?, table?, checks? }, watch(step, record, signal) → the same once it ends: at its first
 //   matching line, or ok when the signal says that its last step is over; settle() waits for lines still on their way;
 //   ready() → null, or { id: a step, message } when that one can't work, so that nothing is started }
 // run() also gets limit: { off(), on() }, which stops its time limit and starts it anew, for a step that waits for a person
@@ -105,7 +124,7 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   const watches = new Map(); // index → { ctrl, last, over: promise }
   const end = (why) => { if (ending) return; ending = why; current?.abort(why); };
 
-  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }) }); changed(); };
+  const finish = (rec, state, res = {}) => { Object.assign(rec, { state, message: res.message || rec.message, ms: now() - rec.startedAt, ...(state === 'passed' && res.warn && { warn: true }), ...(res.lines && { lines: res.lines }), ...(res.table && { table: res.table }), ...(res.checks && { checks: res.checks }), ...(res.checksCut && { checksCut: true }), ...(res.check && { check: res.check }) }); changed(); };
   const attempt = async (fn) => { try { return await fn(); } catch (err) { return { ok: false, message: err.message }; } };
   const begin = (rec, state) => { Object.assign(rec, { state, startedAt: now() }); changed(); };
 
@@ -162,34 +181,48 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
   return { run, stop: () => end('stop'), done: Promise.resolve().then(all) };
 }
 
-// What a script's output and exit code say. s: its step → { add(line), verdict(exitCode) → { ok, warn, message } }
+// A line that says how a check went → { state: 'passed' | 'warned' | 'failed', name: what stands before the word, text } | { word, total: a line with a total } | null
+const CHECK_STATES = { PASS: 'passed', WARN: 'warned', FAIL: 'failed' };
+export function checkOf(line) {
+  const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(line);
+  if (total) return { word: total[1], total: +total[2] };
+  const m = /^\s*(?:\[(PASS|WARN|FAIL)(?:ED|ING)?\]|(PASS|WARN|FAIL)(?:ED|ING)?\s*:)/.exec(line);
+  if (m) { const word = m[1] || m[2]; return { word, state: CHECK_STATES[word], name: '', text: line.slice(m[0].length).replace(/^[\s:–-]+/, '').trim().slice(0, 300) || word }; }
+  const n = /^\s*([\w.-]+)\s+(PASS|FAIL)\s+(\S.*)/.exec(line);
+  return n && { word: n[2], state: CHECK_STATES[n[2]], name: n[1], text: `${n[1]}: ${n[3].trim()}`.slice(0, 300) };
+}
+const MAX_CHECKS = 2000;
+
+// What a script's output and exit code say. s: its step → { add(line), verdict(exitCode) → { ok, warn, message }, checks() → { checks, checksCut } }
 // Counted are lines such as "PASS: …", "[WARN] …" and "health  FAIL  …"; lines that give totals ("WARN: 3 warned") count instead of them, and
 // a line "RESULT: …" is quoted. "!! …" is a warning too. job() is the id of the AWS Batch job that it says it submitted, or ''.
 const PLURAL = { PASS: () => 'passed', WARN: (n) => `warning${n === 1 ? '' : 's'}`, FAIL: () => 'failed' };
 export function scriptResult(s) {
-  const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number);
+  const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number), judge = totalsJudge(s.totals);
   let marked = 0; // warnings that no total counts
-  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '', job = '';
+  const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '', job = ''; const checks = []; let more = false;
   return {
     add({ text }) {
       if (/^[▶■] /.test(text)) return; // the app's own lines
+      judge.add({ text });
       if (!hit) { const b = bad.find(([, re]) => re.test(text)); if (b) hit = `Its output has "${b[0]}": ${text.trim().slice(0, 300)}`; }
       for (const [x, re] of need) if (re.test(text)) need.delete(x);
       job ||= /\bjob_?id\b["']?\s*[=:]\s*["']?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\b/i.exec(text)?.[1] || '';
       if (/^\s*!!\s+\S/.test(text)) { each.WARN++; marked++; return; }
-      const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(text);
-      if (total) { sum[total[1]] += +total[2]; sums = true; return; }
-      const one = /^\s*(?:\[(PASS|WARN|FAIL)(?:ED|ING)?\]|(PASS|WARN|FAIL)(?:ED|ING)?\s*:)/.exec(text) || /^\s*[\w.-]+\s+(PASS|FAIL)\s+\S/.exec(text);
-      if (one) each[one[1] || one[2]]++;
+      const c = checkOf(text);
+      if (c && 'total' in c) { sum[c.word] += c.total; sums = true; return; }
+      if (c) { each[c.word]++; if (checks.length < MAX_CHECKS) checks.push({ state: c.state, name: c.name, text: c.text }); else more = true; }
       const r = /^\W*RESULT\s*:\s*(\S.*)$/.exec(text); if (r) said = r[1].trim().slice(0, 200);
     },
     job: () => job,
+    checks: () => ({ checks, checksCut: more }),
     verdict(code) {
       const n = sums ? { ...sum, WARN: sum.WARN + marked } : each, counts = Object.entries(n).filter(([, k]) => k).map(([w, k]) => `${k} ${PLURAL[w](k)}`).join(', ');
-      const warned = codes.includes(code), ran = code === 0 || warned, what = [counts, said].filter(Boolean).join('. ');
+      const warned = codes.includes(code), ran = code === 0 || warned, { totals, problem } = judge.result(), what = [counts, totals.map(foundText).join(', '), said].filter(Boolean).join('. ');
       if (hit) return { ok: false, message: hit };
       if (ran && need.size) return { ok: false, message: `It ended without the line "${[...need.keys()].join('", "')}"` };
       if (!ran) return { ok: false, message: [code == null ? 'It was ended or couldn\'t be started' : `Exit code ${code}`, what].filter(Boolean).join('. ') };
+      if (problem) return { ok: false, message: problem[0].toUpperCase() + problem.slice(1) };
       return { ok: true, warn: warned || n.WARN > 0 || n.FAIL > 0, message: what || (warned ? `Exit code ${code}` : '') };
     },
   };

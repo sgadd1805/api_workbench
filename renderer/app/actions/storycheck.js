@@ -19,15 +19,15 @@ let pathFact = () => '', toMerge = () => {};
 export const bindPath = (x) => { pathFact = x.testsFact; toMerge = x.toMerge; };
 
 const call = (op, args) => window.electronAPI.claudeChat(op, args);
-const failed = (kind, text, unsent = true) => Object.assign(new Error(text), { kind, unsent });
-const problemOf = (err) => ({ text: err.message, kind: err.kind || '', unsent: !!err.unsent });
+export const failed = (kind, text, unsent = true) => Object.assign(new Error(text), { kind, unsent });
+export const problemOf = (err) => ({ text: err.message, kind: err.kind || '', unsent: !!err.unsent });
 function now() {
   const o = rally.open, folder = codeFolderFor(); if (!o?.item || !folder) return null;
   return { o, folder, ch: checkOf(folder, o.id) };
 }
 
 // Reads the ticket and the branch as they are now, and takes the secrets out. → the two sides, as they were compared
-async function collect({ o, folder, ch }) {
+export async function collect({ o, folder, ch }) {
   await readCode(o);
   if (!o.refs) throw failed('git', 'This folder has no Git repository to compare in');
   const sides = sidesFor(o.refs, o.id), branch = chosen(ch, sides), { main } = sides;
@@ -43,7 +43,7 @@ async function collect({ o, folder, ch }) {
   }
   return { main, branch, from: result.from, to: result.to, ticket: ticketText(o.item) };
 }
-async function ask(ch, id, job, text) {
+export async function ask(ch, id, job, text) {
   const r = await call('job', { id, settings: DB.settings.chat, job, text, secrets: cachedTokenValues() });
   if (!r.ok) throw failed(r.kind, r.error, r.unsent);
   return r.answer;
