@@ -20,4 +20,4 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test
+      - run: node --test --test-timeout=180000 "test/*.test.mjs" # npm test, and a file that never ends fails by name

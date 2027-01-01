@@ -45,7 +45,7 @@ test('tags of a note', () => {
 });
 
 test('the index of a vault: every note whatever Git ignores, nothing hidden, and its tags', async (t) => {
-  const d = temp(t), v = path.join(d, 'v'), index = createIndex(path.join(d, 'cache')); t.after(() => index.close());
+  let index; t.after(() => index?.close()); const d = temp(t), v = path.join(d, 'v'); index = createIndex(path.join(d, 'cache'));
   put(v, { 'A.md': '#work', 'build/B.md': 'text #work/late', 'C.md': '#home', '.obsidian/app.json': '{}', '.trash/D.md': '#work', 'x.pdf': '%PDF' });
   const ask = async (op, o) => { const r = await index.ask(op, { folder: v, vault: true, ...o }); assert.ok(r.ok, r.error); return r; };
   assert.deepEqual((await ask('names')).paths.sort(), ['A.md', 'C.md', 'build/B.md', 'x.pdf']);

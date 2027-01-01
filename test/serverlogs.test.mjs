@@ -75,9 +75,10 @@ test('search: local files (glob, gz, context, max) and kubectl through a stand-i
   assert.match(r.error, /No files match/);
   await assert.rejects(sl.search('s4', { type: 'file', path: dir + '/app.log' }, { pattern: '(', regex: true }), /Bad regular expression/);
 
+  if (process.platform === 'win32') return; // the stand-in below is a shell script
   // A fake kubectl that prints prefixed lines and records its arguments.
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
-  fs.writeFileSync(path.join(bin, 'kubectl'), `#!/bin/sh\necho "$@" > "${bin}/args"\nprintf '[pod/pets-1/app] ok rid=1\\n[pod/pets-2/app] ERROR rid=req-42\\n'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'kubectl'), `#!/bin/sh\nprintf '%s' "$*" > "${bin}/args"\nprintf '[pod/pets-1/app] ok rid=1\\n[pod/pets-2/app] ERROR rid=req-42\\n'\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
   process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => { process.env.PATH = oldPath; });
