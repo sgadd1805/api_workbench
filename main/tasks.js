@@ -10,6 +10,7 @@
 //   noInput: nothing can be typed into it, so a question ends at once instead of waiting for ever (main/pipelines.js) }
 // With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
 // snapshots (the id of a set) is chosen; recording carries what those need.
+// localAws: what main/localaws.js starts, where its AWS calls go to a stand-in on this computer. It gets that one's address and made-up keys.
 // preflight: the id of a check that must pass first; pass: { runId, confirm } from it (main/preflight.js).
 const { spawn } = require('child_process');
 const crypto = require('crypto');
@@ -24,6 +25,7 @@ const runs = require('./runs');
 const maven = require('./maven');
 const db = require('./db');
 const { buildFix } = require('./buildfix');
+const localAws = require('./localaws');
 const netguard = require('./netguard');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
@@ -69,7 +71,7 @@ function childEnv(def) {
   if (def.profile) env.SPRING_PROFILES_ACTIVE = def.profile;
   if (def.jvmOpts) env.JAVA_TOOL_OPTIONS = [env.JAVA_TOOL_OPTIONS, def.jvmOpts].filter(Boolean).join(' ');
   for (const r of def.env || []) if (r.on && r.k) env[r.k] = r.v;
-  return env;
+  return def.standIn ? localAws.envFor(env, def.standIn) : env;
 }
 
 const PORT_LOG = /(?:Tomcat|Netty|Jetty|Undertow)[^\n]*?started on port[s]?[^\d]*(\d{2,5})|port\(s\)?:?\s*(\d{2,5})/i;
@@ -88,7 +90,9 @@ async function guardFor(def) {
   let timer = null;
   const say = (text) => logs.addLine(logs.source(def.id), text, 'system'), mine = () => running.get(def.id)?.guard === guard;
   const show = () => { timer = null; if (!mine()) return; running.get(def.id).net = guard.found(); notify(stateOf(def.id)); };
-  const guard = await netguard.begin(def.network, childEnv(def), {
+  // Its own stand-in is always within reach, and nothing else on this computer that isn't on the list.
+  const network = def.standIn ? { ...def.network, allow: [...(def.network.allow || []), { host: 'local', port: new URL(def.standIn.url).port }] } : def.network;
+  const guard = await netguard.begin(network, childEnv(def), {
     changed: () => { timer ||= setTimeout(show, 200); },
     refusedOne: (x) => say(`⛔ refused ${where(x)}${x.by ? `, asked for by ${x.by}` : ''}: it isn't on the list of what this run may reach`),
     gotPast: (x) => {
@@ -117,6 +121,7 @@ function start(def, allowed = null, run = null, guard = null) {
   logs.tap(def.id, run || judge ? (line) => { run?.add(line); judge?.add(line); } : null);
   logs.addLine(logs.source(def.id), `▶ ${command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
+  if (def.standIn) for (const l of [def.standIn.note, ...def.standIn.problems]) logs.addLine(logs.source(def.id), l, 'system');
   let proc;
   try { proc = spawn(exe, args, { cwd, env: guard?.env || childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...(def.noInput && { stdio: ['ignore', 'pipe', 'pipe'] }), ...extra }); }
   catch (err) { return { ok: false, error: err.message }; }
@@ -215,6 +220,8 @@ async function launch(def, { again = false } = {}) {
   let run = null, guard = null, started = false;
   launching.set(def.id, l);
   try {
+    // Never without it: the program would call the real AWS.
+    if (def.localAws) { notify(stateOf(def.id)); def = { ...def, standIn: await localAws.ready(def.localAws).catch((err) => { throw new Error(`${def.name} was not started, because Local AWS isn't running: ${err.message}`); }) }; canceled(); }
     guard = await guardFor(def);
     if (!def.record) {
       if (!again) await runs.whenSettled(def.id);
@@ -236,10 +243,10 @@ async function launch(def, { again = false } = {}) {
     const res = start(def, allowed, run, guard);
     if (!res.ok) throw Object.assign(new Error(res.error), res);
     started = true;
-    return res;
+    return { ...res, runId: run.id };
   } catch (err) {
     if (run) { logs.tap(def.id, null); await run.discard().catch(() => {}); }
-    return { ok: false, error: err.message === 'Canceled' ? `${def.name} was not started: canceled` : err.message, ...(err.needsPreflight && { needsPreflight: true }) };
+    return { ok: false, error: err.message === 'Canceled' ? `${def.name} was not started: canceled` : err.message, ...(err.needsPreflight && { needsPreflight: true }), ...(err.startingData && { startingData: err.startingData }) };
   } finally {
     if (!started) await guard?.end();
     if (launching.get(def.id) === l) launching.delete(def.id);

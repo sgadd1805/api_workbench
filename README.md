@@ -302,6 +302,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Where it goes:** without a private address, what you ask about goes over the internet, encrypted, to Bedrock in your AWS account. The
   setup and the line under each question say so. With a private address it never does: before each question the app looks the address up,
   and sends nothing unless it is on a private network. With the VPN off it says so, and there is no other route it falls back on.
+- **Folder and branch:** the last line of each chat names the code folder of the chat's project and the Git branch it is on, so chats about different
+  worktrees are easy to tell apart. It follows when you switch branches, also in a terminal. Point at it for the full path. A Claude Code session shows the
+  ones that were saved with it.
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
 - **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
   the chat page work without a project too.
@@ -453,6 +456,17 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     profile. In other code it finds settings whose whole name stands in quotes. A name that is put together as the code runs isn't found.
   - Passwords, keys, tokens and values that look like one are compared but never shown. Add names to hide. Values are kept only while the page is open.
   - Files and the database are only read. Variables set on a server, `spring.config.import` and a config server aren't seen.
+- **Local AWS** (in the left bar, under *Run*): a stand-in for AWS on this computer, with the queues, topics, DynamoDB tables, S3 buckets, secrets
+  and parameters your program needs, and test data in them. Your program can then start without an AWS account.
+  - It runs [Floci](https://github.com/floci-io/floci) (one program file, no Docker), [moto](https://github.com/getmoto/moto) (with your Python), or uses a
+    stand-in that runs already. **The app downloads neither**: you get the program yourself and choose it. *Check* shows its version and SHA-256.
+  - *Start* creates your list with data from JSON files and folders; *Start again empty* forgets everything and creates it anew.
+  - **Found in your code** lists names that the code and settings files use and that aren't on the list. Only names are read, never values.
+  - **Use it for** chooses tasks. They start it when needed, and get its address and made-up keys in place of your AWS sign-in; they don't start without it.
+    The older AWS library for Java (1.x) ignores the address, so the page warns about builds that have it. Scripts in pipelines don't get it.
+  - The S3, SQS and DynamoDB pages can show what is in it, until you press *Back to AWS*.
+  - The app asks only `127.0.0.1` for this, with made-up keys, so it never creates anything in the real AWS. Batch jobs and Lambda functions don't really run
+    in it, and permissions aren't checked.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
@@ -502,7 +516,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
-  Why it hangs, Settings check and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+  Why it hangs, Settings check, Local AWS and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
@@ -514,6 +528,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Your stories:** what is yours in the current Rally iteration and isn't done, with blocked ones first. **To-do:** tick off, edit and add to-dos.
   - It opens by itself the first time you start the app each day. The menu at its top right turns that off, hides parts, and includes everyone's pipelines.
   - It only reads, and only from the services you have connected, while the page is shown.
+- **Projects** (in the left bar, under *Work*): every project in one list, with its code folder, branch, tasks and latest run.
+  - The branch comes with how many files are changed and how many commits are left to push or pull. Nothing is fetched: what is left to pull is as of your last fetch.
+  - Open a row to start or stop its tasks, see its latest runs (pipelines, tasks that record their runs, and scheduled tasks) and what is scheduled next, or switch to it.
+  - Filter by name, folder or branch, and order by last used, name or when it was added. Tasks, pipelines and logs of no project have a row of their own.
 - **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.
@@ -562,6 +580,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
+  - **Repeat with different options** (a task's Runs tab): run a job several times with other arguments, JVM options, Spring profiles or variables, one
+    run after another, and see times, error lines and totals side by side. Choose a task that puts the data back before each run, and a snapshot set
+    to check it: everything stops, with the changed rows, when a run would start from other rows than the first. A difference in time only counts when
+    the times of the two options don't overlap.
   - **Pipelines** (*+ Pipeline*): steps you put in the order you like, run with one button. Each step can stop the pipeline when it fails.
     - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
       - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each
@@ -1011,6 +1033,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
   - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
     log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - **Build**, on any job whose image has a GitLab build number in its tag, such as `orders:build-4821`: the build's commit, branch and time, and the commits since
+    the last good run of that job. *Set it up* once for each job name: whether the number is the pipeline's in its project (`CI_PIPELINE_IID`), the pipeline's ID
+    (`CI_PIPELINE_ID`) or the ID of the job that built the image (`CI_JOB_ID`), and where it is in the tag. It is tried on the open job before you save. It needs the
+    job's code folder, and its GitLab connected on the *GitLab* page. GitLab is only asked once this is set up, and only read.
   - **Find the cause**, on a failed job: a page of its own that brings together what there is to know about it. It works without a project too, and only reads.
     - **Errors in its log:** those of every attempt, grouped by cause, with how often and when. A file of your code opens at its line, and *Open the log
       at the first error* goes there.
@@ -1018,7 +1044,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       errors and of the others in the log, and says what sets them apart, such as a column that is empty in all of the first and in none of the others. With
       the column that says when a row changed, it says which changed since the job last passed. AWS doesn't record which rows a job changed.
     - **Commits that were new in this run:** the image's tag of this run and of the last one that passed are looked up in your repository, as a git tag or as
-      a commit id. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
+      a commit id, or in GitLab as a build number. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
       nothing it goes by time, and then calls nothing likely. The same image as before means it is probably not a commit.
     - **Write it up:** with [Claude chat](#claude-chat) on, Claude writes the cause, how sure that is, what isn't known and what would settle it. *See what's
       sent* shows it all first. The rows' values are left out unless you tick them.
@@ -1290,6 +1316,7 @@ main/
                         code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
   netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
   settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
+  localaws.js           Local AWS: runs the stand-in and creates what is on the list; awsnames.js finds the names in the code
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
@@ -1398,11 +1425,13 @@ renderer/
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
+    actions/jobbuild.js   The GitLab build a Batch run used: the card on the AWS Batch page, and what Find the cause goes by
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
     codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
     reach.js            What runs may reach: the list, reading addresses, and what a run is given
     settingscheck.js    Settings check: its setup, and what each result means in words
+    localaws.js         Local AWS: its setup, rules for names, and what an item is in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

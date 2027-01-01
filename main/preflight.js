@@ -131,7 +131,7 @@ function askDatabase({ id, connection, rules: wanted, vars }) {
 // Everything that decides what a task would do: a pass is for exactly this.
 function taskKey(t) {
   const env = (t.env || []).filter((r) => r.on && r.k).map((r) => [r.k, r.v]);
-  return crypto.createHash('sha256').update(JSON.stringify([t.id, t.preflight, t.command, t.cwd, t.javaHome, t.profile, t.jvmOpts, t.mavenSettings, t.shell, env].map((x) => x ?? ''))).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify([t.id, t.preflight, t.command, t.cwd, t.javaHome, t.profile, t.jvmOpts, t.mavenSettings, t.shell, !!t.localAws, env].map((x) => x ?? ''))).digest('hex');
 }
 
 // Runs a check. With a task, a check that isn't refused lets that task start once, within two minutes.

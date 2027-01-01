@@ -123,6 +123,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Search in files', act('file-search'), 'text find grep content');
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
+  page('Projects: folder, branch, tasks and latest run of each', act('open-projects'), 'all overview list switch repositories');
   page('Morning: what failed, reviews, stories and to-dos', act('open-morning'), 'today overview start day standup overnight waiting');
   page('Rally: stories, defects and tasks', act('open-rally'), 'ticket iteration sprint backlog user story agile');
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
@@ -154,6 +155,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
   page('Settings check: values by environment', act('open-settingscheck'), 'config configuration properties application.yml compare environments missing default database table profile');
+  page('Local AWS: a stand-in on this computer', act('open-localaws'), 'localstack floci moto queue table bucket secret parameter topic test data offline fake');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
   page('Compare', act('toggle-compare'), 'diff a/b environments');
   page('Recent messages (notifications)', act('notifications'), 'errors alerts');

@@ -103,6 +103,7 @@ export async function stopPrograms() {
   const { tasks } = main;
   for (const { id } of tasks.processes()) tasks.stop(id);
   for (let k = 0; k < 120 && tasks.processes().length; k++) await new Promise((r) => { setTimeout(r, 100); }); // killed after 10 s
+  await require('../main/localaws.js').stopAll();
 }
 
 // Text without secrets, also those that were handed to scripts.

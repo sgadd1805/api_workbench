@@ -197,7 +197,9 @@
               "idPattern": { "type": "string", "description": "Regular expression finding a record's id in the log; its first group is the id. Default: logScan's." },
               "query": { "type": "string", "description": "Name of a saved query that reads one record as {{recordId}}. Default: logScan's." },
               "changed": { "type": "string", "description": "The column of that query that says when a row changed." },
-              "findBy": { "enum": ["tag", "id", "time"], "description": "The image's tag is a git tag (default), holds a commit id, or the commits are found by time." }
+              "findBy": { "enum": ["tag", "id", "build", "time"], "description": "The image's tag is a git tag (default), holds a commit id or a GitLab build number, or the commits are found by time." },
+              "buildNumber": { "enum": ["iid", "id", "job"], "description": "With findBy build: the number is the pipeline's in its project (CI_PIPELINE_IID, default), the pipeline's ID (CI_PIPELINE_ID) or the ID of the job that built the image (CI_JOB_ID)." },
+              "buildPattern": { "type": "string", "description": "With findBy build: regular expression finding the number in the image's tag; its first group is the number. Default: the last number in the tag." }
             }
           }
         },
@@ -1118,6 +1120,122 @@
         }
       }
     },
+    "localAws": {
+      "type": "object",
+      "description": "A stand-in for AWS on each person's own computer, and what is created in it at each start. Each person chooses where its program is in the app.",
+      "additionalProperties": false,
+      "properties": {
+        "program": {
+          "type": "string",
+          "enum": [
+            "floci",
+            "moto",
+            "running"
+          ],
+          "description": "running: one that runs already, at address."
+        },
+        "address": {
+          "type": "string",
+          "description": "With program running: its address on this computer, such as http://127.0.0.1:4566."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "region": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "boolean",
+          "description": "Floci keeps what is in it when it stops (default false)."
+        },
+        "create": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "queue",
+                  "topic",
+                  "table",
+                  "bucket",
+                  "secret",
+                  "parameter"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string",
+                "description": "queue: its messages; table: its items. A JSON list or one JSON value a line, inside the code folder."
+              },
+              "deadLetter": {
+                "type": "string",
+                "description": "queue: the queue for messages that fail too often."
+              },
+              "tries": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000,
+                "description": "queue: after how many tries (default 3)."
+              },
+              "queues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "topic: the queues that get its messages."
+              },
+              "key": {
+                "type": "string",
+                "description": "table: the name of its key."
+              },
+              "keyType": {
+                "type": "string",
+                "enum": [
+                  "S",
+                  "N",
+                  "B"
+                ]
+              },
+              "sort": {
+                "type": "string",
+                "description": "table: the name of its sort key."
+              },
+              "sortType": {
+                "type": "string",
+                "enum": [
+                  "S",
+                  "N",
+                  "B"
+                ]
+              },
+              "folder": {
+                "type": "string",
+                "description": "bucket: a folder inside the code folder whose files are put in it."
+              },
+              "value": {
+                "type": "string",
+                "description": "parameter: its value. Ignored for a secret and a secure parameter."
+              },
+              "secure": {
+                "type": "boolean",
+                "description": "parameter: a secure string."
+              }
+            }
+          }
+        }
+      }
+    },
     "tasks": {
       "type": "array",
       "description": "Local services to start from Tasks & logs.",
@@ -1179,6 +1297,10 @@
           "waitForReady": {
             "type": "boolean",
             "description": "Hold sends until the task is ready (default true)."
+          },
+          "localAws": {
+            "type": "boolean",
+            "description": "Its AWS calls go to the stand-in of localAws, which is started first (default false)."
           },
           "preflight": {
             "type": "string",

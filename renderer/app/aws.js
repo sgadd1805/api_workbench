@@ -12,6 +12,12 @@ export const AWS_DEFAULTS = { source: '', profile: '', region: '', filesDir: '',
 // How a project (or none) signs in, as main/aws.js is asked
 export const signInOf = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, filesDir: p.aws.filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy });
 
+// Places whose AWS pages show Local AWS (localaws.js) instead, for this session. The sign-in above stays, and alerts keep using it.
+const locals = new Set();
+export const showsLocal = (id) => locals.has(id);
+export const showLocal = (id, on) => { if (on) locals.add(id); else locals.delete(id); };
+export const pageSignIn = (p) => (locals.has(p.id) ? { project: p.id, source: 'local', profile: '', region: '', filesDir: '', caFile: '', proxy: '' } : signInOf(p));
+
 const states = new Map();
 // What S3, SQS and DynamoDB (dynamo.js) show. s3.open: newFolder(); sqs.open: newQueueView()
 export const freshStores = () => ({ s3: { find: '', typed: {}, buckets: null, next: '', error: '', loading: false, open: null }, sqs: { find: '', typed: {}, queues: null, next: '', error: '', problem: '', loading: false, open: null }, ddb: freshDdb() });

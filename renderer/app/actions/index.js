@@ -48,6 +48,7 @@ import { taskActions } from './tasks.js';
 import { pipelineActions } from './pipelines.js';
 import { dashboardActions } from './dashboard.js';
 import { morningActions } from './morning.js';
+import { projectsActions } from './projects.js';
 import { scheduleActions } from './schedules.js';
 import { watchActions } from './watches.js';
 import { mavenActions } from './maven.js';
@@ -65,9 +66,11 @@ import { s3Actions } from './s3.js';
 import { sqsActions } from './sqs.js';
 import { dynamoActions } from './dynamo.js';
 import { jobCauseActions } from './jobcause.js';
+import { jobBuildActions } from './jobbuild.js';
 import { hangActions } from './hang.js';
 import { reachActions } from './reach.js';
 import { settingsCheckActions } from './settingscheck.js';
+import { localAwsActions } from './localaws.js';
 import { chatActions } from './chat.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
@@ -99,10 +102,11 @@ import { swaggerActions } from './swagger.js';
 import { setupActions } from './claudesetup.js';
 
 export const ACTIONS = {
+  ...jobBuildActions,
   ...menuActions, ...barActions, ...swaggerActions, ...setupActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...mdHistoryActions, ...knowledgeActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...vscodeActions, ...pipelineActions, ...reachActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...dynamoActions, ...jobCauseActions, ...hangActions, ...settingsCheckActions, ...codeQueryActions, ...chatActions, ...cookieActions,
+  ...vscodeActions, ...pipelineActions, ...reachActions, ...dashboardActions, ...morningActions, ...projectsActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...dynamoActions, ...jobCauseActions, ...hangActions, ...settingsCheckActions, ...localAwsActions, ...codeQueryActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -141,6 +145,7 @@ export { initRuns } from './runs.js';
 export { onTaskInput, onTaskChange, waitForTasks } from './tasks.js';
 export { initSchedules, scheduleStatusItem } from './schedules.js';
 export { initWatches, watchStatusItem } from './watches.js';
+export { initProjects, onProjectsInput, onProjectsChange } from './projects.js';
 export { morningFirst, initMorning, onMorningInput, onMorningChange, onMorningKey } from './morning.js';
 export { initDashboard, followDashboard, wireDashboard } from './dashboard.js';
 export { onPipelineInput, onPipelineChange, initPipelines, wirePipelines } from './pipelines.js';
@@ -158,6 +163,7 @@ export { onJobCauseInput, onJobCauseChange } from './jobcause.js';
 export { onHangInput, onHangChange } from './hang.js';
 export { onReachField } from './reach.js';
 export { onSettingsCheckInput, onSettingsCheckChange } from './settingscheck.js';
+export { onLocalAwsInput, onLocalAwsChange, localAwsStatusItem, initLocalAws } from './localaws.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
 export { onCodeQueryInput, onCodeQueryChange, openCodeQuery } from './codequery.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
