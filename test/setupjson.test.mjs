@@ -97,6 +97,15 @@ test('preflight rules about AWS and the step that runs them', () => {
   makePlan(p.id, edit(p.id, (c) => { c.preflights.find((x) => x.name === f.name).queue = 'other'; })); assert.deepEqual([p.preflights.find((x) => x.name === f.name).queue, p.preflights.find((x) => x.name === f.name).id, p.pipelines[0].steps.at(-1).preflightId], ['other', id, id]);
 });
 
+test('a step of every kind can be added to a pipeline and changed', async () => {
+  const { KINDS } = await import('../renderer/app/pipelines.js');
+  for (const type of Object.keys(KINDS)) {
+    const plan = edit(p.id, (c) => { c.pipelines[0].steps.push({ type, name: `a ${type}` }); }); assert.deepEqual(told(plan), ['Change pipeline: Check'], type); makePlan(p.id, plan);
+    const next = edit(p.id, (c) => { c.pipelines[0].steps.at(-1).timeoutSec = 7; }); assert.deepEqual(told(next), ['Change pipeline: Check'], type); makePlan(p.id, next); assert.equal(p.pipelines[0].steps.at(-1).timeoutSec, 7, type);
+  }
+  const plan = edit(p.id, (c) => { c.pipelines[0].steps.push({ type: 'batch', jobName: 'orders-', queue: 'nightly' }); }); assert.match(JSON.stringify(plan.items[0].fields), /orders-\* has succeeded, in nightly/);
+});
+
 test('a file that is only about the app makes no project', () => {
   assert.ok(isAppOnly(SETTINGS)); const r = applyConfig(clone(SETTINGS)); assert.equal(r.project, null); assert.equal(DB.projects.length, 1);
   assert.ok(!isAppOnly(EXAMPLE)); assert.ok(!isAppOnly({ version: 1 }));
