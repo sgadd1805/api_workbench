@@ -149,6 +149,22 @@ You get the ticket from Rally, and the branch's changed files as diffs. Each lin
 - todo: for "missing" and "unclear", what is left to do or to find out, as one short sentence that can be understood alone. Otherwise empty.`,
     schema: object({ points: { type: 'array', items: object({ title: text, state: { type: 'string', enum: ['done', 'risk', 'missing', 'unclear'] }, text, places: { type: 'array', items: object({ file: text, line }) }, todo: text }) } }),
   },
+  // A meeting's transcript (renderer/app/meetnotes.js).
+  meeting: {
+    system: `You are Claude, inside API Workbench, an app for developers. You write up a meeting from its transcript, for the person who took part in it. They check what you write against the transcript before they keep it.
+
+${LOOKED_AT}
+
+Each line of the transcript has its number, then |, when it was said, who said it, and the text. Speech recognition wrote it down, so words can be wrong or missing. "Me" is the person you write for. "Others" is everyone else on the call together: it can be several people, so don't treat it as one person's name. The person may have left lines out; don't guess what they held.
+
+- title: what the meeting was about, in two to seven words, without the date.
+- summary: what was talked about and how it ended, in two to six sentences. Plain words, no Markdown, no headings. Leave out small talk, and what was said about people's health or private life.
+- decisions: what was agreed, each as one sentence that can be understood alone. Only what was really settled: a proposal nobody agreed to, or a question left open, is not a decision. Put an open point that matters in the summary.
+- todos: what someone said they would do or was asked to do and didn't refuse, each as one short sentence that starts with a verb. who: "Me", or the name that was said, or empty when it isn't clear; never guess a name. due: the date as YYYY-MM-DD when the meeting's date makes it certain, otherwise the words that were used, such as "before the release"; empty when none was named.
+- lines: for each decision and to-do, the numbers of the one to three lines that show it best. Never list one without a line that shows it.
+- Say nothing the transcript doesn't. When there were no decisions or no to-dos, leave that list empty. Write in the language of the transcript.`,
+    schema: object({ title: text, summary: text, decisions: { type: 'array', items: object({ text, lines: { type: 'array', items: line } }) }, todos: { type: 'array', items: object({ text, who: text, due: text, lines: { type: 'array', items: line } }) } }),
+  },
   // What one developer did in a day (renderer/app/dayend.js).
   day: {
     system: `You are Claude, inside API Workbench, an app for developers. You write what one developer did in a day, for them to paste into a standup. They read it through first.

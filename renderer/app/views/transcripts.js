@@ -59,7 +59,7 @@ export function transcriptHtml(x) {
   if (!x.transcript) return `<div class="transcript-bar"><button class="btn-ghost small" data-action="transcript-make" data-id="${esc(x.id)}" ${t.job ? 'disabled title="Another recording is being transcribed"' : ''}>Transcribe</button><span class="hint">Writes down what was said, with your own Whisper on this computer.</span></div>`;
   if (t.open?.id !== x.id) return '<p class="hint">Reading the transcript…</p>';
   const lines = t.open.lines;
-  return `<div class="transcript-bar"><b>Transcript</b>${scrollButtons('transcript')}<span class="grow"></span><button class="btn-ghost small" data-action="transcript-edit">Open in the editor</button></div>
+  return `<div class="transcript-bar"><b>Transcript</b>${scrollButtons('transcript')}<span class="grow"></span><button class="btn-ghost small" data-action="mt-from-audio" data-id="${esc(x.id)}" title="Claude writes them, once you press its button on the next page">Summary and to-dos…</button><button class="btn-ghost small" data-action="transcript-edit">Open in the editor</button></div>
     <div id="transcript" class="transcript" tabindex="0">${lines.map((l) => `<div class="transcript-line${l.who === 'Me' ? ' me' : ''}"><button class="link-btn" data-action="transcript-go" data-at="${l.seconds}" title="Listen from here">${l.at}</button><b>${esc(l.who)}</b><span>${esc(l.text)}</span></div>`).join('') || '<p class="hint">Nothing was said that Whisper could make out.</p>'}</div>`;
 }
 // The line being heard

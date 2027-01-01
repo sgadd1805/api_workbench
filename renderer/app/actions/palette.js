@@ -135,6 +135,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Performance: processor, memory, disk and network', act('open-performance'), 'system monitor cpu ram usage processes speed storage space drives slow kill');
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
+  page('Meeting notes: a transcript to a summary, decisions and to-dos', act('open-meetnotes'), 'claude minutes recording transcript actions teams zoom vtt obsidian');
   page('Markdown history: every Markdown file you opened', act('open-mdhistory'), 'md files recent opened when list history page');
   page('Knowledge: search what was said in past Claude Code sessions', act('open-knowledge'), 'claude history find archive conversation transcript base kept');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');

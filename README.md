@@ -336,6 +336,17 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   branch changes: what is done, what can still go wrong, what is missing, each with the lines to look at. Only commits count. The open points can go on
   your to-do list, and Claude can write the title and description of the merge request, for you to change. Without a project open, choose the one that
   has the code. Rally is only read.
+- <a id="meeting-notes"></a>**Meeting notes** (Work → **Meeting notes**, or *Summary and to-dos…* on a recording's transcript): Claude turns a transcript into a summary,
+  decisions and to-dos, for you to check, change and save to your Obsidian vault. It works with or without a project.
+  - Take a recording that was [written down](#speech-to-text) on the Audio page, open a transcript that Teams, Zoom or another program saved (`.vtt`, `.srt`, `.txt`,
+    `.md`), or paste its text.
+  - A transcript holds what other people said. Nothing is sent until you press **Write the notes**. *See what's sent* shows the exact text, and the × of a line
+    leaves it out. Passwords, keys and tokens that the app recognizes are taken out first. The sound is never sent.
+  - Each decision and to-do has the time it was said: press it to see the line, and on a recording press the line's time to listen from there. One marked
+    *no source* names no line of the transcript, so check it with care. Untick what you don't want to keep.
+  - **Save to the vault** makes a note in the folder you choose (*Meetings* at first), tagged `meeting`, with the to-dos as checkboxes. It never writes over another
+    note, or over changes you made to this one, without asking. Your own to-dos can go on the app's to-do list too.
+  - The notes last until you close the app, unless you save them.
 - **Draft a QA test plan:** on a story or defect of the **Rally** page, Claude drafts one from the acceptance criteria and, when there is a branch for it, from
   what that changes. You read it, change it, and save it as a note in your Obsidian vault. It follows the app's own format, or a note of yours: a template
   (`{{id}}`, `{{name}}`, `{{url}}`, `{{branch}}`, `{{title}}`, `{{date}}` and `{{time}}` are filled in) or a plan you already have, of which only the shape is
@@ -1138,8 +1149,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       say so. The page shows a live sound wave of each, Pause and Stop.
     - The recordings are listed on the page: listen to everyone or one track, rename, export (`.ogg`; with ffmpeg also `.mp3`, `.m4a`
       and `.wav`), delete. An hour takes about 50 MB. If the app stops, everything but about the last second is kept.
-    - They are plain files, readable only by your user, in `recordings/` in the app's data folder. They are never sent anywhere,
-      and are not part of a backup.
+    - They are plain files, readable only by your user, in `recordings/` in the app's data folder. The sound is never sent anywhere,
+      and a transcript only when you have Claude write [its notes](#meeting-notes). They are not part of a backup.
     - Windows needs no permission for the computer's sound. macOS needs 14.2 or later, and asks once; if you said no, allow it in
       System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only. When the app is
       started from a terminal, macOS asks for the terminal app instead. Linux needs PulseAudio or PipeWire.
@@ -1406,6 +1417,7 @@ main/
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited
   obsidian.js           Obsidian vaults: those on this computer, a vault's settings for new and daily notes; notetags.js: a note's tags;
                         dataview/: Dataview queries (parse.js reads them, notes.js a note's fields and tasks, engine.js answers in the file index's thread)
+  meetingnotes.js       Meeting notes: the recordings that have a transcript, and transcript files; only reads
   projectfiles.js       Files open in the editor: read, save, create, rename, trash; drafts of unsaved text
   menu.js               The menu bar, built from what the page sends (renderer/app/menus.js); the other windows' small menu
   fileindex.js          The file index's worker (fileindex-worker.js): names, text search, changes on disk; its logic is in filesearch.js
@@ -1468,6 +1480,7 @@ renderer/
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
     vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes; dataview.js: Dataview queries
+    meetnotes.js        Meeting notes: reading a transcript, what Claude is given, the note; actions/vaultnotes.js saves a note to a vault
     bar.js              The left bar's icons: their order
     claudesetup.js      The Claude Code setup page: what is shown of it, and in which words
     commandfile.js, projectcommands.js   Project commands: the .vscode files, and what an entry becomes

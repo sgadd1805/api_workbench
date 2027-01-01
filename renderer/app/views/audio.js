@@ -86,7 +86,7 @@ export function audioPageHtml() {
   const a = S.audio, st = a.status;
   return `<div class="page-head"><h3>Audio</h3></div>
     <p class="hint mb-8">Record a meeting, or record from the microphone to a file. Send text as sound: played on the speakers or saved as a WAV, then decoded
-      from a recording. Nothing is sent anywhere.</p>
+      from a recording. No sound is sent anywhere.</p>
     ${a.error ? `<p class="assert-fail mb-8">${esc(a.error)}</p>` : ''}
     ${meetingsHtml()}
     ${recordHtml(a, st)}${soundHtml(a, st)}${decodeHtml(a, st)}`;

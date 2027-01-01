@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,13 +27,14 @@ before(async () => {
   write('bad.sh', 'echo "about to fail"\nexit 3\n');
   write('ask.sh', 'echo "got $API_TOKEN"\n[ -n "$API_TOKEN" ]\n');
   write('service.sh', 'echo $$ > service.pid\necho "service is up"\nexec sleep 300\n');
+  write('submit.sh', 'touch submitted\naws batch submit-job --job-name orders --job-queue nightly --job-definition orders\n');
   write('late.sql', "select id, note from job where status = 'N'");
   file = at('api-client.json');
   write('api-client.json', JSON.stringify({ version: 1, project: { name: 'Jobs' },
     environments: [{ name: 'test', variables: { limit: '2', mode: 'dry' } }],
     databases: [{ name: 'testdb', ...db }],
     queries: [{ name: 'waiting', database: 'testdb', sql: "select count(*) from job where status = 'N'" }, { name: 'jobs', database: 'testdb', sql: 'select id, status, note from job' },
-      { name: 'copies', database: 'testdb', sql: 'select id, status, note from job_copy' }, { name: 'none', database: 'testdb', sql: 'select id from job where id < 0' }, { name: 'late', database: 'testdb', file: 'late.sql' }],
+      { name: 'again', database: 'testdb', sql: 'select id, status, note from job order by id' }, { name: 'copies', database: 'testdb', sql: 'select id, status, note from job_copy' }, { name: 'none', database: 'testdb', sql: 'select id from job where id < 0' }, { name: 'late', database: 'testdb', file: 'late.sql' }],
     dbSnapshots: [{ name: 'Job rows', database: 'testdb', queries: [{ query: 'jobs', keys: ['id'] }, { query: 'late', keys: ['id'] }] }, { name: 'Empty', database: 'testdb', queries: [{ query: 'none', keys: ['id'] }] },
       { name: 'Versions', database: 'testdb', queries: [{ query: 'jobs', against: 'copies', keys: ['id'] }] }, { name: 'No key', database: 'testdb', queries: [{ query: 'jobs', keys: ['status'] }] }],
     tasks: [{ name: 'service', command: 'sh service.sh', readyLog: 'service is up' }, { name: 'load', command: 'echo loading; exit 0', record: true }, { name: 'broken', command: 'echo no luck; exit 4' }],
@@ -41,6 +43,10 @@ before(async () => {
       { name: 'bad', steps: [{ type: 'script', file: 'bad.sh' }, { type: 'script', file: 'ok.sh' }] },
       { name: 'asks', steps: [{ type: 'script', file: 'ask.sh', ask: ['API_TOKEN'] }] },
       { name: 'serves', steps: [{ type: 'task', task: 'service', until: 'ready' }] },
+      { name: 'same', steps: [{ type: 'compare', of: 'queries', query: 'jobs', against: 'copies', keys: ['id'] }] },
+      { name: 'alike', steps: [{ type: 'compare', of: 'queries', query: 'jobs', against: 'again', keys: ['id'] }] },
+      { name: 'waits', steps: [{ type: 'batch', queue: 'nightly', jobName: 'orders' }] },
+      { name: 'submits', steps: [{ type: 'script', file: 'ok.sh' }, { type: 'script', file: 'submit.sh' }] },
       { name: 'empty', steps: [] }] }, null, 1));
 });
 after(() => pg?.stop());
@@ -85,6 +91,28 @@ test('a service it started is ended with it', { skip: win }, async () => {
 
 // ---- tasks
 
+test('two tables are compared', async () => {
+  const same = await run(['pipeline', 'alike']); assert.equal(same.code, 0, same.out + same.err);
+  const other = await run(['pipeline', 'same']); assert.equal(other.code, 1, other.out + other.err); assert.match(other.out, /FAIL/);
+});
+test('a job in AWS Batch is waited for, and without a sign-in nothing is run', async () => {
+  const job = { jobId: '11111111-2222-3333-4444-555555555555', jobName: 'orders-1', createdAt: Date.now() - 1000 };
+  const server = http.createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify(/listjobs/.test(req.url) ? { jobSummaryList: [{ ...job, status: 'RUNNING' }] } : /describejobs/.test(req.url) ? { jobs: [{ ...job, status: 'SUCCEEDED', container: { exitCode: 0 } }] } : {}));
+  });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  const NAMES = ['AWS_ENDPOINT_URL', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_REGION', 'AWS_PROFILE'], was = NAMES.map((n) => process.env[n]); for (const n of NAMES) delete process.env[n];
+  try {
+    process.env.AWS_REGION = 'us-east-1';
+    const out = await run(['pipeline', 'waits']); assert.equal(out.code, 1, out.out + out.err); assert.match(out.out + out.err, /Nothing was run, as AWS can't be asked/);
+    Object.assign(process.env, { AWS_ENDPOINT_URL: `http://127.0.0.1:${server.address().port}`, AWS_ACCESS_KEY_ID: 'test', AWS_SECRET_ACCESS_KEY: 'test' });
+    const r = await run(['pipeline', 'waits'], { AWS_ACCESS_KEY_ID: 'test' }); assert.equal(r.code, 0, r.out + r.err); assert.match(r.out, /orders-1 succeeded/i);
+  } finally { NAMES.forEach((n, i) => { if (was[i] === undefined) delete process.env[n]; else process.env[n] = was[i]; }); server.close(); }
+});
+test('a script that starts work in AWS isn\'t run, as nobody can say yes, and nor is anything before it', { skip: win }, async () => {
+  const r = await run(['pipeline', 'submits']); assert.notEqual(r.code, 0, r.out + r.err); assert.match(r.out + r.err, /Nothing was run/); assert.ok(!fs.existsSync(at('submitted')));
+});
 test('a task: its exit code decides, and it isn\'t recorded', { skip: win }, async () => {
   const r = await run(['task', 'load', '--verbose']);
   assert.equal(r.code, 0, r.out + r.err); assert.match(r.out, /^loading$/m); assert.match(r.err, /isn't recorded/);
