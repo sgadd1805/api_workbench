@@ -133,6 +133,7 @@ to no project.
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Liquibase: which changes have run | `changelogs[]` | |
 | Compare the schemas of two databases | `schemaComparisons[]` | |
+| What a database role may do in each environment | `permissionChecks[]` | |
 | Schedules | `schedules[]` | |
 | Alerts for failed AWS Batch jobs and GitLab pipelines | `alerts[]` | |
 | Dashboard | `project.dashboard` | |
@@ -498,6 +499,15 @@ it also says which Liquibase change explains a difference. It only reads the str
 ```json
 "schemaComparisons": [{ "name": "Test and preprod", "database": "testdb", "against": "preproddb",
   "changelog": "Jobs changelog", "ignore": ["tmp_*"] }]
+```
+
+A permissions check shows what a role may do with each table, view and sequence, side by side for two to eight connections, and what it lacks in one
+that it has in another. `role` is the login your service uses; left out, it is the connection's own:
+
+```json
+"permissionChecks": [{ "name": "Orders service login", "ignore": ["tmp_*"], "environments": [
+  { "database": "testdb", "role": "orders_app" }, { "database": "preproddb", "role": "orders_app" }
+] }]
 ```
 
 A snapshot set saves the rows of several queries at one moment, to compare before and after a job:
