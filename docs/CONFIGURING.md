@@ -71,7 +71,7 @@ to no project.
   - requests by name within their folder;
   - notes by title; to-dos by their text; test accounts by label and environment;
   - schedules by what they run; alerts by what they watch; GitLab servers by address.
-- A file with only `settings`, `todos`, `tokenSources` and notes with `"global": true` is about the app itself. It needs no project, and makes none.
+- A file with only `settings`, `todos`, `epics`, `tokenSources` and notes with `"global": true` is about the app itself. It needs no project, and makes none.
 - What the file says **wins** for the fields it sets. Fields it leaves out are kept.
 - **Nothing is deleted.** Remove things in the app, or on the *Setup as JSON* page. Some lists are replaced as a whole: the dashboard's panels,
   the vaults, and the other lists in `settings`.
@@ -128,7 +128,7 @@ to no project.
 | Log sources: file, command, SSH, Kubernetes, Docker | `logSources[]` | |
 | Log watch (flagged lines) | `project.logWatch` | |
 | Log scan (errors by cause) | `project.logScan` | |
-| Find the cause of a failed AWS Batch job | `project.jobCauses` | The folder of its code, when it isn't the project's |
+| Find the cause of a failed AWS Batch job | `project.jobCauses` | |
 | Record timeline | `project.timeline` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Liquibase: which changes have run | `changelogs[]` | |
@@ -145,13 +145,14 @@ to no project.
 | AWS Batch jobs, CloudWatch logs, S3 files and SQS queues | `project.aws` | Signing in to AWS |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
-| Notes, to-dos | `notes[]`, `todos[]` | |
+| Notes, to-dos, epics of stories | `notes[]`, `todos[]`, `epics[]` | |
 | OpenTelemetry receiver | `settings.otel` | |
 | Intercepting proxy | `settings.proxy` | Allowing other devices; the local CA |
 | What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt`, `settings.chat` | Turning it on |
 | MCP server (Claude Code, Claude Desktop …) | — | Switching it on, its token, allowing changes |
 | Theme, zoom, layout, left bar, status bar, editor | `settings` | |
 | Maven settings file, JDK, terminal, local history, vaults, Morning page, Whisper | `settings` | |
+| Test plans, meeting notes, test coverage, Swagger viewer | `settings` | |
 | Collection runner, load test, mock server, compare | Nothing to save: chosen when you run them | |
 
 Live state isn't configuration and isn't in the file: History, open tabs, running tasks, proxy
@@ -190,7 +191,7 @@ traffic and cached tokens. A [full backup](#7-back-up-and-restore-everything) ca
 
 Top-level keys: `version` (always `1`), `project`, `tokenSources`, `environments`, `folders`,
 `requests` (at the project root), `features`, `specs`, `fakeServices`, `fakeScenarios`, `tasks`, `logSources`, `databases`, `queries`,
-`preflights`, `dbSnapshots`, `changelogs`, `localAws`, `pipelines`, `schedules`, `alerts`, `notes`, `todos`, `accounts`
+`preflights`, `dbSnapshots`, `changelogs`, `localAws`, `pipelines`, `schedules`, `alerts`, `notes`, `todos`, `epics`, `accounts`
 and `settings`. All are optional.
 
 ### `project`
@@ -205,15 +206,16 @@ and `settings`. All are optional.
 | `scripts` | `{ "pre": "…", "post": "…" }`, run before every request's own scripts. |
 | `repoDir`, `repoSync` | Folder for request files (default `api-requests`), and whether to keep them in sync. |
 | `actuatorBase` | Spring Boot Actuator base URL, e.g. `{{baseUrl}}/actuator` or `http://localhost:8081/manage`. |
-| `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-", "logGroups": ["/ecs/orders"], "s3Places": ["shop-exports/orders/"], "sqsQueues": ["orders-export"], "dynamoTables": ["shop-orders"] }`: the queue and the start of the job names on the AWS Batch page, and the log groups, buckets or folders, queues and tables kept on the CloudWatch logs, S3 files, SQS queues and DynamoDB pages. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. |
+| `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-", "logGroups": ["/ecs/orders"], "s3Places": ["shop-exports/orders/"], "sqsQueues": ["orders-export"], "dynamoTables": ["shop-orders"] }`: the queue and the start of the job names on the AWS Batch page, and the log groups, buckets or folders, queues and tables kept on the CloudWatch logs, S3 files, SQS queues and DynamoDB pages. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. `signIn` is how you sign in: `profile` (meant when there is a `profile`), `pasted` or `env`; an export leaves it out. |
 | `logWatch` | `{ "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true }`. `levels` flags ERROR / FATAL; patterns are text or `/regex/flags`. |
 | `timeline` | `{ "queries": [{ "query": "Pet events", "time": "created_at", "title": "type" }], "databaseZone": "utc" }`. Saved queries that use `{{recordId}}`, with the column that says when and the one that says what. `databaseZone` and `logZone` say what times without a zone mean: `local` (default) or `utc`. Log lines are found with `logScan.idPattern`, or by the id as a separate word. |
 | `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. A task with `localAws` also reaches its own stand-in. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
 | `logScan` | `{ "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)", "query": "One pet" }`, all optional. Groups a log's errors by cause. `packages` is the project's own code. `idPattern` is a regular expression whose first group is a record's id, and `query` a saved query that looks one up as `{{recordId}}`. |
-| `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id), `build` (it holds a GitLab build number) or `time`. With `build`, `buildNumber` is `iid` (the pipeline's number in its project, the default), `id` (the pipeline's ID) or `job` (the ID of the job that built the image), and `buildPattern` a regular expression whose first group is the number; without it, the last number in the tag is taken. |
+| `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id), `build` (it holds a GitLab build number) or `time`. With `build`, `buildNumber` is `iid` (the pipeline's number in its project, the default), `id` (the pipeline's ID) or `job` (the ID of the job that built the image), and `buildPattern` a regular expression whose first group is the number; without it, the last number in the tag is taken. `codeFolder` is the folder of its code when it isn't the project's; an export leaves it out. |
 | `dashboard` | `[{ "show": "schedule", "width": 8 }, { "show": "query", "query": "Orders not exported", "as": "number", "limit": { "above": 100 } }]`: the panels in order, in place of the ones it has. `show` is a built-in panel, or `query`, `logs` (with `log`), `requests` (with `folder`) or `task` (with `task`). `width` counts twelfths. |
 | `settingsCheck` | `{ "service": "orders", "environments": [{ "name": "Test", "profiles": ["test"], "database": "orders-db" }], "meantToDiffer": ["spring.datasource.url"] }`: what the Settings check page compares. Also `codeFolder`, `table`, `nameColumn`, `valueColumn`, `where`, `order` and `hide`, and a `file` for an environment. |
 | `springQueries` | `{ "folder": "service", "database": "orders-db" }`: the compiled project and the connection for running a Spring `@Query`. |
+| `noteDatabases` | `{ "/notes/Orders.md": "orders-db" }`: the connection that the queries in a note run on. This computer's own: an export leaves it out. |
 | `tests` | `{ "command": "./mvnw test" }` or `{ "pipeline": "Checks" }`: what the Tests step of a ticket runs. |
 | `gitlab` | `{ "server": "https://gitlab.example.com", "project": "shop/orders" }`, when the code folder's remote doesn't say it. |
 | `docsUrl` | Where the project's documentation is. |
@@ -604,6 +606,11 @@ The second schedule of the same pipeline or task in a file is matched with the s
 
 `{ "text": "Renew the certificate", "tickets": ["US123"], "done": false }`. There is one list for the whole app.
 
+### `epics[]`
+
+`{ "name": "Refunds", "rally": "F210", "stories": ["US1042", { "repository": "/code/orders", "branch": "spike" }] }`: the epics of the Story changes page,
+one list for the whole app. A story is in one epic at a time.
+
 ### `notes[]`
 
 Fields: `title` (the match key), `body` (Markdown), `tags` and `global`. A note belongs to this
@@ -624,7 +631,7 @@ These are app-wide and apply to every project.
 | `theme`, `zoom`, `editorWrap` | `system` / `dark` / `light`; 0.7 to 1.6; wrap long lines in editors. |
 | `leftBar` | `{ "order": [], "hidden": ["audio"], "pinned": ["pipelines"] }`: the pages in the left bar, by name. |
 | `statusBar` | `{ "performance": true }`: processor, memory, disk and network. |
-| `layout` | `{ "split": "row" \| "column", "sideOpen": true, "session": true }`. |
+| `layout` | `{ "split": "row" \| "column", "sideOpen": true, "session": true, "projectOrder": "used" \| "name" \| "added" }`. `projectOrder` is the order of the Projects page. |
 | `otel` | `{ "autoStart": true, "httpPort": 4318, "grpcPort": 4317 }`: the local OpenTelemetry receiver. |
 | `proxy` | `{ "port": 8899, "decryptHttps": true, "insecureUpstream": false, "toHistory": true, "breakpoints": ["POST /api/orders"] }`. |
 | `mavenSettings` | Maven's `settings.xml`, for tasks that don't name their own. |
@@ -637,9 +644,13 @@ These are app-wide and apply to every project.
 | `projectCommands` | `{ "everyProject": true }`: show the commands of every project. |
 | `copyFolders` | Folders in which the app also looks for clones. |
 | `vaults` | Obsidian vaults: `["C:/notes", { "path": "D:/work", "name": "Work" }]`. |
+| `testPlan` | `{ "folder": "QA", "name": "{{id}} test plan", "format": "Templates/Plan.md", "useFormat": true }`: where QA test plans are saved in the vault, and the note they are written like. |
+| `meetingNotes` | `{ "folder": "Meetings" }`: where notes of a meeting are saved in the vault. |
+| `coverage` | `{ "/code/orders": "./mvnw verify" }`: the command that runs the tests with coverage, for each code folder. |
+| `swaggerDocs` | `["https://petstore.example.com/openapi.json"]`: documents opened in the Swagger viewer only to read. New ones are read when the setup is applied. |
 | `servers` | `[{ "type": "gitlab", "url": "https://gitlab.example.com" }]`, or `"type": "rally"`. Optional: `caFile` and `proxy`. Nothing is contacted before the token is entered. |
 | `rally` | `{ "mine": true }`, and the workspace, team and ticket page as the app writes them. |
-| `audio` | `{ "device": "", "baud": 100, "whisper": { "kind": "", "program": "", "model": "", "url": "", "language": "" } }`. |
+| `audio` | `{ "device": "", "baud": 100, "meetings": { "device": "", "microphone": true, "computer": true }, "whisper": { "kind": "", "program": "", "model": "", "url": "", "language": "" } }`. `meetings` is what a recorded meeting takes. |
 | `localAws` | `{ "floci": "…", "python": "…" }`: where the programs for local AWS are. |
 | `chat` | `{ "profile": "work", "region": "eu-west-1", "address": "", "model": "", "caFile": "", "filesDir": "" }`: the connection of Claude chat. |
 | `knowledge` | `{ "leaveOut": ["/private"] }`: folders whose sessions the Knowledge page leaves out. |

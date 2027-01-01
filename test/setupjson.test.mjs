@@ -69,7 +69,7 @@ test('the options of a task\'s repeat runs, and the record of earlier ones stays
 
 test('how a job\'s GitLab build is found can be set, and its code folder on this computer stays', () => {
   const set = { job: 'nightly', findBy: 'build', buildNumber: 'job', buildPattern: 'b(\\d+)' }; makePlan(p.id, edit(p.id, (c) => { c.project.jobCauses = [...(c.project.jobCauses || []), set]; }));
-  const c = p.jobCauses.find((x) => x.job === 'nightly'); assert.deepEqual([c.findBy, c.buildKind, c.buildPattern], ['build', 'job', 'b(\\d+)']); c.folder = '/code/other'; p.jobCauses.push({ ...c, job: 'only-here', findBy: 'tag', buildKind: 'iid', buildPattern: '', folder: '/code/more' }); assert.ok(!JSON.stringify(setupCfg(p.id, servers)).includes('/code/other'));
+  const c = p.jobCauses.find((x) => x.job === 'nightly'); assert.deepEqual([c.findBy, c.buildKind, c.buildPattern], ['build', 'job', 'b(\\d+)']); c.folder = '/code/other'; p.jobCauses.push({ ...c, job: 'only-here', findBy: 'tag', buildKind: 'iid', buildPattern: '', folder: '/code/more' }); assert.ok(!JSON.stringify(exportConfig(p).config).includes('/code/')); assert.equal(setupCfg(p.id, servers).project.jobCauses.find((x) => x.job === 'only-here').codeFolder, '/code/more');
   assert.deepEqual(validateSchema(schema, setupCfg(p.id, servers), { root: schema }), []); makePlan(p.id, edit(p.id, (x) => { delete x.project.jobCauses.find((j) => j.job === 'nightly').buildNumber; }));
   const now = p.jobCauses.find((x) => x.job === 'nightly'); assert.deepEqual([now.buildKind, now.folder, p.jobCauses.find((x) => x.job === 'only-here').folder], ['iid', '/code/other', '/code/more']);
   makePlan(p.id, edit(p.id, (x) => { x.project.jobCauses = x.project.jobCauses.filter((j) => j.job !== 'nightly'); })); assert.ok(!p.jobCauses.some((x) => x.job === 'nightly'));
@@ -104,6 +104,36 @@ test('a step of every kind can be added to a pipeline and changed', async () => 
     const next = edit(p.id, (c) => { c.pipelines[0].steps.at(-1).timeoutSec = 7; }); assert.deepEqual(told(next), ['Change pipeline: Check'], type); makePlan(p.id, next); assert.equal(p.pipelines[0].steps.at(-1).timeoutSec, 7, type);
   }
   const plan = edit(p.id, (c) => { c.pipelines[0].steps.push({ type: 'batch', jobName: 'orders-', queue: 'nightly' }); }); assert.match(JSON.stringify(plan.items[0].fields), /orders-\* has succeeded, in nightly/);
+});
+
+test('what the app remembers of test plans, meetings, coverage, documents and epics', () => {
+  const settings = { layout: { projectOrder: 'name' }, testPlan: { folder: 'QA', name: '{{id}} QA', format: 'Templates/Plan.md', useFormat: true }, meetingNotes: { folder: '' }, coverage: { '/code/orders': './mvnw verify' }, audio: { meetings: { device: 'mic1', computer: false } } };
+  const epics = [{ name: 'Refunds', rally: 'F210', stories: ['US1', { repository: '/code/orders', branch: 'spike' }] }, { name: 'Later', stories: [] }];
+  const plan = edit(APP, (c) => { for (const [k, v] of Object.entries(settings)) c.settings[k] = { ...c.settings[k], ...v }; c.epics = epics; }); assert.deepEqual(told(plan), ['Change: App settings', 'New epic: Refunds', 'New epic: Later']); assert.match(plan.items[0].warn, /runs on your computer/);
+  const was = JSON.stringify(setupCfg(APP)), back = makePlan(APP, plan), now = setupCfg(APP); for (const k of ['testPlan', 'meetingNotes', 'coverage', 'audio']) assert.deepEqual(now.settings[k], settings[k], k);
+  assert.equal(now.settings.layout.projectOrder, 'name'); assert.deepEqual(now.epics, epics); assert.deepEqual(DB.epics[0].stories, ['US1', '/code/orders\nspike']); assert.deepEqual([DB.settings.vaultFolders, DB.settings.testPlan.like, DB.settings.audio.micId, DB.settings.audio.meetComputer], [{ meeting: '', testplan: 'QA' }, true, 'mic1', false]);
+  assert.deepEqual(validateSchema(schema, now, { root: schema }), []); assert.ok(isAppOnly({ version: 1, epics }));
+  assert.deepEqual(riskyChanges({ settings: { coverage: { '/code/orders': 'rm x' } } }, {}).map((x) => x.before), ['./mvnw verify']);
+  const id = DB.epics[0].id; makePlan(APP, edit(APP, (c) => { c.epics[1].stories = ['US1']; c.epics[0].stories.shift(); delete c.settings.coverage; delete c.settings.testPlan.useFormat; }));
+  assert.deepEqual([DB.epics[0].id, DB.epics.map((e) => e.stories), setupCfg(APP).settings.coverage, DB.settings.testPlan.like], [id, [['/code/orders\nspike'], ['US1']], undefined, false]);
+  makePlan(APP, edit(APP, (c) => { delete c.epics; })); assert.deepEqual(DB.epics, []); back(); assert.equal(JSON.stringify(setupCfg(APP)), was);
+});
+
+test('documents of the Swagger viewer: one that is known stays as it is, a new one has to be read', () => {
+  const doc = { id: 'd1', title: 'Pets', version: '1', operationCount: 3, source: { type: 'url', location: 'https://a.example.com/openapi.json' }, importedAt: 1 }; DB.settings.apiDocs = [clone(doc)];
+  assert.deepEqual(setupCfg(APP).settings.swaggerDocs, [doc.source.location]); const plan = edit(APP, (c) => { c.settings.swaggerDocs.push('/code/b.yaml'); }); assert.deepEqual([plan.docs, told(plan)], [['/code/b.yaml'], ['Change: App settings']]); makePlan(APP, plan); assert.deepEqual(DB.settings.apiDocs, [doc]);
+  assert.deepEqual(withFile(APP, { settings: { swaggerDocs: ['https://b.example.com/x'] } }).cfg.settings.swaggerDocs, ['https://b.example.com/x']);
+  assert.deepEqual(applyConfig({ version: 1, settings: { swaggerDocs: [doc.source.location, 'c.json'] } }).docs, ['c.json']); makePlan(APP, edit(APP, (c) => { delete c.settings.swaggerDocs; })); assert.deepEqual(DB.settings.apiDocs, []);
+});
+
+test('how AWS is signed in to, and the connection of a note\'s queries, which are this computer\'s own', () => {
+  const [d] = p.databases, other = addProject('Other'); other.databases = [{ ...clone(d), id: 'o1' }]; other.noteDatabases = { '/n/a.md': 'o1' };
+  makePlan(p.id, edit(p.id, (c) => { c.project.aws = { ...c.project.aws, signIn: 'env' }; c.project.noteDatabases = { '/n/a.md': d.name }; }));
+  assert.deepEqual([p.aws.source, p.noteDatabases, other.noteDatabases], ['env', { '/n/a.md': d.id }, {}]); const shown = setupCfg(p.id, servers); assert.deepEqual([shown.project.aws.signIn, shown.project.noteDatabases], ['env', { '/n/a.md': d.name }]); assert.deepEqual(validateSchema(schema, shown, { root: schema }), []);
+  const out = exportConfig(p).config; assert.deepEqual([out.project.aws?.signIn, out.project.noteDatabases], [undefined, undefined]);
+  makePlan(p.id, edit(p.id, (c) => { c.project.aws.profile = 'work'; delete c.project.aws.signIn; delete c.project.noteDatabases; })); assert.deepEqual([p.aws.source, p.aws.profile, p.noteDatabases, setupCfg(p.id, servers).project.aws.signIn], ['profile', 'work', {}, undefined]);
+  assert.deepEqual(riskyChanges({ project: { aws: { signIn: 'env' } } }, { project: p }).map((x) => x.after), ['env']);
+  DB.settings.noteDatabases = { '/n/old.md': [p.id, d.id] }; normalizeDB(DB); assert.deepEqual([p.noteDatabases, DB.settings.noteDatabases], [{ '/n/old.md': d.id }, undefined]);
 });
 
 test('a file that is only about the app makes no project', () => {

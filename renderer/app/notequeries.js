@@ -1,6 +1,6 @@
 // SQL code blocks in a vault's notes that can be run (actions/notequeries.js runs them, views/notequeries.js draws them). No DOM.
 // A result is kept for the session under its note and its SQL, so an edited query shows none, and nothing is written to the note.
-import { DB, places, GENERAL } from './store.js';
+import { places, GENERAL } from './store.js';
 import { propertiesEnd } from './mdlinks.js';
 
 const SQL = /^(sql|pgsql|postgres|postgresql)\b/i;
@@ -21,13 +21,15 @@ export function codeBlocks(text, is) {
 }
 export const sqlBlocks = (text) => codeBlocks(text, isSql).filter((b) => b.code).map(({ code, from, to }) => ({ sql: code, from, to }));
 
-// ---- the connection a note's queries run on: DB.settings.noteDatabases { note's path: [place id, connection id] }
+// ---- the connection a note's queries run on: Project.noteDatabases { note's path: connection id }; a note has one place
 export const connections = () => places().flatMap((p) => p.databases.map((d) => ({ place: p, database: d, where: p.id === GENERAL ? '' : p.name })));
 export function connectionOf(path) {
-  const all = connections(), chosen = DB.settings.noteDatabases?.[path];
-  if (chosen) return all.find((c) => c.place.id === chosen[0] && c.database.id === chosen[1]) || null;
+  const all = connections(), at = places().find((p) => p.noteDatabases?.[path]);
+  if (at) return all.find((c) => c.place === at && c.database.id === at.noteDatabases[path]) || null;
   return all.length === 1 ? all[0] : null; // with several, none is guessed
 }
+
+export function connectNote(path, c) { for (const p of places()) delete p.noteDatabases?.[path]; (c.place.noteDatabases ||= {})[path] = c.database.id; }
 
 // ---- results: note's path → Map(sql → { runId, ok, error, columns, rows, truncated, ms, on })
 const results = new Map();

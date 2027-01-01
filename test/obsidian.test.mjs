@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DB, GENERAL, emptyGeneral } from '../renderer/app/store.js';
 import { dailyPath, disconnectVault, fillTemplate, formatDate, newNoteIn, connectVault, vaultNow, vaultOf, vaults, vaultTitle } from '../renderer/app/vault.js';
-import { asMarkdown, asTabs, connectionOf, isSql, resultOf, setResult, sqlBlocks } from '../renderer/app/notequeries.js';
+import { asMarkdown, asTabs, connectNote, connectionOf, isSql, resultOf, setResult, sqlBlocks } from '../renderer/app/notequeries.js';
 import { queryBarHtml, queryResultHtml } from '../renderer/app/views/notequeries.js';
 import { vaultPageHtml } from '../renderer/app/views/vault.js';
 import { renderMarkdown } from '../renderer/app/mdrender.js';
@@ -92,9 +92,9 @@ test('the connection: the only one, the chosen one, and none guessed among sever
     assert.equal(connectionOf('/n.md').database.id, 'a');
     place.databases = [d('a'), d('b')]; assert.equal(connectionOf('/n.md'), null);
     assert.ok(/data-action="nq-run" disabled/.test(queryBarHtml('/n.md', 'select 1')));
-    DB.settings.noteDatabases = { '/n.md': [GENERAL, 'b'] }; assert.equal(connectionOf('/n.md').database.id, 'b');
+    connectNote('/n.md', { place, database: place.databases[1] }); assert.equal(connectionOf('/n.md').database.id, 'b');
     place.databases = [d('a')]; assert.equal(connectionOf('/n.md'), null, 'the chosen one is gone: no other takes its place');
-  } finally { delete DB.settings.noteDatabases; DB.general = before; }
+  } finally { DB.general = before; }
 });
 
 test('results: as a table for the note, as text to copy, and never as markup', () => {

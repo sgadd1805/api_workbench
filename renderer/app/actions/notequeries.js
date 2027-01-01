@@ -6,7 +6,7 @@ import { openFiles } from '../files.js';
 import { activeVars } from '../vars.js';
 import { connectionDef } from '../database.js';
 import { stem } from '../mdlinks.js';
-import { connections, connectionOf, resultOf, setResult, sqlBlocks, asMarkdown, asTabs } from '../notequeries.js';
+import { connections, connectNote, connectionOf, resultOf, setResult, sqlBlocks, asMarkdown, asTabs } from '../notequeries.js';
 import { openMenu } from '../views/menu.js';
 import { databaseActions, runQuery } from './database.js';
 
@@ -35,7 +35,7 @@ export const noteQueryActions = {
     const { doc } = here(el); if (!doc) return;
     const now = connectionOf(doc.path)?.database;
     openMenu([{ head: 'Run this note\'s queries on' }, ...connections().map((c) => ({ label: (c.database === now ? '✓ ' : '') + c.database.name, hint: [c.database.database, c.where].filter(Boolean).join(', '), run: () => {
-      DB.settings.noteDatabases = { ...DB.settings.noteDatabases, [doc.path]: [c.place.id, c.database.id] }; saveDB();
+      connectNote(doc.path, c); saveDB();
       for (const b of sqlBlocks(doc.view.state.doc.toString())) if (!resultOf(doc.path, b.sql)?.runId && c.database !== now) setResult(doc.path, b.sql, null); // rows of the other one
       redraw(doc);
     } }))], el);

@@ -28,7 +28,7 @@ export function stripSecrets(p) {
 // Whoever imports a project decides themselves what runs by itself on their computer.
 export const schedulesOff = (p) => { for (const x of [...(p.schedules || []), ...(p.watches || [])]) x.on = false; };
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); for (const t of copy.tasks || []) t.repeats = []; if (copy.aws) copy.aws.filesDir = ''; for (const x of copy.jobCauses || []) x.folder = '';
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '', noteDatabases: {} }; schedulesOff(copy); for (const t of copy.tasks || []) t.repeats = []; if (copy.aws) copy.aws.filesDir = ''; for (const x of copy.jobCauses || []) x.folder = '';
   return includeSecrets ? copy : stripSecrets(copy);
 };
 
@@ -92,7 +92,7 @@ export function importProjects(data) {
 }
 
 function projectFrom(data, report) {
-  if ((data?.format === NATIVE_FORMAT || data?.format === LEGACY_FORMAT) && data.project) { const p = normalizeProject(data.project); p.aws.filesDir = ''; for (const x of p.jobCauses) x.folder = ''; return reId(p); } // a folder on someone else's computer
+  if ((data?.format === NATIVE_FORMAT || data?.format === LEGACY_FORMAT) && data.project) { const p = normalizeProject(data.project); p.aws.filesDir = ''; p.noteDatabases = {}; for (const x of p.jobCauses) x.folder = ''; return reId(p); } // a folder on someone else's computer
   if (isPostmanCollection(data)) return projectFromPostman(data, report);
   throw new Error(postmanProblem(data) || insomniaProblem(data) || 'Unrecognised collection format (expected this app\'s export, or a Postman v2, Insomnia or Bruno collection)');
 }

@@ -1,7 +1,7 @@
 // The parts of api-client.json (config.js) that came after the first ones: schedules, alerts, the dashboard, what the Settings check compares, to-dos
 // and the app's own settings. For each: how the app's data is written in a file (…Out) and how a file changes it (apply…). No DOM.
 // What a file names, such as a task or a query, is by name there and by id here.
-import { DB, uid, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, CHAT_DEFAULTS, KNOWLEDGE_DEFAULTS } from './store.js';
+import { DB, places, uid, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, CHAT_DEFAULTS, KNOWLEDGE_DEFAULTS } from './store.js';
 import { SCHEDULE_DEFAULTS, scheduleProblem } from './schedules.js';
 import { WATCH_DEFAULTS, watchProblem } from './watches.js';
 import { AS_SHAPES, BUILT_IN, PANEL_DEFAULTS, SOURCES as PANEL_SOURCES, firstPanels } from './dashboard.js';
@@ -140,15 +140,21 @@ export function applyRepeats(p, list, warnings) {
 }
 
 // ---- smaller things of a project
-export function projectPartsOut(p, servers = []) {
+// local: also what is this computer's own
+export function projectPartsOut(p, servers = [], local = false) {
   const t = p.storyPath.tests, tests = t?.pipeline ? { pipeline: nameOf(p.pipelines, t.pipeline) } : t?.command ? { command: t.command } : undefined, q = p.codeQueries;
   const gitlab = p.gitlab && { server: servers.find((s) => s.id === p.gitlab.server)?.url || p.gitlab.server, project: p.gitlab.path };
-  const out = { dashboard: dashboardOut(p), settingsCheck: settingsCheckOut(p), docsUrl: p.docsUrl || undefined, gitlab: gitlab || undefined, tests,
+  const notes = local && Object.entries(p.noteDatabases).flatMap(([path, id]) => { const name = nameOf(p.databases, id); return name ? [[path, name]] : []; });
+  const out = { dashboard: dashboardOut(p), noteDatabases: notes?.length ? Object.fromEntries(notes) : undefined, settingsCheck: settingsCheckOut(p), docsUrl: p.docsUrl || undefined, gitlab: gitlab || undefined, tests,
     springQueries: q && (q.folder || q.databaseId) ? { ...(q.folder && { folder: relPath(p.codeFolder, q.folder) }), ...(q.databaseId && { database: nameOf(p.databases, q.databaseId) }) } : undefined };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 export function applyProjectParts(p, pc, { base = '', servers = [], warnings = [] } = {}) { // after all that they name
   if (pc.dashboard) applyDashboard(p, pc.dashboard, warnings);
+  for (const [path, name] of Object.entries(pc.noteDatabases || {})) {
+    const d = byName(p.databases, name); if (!d) { warnings.push(`project.noteDatabases: no database "${name}"`); continue; }
+    for (const x of places()) delete x.noteDatabases?.[path]; p.noteDatabases[path] = d.id; // a note has one
+  }
   if (pc.settingsCheck) applySettingsCheck(p, pc.settingsCheck, base, warnings);
   if (pc.docsUrl !== undefined) p.docsUrl = String(pc.docsUrl);
   if (pc.gitlab) p.gitlab = { server: serverBy(servers, pc.gitlab.server)?.id || String(pc.gitlab.server ?? ''), path: String(pc.gitlab.project ?? '') };
@@ -174,6 +180,19 @@ export function applyTodos(list, { count = () => {}, warnings = [] } = {}) {
   }
 }
 
+// ---- epics of the Story changes page, matched by name. A story is a ticket, or { repository, branch } for a branch that names none; it is in one epic at a time.
+export const epicsOut = () => DB.epics.map((e) => ({ name: e.name, ...(e.rally && { rally: e.rally }), stories: e.stories.map((k) => { const [repository, branch] = k.split('\n'); return branch === undefined ? k : { repository, branch }; }) }));
+export function applyEpics(list, { count = () => {}, warnings = [] } = {}) {
+  for (const c of list) {
+    const name = String(c.name ?? '').trim(); if (!name) { warnings.push('An epic without a name was skipped'); continue; }
+    let e = byName(DB.epics, name); if (!e) { e = { id: uid(), name, rally: '', stories: [], createdAt: Date.now() }; DB.epics.push(e); count('epics'); }
+    if (c.rally !== undefined) e.rally = String(c.rally);
+    if (!Array.isArray(c.stories)) continue;
+    e.stories = [...new Set(c.stories.map((s) => (isObject(s) ? `${s.repository}\n${s.branch}` : String(s).toUpperCase())))];
+    for (const x of DB.epics) if (x !== e) x.stories = x.stories.filter((k) => !e.stories.includes(k));
+  }
+}
+
 // ---- the app's own settings. Not here, as only a person turns them on, in the app: Claude chat, keeping sessions for the Knowledge page, other devices
 // using the proxy, the MCP server, updates by itself, the VS Code page, and storing secrets without encryption.
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'], PROXY_DEFAULTS = { port: 8899, decryptHttps: false, insecureUpstream: false, toHistory: true, breakpoints: '' };
@@ -193,13 +212,17 @@ function applyCleanup(s, c, warnings) {
 }
 export const CLEANUP_WAITS = 'The limits of automatic cleanup count once you have seen what they would delete, under Settings → Stored data';
 
-const LAYOUT_KEYS = ['split', 'sideOpen', 'session'], BAR = { order: 'barOrder', hidden: 'barHidden', pinned: 'barPins' };
+const LAYOUT_KEYS = ['split', 'sideOpen', 'session', 'projectOrder'], BAR = { order: 'barOrder', hidden: 'barHidden', pinned: 'barPins' };
 export const CHAT_KEYS = ['profile', 'region', 'address', 'model', 'caFile', 'filesDir'];
 const WHISPER_KEYS = ['kind', 'program', 'model', 'url', 'language'], RALLY_PAGE = ['fields', 'top', 'left', 'right', 'hidden', 'extra'];
 const MARKDOWN_MODES = ['live', 'source', 'read'];
 // A name in the file ↔ a setting that is a single value: [the setting, what it is when nothing was chosen, how it is read]
 const text = (v) => String(v ?? ''), yes = (v) => !!v;
 const FILES = { autoSave: ['autoSave', false, yes], scrollSpeed: ['scrollSpeed', 2, Number], markdown: ['mdMode', 'live', (v) => (MARKDOWN_MODES.includes(v) ? v : 'live')] };
+
+const PLAN = { format: '', useFormat: false, name: '{{id}} test plan' }, MEETING = { device: '', microphone: true, computer: true };
+const planOut = (s) => { const t = s.testPlan || {}; return unusual({ folder: s.vaultFolders?.testplan, format: t.format, useFormat: t.like, name: t.name }, { folder: '', ...PLAN }); };
+const meetingOut = (a) => unusual({ device: a?.micId, microphone: a?.meetMic, computer: a?.meetComputer }, MEETING);
 
 export function settingsOut(s = DB.settings, servers = []) {
   const l = { ...LAYOUT_DEFAULTS, ...s.layout }, r = s.rally, w = s.audio?.whisper;
@@ -216,7 +239,8 @@ export function settingsOut(s = DB.settings, servers = []) {
     vaults: s.vaults?.length ? s.vaults.map((v) => (v.name === baseName(v.path) ? v.path : { path: v.path, name: v.name })) : undefined,
     rally: r ? some({ ...pick(r, ['workspace', 'team']), ...(r.mine !== undefined && { mine: r.mine }), ...(r.page && { ticketPage: pick(r.page, RALLY_PAGE) }) }) : undefined,
     servers: servers.length ? servers.map((x) => ({ type: x.kind, url: x.url, ...(x.caFile && { caFile: x.caFile }), ...(x.proxy && { proxy: withoutLogin(x.proxy) }) })) : undefined,
-    audio: some({ ...(s.audio?.baud && s.audio.baud !== 100 && { baud: s.audio.baud }), ...(s.audio?.device && { device: s.audio.device }), ...(w && some(unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS)) && { whisper: unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS) }) }),
+    audio: some({ ...(s.audio?.baud && s.audio.baud !== 100 && { baud: s.audio.baud }), ...(s.audio?.device && { device: s.audio.device }), ...(some(meetingOut(s.audio)) && { meetings: meetingOut(s.audio) }), ...(w && some(unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS)) && { whisper: unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS) }) }),
+    testPlan: some(planOut(s)), meetingNotes: s.vaultFolders?.meeting !== undefined ? { folder: s.vaultFolders.meeting } : undefined, coverage: some({ ...s.coverage }), swaggerDocs: s.apiDocs?.length ? s.apiDocs.map((d) => d.source.location) : undefined,
     localAws: some(unusual(s.localAws, { floci: '', python: '' })), chat: some(unusual(s.chat, CHAT_DEFAULTS, CHAT_KEYS)), knowledge: s.knowledge?.leaveOut?.length ? { leaveOut: [...s.knowledge.leaveOut] } : undefined,
     otel: s.otel && pick(s.otel, Object.keys(OTEL_DEFAULTS)), proxy: s.proxy && pick(s.proxy, PROXY_KEYS), aiPrompt: { ...AI_PROMPT_DEFAULTS, ...s.aiPrompt },
   };
@@ -225,7 +249,8 @@ export function settingsOut(s = DB.settings, servers = []) {
 // A proxy's address may hold a name and password
 export const withoutLogin = (url) => String(url).replace(/^([a-z]+:\/\/)?[^/@]*@/i, '$1');
 
-export function applySettings(c, { warnings = [] } = {}) {
+// docs: gets the addresses of API documents that have to be read first
+export function applySettings(c, { warnings = [], docs = [] } = {}) {
   const s = DB.settings, part = (v) => isObject(v);
   if (c.theme) s.theme = c.theme;
   if (c.zoom !== undefined) s.zoom = Math.min(1.6, Math.max(0.7, Number(c.zoom) || 1));
@@ -247,6 +272,17 @@ export function applySettings(c, { warnings = [] } = {}) {
   }
   if (part(c.rally)) s.rally = { ...s.rally, ...pick(c.rally, ['workspace', 'team']), ...(c.rally.mine !== undefined && { mine: !!c.rally.mine }), ...(part(c.rally.ticketPage) && { page: pick(c.rally.ticketPage, RALLY_PAGE) }) };
   if (part(c.audio)) s.audio = { device: '', baud: 100, ...s.audio, ...pick(c.audio, ['device', 'baud']), ...(part(c.audio.whisper) && { whisper: { ...s.audio?.whisper, ...pick(c.audio.whisper, WHISPER_KEYS) } }) };
+  if (part(c.audio?.meetings)) { const m = c.audio.meetings; Object.assign(s.audio, { ...(m.device !== undefined && { micId: text(m.device) }), ...(m.microphone !== undefined && { meetMic: !!m.microphone }), ...(m.computer !== undefined && { meetComputer: !!m.computer }) }); }
+  if (part(c.testPlan)) {
+    const t = c.testPlan; s.testPlan = { format: '', like: false, name: PLAN.name, ...s.testPlan, ...(t.format !== undefined && { format: text(t.format) }), ...(t.useFormat !== undefined && { like: !!t.useFormat }), ...(t.name !== undefined && { name: text(t.name) || PLAN.name }) };
+    if (t.folder !== undefined) s.vaultFolders = { ...s.vaultFolders, testplan: text(t.folder) };
+  }
+  if (c.meetingNotes?.folder !== undefined) s.vaultFolders = { ...s.vaultFolders, meeting: text(c.meetingNotes.folder) };
+  if (part(c.coverage)) s.coverage = { ...s.coverage, ...Object.fromEntries(Object.entries(c.coverage).filter(([, v]) => text(v).trim()).map(([k, v]) => [k, text(v).trim()])) };
+  if (Array.isArray(c.swaggerDocs)) {
+    const want = [...new Set(c.swaggerDocs.map(String).filter(Boolean))], have = s.apiDocs || [];
+    s.apiDocs = have.filter((d) => want.includes(d.source.location)); docs.push(...want.filter((l) => !have.some((d) => d.source.location === l)));
+  }
   if (part(c.localAws)) s.localAws = { floci: '', python: '', ...s.localAws, ...pick(c.localAws, ['floci', 'python']) };
   if (part(c.chat)) {
     const next = { ...CHAT_DEFAULTS, ...s.chat, ...Object.fromEntries(CHAT_KEYS.filter((k) => c.chat[k] !== undefined).map((k) => [k, text(c.chat[k])])) };
@@ -267,6 +303,8 @@ export function riskyParts(cfg, p, diff) {
   for (const c of cfg.tasks || []) if (c.repeat?.options) { const t = p?.tasks.find((x) => x.name === c.name); diff('Task', c.name || '', 'repeat options', t?.repeat ? repeatOut(p, t.repeat).options : '', c.repeat.options); }
   const tests = cfg.project?.tests; if (tests?.command !== undefined) diff('Project', p?.name || cfg.project.name || '', 'test command', p?.storyPath.tests?.command, tests.command);
   for (const [k, what] of [['caFile', 'CA file'], ['proxy', 'proxy'], ['filesDir', 'sign-in files']]) if (cfg.project?.aws?.[k] !== undefined) diff('Project', p?.name || cfg.project.name || '', `AWS ${what}`, p?.aws[k], cfg.project.aws[k]);
+  if (cfg.project?.aws?.signIn !== undefined) diff('Project', p?.name || cfg.project.name || '', 'AWS sign-in', p?.aws.source, cfg.project.aws.signIn);
+  for (const [folder, command] of Object.entries(c.coverage || {})) app(`Test coverage of ${folder}`, 'command', s.coverage?.[folder] || '', command);
   for (const k of ['mavenSettings', 'jdkHome']) if (c[k] !== undefined) app(k === 'jdkHome' ? 'JDK' : 'Maven', k, s[k] || '', c[k]);
   for (const k of ['program', 'url']) if (c.audio?.whisper?.[k] !== undefined) app('Whisper', k, s.audio?.whisper?.[k] || '', c.audio.whisper[k]);
   for (const k of ['floci', 'python']) if (c.localAws?.[k] !== undefined) app('Local AWS', k, s.localAws?.[k] || '', c.localAws[k]);
