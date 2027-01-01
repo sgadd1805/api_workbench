@@ -83,6 +83,7 @@ for (const mod of [
   require('./main/alerts'),
   require('./main/chat'),
   require('./main/sessions'),
+  require('./main/knowledge'),
   require('./main/claudesetup'),
   require('./main/otel'),
   require('./main/backup'),

@@ -357,6 +357,16 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   `CLAUDE_CONFIG_DIR`), never changed, and nothing of them is sent. Claude Code deletes them after 30 days unless its `cleanupPeriodDays`
   setting says otherwise. Its format can change with its versions; what isn't recognised is left out.
 
+### Knowledge: past Claude Code sessions
+**Claude > Knowledge** keeps a copy of what you and Claude said in your Claude Code sessions and searches all of it, also after Claude Code has deleted them. It is off
+until you press *Turn on*, and nothing of it is sent.
+- **Search:** every word has to be in the same passage; if none has them all, those with some of them are shown. *deadlocks* also finds *deadlock*, `"in quotes"` finds the exact
+  words, and the last word may be unfinished. Choose a folder or a time to narrow it. Click a passage to read the session from there.
+- **What is kept:** your messages and Claude's answers, from every project on this computer. Commands, their output, pictures and subagents are left out.
+  Passwords and tokens that the app recognises are taken out before anything is written. One written in an ordinary sentence can be missed, and one you save in the app later stays in what was kept before.
+- **When:** at each start, when you open the page, and with *Update now*. Only sessions that changed are read again. A copy stays when Claude Code deletes or shortens its own file.
+- **Settings…** turns it off, leaves out folders, and deletes everything. *Delete…* in a session deletes that copy for good. Claude Code's own files are only ever read.
+
 ### Claude Code setup
 What [Claude Code](https://code.claude.com/docs) works with on this computer, to see and change: **Claude > Claude Code setup** in the left bar. It works without a project
 too, and then shows what is yours in every project. *Project* chooses whose setup is shown with it.
@@ -1138,7 +1148,8 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 |---|---|
 | `db.json` | Projects, features, notes, to-dos, epics, token sources and settings, including secrets (encrypted with the OS's protection; file readable by your user only). |
 | `history.json` | The last 200 sends, with credentials removed from headers, URLs and bodies. |
-| `chats.json` | The last 50 Claude chats, with credentials removed (readable by your user only). |
+| `chats.json` | The last 500 Claude chats, with credentials removed (readable by your user only). |
+| `knowledge/` | Knowledge, once it's turned on: what was said in Claude Code sessions, without the credentials that were recognised, and an index of it. Not encrypted (readable by your user only), and not in a backup. |
 | `timings.json` | Each request's last 300 response times (time, status, environment), for its trend. |
 | `accounts.json` | Session-toolbar test accounts, their passwords and TOTP secrets encrypted (readable by your user only). |
 | `connections.json` | GitLab servers and Rally, their tokens and keys encrypted like the secrets in `db.json` (readable by your user only). |
@@ -1158,7 +1169,7 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `mcp.json` | While the MCP server is on: its address and token, for `bin/api-workbench-mcp.js` (readable by your user only). |
 
 **Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
-log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats and meeting recordings are deleted one
+log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats, Knowledge and meeting recordings are deleted one
 kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
 
 **One window, shared data.** Starting the app while it's open brings its window to the front. When the VS Code extension
@@ -1230,6 +1241,7 @@ main/
   claude.js             What Claude can be told about a response or the login page, secrets removed
   bedrock.js, chat.js   Claude chat: the connection to Amazon Bedrock; one question and its answer, tools, earlier chats
   sessions.js           Claude Code's saved sessions on this computer: the list, and reading one
+  knowledge.js          Knowledge: runs knowledge-worker.js (the kept copy of those sessions, its index and the search) in a thread
   claudesetup.js        Claude Code's setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins, permissions
 preload.js              window.electronAPI: the only bridge from pages to main (channel names must match main/*.js)
 bin/api-workbench.js    Command-line runner entry (Running in CI)
@@ -1279,6 +1291,7 @@ renderer/
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
     places.js           Back and Forward, the last edit and the tabs closed last
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
+    knowledge.js        Knowledge: its state, and the words that were found
     mdhistory.js        Markdown history: its state, and the list by day and by file
     groups.js           The editor area: open tabs, the two sides and the windows of tabs
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)

@@ -16,7 +16,7 @@ import { joinPath, relPath, isAbsPath } from '../shared/paths.js';
 
 export const BACKUP_FORMAT = 'api-workbench-backup';
 // UI and window state that belongs to this computer's session, not to a backup.
-const SESSION_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'recentFiles', 'mdHistoryBegun', 'logWindows', 'notesWindow', 'termTabs', 'termActive', 'termHistory', 'apiDocs'];
+const SESSION_SETTINGS = ['openTabs', 'activeTab', 'tabHistory', 'recentFiles', 'mdHistoryBegun', 'knowledge', 'logWindows', 'notesWindow', 'termTabs', 'termActive', 'termHistory', 'apiDocs'];
 const SECRET_FIELD = /(secret|password|passwd|token|api[-_]?key|assertion)/i;
 const isVarRef = (s) => !s || /^\s*\{\{[^}]+\}\}\s*$/.test(s);
 

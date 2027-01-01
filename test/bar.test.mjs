@@ -79,7 +79,7 @@ test('a pinned page has an icon of its own, which is lit instead of its group\'s
 });
 
 test('pages hidden and moved before there were groups stay so', () => {
-  Object.assign(L(), { barOrder: ['git', ...ICONS.map((x) => x.id).filter((x) => x !== 'git')], barHidden: ['search', 'claude', 'claudesetup'] }); normalizeDB(DB);
+  Object.assign(L(), { barOrder: ['git', ...ICONS.map((x) => x.id).filter((x) => x !== 'git')], barHidden: ['search', 'claude', 'claudesetup', 'knowledge'] }); normalizeDB(DB);
   group('code'); assert.ok(viewOpen('git')); assert.deepEqual(inList(), ['git', 'files', 'branches', 'stories', 'mdhistory', 'vscode']);
   assert.ok(!inBar().includes('claude'));
 });

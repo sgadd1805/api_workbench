@@ -41,6 +41,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onClaudeChat: (cb) => { ipcRenderer.on('claude-chat-event', (_e, x) => cb(x)); },
   // main/sessions.js
   claudeSessions: (op, args) => inv('claude-sessions', { ...args, op }),
+  // main/knowledge.js: the kept, searchable copy of those sessions; op: 'state' | 'update' | 'search' | 'open' | 'remove' | 'clear'
+  knowledge: (op, args) => inv('knowledge', { ...args, op }),
+  onKnowledge: (cb) => { ipcRenderer.on('knowledge', (_e, m) => cb(m)); },
   // main/claudesetup.js
   claudeSetup: (op, args) => inv('claude-setup', { ...args, op }),
   // main/har.js
