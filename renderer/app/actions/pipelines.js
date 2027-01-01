@@ -43,7 +43,7 @@ const SETTLE = 250;    // the page gets log lines in batches, a moment after the
 const KEPT_LINES = 1000;
 
 // Resolves once ready() gives something, asked at every change of a task or a log; null when the signal ends it first.
-function until(ready, signal) {
+export function until(ready, signal) {
   return new Promise((resolve) => {
     let off = () => {};
     const over = (x) => { off(); clearInterval(timer); signal.removeEventListener('abort', gone); resolve(x); };
@@ -52,6 +52,15 @@ function until(ready, signal) {
     off = onTasksChanged(look); signal.addEventListener('abort', gone);
     if (signal.aborted) gone(); else look();
   });
+}
+// What starts a task without anyone there: its preflight check is run as Start does, and one that asks for a person's confirmation doesn't
+// pass here. → { def } | { problem }
+export async function checkedDef(p, t) {
+  const def = startDef(p, t); if (!t.preflight) return { def };
+  const f = p.preflights.find((x) => x.id === t.preflight); if (!f) return { problem: `${t.name}'s preflight check was deleted` };
+  const r = await api().preflightRun({ id: uid(), connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p), task: taskDef(p, t) });
+  if (r.outcome !== 'pass') return { problem: `The preflight check "${f.name}" didn't pass${r.error ? `: ${r.error}` : `: ${r.rules.filter((x) => !['pass', 'show'].includes(x.status)).map((x) => `${x.name}: ${x.found}`).join('; ')}`}` };
+  return { def: { ...def, pass: { runId: r.runId, confirm: '' } } };
 }
 const linesAfter = (id, n) => logLines(id).filter((l) => l.n > n);
 
@@ -175,13 +184,7 @@ function executor(p, steps, asked = {}) {
       if (up && taskInfo(t.id).net) rec.net = taskInfo(t.id).net;
       try {
         if (!up) {
-          let def = startDef(p, t);
-          if (t.preflight) { // checked as Start does; one that asks for a person's confirmation doesn't pass here
-            const f = p.preflights.find((x) => x.id === t.preflight); if (!f) return { ok: false, message: `${t.name}'s preflight check was deleted` };
-            const r = await api().preflightRun({ id: uid(), connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p), task: taskDef(p, t) });
-            if (r.outcome !== 'pass') return { ok: false, message: `The preflight check "${f.name}" didn't pass${r.error ? `: ${r.error}` : `: ${r.rules.filter((x) => !['pass', 'show'].includes(x.status)).map((x) => `${x.name}: ${x.found}`).join('; ')}`}` };
-            def = { ...def, pass: { runId: r.runId, confirm: '' } };
-          }
+          const { def, problem } = await checkedDef(p, t); if (problem) return { ok: false, message: problem };
           if (signal.aborted) return { ok: false, message: 'Stopped' };
           const r = await api().taskStart(def); if (!r.ok) return { ok: false, message: r.error };
           if (s.stopAfter) toStop.add(t.id);

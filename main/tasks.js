@@ -243,10 +243,10 @@ async function launch(def, { again = false } = {}) {
     const res = start(def, allowed, run, guard);
     if (!res.ok) throw Object.assign(new Error(res.error), res);
     started = true;
-    return res;
+    return { ...res, runId: run.id };
   } catch (err) {
     if (run) { logs.tap(def.id, null); await run.discard().catch(() => {}); }
-    return { ok: false, error: err.message === 'Canceled' ? `${def.name} was not started: canceled` : err.message, ...(err.needsPreflight && { needsPreflight: true }) };
+    return { ok: false, error: err.message === 'Canceled' ? `${def.name} was not started: canceled` : err.message, ...(err.needsPreflight && { needsPreflight: true }), ...(err.startingData && { startingData: err.startingData }) };
   } finally {
     if (!started) await guard?.end();
     if (launching.get(def.id) === l) launching.delete(def.id);
