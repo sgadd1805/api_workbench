@@ -3,7 +3,7 @@
 import { notify } from '../../shared/notify.js';
 import { joinPath, relPath } from '../../shared/paths.js';
 import { DB, S, saveDB, addProject, currentProject, currentPlace, activeTab } from '../store.js';
-import { isFile, idOf, currentKey, moveKey, otherGroup, sides } from '../groups.js';
+import { isFile, idOf, currentKey, moveKey, newSide, nextSide, sides, MAX_GROUPS } from '../groups.js';
 import { canPopOut } from '../tabwindows.js';
 import { openFiles, fileDoc, frontDoc, baseName, dirName, onePath } from '../files.js';
 import { places, lastEdit } from '../places.js';
@@ -13,6 +13,7 @@ import { menus, forSystem, commandFor, commandsOf, keyOf, keyLabel, canRun, runL
 import { taskInfo } from '../tasks.js';
 import { runIn, runCommand, shellKind } from '../terminal.js';
 import { renderAll } from '../views/index.js';
+import { showSide } from '../views/editors.js';
 import { VIEWS } from '../views/activity.js';
 import { openFile, saveFile, editorDo, chosenInEditor, autoSaveNow } from './files.js';
 import { openFinder, openFileSearch } from './filesearch.js';
@@ -36,7 +37,7 @@ export function menuState() {
   return {
     project: !!p, folder: !!p?.codeFolder, tab: !!key, request: S.page === 'request' && !!S.req && !activeTab()?.sending,
     editor: !!front, writable: !!front && !front.readOnly, dirty: !!front?.dirty, anyDirty: [...openFiles.values()].some((d) => d.dirty), runnable: S.page === 'file' && canRun(S.file),
-    diff: ['git', 'branches', 'stories', 'versions', 'gitlab'].includes(S.page), two: sides().length > 1, canSplit: !group?.win && (sides().length > 1 || group?.tabs.length > 1),
+    diff: ['git', 'branches', 'stories', 'versions', 'gitlab'].includes(S.page), canSplit: !group?.win && newSide(key) >= 0, canCross: !group?.win && sides().length > 1, ...Object.fromEntries(Array.from({ length: MAX_GROUPS }, (_, i) => [`side-${i + 1}`, i < sides().length])),
     canPopOut: canPopOut() && !!key && !(group?.win && group.tabs.length < 2), poppedOut: S.groups.some((g) => g.win),
     closed: !!lastClosed(), back: places.look(-1, alive) >= 0, forward: places.look(1, alive) >= 0, edited: !!lastEdit.path && alive(`f:${lastEdit.path}`), recent: !!recentFiles().length,
     autoSave: !!s.autoSave, wrap: !!s.editorWrap, zen: !!l.zen, sidebar: l.barOpen, sidePanel: l.sideOpen, panel: l.panelOpen, statusBar: l.statusBar !== false, session: l.session, [`theme-${s.theme}`]: true,
@@ -154,14 +155,15 @@ export const menuActions = {
   zen() { if (L().zen) leaveZen(); else enterZen(); },
   'status-toggle'() { L().statusBar = L().statusBar === false; saveDB(); renderAll(); },
   'zoom-by'(d) { zoom(d.by); },
-  'tab-across'() { const key = currentKey(), two = sides().length > 1; if (key && !S.groups[S.focus].win && moveKey(key, two ? otherGroup(S.focus) : 'side')) renderAll(); },
+  'tab-split'() { const key = currentKey(); if (key && !S.groups[S.focus].win && moveKey(key, 'side')) renderAll(); },
+  'tab-across'() { const key = currentKey(); if (key && !S.groups[S.focus].win && sides().length > 1 && moveKey(key, nextSide(S.focus))) renderAll(); },
   'groups-join'() {
     if (sides().length < 2) return;
     const key = currentKey();
-    for (const k of [...S.groups[1].tabs]) moveKey(k, 0);
+    for (const k of sides().slice(1).flatMap((g) => g.tabs)) moveKey(k, 0);
     renderAll(); if (key) showTab(key);
   },
-  'side-focus'(d) { focusSide(d.i); },
+  'side-focus'(d) { focusSide(d.i); showSide(); },
   'go-back'() { go(places.step(-1, alive)); },
   'go-forward'() { go(places.step(1, alive)); },
   'go-last-edit'() { if (lastEdit.path) openFile(lastEdit.path, { at: { line: lastEdit.line, col: lastEdit.col }, keep: true }); },

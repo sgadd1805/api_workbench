@@ -1,10 +1,10 @@
-// The editor area's tabs and two sides (renderer/app/groups.js).
+// The editor area's tabs and sides (renderer/app/groups.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.window = { electronAPI: { storageSet() {} } };
 const { DB, S, LAYOUT_DEFAULTS, addProject, addRequest, activateTab, deleteRequest, restoreTabs } = await import('../renderer/app/store.js');
-const { syncGroups, closeKey, closePage, moveKey, focusGroup, showing, liveGroup, restoreGroups, sides, mainSide, bringHome } = await import('../renderer/app/groups.js');
+const { syncGroups, closeKey, closePage, moveKey, focusGroup, showing, liveGroup, restoreGroups, sides, mainSide, bringHome, newSide, nextSide } = await import('../renderer/app/groups.js');
 
 function start(n = 3) {
   DB.projects = []; DB.settings.layout = { ...LAYOUT_DEFAULTS };
@@ -78,6 +78,31 @@ test('the layout comes back after a restart, without what no longer exists', () 
   }
 });
 
+test('up to six sides: a new one goes beside the tab it comes from, or where it is dropped', () => {
+  const k = start(7);
+  for (const x of k.slice(1, 6).reverse()) { assert.equal(moveKey(x, 'side'), true); focusGroup(0); syncGroups(); }
+  assert.deepEqual(strips(), [[k[0], k[6]], [k[1]], [k[2]], [k[3]], [k[4]], [k[5]]]);
+  assert.deepEqual([moveKey(k[6], 'side'), newSide(k[6], { side: 3 })], [false, -1]); // six at most
+  assert.equal(moveKey(k[1], { side: 6 }), true); syncGroups(); // alone on its side, which closes: still six
+  assert.deepEqual([strips().slice(1), S.focus], [[[k[2]], [k[3]], [k[4]], [k[5]], [k[1]]], 5]);
+  assert.deepEqual([newSide(k[3], { side: 2 }), newSide(k[3], { side: 3 }), newSide(k[3])], [-1, -1, -1]); // where it is already
+  focusGroup(3); closeKey(k[4]); syncGroups(); // the side beside it comes forward
+  assert.deepEqual([S.focus, `r:${S.req.id}`, sides().length], [2, k[3], 5]);
+  focusGroup(4); assert.equal(nextSide(4), 0);
+});
+
+test('how wide the sides are survives a restart, also from when there were two', () => {
+  const [a, b, c] = start(3);
+  moveKey(c, 'side'); syncGroups();
+  const again = (change) => { const { layout } = JSON.parse(JSON.stringify(DB.settings)); change(layout); Object.assign(S, { tabs: [], req: null, groups: [], focus: 0, page: 'request' }); DB.settings.openTabs = [a, b, c].map((x) => x.slice(2)); DB.settings.layout = layout; restoreTabs(); restoreGroups([]); return S.groups.map((g) => g.size); };
+  assert.deepEqual(again(() => {}), [undefined, undefined]);
+  assert.deepEqual(again((l) => { l.groupRatio = 0.75; }), [0.75, 0.25]);
+  assert.deepEqual([again(() => {}), 'groupRatio' in DB.settings.layout], [[0.75, 0.25], false]);
+  moveKey(b, 'side'); syncGroups(); // a new side is as wide as the others on average
+  assert.deepEqual(S.groups.map((g) => g.size), [0.75, 0.5, 0.25]);
+  assert.deepEqual(again((l) => { l.groups[0].size = 'x'; }), [undefined, 0.5, 0.25]);
+});
+
 const home = (n) => { const keys = start(n); moveKey(keys.at(-1), { win: 'w1', at: { x: 5, y: 6 } }); syncGroups(); return keys; };
 const wins = () => S.groups.map((g) => g.win || '');
 
@@ -98,7 +123,6 @@ test('two sides and windows: a new side goes before the windows', () => {
   const [a, b, c, d] = home(4);
   assert.equal(moveKey(b, 'side'), true); syncGroups();
   assert.deepEqual([strips(), wins(), sides().length, mainSide()], [[[a, c], [b], [d]], ['', '', 'w1'], 2, 1]);
-  assert.equal(moveKey(a, 'side'), false); // two at most
   focusGroup(2);
   assert.equal(mainSide(), 1); // where the main window was last
 });
