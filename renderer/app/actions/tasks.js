@@ -19,6 +19,7 @@ import { pickMavenSettings } from './maven.js';
 import { totalActions, onTotalInput } from './totals.js';
 import { limitNew } from '../reach.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
+import { repeatActions, isRepeating } from './repeat.js';
 
 const p = () => currentPlace();
 const selected = () => {
@@ -40,13 +41,13 @@ async function startTask(t) {
 }
 
 export const taskActions = {
-  ...runActions, ...logScanActions, ...totalActions,
+  ...runActions, ...repeatActions, ...logScanActions, ...totalActions,
   'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
   'tasks-toggle'() {
     const open = viewOpen('run'); if (!open && p().pipelines.some((x) => x.id === S.tasks.id)) S.tasks.id = null; // those are the Pipelines view's
     showView('run', { toggle: true }); if (!open && !showing('tasks')) taskActions['open-tasks']();
   },
-  'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
+  'task-select'(d) { S.tasks.id = d.id; S.runs.repeat = null; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
   // The buttons on the list's rows; Stop doesn't change what's selected.
   'list-start'(d) { return startItem(d.id); },
   'list-stop'(d) { return stopItem(d.id); },
@@ -57,6 +58,7 @@ export const taskActions = {
   },
   async 'task-delete'() {
     const sel = selected(); if (sel?.kind !== 'task') return;
+    if (isRepeating(sel.item.id)) return notify(`${sel.item.name} is being repeated with different options: stop that first (Runs tab)`, 'error', 8000);
     // Its runs would stay behind with nothing to show them.
     const r = await api.jobRunList({ taskIds: [sel.item.id] });
     if (!r.ok || r.runs?.length) return notify(r.ok ? `Delete ${sel.item.name}'s recorded runs first (Runs tab)` : r.error, 'error', 8000);

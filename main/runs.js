@@ -9,6 +9,7 @@
 //   state: 'running' | 'finished' (exit code 0, and its totals are good) | 'failed' | 'stopped' (by the user) | 'interrupted' (only when read: the
 //          app closed before the run ended)
 //   before / after: snapshot ids; pending: the snapshot after the run isn't there yet
+//   repeat: { id, option, n } when the run is one of several with different options (renderer/app/repeat.js): which of them, and its place
 //   body: { settings, set, notes }: what may hold data or settings worth protecting; encrypted, like each part of the
 //         log, when the app encrypts its secrets (main/vault.js).
 // The log is one JSON value per line, each a list of [at, level, continuation, text], so a crash loses about a second.
@@ -131,8 +132,20 @@ function settingsOf(def, known, extra) {
 
 // ---- one run
 
+// Runs with different options only compare from the same rows. Throws, with the changed rows, when a snapshot isn't like the one before the first run.
+async function sameStart(def, set, before) {
+  const { taskId, id } = def.repeat.first;
+  let rows;
+  try { rows = snapshots.compare(set, await snapshots.open(set.id, readFile(taskId, id).before), await snapshots.open(set.id, before.id)); }
+  catch (err) { throw new Error(`${def.name} was not started: its starting data couldn't be compared with the first run's. ${err.message}`); }
+  const bad = rows.queries.find((q) => q.status === 'error');
+  if (bad) throw new Error(`${def.name} was not started: its starting data couldn't be compared with the first run's. ${bad.name}: ${bad.error}`);
+  if (rows.status === 'different' || rows.warnings.length) throw Object.assign(new Error(`${def.name} was not started: the starting data isn't the same as before the first run`), { startingData: rows });
+}
+
 // Takes the snapshot before the job and creates the record. Nothing may start unless this succeeds.
 // def.recording (renderer/app/tasks.js startDef): { connection, set, vars } when the task has a snapshot set.
+// def.repeat: { id, option, n, first: { taskId, id } | null }: it must start from the same rows as the run `first`.
 // allowed: what main/preflight.js answered. → a run for add() / finish() / discard()
 async function begin(def, { allowed = {}, snapshotId } = {}) {
   await store.vault.ready();
@@ -146,9 +159,11 @@ async function begin(def, { allowed = {}, snapshotId } = {}) {
   let before = null;
   if (def.snapshots) {
     try { before = await take('Before', snapshotId); } catch (err) { throw err.message === 'Canceled' ? err : new Error(`${def.name} was not started: the snapshot before it failed. ${err.message}`); }
+    if (def.repeat?.first) try { await sameStart(def, rec.set, before); } catch (err) { snapshots.remove(rec.set.id, before.id); throw err; }
   }
   const meta = { id, taskId: def.id, task: def.name, startedAt: new Date().toISOString(), endedAt: null, state: 'running', exitCode: null, signal: null, errors: 0, lines: 0,
     setId: before ? rec.set.id : null, before: before?.id || null, after: null, pending: !!before, afterFailed: false, logFailed: false,
+    ...(def.repeat && { repeat: { id: def.repeat.id, option: def.repeat.option, n: def.repeat.n } }),
     body: { settings: settingsOf(def, known, { git, preflight: allowed.note || '' }), set: before ? rec.set : null, notes: [] } };
   try {
     fs.mkdirSync(runDir(def.id), { recursive: true, mode: 0o700 });

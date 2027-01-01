@@ -7,6 +7,7 @@
 //   totals: [Total]: numbers in its log that a run is judged by besides its exit code (shared/jobtotals.js),
 //   localAws: its AWS calls go to the project's stand-in (localaws.js),
 //   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run,
+//   repeat, repeats: its runs with different options: what was last filled in, and the record of each time (repeat.js),
 //   onlyListed: it can reach only the addresses on the project's list (reach.js) }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
 import { DB, uid, findReq, general, GENERAL } from './store.js';
@@ -48,7 +49,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', totals: [], localAws: false, onlyListed: false, ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', totals: [], localAws: false, onlyListed: false, repeat: null, repeats: [], ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
