@@ -6,6 +6,7 @@ import { renderPage } from '../views/index.js';
 import { selectedDb } from '../views/database.js';
 import { changesHtml, openHtml } from '../views/changelog.js';
 import { openFile } from './files.js';
+import { showDifference } from './schemadiff.js';
 
 const st = () => S.database, api = () => window.electronAPI;
 const rerender = () => renderPage('database');
@@ -44,7 +45,7 @@ export const changelogActions = (execute) => ({
     if (s.result !== r || s.change !== at) return;
     s.source = source ?? 'Check again to read this change.'; showOpen();
   },
-  'lb-close'() { Object.assign(st(), { change: null, source: null }); showOpen(); },
+  'lb-close'() { Object.assign(st(), { change: null, source: null }); showOpen(); showDifference(); },
   'lb-file'() { const c = st().result?.changes?.[st().change]; if (c?.disk) openFile(c.disk, { at: { line: c.line, col: 1, length: 0 }, keep: true }); },
 });
 

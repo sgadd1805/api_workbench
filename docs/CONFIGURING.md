@@ -132,6 +132,7 @@ to no project.
 | Record timeline | `project.timeline` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Liquibase: which changes have run | `changelogs[]` | |
+| Compare the schemas of two databases | `schemaComparisons[]` | |
 | Schedules | `schedules[]` | |
 | Alerts for failed AWS Batch jobs and GitLab pipelines | `alerts[]` | |
 | Dashboard | `project.dashboard` | |
@@ -488,6 +489,14 @@ A Liquibase changelog shows which of its changesets have run on a database and w
 | `file` | The main changelog, relative to the code folder. XML, YAML, JSON, formatted SQL and Groovy are read, with their includes. A Groovy file is read without running it: changes its code makes, such as in a loop, aren't listed, and a note says on which lines. |
 | `contexts`, `labels` | The contexts and label filter Liquibase is given (for Spring Boot, `spring.liquibase.contexts` and `label-filter`). They decide what shows as skipped. |
 | `table` | Only when it isn't `databasechangelog` in the connection's schema, e.g. `liquibase.databasechangelog`. |
+
+A schema comparison shows which tables, columns, indexes and constraints differ between two connections. With a changelog,
+it also says which Liquibase change explains a difference. It only reads the structure:
+
+```json
+"schemaComparisons": [{ "name": "Test and preprod", "database": "testdb", "against": "preproddb",
+  "changelog": "Jobs changelog", "ignore": ["tmp_*"] }]
+```
 
 A snapshot set saves the rows of several queries at one moment, to compare before and after a job:
 

@@ -282,7 +282,9 @@ async function withDatabase(c, work, { id = null, statementMs = LIMITS.statement
   }
 }
 
+// Work on two databases at once has the second under its id with ':2' behind it (main/schemadiff.js).
 function cancel(id) {
+  if (running.has(`${id}:2`)) cancel(`${id}:2`);
   const s = running.get(id); if (!s) return false;
   s.canceled = true;
   s.client?.connection?.stream?.destroy();
@@ -421,4 +423,4 @@ function register(ipcMain) {
   ipcMain.handle('db-cancel', (_e, id) => cancel(id));
 }
 
-module.exports = { withDatabase, runQuery, runAll, splitQueries, readSqlFile, runEach, readSchema, checkQuery, explainQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };
+module.exports = { withDatabase, runQuery, runAll, splitQueries, partsOf, readSqlFile, runEach, readSchema, checkQuery, explainQuery, testConnection, cancel, checkStatement, bindVariables, passwordFor, LIMITS, register };

@@ -10,7 +10,7 @@ import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
-import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
@@ -211,6 +211,16 @@ function applyDatabases(p, cfg, base, count, warnings) {
     const x = upsert(p.changelogs, c.name, newChangelog, 'Liquibase changelogs');
     linkDatabase(x, c, 'Liquibase changelog');
     for (const k of CHANGELOG_FIELDS) if (c[k] !== undefined) x[k] = k === 'file' ? c[k] && join(base, c[k]) : columnList(c[k]);
+  }
+  for (const c of cfg.schemaComparisons || []) {
+    if (!c.name) { warnings.push('A schema comparison without a name was skipped'); continue; }
+    const x = upsert(p.schemaComparisons, c.name, newSchemaComparison, 'schema comparisons');
+    linkDatabase(x, c, 'Schema comparison');
+    for (const [k, key, list, what] of [['against', 'otherId', p.databases, 'database'], ['changelog', 'changelogId', p.changelogs, 'Liquibase changelog']]) if (c[k] !== undefined) {
+      x[key] = list.find((y) => y.name === c[k])?.id || '';
+      if (c[k] && !x[key]) warnings.push(`Schema comparison "${c.name}": no ${what} "${c[k]}"`);
+    }
+    if (c.ignore !== undefined) x.ignore = columnList(c.ignore);
   }
 }
 
@@ -638,6 +648,14 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (c.database !== undefined) diff('Liquibase changelog', c.name, 'database', p?.databases.find((y) => y.id === x?.databaseId)?.name, c.database);
     if (c.file !== undefined) diff('Liquibase changelog', c.name, 'file', x?.file, c.file && join(base, c.file));
   }
+  // Which databases are read, and what is left out of the answer.
+  for (const c of cfg.schemaComparisons || []) {
+    if (!c.name) continue;
+    const x = p?.schemaComparisons.find((y) => y.name === c.name), nameIn = (list, id) => list?.find((y) => y.id === id)?.name;
+    if (c.database !== undefined) diff('Schema comparison', c.name, 'database', nameIn(p?.databases, x?.databaseId), c.database);
+    if (c.against !== undefined) diff('Schema comparison', c.name, 'against', nameIn(p?.databases, x?.otherId), c.against);
+    if (c.ignore !== undefined) diff('Schema comparison', c.name, 'ignore', x?.ignore, columnList(c.ignore));
+  }
   for (const tc of cfg.tasks || []) {
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
     if (!tc.name) continue;
@@ -855,6 +873,10 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
   if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), ...(f.queue && { queue: f.queue }), ...(f.definition && { jobDefinition: f.definition }), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
   if (p.changelogs.length) cfg.changelogs = p.changelogs.map((c) => ({ name: c.name, ...dbName(c.databaseId), ...Object.fromEntries(CHANGELOG_FIELDS.filter((k) => c[k]).map((k) => [k, k === 'file' ? rel(base, c[k]) : c[k]])) }));
+  if (p.schemaComparisons.length) cfg.schemaComparisons = p.schemaComparisons.map((c) => {
+    const against = p.databases.find((d) => d.id === c.otherId), log = p.changelogs.find((x) => x.id === c.changelogId);
+    return { name: c.name, ...dbName(c.databaseId), ...(against && { against: against.name }), ...(log && { changelog: log.name }), ...(splitColumns(c.ignore).length && { ignore: splitColumns(c.ignore) }) };
+  });
   Object.assign(cfg, fakesOut(p, base));
   if (p.fakes.services.some((s) => s.routes.length)) warnings.push('The fake services\' responses are in the file; check that they hold no real data before sharing it');
   if (p.logSources.length) cfg.logSources = p.logSources.map((s) => {
