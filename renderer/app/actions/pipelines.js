@@ -265,9 +265,9 @@ const askFor = (title, names) => new Promise((resolve) => {
 });
 
 // envId: an environment to use instead of the active one. quiet: it leaves what is on screen alone and says nothing. unattended: a schedule
-// started it (actions/schedules.js), so it is quiet and nobody can be asked for a value. signal: ended before it starts, it doesn't.
+// started it (actions/schedules.js) or the command line (cli/jobs.mjs), so it is quiet and nobody can be asked for a value: given has them. signal: ended before it starts, it doesn't.
 // → { state, message, run: what startRun gave, if it got that far }
-export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false, quiet = unattended, signal = null } = {}) {
+export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false, quiet = unattended, given = {}, signal = null } = {}) {
   const p = envId ? inEnv(project, envId) : project;
   const refuse = (message) => { if (!quiet) notify(message, 'error', 8000); return { state: 'failed', message }; };
   const show = () => { if (!quiet) return renderPage('tasks'); refreshChips(); if (S.tasks.id === pl.id && P().tab !== 'steps') renderPage('tasks'); };
@@ -283,8 +283,9 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   }
   const names = [...new Set(wanted.filter((s) => s.kind === 'script').flatMap(askNames))]; let asked = {};
   if (names.length) {
-    if (unattended) return refuse(`It asks for ${names.join(', ')} when it runs, and nobody is there to type it. Use a saved database connection or a secret variable instead.`);
-    asked = await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
+    const open = names.filter((n) => !Object.hasOwn(given, n));
+    if (unattended && open.length) return refuse(`It asks for ${open.join(', ')} when it runs, and nobody is there to type it. Use a saved database connection or a secret variable instead.`);
+    asked = unattended ? given : await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
     const started = running(); if (started) return refuse(`${started.run.name} is still running. One pipeline runs at a time.`);
   }
   const exec = executor(p, wanted, asked);

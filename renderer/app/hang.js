@@ -3,14 +3,14 @@
 //
 // Hang: { place: project id, list: { state: '' | 'reading' | 'done', error, kind, programs: [{ pid, main, name, tool, task }] }, tools: show Maven, Gradle and editors too, note: shown above the list,
 //   target: { kind: 'pid' | 'actuator' | 'file' | 'paste', name, pid, base, task: id | '' } | null, run: {} of the looking under way | null, step: which dump is being taken, error,
-//   raw: [text of each dump], at: ms, look: threads.js Look | null, filter, idle: show the idle threads, ai: Ai }
+//   raw: [text of each dump], hidden: why the virtual threads couldn't be listed, at: ms, look: threads.js Look | null, filter, idle: show the idle threads, ai: Ai }
 // Ai: { id, state: 'idle' | 'reading' | 'asking' | 'done' | 'failed', view: 'answer' | 'sent', problem, parts: [{ key, title, sub, text }] | null, files: [File of buildfix.js], off: Set, answer }
 import { findingsText, frameText, shownStack } from './threads.js';
 
 export const TIMES = 3, APART = 3000;
 const hangs = new Map(); // place id → Hang, for this session
 export const newAi = () => ({ id: '', state: 'idle', view: 'answer', problem: null, parts: null, files: [], off: new Set(), answer: null });
-export const newTarget = (h, target) => Object.assign(h, { target, run: null, step: 0, error: '', raw: [], at: 0, look: null, filter: '', idle: false, ai: newAi() });
+export const newTarget = (h, target) => Object.assign(h, { target, run: null, step: 0, error: '', raw: [], hidden: '', at: 0, look: null, filter: '', idle: false, ai: newAi() });
 export function hangOf(place) {
   if (!hangs.has(place)) hangs.set(place, newTarget({ place, list: { state: '', error: '', kind: '', programs: [] }, tools: false, note: '', base: '' }, null));
   return hangs.get(place);
@@ -40,7 +40,7 @@ export function telling(look) {
 }
 export function partsOf(h, files) {
   const { look } = h, out = [], groups = telling(look); let left = MOST_TEXT;
-  const more = [look.dumps > 1 ? `The app looked ${look.dumps} times within ${look.seconds} seconds.` : 'There is one thread dump, so it can\'t be seen whether anything moves.', `${look.total} threads, ${look.stuck} of them stuck, ${look.idle.length} waiting for work.`, look.virtual ? 'The program also runs virtual threads, which the dump does not list.' : ''].filter(Boolean).join(' ');
+  const more = [look.dumps > 1 ? `The app looked ${look.dumps} times within ${look.seconds} seconds.` : 'There is one thread dump, so it can\'t be seen whether anything moves.', `${look.total} threads${look.virtual ? `, ${look.virtual} of them virtual` : ''}, ${look.stuck} of them stuck, ${look.idle.length} waiting for work.`, look.unlisted ? 'The program also runs virtual threads, which the dump does not list.' : ''].filter(Boolean).join(' ');
   out.push({ key: 'found', title: 'What the app found', sub: `${look.findings.length} findings`, text: `${more}\n\n${findingsText(look)}` });
   const stacks = groups.flatMap(({ threads }) => { const t = shownStack(threads[0], MOST_FRAMES), s = threads.length > 1 ? `${t}\n  (${threads.length - 1} more threads are at the same place)` : t; left -= s.length; return left > 0 ? [s] : []; });
   if (stacks.length) out.push({ key: 'stacks', title: 'What these threads are doing', sub: `${stacks.length} stacks`, text: stacks.join('\n\n') });

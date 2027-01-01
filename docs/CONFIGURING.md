@@ -464,7 +464,7 @@ A `script` step can also have:
 |---|---|
 | `env` | Variables for the script, as a list of `NAME=value` or an object. `{{variables}}` work in the values. A password has to be a `{{variable}}`, or be asked for. |
 | `database` | A connection of `databases[]`. The script gets it as `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SCHEMA`, and as the `PG…` variables that `psql` reads. `PGOPTIONS` starts its sessions read-only; a script can undo that, so use a login with read-only rights. |
-| `ask` | Names of variables that are typed each time the pipeline runs, such as `DB_PASSWORD`. They are never saved. A schedule can't run such a pipeline. |
+| `ask` | Names of variables that are typed each time the pipeline runs, such as `DB_PASSWORD`. They are never saved. A schedule can't run such a pipeline; the command line takes them from `AW_VAR_<name>`. |
 | `warnCodes` | Exit codes besides 0 that pass, with a warning, such as `"1"`. |
 | `failOn`, `mustSay` | Text or `/regex/i`, with commas between. The step fails when a line of its output has one of `failOn`, or when one of `mustSay` never came. |
 | `totals` | Numbers in its output and their limits, as in [`tasks[].totals`](#tasks). |
@@ -711,6 +711,17 @@ AW_DB_PASSWORD=… node bin/api-workbench.js preflight "Safe to run" --config ap
 
 Exit code: 0 may start; 1 a rule failed, or warned without `--allow-warnings`; 2 the check couldn't be completed. It
 can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`.
+
+A script can also run a pipeline or a task of the file, and compare the rows of a snapshot set before and after a job:
+
+```bash
+aw() { node bin/api-workbench.js "$@" --config api-client.json; }
+aw snapshot take "Job rows" --out before.json && ./run-job.sh && aw snapshot take "Job rows" --out after.json \
+  && aw snapshot compare "Job rows" before.json after.json --allow added && aw pipeline "Check the export" --junit pipeline.xml
+```
+
+Exit code: 0 passed; 1 a step failed, or rows differ in a way that `--allow` doesn't name; 2 it couldn't begin, or the rows
+couldn't be read or compared. More in [README → Pipelines, tasks and snapshots](../README.md#pipelines-tasks-and-snapshots).
 
 A GitHub Actions job:
 
