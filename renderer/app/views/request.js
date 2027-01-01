@@ -165,7 +165,7 @@ export function renderRequestPanel() {
       ${methodSelectHtml(r)}
       ${urlFieldHtml(r.url)}
       ${sendButtonHtml(r, t)}
-      ${['http', 'graphql'].includes(kindOf(r)) ? '<button class="btn-ghost" data-action="copy-curl" title="Copy as cURL">cURL</button><button class="btn-ghost" data-action="copy-code" title="Copy as fetch, axios, Python, Java or C#">Code ▾</button>' : ''}
+      ${['http', 'graphql'].includes(kindOf(r)) ? '<button class="btn-ghost" data-action="copy-curl" title="Copy as cURL">cURL</button><button class="btn-ghost" data-action="copy-code" title="Copy as fetch, axios, Python, Java or C#, or make a JUnit test">Code ▾</button>' : ''}
       <button class="btn-ghost" data-action="duplicate-req" title="Duplicate request">Duplicate</button>
       <button class="btn-ghost" data-action="side-open" data-tab="spec" title="Spec: docs and checks for this request">Spec${specTabBadge(r) ? ' ' + specTabBadge(r) : ''}</button>
       <button class="btn-ghost" data-action="request-menu" title="Rename, move, add to feature, delete">${icon('more')}</button></div>

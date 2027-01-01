@@ -13,9 +13,9 @@ const A = () => S.actuator;
 const ENDPOINT = { health: 'health', env: 'env', mappings: 'mappings', loggers: 'loggers' };
 
 // A call to the Actuator with the project's auth / environment / network settings. → { ok, status, json | error }
-async function call(path, { method = 'GET', body } = {}) {
+export async function actuatorCall(path, { method = 'GET', body, base = A().base } = {}) {
   const p = currentPlace();
-  const r = newReq({ method, url: `${A().base.replace(/\/+$/, '')}/${path}`, headers: [{ k: 'Accept', v: 'application/json', on: true }], body: body !== undefined ? { type: 'json', text: JSON.stringify(body), form: [] } : undefined });
+  const r = newReq({ method, url: `${base.trim().replace(/\/+$/, '')}/${path}`, headers: [{ k: 'Accept', v: 'application/json', on: true }], body: body !== undefined ? { type: 'json', text: JSON.stringify(body), form: [] } : undefined });
   const { missingVars, ...wire } = buildRequest({ p, f: null, r });
   if (missingVars.length) return { ok: false, error: `{{${missingVars.join('}}, {{')}}} isn't defined in the active environment` };
   const res = await window.electronAPI.doFetch({ id: uid(), ...wire, body: wire.body || undefined });
@@ -31,7 +31,7 @@ async function load(tab = A().tab) {
   if (!A().base.trim()) return notify('Enter the Actuator address', 'error');
   Object.assign(A(), { loading: true, error: '' });
   renderPage('actuator');
-  const res = await call(ENDPOINT[tab]);
+  const res = await actuatorCall(ENDPOINT[tab]);
   Object.assign(A(), { loading: false, error: res.ok ? '' : res.error });
   if (res.ok) A().data[tab] = res.json;
   renderPage('actuator');
@@ -39,7 +39,7 @@ async function load(tab = A().tab) {
 
 async function setLevel(name, level) {
   const before = (A().data.loggers?.loggers || {})[name]?.configuredLevel ?? null;
-  const res = await call(`loggers/${encodeURIComponent(name)}`, { method: 'POST', body: { configuredLevel: level || null } });
+  const res = await actuatorCall(`loggers/${encodeURIComponent(name)}`, { method: 'POST', body: { configuredLevel: level || null } });
   if (!res.ok) { notify(res.error, 'error', 8000); return false; }
   // Remember the level from before the first change this session, for Reset all.
   if (!(name in A().changed)) A().changed[name] = before;
@@ -68,7 +68,7 @@ export const actuatorActions = {
   async 'act-reset-all'() {
     const entries = Object.entries(A().changed);
     let ok = 0;
-    for (const [name, level] of entries) { const res = await call(`loggers/${encodeURIComponent(name)}`, { method: 'POST', body: { configuredLevel: level } }); if (res.ok) { ok++; delete A().changed[name]; } }
+    for (const [name, level] of entries) { const res = await actuatorCall(`loggers/${encodeURIComponent(name)}`, { method: 'POST', body: { configuredLevel: level } }); if (res.ok) { ok++; delete A().changed[name]; } }
     notify(`Put ${ok} of ${entries.length} logger(s) back`, ok === entries.length ? 'info' : 'error');
     load('loggers');
   },

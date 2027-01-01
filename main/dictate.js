@@ -100,7 +100,13 @@ function register(ipcMain) {
   handle('dictate-listen', (args) => { watch(); return dictation.start(args); });
   handle('dictate-hear', (args) => dictation.hear(args));
   handle('dictate-cancel', () => { dictation.cancel(); return {}; });
-  handle('dictate-check', ({ settings, memory }) => { checking?.abort(); checking = new AbortController(); return whisper.check(settings, { signal: checking.signal, memory }); });
+  // wait: seconds, for a program that nobody chose: it may never answer
+  handle('dictate-check', async ({ settings, memory, wait }) => {
+    checking?.abort(); const mine = checking = new AbortController(); let late = false;
+    const timer = wait ? setTimeout(() => { late = true; mine.abort(); }, wait * 1000) : null;
+    try { return await whisper.check(settings, { signal: mine.signal, memory: !!memory }); } catch (err) { throw late ? new Error(`It didn't answer in ${wait} seconds.`) : err; } finally { clearTimeout(timer); }
+  });
+  handle('whisper-find', ({ language }) => require('./whisperfind').find({ language: String(language || '') }));
   app.on('before-quit', () => { dictation.cancel(); checking?.abort(); });
 }
 

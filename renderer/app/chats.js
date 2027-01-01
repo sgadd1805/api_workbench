@@ -6,7 +6,7 @@
 //         unseen: it was answered while it wasn't on screen, gathering, told: Set of section keys it was told, peek: [from, to] | null (lines shown below the answer),
 //         sheet: [[number, text]] (the server log of a response), ids: Map(line number → id in the open log group),
 //         res, reqId, envId (response) | placeId, group, seen: Set of the line ids it was told, question (logs) }
-import { DB, S, project, uid } from './store.js';
+import { DB, S, general, project, uid } from './store.js';
 import { chatKey, isOpen } from './groups.js';
 
 export const chatOn = () => !!DB.settings.chat?.on;
@@ -28,6 +28,11 @@ export function addSpot(spot) { const s = { shown: true, draft: '', view: 'chat'
 export const dropSpot = (key) => spots.delete(key);
 // Chats are saved, so only the latest places are held on to.
 function prune() { for (const s of allSpots()) { if (spots.size <= 40) return; if (!s.shown && !s.talk.chat.busy && !isOpen(chatKey(s.talk.chat.id))) spots.delete(s.key); } }
+
+// The folder a chat is about: its project's code folder. Without a project it's the one chosen for that, or else the folder that is
+// open in VS Code (opened.folder; the desktop app has none), which is only shown: Claude looks for files in a code folder alone.
+export const opened = { folder: '' };
+export function chatFolder(s) { const p = project(s.talk.chat.placeId); return p ? p.codeFolder || '' : general().codeFolder || opened.folder; }
 
 // A response is known by its object; one from History or the proxy is made anew on each look, so by its id.
 const keys = new WeakMap();

@@ -448,14 +448,16 @@ const OPS = { log, mine, commitDetail, fileDiff, stage, unstage, discard, undoDi
 // One channel: ('git-repo', { op, folder, … }) → { ok, … } | { ok: false, error }
 function register(ipcMain) {
   const { copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain } = require('./gitcopies'); // these two use this file
-  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...require('./gitcompare'), suspects: require('./suspects').suspects };
+  const { reading: _reading, ...compare } = require('./gitcompare');
+  const all = { ...OPS, copies, worktreeAdd, worktreeRemove, worktreeLock, worktreePrune, cloneAgain, ...compare, suspects: require('./suspects').suspects,
+    coverage: require('./coverage').coverage, coverageCommand: ({ folder }) => require('./coverage').commandFor({ folder, dir: require('electron').app.getPath('userData') }) };
   const trash = (file) => require('electron').shell.trashItem(file);
   ipcMain.handle('git-repo', async (_e, { op, ...opts } = {}) => {
     try {
       if (!Object.hasOwn(all, op)) throw new Error(`Unknown git operation ${op}`);
       if (!opts.folder) throw new Error('Choose a code folder first');
       return { ok: true, ...(await all[op](opts, trash)) };
-    } catch (err) { return { ok: false, error: err.message }; }
+    } catch (err) { return { ok: false, error: err.message, missing: !!err.missing }; }
   });
 }
 

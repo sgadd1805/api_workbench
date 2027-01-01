@@ -74,6 +74,21 @@ function createGitlab({ store, remotes = async () => [] }) {
   const listed = ({ state = '', search = '', labels = '', page: n = 1, mine = '', source = '' }, me) => ({ source_branch: words(source), state: /^\w+$/.test(state) ? state : '', search: words(search), labels: words(labels), page: number(n), order_by: 'updated_at',
     ...(mine && me ? { author: { author_username: me }, assigned: { assignee_username: me }, review: { reviewer_username: me } }[mine] : {}) });
 
+  // A pipeline by its number in the project. GitLab can be asked for it since 19.6; an older one ignores the question and lists its newest, so the
+  // list, newest first, is halved until the number is found. Child pipelines have numbers too, but are in a list of their own there.
+  async function byNumber(c, path, n) {
+    const where = `${at(path)}/pipelines`, has = (list) => list.find((p) => p.iid === n);
+    const asked = await page(c, where, { per_page: 100, 'iids[]': n }), hit = has(asked.list); if (hit || !asked.list.length) return hit || null;
+    for (const source of ['', 'parent_pipeline']) {
+      const read = async (i) => (await page(c, where, { per_page: 100, page: i, source })).list, first = source ? await read(1) : asked.list, top = first[0]?.iid || 0; if (has(first)) return has(first);
+      for (let low = 2, high = Math.ceil((top - n + 1) / 100); low <= high;) {
+        const mid = (low + high) >> 1, list = await read(mid); if (has(list)) return has(list);
+        if (list.length && list.at(-1).iid > n) low = mid + 1; else if (!list.length || list[0].iid < n) high = mid - 1; else break;
+      }
+    }
+    return null;
+  }
+
   const ops = {
     servers: async () => ({ servers: await store.list('gitlab') }),
     // Checks the address and the token before keeping them.
@@ -84,6 +99,7 @@ function createGitlab({ store, remotes = async () => [] }) {
       if (c.token) user = (await one(c, '/user')).username || ''; else await page(c, '/projects', { per_page: 1, simple: true });
       return { server: await store.put({ ...c, id, kind: 'gitlab', user, clearToken }) };
     },
+    async keep({ id, url, caFile, proxy }) { return { server: await store.keep({ id: id || '', kind: 'gitlab', url: url || '', caFile, proxy }) }; }, // from a setup file, without contacting it
     async disconnect({ id }) { await store.remove(id); return {}; },
     // Which project on which server a folder's repository is.
     async find({ folder }) {
@@ -143,6 +159,15 @@ function createGitlab({ store, remotes = async () => [] }) {
       const where = `${at(path)}/pipelines/${number(id)}`, [p, jobs] = await Promise.all([one(c, where), every(c, `${where}/jobs`)]);
       return { item: { ...pipelineOf(p), seconds: p.duration, by: person(p.user), finished: p.finished_at || '', jobs: jobs.list.map(jobOf).sort((a, b) => a.id - b.id) } };
     },
+    // The pipeline a build number stands for. kind: 'iid' counts per project (CI_PIPELINE_IID), 'id' is the pipeline's own (CI_PIPELINE_ID), 'job' is the job that built it (CI_JOB_ID).
+    async build({ c, path, number: n, kind = 'iid' }) {
+      number(n); const what = { iid: `no pipeline number ${n}`, id: `no pipeline with the ID ${n}`, job: `no job with the ID ${n}` }[kind]; if (!what) throw new Error('Bad kind of number');
+      const none = () => Object.assign(new Error(`GitLab has ${what} in ${path}${c.token ? ', or your token may not see it' : ''}`), { status: 404 }), or404 = (err) => { throw err.status === 404 ? none() : err; };
+      const p = kind === 'iid' ? await byNumber(c, path, n) : kind === 'id' ? await one(c, `${at(path)}/pipelines/${n}`).catch(or404) : (await one(c, `${at(path)}/jobs/${n}`).catch(or404)).pipeline;
+      if (!p) throw none();
+      const made = await one(c, `${at(path)}/repository/commits/${encodeURIComponent(p.sha)}`).catch(() => null); // only for its title
+      return { build: { ...pipelineOf(p), number: n, title: made?.title || '' } };
+    },
     async log({ c, path, id }) {
       const where = `${at(path)}/jobs/${number(id)}`, [job, r] = await Promise.all([one(c, where), raw(c, `${where}/trace`, { last: LOG_BYTES, follow: 1 }).catch((err) => { if (err.status === 404) return null; throw err; })]);
       return { job: jobOf(job), text: r ? cleanLog(r.body.toString('utf8')) : '', cut: !!r?.cut };
@@ -151,7 +176,7 @@ function createGitlab({ store, remotes = async () => [] }) {
     async issues({ c, path, ...q }) { const r = await page(c, `${at(path)}/issues`, { scope: 'all', ...listed(q, c.user), ...(q.mine === 'review' ? { reviewer_username: '' } : {}) }); return { list: r.list.map(issueOf), next: r.next, total: r.total }; },
     async issue({ c, path, iid }) { const i = await one(c, `${at(path)}/issues/${number(iid)}`); return { item: { ...issueOf(i), text: i.description || '', closed: i.closed_at || '' } }; },
   };
-  const FREE = new Set(['servers', 'connect', 'disconnect', 'find']);
+  const FREE = new Set(['servers', 'connect', 'keep', 'disconnect', 'find']);
   return async (op, args = {}) => {
     if (!Object.hasOwn(ops, op)) throw new Error(`Unknown operation ${op}`);
     return ops[op](FREE.has(op) ? args : { ...args, c: await store.find(args.server) });
