@@ -618,7 +618,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 .ds-chart { display: block; width: 100%; } .ds-chart text { fill: var(--text-muted); font-size: 11px; } .ds-chart .ds-last { fill: var(--text); } .ds-grid { stroke: var(--border); } .ds-mark { fill: var(--accent); } .ds-mark.past { fill: var(--error); }
 .ds-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; } .ds-limit { stroke: var(--error); stroke-dasharray: 4 3; } .ds-hit rect { fill: transparent; } .ds-hit:hover rect { fill: var(--hover-2); }
 .radio-list.inline { display: flex; flex-wrap: wrap; gap: 0 14px; } .checklist.inline { display: flex; flex-wrap: wrap; gap: 0 10px; border: 0; padding: 0; } .checklist.inline label { font: inherit; } .radio-list.inline label { padding: 3px 0; }
-.modal-note { min-height: 18px; } .modal input.modal-short { width: 130px; }
+.modal-note { min-height: 18px; } .modal-note pre { margin: 0; max-height: 21vh; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; user-select: text; } .modal-note ul { margin: 4px 0 0 18px; } .modal input.modal-short { width: 130px; }
 @container editor (max-width: 900px) { .ds-panel { grid-column: 1 / -1; } }
 @container editor (min-width: 480px) and (max-width: 900px) { .ds-panel:is([style*="--w:3"], [style*="--w:4"]) { grid-column: span 6; } }
 /* Morning (renderer/app/views/morning.js) */
