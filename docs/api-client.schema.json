@@ -1562,6 +1562,77 @@
           "onlyListed": {
             "type": "boolean",
             "description": "It can connect only to the addresses in project.reach."
+          },
+          "repeat": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "What Repeat… on the task's page is filled in with: options to compare with the task as it is.",
+            "properties": {
+              "options": {
+                "type": "array",
+                "description": "What each option changes. The task as it is comes first by itself.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string",
+                      "description": "Added to the command."
+                    },
+                    "jvmOpts": {
+                      "type": "string",
+                      "description": "Added to the JVM options."
+                    },
+                    "profile": {
+                      "type": "string",
+                      "description": "Spring profile."
+                    },
+                    "env": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Variables by name. No passwords."
+                    }
+                  }
+                }
+              },
+              "times": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Runs of each option. Default 3."
+              },
+              "order": {
+                "enum": [
+                  "turns",
+                  "blocks"
+                ],
+                "description": "turns: each option once, then again. blocks: all runs of one, then the next."
+              },
+              "onFail": {
+                "enum": [
+                  "go",
+                  "stop"
+                ],
+                "description": "What happens when a run fails."
+              },
+              "limitMin": {
+                "type": "number",
+                "minimum": 0,
+                "description": "A run is stopped after this many minutes. 0: never."
+              },
+              "reset": {
+                "type": "string",
+                "description": "Name of a task that runs before each run."
+              },
+              "snapshots": {
+                "type": "string",
+                "description": "Name of the snapshot set whose rows must be the same before every run."
+              }
+            }
           }
         }
       }

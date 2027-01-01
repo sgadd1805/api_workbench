@@ -8,7 +8,9 @@ import { AS_SHAPES, BUILT_IN, PANEL_DEFAULTS, SOURCES as PANEL_SOURCES, firstPan
 import { MORNING_DEFAULTS, PARTS as MORNING_PARTS } from './morning.js';
 import { HISTORY_DEFAULTS } from './localhistory.js';
 import { SETTINGS_CHECK_DEFAULTS, SOURCES as SETTING_SOURCES, newEnvironment, settingsSetup, wordsOf } from './settingscheck.js';
+import { newOption, newRepeat } from './repeat.js';
 import { baseName } from './files.js';
+import { isCredentialName } from '../shared/redact.js';
 import { joinPath, relPath, samePath } from '../shared/paths.js';
 
 const pick = (src, keys) => Object.fromEntries(keys.filter((k) => src?.[k] !== undefined).map((k) => [k, src[k]]));
@@ -112,6 +114,28 @@ function applySettingsCheck(p, c, base, warnings) {
   });
   if (c.order) s.order = c.order; if (c.hide !== undefined) s.hide = [].concat(c.hide).join(', '); if (c.meantToDiffer) s.expected = c.meantToDiffer.map(String);
   p.settingsCheck = settingsSetup(s);
+}
+
+// ---- tasks[].repeat: the options that a task's repeat runs compare. The first one is the task as it is, so a file has only the others.
+const VARIED = ['command', 'jvmOpts', 'profile'], REPEAT_KEYS = ['times', 'order', 'onFail', 'limitMin'];
+export function repeatOut(p, r) {
+  const options = r.options.slice(1).map((o) => {
+    const out = o.name ? { name: o.name } : {}, env = {};
+    for (const v of r.vary) { const x = o.values[v.id]; if (!x) continue; if (v.kind !== 'env') out[v.kind] = x; else if (v.name && !isCredentialName(v.name)) env[v.name] = x; }
+    return { ...out, ...(Object.keys(env).length && { env }) };
+  });
+  return { options, ...pick(r, REPEAT_KEYS), ...(r.resetId && { reset: nameOf(p.tasks, r.resetId) }), ...(r.snapshots && { snapshots: nameOf(p.dbSnapshots, r.snapshots) }) };
+}
+export function applyRepeats(p, list, warnings) {
+  for (const { name, repeat: c } of list) {
+    const t = c && byName(p.tasks, name); if (!t) continue;
+    const r = t.repeat ||= newRepeat(), find = (key, all) => { const x = c[key] && byName(all, c[key]); if (c[key] && !x) warnings.push(`Task "${name}": repeat names no ${key === 'reset' ? 'task' : 'snapshot set'} "${c[key]}"`); return x?.id || ''; };
+    Object.assign(r, pick(c, REPEAT_KEYS), c.reset !== undefined && { resetId: find('reset', p.tasks) }, c.snapshots !== undefined && { snapshots: find('snapshots', p.dbSnapshots) });
+    if (!c.options) continue;
+    const vary = [...VARIED.filter((k) => c.options.some((o) => o[k])).map((kind) => ({ id: uid(), kind, name: '' })), ...[...new Set(c.options.flatMap((o) => Object.keys(o.env || {})))].map((v) => ({ id: uid(), kind: 'env', name: v }))];
+    r.vary = vary.length ? vary : newRepeat().vary;
+    r.options = [r.options[0], ...c.options.map((o) => newOption({ name: String(o.name ?? ''), values: Object.fromEntries(vary.map((v) => [v.id, String((v.kind === 'env' ? o.env?.[v.name] : o[v.kind]) ?? '')]).filter(([, x]) => x)) }))];
+  }
 }
 
 // ---- smaller things of a project
@@ -222,6 +246,7 @@ export function riskyParts(cfg, p, diff) {
   const s = DB.settings, c = cfg.settings || {}, app = (what, field, before, after) => diff('App settings', what, field, before, after);
   const meant = p ? schedulesMeant(p, cfg.schedules || []) : [];
   (cfg.schedules || []).forEach((x, i) => diff('Schedule', x.task || x.pipeline || '', 'runs by itself', meant[i] && scheduleOut(p, meant[i]), { ...(meant[i] && scheduleOut(p, meant[i])), ...x }));
+  for (const c of cfg.tasks || []) if (c.repeat?.options) { const t = p?.tasks.find((x) => x.name === c.name); diff('Task', c.name || '', 'repeat options', t?.repeat ? repeatOut(p, t.repeat).options : '', c.repeat.options); }
   const tests = cfg.project?.tests; if (tests?.command !== undefined) diff('Project', p?.name || cfg.project.name || '', 'test command', p?.storyPath.tests?.command, tests.command);
   for (const [k, what] of [['caFile', 'CA file'], ['proxy', 'proxy'], ['filesDir', 'sign-in files']]) if (cfg.project?.aws?.[k] !== undefined) diff('Project', p?.name || cfg.project.name || '', `AWS ${what}`, p?.aws[k], cfg.project.aws[k]);
   for (const k of ['mavenSettings', 'jdkHome']) if (c[k] !== undefined) app(k === 'jdkHome' ? 'JDK' : 'Maven', k, s[k] || '', c[k]);

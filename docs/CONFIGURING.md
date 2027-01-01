@@ -376,6 +376,7 @@ A stand-in for AWS on each person's own computer, and what is created in it at e
 | `onlyListed` | It can connect only to the addresses in `project.reach` (default: as `newRuns` there says for a new task). |
 | `record` | Keep each run (default `false`); see below. |
 | `snapshots` | Name of a set in `dbSnapshots[]` to take before and after each recorded run. `""` removes it. |
+| `repeat` | `{ "options": [{ "name": "More threads", "env": { "THREADS": "8" } }], "times": 3 }`: what **Repeat…** compares with the task as it is. An option can have `command` and `jvmOpts` (both added to the task's own), `profile` and `env`. Also `order`, `onFail`, `limitMin`, `reset` and `snapshots`. Nothing starts before you press the button. |
 
 A job can end with exit code 0 though some records failed. `totals` says where its log has the numbers and what they have to be:
 

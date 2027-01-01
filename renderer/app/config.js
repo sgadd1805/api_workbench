@@ -11,7 +11,7 @@ import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
-import { alertOut, applyAlerts, applyProjectParts, applySchedules, applySettings, applyTodos, projectPartsOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
+import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
@@ -530,6 +530,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
 
   applyPipelines(p, cfg, base, count, warnings); // after all that its steps name
 
+  applyRepeats(p, cfg.tasks || [], warnings);
   applySchedules(p, cfg.schedules || [], warnings);
   applyAlerts(p, cfg.alerts || [], { servers, count, warnings });
   applyProjectParts(p, pc, { base, servers, warnings });
@@ -830,7 +831,7 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
   if (p.localAws) cfg.localAws = localAwsOut(p, warnings);
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(t.localAws && { localAws: true }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.onlyListed && { onlyListed: true }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(t.localAws && { localAws: true }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.onlyListed && { onlyListed: true }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }), ...(t.repeat && { repeat: repeatOut(p, t.repeat) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);

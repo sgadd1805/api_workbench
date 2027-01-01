@@ -104,7 +104,7 @@ function align(from, to) {
   walk(from, to);
   // A request in another folder is still that request.
   if (from.project && to.project) { const all = allRequests(to.project), had = new Set([...ids.values()]); for (const r of allRequests(from.project)) if (!ids.has(r.id)) { const l = all.filter((x) => x.name === r.name && !had.has(x.id)); if (l.length === 1) { ids.set(r.id, l[0].id); had.add(l[0].id); walk(r, l[0]); } } }
-  const put = (v) => (typeof v === 'string' ? ids.get(v) ?? v : Array.isArray(v) ? v.map(put) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x)])) : v);
+  const put = (v) => (typeof v === 'string' ? ids.get(v) ?? v : Array.isArray(v) ? v.map(put) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [ids.get(k) ?? k, put(x)])) : v); // ids are names in some, such as a repeat's values
   return put(from);
 }
 
@@ -169,7 +169,7 @@ const CERTS = (e) => e?.network?.insecure, SCRIPTS = (e) => JSON.stringify(e?.sc
 function warnOf(section, a, b, gone) {
   const out = [], changed = (k) => b && b[k] !== undefined && !same(a?.[k], b[k]);
   if (!b) return section === 'servers' ? 'Its token is forgotten, which Undo can\'t bring back.' : ['databases', 'environments'].includes(section) ? 'What was entered for it in the app, such as a password, goes too.' : '';
-  if (section === 'tasks' && ['command', 'cwd', 'env', 'javaHome', 'jvmOpts', 'mavenSettings'].some(changed)) out.push(RUNS_TEXT.tasks);
+  if (section === 'tasks' && ['command', 'cwd', 'env', 'javaHome', 'jvmOpts', 'mavenSettings', 'repeat'].some(changed)) out.push(RUNS_TEXT.tasks);
   if (section === 'databases' && changed('passwordCommand')) out.push(RUNS_TEXT.databases);
   if (section === 'logSources' && b.type !== 'file' && !same(a, b)) out.push(RUNS_TEXT.logSources);
   if (section === 'pipelines' && changed('steps') && b.steps.some((s) => ['script', 'tests', 'task'].includes(s.type))) out.push('Its steps run on your computer each time the pipeline runs.');

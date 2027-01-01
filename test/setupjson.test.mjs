@@ -57,6 +57,15 @@ test('the new parts of a file come back as they were written', () => {
   assert.deepEqual(app.todos, SETTINGS.todos); assert.equal(app.notes[0].title, 'Everywhere');
 });
 
+test('the options of a task\'s repeat runs, and the record of earlier ones stays', () => {
+  const t = p.tasks[0], repeat = { options: [{ name: 'More', jvmOpts: '-Xmx2g', env: { THREADS: '8' } }, { command: '--fast' }], times: 5, order: 'blocks', onFail: 'go', limitMin: 30, reset: 'clean' };
+  makePlan(p.id, edit(p.id, (c) => { c.tasks.push({ name: 'clean', command: 'x' }); c.tasks[0].repeat = repeat; })); assert.deepEqual(exportConfig(p).config.tasks[0].repeat, repeat);
+  assert.deepEqual(validateSchema(schema, setupCfg(p.id, servers), { root: schema }), []); t.repeats.push({ id: 'x1', at: 1 }); const first = t.repeat.options.map((o) => o.id);
+  const plan = edit(p.id, (c) => { c.tasks[0].repeat.options[0].env.THREADS = '9'; }); assert.deepEqual(told(plan), ['Change task: pet-service']); makePlan(p.id, plan);
+  assert.equal(exportConfig(p).config.tasks[0].repeat.options[0].env.THREADS, '9'); assert.deepEqual([t.repeats.length, t.repeat.options.length, t.repeat.options[0].id, t.repeat.options[2].id], [1, 3, first[0], first[2]]);
+  t.repeat.vary.push({ id: 'v9', kind: 'env', name: 'DB_PASSWORD' }); t.repeat.options[1].values.v9 = 'hunter2'; assert.ok(!JSON.stringify(setupCfg(p.id)).includes('hunter2')); makePlan(p.id, edit(p.id, (c) => { c.tasks[0].command = 'y'; })); assert.equal(t.repeat.options[1].values.v9, 'hunter2');
+});
+
 test('a file that is only about the app makes no project', () => {
   assert.ok(isAppOnly(SETTINGS)); const r = applyConfig(clone(SETTINGS)); assert.equal(r.project, null); assert.equal(DB.projects.length, 1);
   assert.ok(!isAppOnly(EXAMPLE)); assert.ok(!isAppOnly({ version: 1 }));
