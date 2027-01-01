@@ -453,6 +453,17 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     profile. In other code it finds settings whose whole name stands in quotes. A name that is put together as the code runs isn't found.
   - Passwords, keys, tokens and values that look like one are compared but never shown. Add names to hide. Values are kept only while the page is open.
   - Files and the database are only read. Variables set on a server, `spring.config.import` and a config server aren't seen.
+- **Local AWS** (in the left bar, under *Run*): a stand-in for AWS on this computer, with the queues, topics, DynamoDB tables, S3 buckets, secrets
+  and parameters your program needs, and test data in them. Your program can then start without an AWS account.
+  - It runs [Floci](https://github.com/floci-io/floci) (one program file, no Docker), [moto](https://github.com/getmoto/moto) (with your Python), or uses a
+    stand-in that runs already. **The app downloads neither**: you get the program yourself and choose it. *Check* shows its version and SHA-256.
+  - *Start* creates your list with data from JSON files and folders; *Start again empty* forgets everything and creates it anew.
+  - **Found in your code** lists names that the code and settings files use and that aren't on the list. Only names are read, never values.
+  - **Use it for** chooses tasks. They start it when needed, and get its address and made-up keys in place of your AWS sign-in; they don't start without it.
+    The older AWS library for Java (1.x) ignores the address, so the page warns about builds that have it. Scripts in pipelines don't get it.
+  - The S3, SQS and DynamoDB pages can show what is in it, until you press *Back to AWS*.
+  - The app asks only `127.0.0.1` for this, with made-up keys, so it never creates anything in the real AWS. Batch jobs and Lambda functions don't really run
+    in it, and permissions aren't checked.
 - **Load test** (⌘K → "load test"): N requests, or run for a duration, at a chosen concurrency.
   Reports p50/p90/p95/p99, throughput, status codes, and a histogram and timeline.
 - **Database:** saved read-only Postgres queries, and **preflight checks**: rules that must pass before a task may start
@@ -498,7 +509,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
-  Why it hangs, Settings check and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
+  Why it hangs, Settings check, Local AWS and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
 - **Morning** (in the left bar, under *Work*): one page for the start of the day, for all your projects together.
@@ -1286,6 +1297,7 @@ main/
                         code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
   netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
   settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
+  localaws.js           Local AWS: runs the stand-in and creates what is on the list; awsnames.js finds the names in the code
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
   repofiles.js          Requests as YAML files in the repo (write / read / watch)
@@ -1399,6 +1411,7 @@ renderer/
     codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
     reach.js            What runs may reach: the list, reading addresses, and what a run is given
     settingscheck.js    Settings check: its setup, and what each result means in words
+    localaws.js         Local AWS: its setup, rules for names, and what an item is in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases
     events.js           Event delegation (click → actions, input/change → fields)

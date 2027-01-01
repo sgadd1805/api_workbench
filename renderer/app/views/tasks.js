@@ -21,6 +21,7 @@ import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RAN
 
 export { stateChip, logEntriesHtml, searchResultsHtml, LEVEL_RANK };
 
+const localAwsField = (t) => (currentPlace().localAws || t.localAws ? `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-localAws" ${t.localAws ? 'checked' : ''}/> Use Local AWS: its AWS calls go to the stand-in on this computer, which is started first</label></div>` : '');
 function preflightField(t) {
   const list = currentPlace().preflights;
   if (!list.length && !t.preflight) return '';
@@ -56,7 +57,7 @@ function taskEditor(t) {
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     ${currentPlace().id === GENERAL ? '' : `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>`}
     <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-onlyListed" ${t.onlyListed ? 'checked' : ''}/> Can reach only the addresses on the list</label></div>
-    ${preflightField(t)}${totalsFieldsHtml(t, logLines(t.id))}${recordFields(t)}
+    ${localAwsField(t)}${preflightField(t)}${totalsFieldsHtml(t, logLines(t.id))}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
