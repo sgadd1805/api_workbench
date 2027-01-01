@@ -198,3 +198,13 @@ test('the settings go into the shared config file without the folder, and folder
   assert.deepEqual(validateSchema(schema, out, { root: schema }), []); DB.projects = []; const q = applyConfig(structuredClone(out), { codeFolder: '/work' }).project; assert.deepEqual(q.jobCauses, [{ job: 'nightly-export', idPattern: 'order=(\\d+)', queryId: q.queries.find((x) => x.name === 'Order by id').id, changed: 'updated_at', folder: '', findBy: 'tag' }]);
   assert.doesNotMatch(JSON.stringify(exportNative(p)), new RegExp(path.basename(dir)));
 });
+
+test('the commits between two builds that GitLab named', async () => {
+  const at = (name, number) => ({ number, sha: hashes[name] }), ask = (builds) => suspects({ folder: dir, by: 'build', builds, times: [NOW - 24 * H, NOW], throws: ['at com.example.shop.OrderExporter.export(OrderExporter.java:58)'] });
+  const r = await ask([at('Start', 11), at('Export guest orders too', 14)]);
+  assert.deepEqual([r.by, r.week, r.why, r.commits.map((c) => [c.subject, !!c.line])], ['build', false, '', [['Export guest orders too', true], ['Read the export size from settings', false]]]);
+  const alone = await ask([null, at('Say how to run it', 15)]); // no earlier build: the week before, and only what is in this one
+  assert.deepEqual([alone.week, alone.commits.map((c) => c.subject)], [true, ['Say how to run it', 'Export guest orders too', 'Read the export size from settings']]);
+  await assert.rejects(ask([at('Start', 11), { number: 16, sha: 'f'.repeat(40) }]), (err) => err.missing && /The commit fffffff of build 16 isn't in this copy/.test(err.message));
+  await assert.rejects(ask([at('Start', 11), { number: 16, sha: '--all' }]), /isn't known which build/);
+});
