@@ -10,7 +10,7 @@ import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
-import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, awsLevel, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, awsLevel, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, newPermissionCheck, newPermissionSide, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
@@ -149,6 +149,8 @@ const normalRule = (c) => (c.aws ? awsRuleOut(c) : { ...(c.name && { name: c.nam
 const columnList = (v) => [].concat(v ?? []).join(', ');
 const splitColumns = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 const snapshotQueryOut = (p, x) => ({ query: p.queries.find((q) => q.id === x.queryId)?.name || '', ...(x.otherId && { against: p.queries.find((q) => q.id === x.otherId)?.name || '' }), keys: splitColumns(x.keys), ...(splitColumns(x.ignore).length && { ignore: splitColumns(x.ignore) }) });
+// A connection that isn't there any more has no name to go by.
+const permissionSidesOut = (p, c) => c.sides.flatMap((s) => { const d = p.databases.find((x) => x.id === s.databaseId); return d ? [{ database: d.name, ...(s.role.trim() && { role: s.role.trim() }) }] : []; });
 const normalSnapshotQuery = (c) => ({ query: c.query || '', ...(c.against && { against: c.against }), keys: splitColumns(columnList(c.keys)), ...(splitColumns(columnList(c.ignore)).length && { ignore: splitColumns(columnList(c.ignore)) }) });
 
 function applyDatabases(p, cfg, base, count, warnings) {
@@ -220,6 +222,16 @@ function applyDatabases(p, cfg, base, count, warnings) {
       x[key] = list.find((y) => y.name === c[k])?.id || '';
       if (c[k] && !x[key]) warnings.push(`Schema comparison "${c.name}": no ${what} "${c[k]}"`);
     }
+    if (c.ignore !== undefined) x.ignore = columnList(c.ignore);
+  }
+  for (const c of cfg.permissionChecks || []) {
+    if (!c.name) { warnings.push('A permissions check without a name was skipped'); continue; }
+    const x = upsert(p.permissionChecks, c.name, newPermissionCheck, 'permissions checks');
+    if (c.environments) x.sides = c.environments.map((e) => {
+      const databaseId = p.databases.find((d) => d.name === e.database)?.id || '';
+      if (!databaseId) warnings.push(`Permissions check "${c.name}": no database "${e.database}"`);
+      return newPermissionSide({ databaseId, role: String(e.role ?? '') });
+    });
     if (c.ignore !== undefined) x.ignore = columnList(c.ignore);
   }
 }
@@ -656,6 +668,12 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (c.against !== undefined) diff('Schema comparison', c.name, 'against', nameIn(p?.databases, x?.otherId), c.against);
     if (c.ignore !== undefined) diff('Schema comparison', c.name, 'ignore', x?.ignore, columnList(c.ignore));
   }
+  for (const c of cfg.permissionChecks || []) {
+    if (!c.name) continue;
+    const x = p?.permissionChecks.find((y) => y.name === c.name);
+    if (c.environments) diff('Permissions check', c.name, 'environments', x ? JSON.stringify(permissionSidesOut(p, x), null, 1) : '', JSON.stringify(c.environments.map((e) => ({ database: e.database || '', ...(e.role && { role: String(e.role) }) })), null, 1));
+    if (c.ignore !== undefined) diff('Permissions check', c.name, 'ignore', x?.ignore, columnList(c.ignore));
+  }
   for (const tc of cfg.tasks || []) {
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
     if (!tc.name) continue;
@@ -877,6 +895,7 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
     const against = p.databases.find((d) => d.id === c.otherId), log = p.changelogs.find((x) => x.id === c.changelogId);
     return { name: c.name, ...dbName(c.databaseId), ...(against && { against: against.name }), ...(log && { changelog: log.name }), ...(splitColumns(c.ignore).length && { ignore: splitColumns(c.ignore) }) };
   });
+  if (p.permissionChecks.length) cfg.permissionChecks = p.permissionChecks.map((c) => ({ name: c.name, environments: permissionSidesOut(p, c), ...(splitColumns(c.ignore).length && { ignore: splitColumns(c.ignore) }) }));
   Object.assign(cfg, fakesOut(p, base));
   if (p.fakes.services.some((s) => s.routes.length)) warnings.push('The fake services\' responses are in the file; check that they hold no real data before sharing it');
   if (p.logSources.length) cfg.logSources = p.logSources.map((s) => {

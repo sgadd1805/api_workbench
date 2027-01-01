@@ -1411,6 +1411,53 @@
         }
       }
     },
+    "permissionChecks": {
+      "type": "array",
+      "description": "Checks of what a database role may do with each table, view and sequence, side by side for several connections. Read-only.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "environments": {
+            "type": "array",
+            "description": "The connections to compare, two to eight.",
+            "items": {
+              "type": "object",
+              "required": [
+                "database"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Name of the connection."
+                },
+                "role": {
+                  "type": "string",
+                  "description": "The role to check there, such as the login of the service. Left out: the connection's own login."
+                }
+              }
+            }
+          },
+          "ignore": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tables, views and sequences to leave out. * stands for any text, as in tmp_*."
+          }
+        }
+      }
+    },
     "dbSnapshots": {
       "type": "array",
       "description": "Sets of queries whose rows can be saved before and after a job, and compared.",

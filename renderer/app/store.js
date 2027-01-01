@@ -25,7 +25,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), codeQueries: the queries in code page (codequery.js) | null, reach: what runs may connect to (reach.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, releaseCheck: which branches are releases (releasecheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs, schemaComparisons, permissionChecks (database.js), codeQueries: the queries in code page (codequery.js) | null, reach: what runs may connect to (reach.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, releaseCheck: which branches are releases (releasecheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -202,13 +202,14 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s.kind === 'tests' ? { onlyListed: false, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.schemaComparisons ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s.kind === 'tests' ? { onlyListed: false, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.schemaComparisons ||= []; p.permissionChecks ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   p.storyPath = { tests: null, branches: {}, ...p.storyPath };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; t.totals ||= []; t.localAws ??= false; t.onlyListed ??= false; t.repeat ??= null; t.repeats ||= []; }
   for (const q of p.queries) for (const [k, v] of Object.entries(QUERY_DEFAULTS())) q[k] ??= v;
   for (const f of p.preflights) { f.rules ||= []; f.queue ??= ''; f.definition ??= ''; }
   for (const s of p.dbSnapshots) s.queries ||= [];
   for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';
+  for (const c of p.permissionChecks) { c.ignore ??= ''; c.sides = (c.sides || []).map((s) => ({ ...s, id: s.id || uid(), databaseId: s.databaseId ?? '', role: s.role ?? '' })); }
   for (const c of p.schemaComparisons) for (const k of ['databaseId', 'otherId', 'changelogId', 'ignore']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
   p.jobCauses ||= [];

@@ -65,6 +65,7 @@ for (const mod of [
   require('./main/dbsnapshots'),
   require('./main/liquibase'),
   require('./main/schemadiff'),
+  require('./main/permissions'),
   require('./main/runs'),
   require('./main/timeline'),
   require('./main/netguard'),

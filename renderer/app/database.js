@@ -16,6 +16,8 @@
 //   relative to the code folder; contexts and labels as given to Liquibase; table: '' = databasechangelog in the connection's schema)
 // Project.schemaComparisons: [{ id, name, databaseId, otherId, changelogId, ignore }] (two connections, the changelog that explains what differs, '' = none,
 //   and the tables to leave out, comma separated, with *; main/schemadiff.js)
+// Project.permissionChecks: [{ id, name, sides: [{ id, databaseId, role }], ignore }] (what a role may do in each database; role: '' = the connection's own
+//   login; main/permissions.js)
 // Task.preflight: the id of the check that must pass before the task starts ('' = none).
 import { uid } from './store.js';
 import { signInOf } from './aws.js';
@@ -44,6 +46,8 @@ export const CHANGELOG_FIELDS = ['file', 'contexts', 'labels', 'table'];
 export const newChangelog = (f = {}) => ({ id: uid(), name: 'New changelog', databaseId: '', file: '', contexts: '', labels: '', table: '', ...f });
 
 export const newSchemaComparison = (f = {}) => ({ id: uid(), name: 'New comparison', databaseId: '', otherId: '', changelogId: '', ignore: '', ...f });
+export const newPermissionSide = (f = {}) => ({ id: uid(), databaseId: '', role: '', ...f });
+export const newPermissionCheck = (f = {}) => ({ id: uid(), name: 'New permissions check', sides: [], ignore: '', ...f });
 
 const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
 
@@ -76,6 +80,12 @@ export function changelogDef(p, id) {
 export function schemaComparisonDef(p, id) {
   const c = byId(p.schemaComparisons, id);
   return c && { first: connectionDef(p, c.databaseId), second: connectionDef(p, c.otherId), changelog: changelogDef(p, c.changelogId), ignore: c.ignore };
+}
+
+// What main/permissions.js checks. → null when the check no longer exists
+export function permissionCheckDef(p, id) {
+  const c = byId(p.permissionChecks, id);
+  return c && { sides: c.sides.map((s) => ({ connection: connectionDef(p, s.databaseId), role: s.role.trim() })), ignore: c.ignore };
 }
 
 // What main/preflight.js judges, each rule with its query's SQL. → null when the check no longer exists.

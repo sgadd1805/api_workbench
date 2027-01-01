@@ -298,6 +298,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/schemadiff.js
   schemaCompare: (opts) => inv('schema-compare', opts),
   schemaChangeSource: (opts) => inv('schema-change-source', opts),
+  // main/permissions.js
+  permissionsCheck: (opts) => inv('permissions-check', opts),
   // main/runs.js
   jobRunList: (opts) => inv('job-run-list', opts),
   jobRunOpen: (opts) => inv('job-run-open', opts),
