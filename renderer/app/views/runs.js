@@ -33,7 +33,7 @@ const runRow = (run) => `<div class="db-result run-row" data-action="job-run-ope
 
 function settingsHtml(run) {
   const s = run.settings, g = s.git;
-  const rows = [['Command', s.command], ['Folder', s.cwd], ['Spring profile', s.profile], ['JVM options', s.jvmOpts], ['JAVA_HOME', s.javaHome], ['Maven settings', s.mavenSettings],
+  const rows = [['Command', s.command], ['Folder', s.cwd], ['Spring profile', s.profile], ['JVM options', s.jvmOpts], ['JAVA_HOME', s.javaHome], ['Maven settings', s.mavenSettings], ['Local AWS', s.aws],
     ['Code', g && `${g.commit.slice(0, 10)}${g.branch !== 'HEAD' ? ` on ${g.branch}` : ''}${g.changes ? `, with ${plural(g.changes, 'uncommitted file')}` : ''}`], ['Preflight', s.preflight],
     ...Object.entries(s.env).map(([k, v]) => [k, v || '(empty)'])].filter(([, v]) => v);
   return `<details class="task-editor"><summary class="section-title" style="cursor:pointer">Started with</summary>

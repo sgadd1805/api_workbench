@@ -52,6 +52,7 @@ export function movePaths(p, from, to) {
   for (const d of p.databases || []) set(d, 'caFile');
   for (const c of p.changelogs || []) set(c, 'file');
   if (p.settingsCheck) { set(p.settingsCheck, 'codeFolder'); for (const e of p.settingsCheck.environments) set(e, 'file'); }
+  for (const x of p.localAws?.items || []) { set(x, 'file'); set(x, 'folder'); }
   for (const s of p.specs || []) if (s.source?.type === 'file') set(s.source, 'location');
   for (const t of p.tasks || []) set(t, 'cwd');
   for (const s of p.logSources || []) if (s.type === 'file') set(s, 'path');

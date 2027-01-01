@@ -77,6 +77,7 @@ for (const mod of [
   require('./main/perf'),
   require('./main/threaddump'),
   require('./main/settingscheck'),
+  require('./main/localaws'),
   require('./main/vscode'),
   require('./main/gitlab'),
   require('./main/rally'),

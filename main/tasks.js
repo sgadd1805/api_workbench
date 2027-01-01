@@ -9,6 +9,7 @@
 //   noInput: nothing can be typed into it, so a question ends at once instead of waiting for ever (main/pipelines.js) }
 // With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
 // snapshots (the id of a set) is chosen; recording carries what those need.
+// localAws: what main/localaws.js starts, where its AWS calls go to a stand-in on this computer. It gets that one's address and made-up keys.
 // preflight: the id of a check that must pass first; pass: { runId, confirm } from it (main/preflight.js).
 const { spawn } = require('child_process');
 const crypto = require('crypto');
@@ -23,6 +24,7 @@ const runs = require('./runs');
 const maven = require('./maven');
 const db = require('./db');
 const { buildFix } = require('./buildfix');
+const localAws = require('./localaws');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
 let totalsJudge = null; // renderer/shared/jobtotals.js, loaded by launch() for a task that has totals
@@ -67,7 +69,7 @@ function childEnv(def) {
   if (def.profile) env.SPRING_PROFILES_ACTIVE = def.profile;
   if (def.jvmOpts) env.JAVA_TOOL_OPTIONS = [env.JAVA_TOOL_OPTIONS, def.jvmOpts].filter(Boolean).join(' ');
   for (const r of def.env || []) if (r.on && r.k) env[r.k] = r.v;
-  return env;
+  return def.standIn ? localAws.envFor(env, def.standIn) : env;
 }
 
 const PORT_LOG = /(?:Tomcat|Netty|Jetty|Undertow)[^\n]*?started on port[s]?[^\d]*(\d{2,5})|port\(s\)?:?\s*(\d{2,5})/i;
@@ -92,6 +94,7 @@ function start(def, allowed = null, run = null) {
   logs.tap(def.id, run || judge ? (line) => { run?.add(line); judge?.add(line); } : null);
   logs.addLine(logs.source(def.id), `▶ ${command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
+  if (def.standIn) for (const l of [def.standIn.note, ...def.standIn.problems]) logs.addLine(logs.source(def.id), l, 'system');
   let proc;
   try { proc = spawn(exe, args, { cwd, env: childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...(def.noInput && { stdio: ['ignore', 'pipe', 'pipe'] }), ...extra }); }
   catch (err) { return { ok: false, error: err.message }; }
@@ -187,6 +190,8 @@ async function launch(def, { again = false } = {}) {
   let run = null;
   launching.set(def.id, l);
   try {
+    // Never without it: the program would call the real AWS.
+    if (def.localAws) { notify(stateOf(def.id)); def = { ...def, standIn: await localAws.ready(def.localAws).catch((err) => { throw new Error(`${def.name} was not started, because Local AWS isn't running: ${err.message}`); }) }; canceled(); }
     if (!def.record) {
       if (!again) await runs.whenSettled(def.id);
       canceled();
