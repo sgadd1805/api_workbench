@@ -113,8 +113,8 @@ function make(p, cfg, now) {
 // ---- what a change would do
 const PASSWORD_GONE = /saved password was cleared/;
 // A step, with all that it does
-const SAID = { script: ['file', 'args'], tests: ['command'], requests: ['folder'], db: ['query', 'column', 'op', 'value'], compare: ['of', 'left', 'right', 'query', 'against', 'keys'], logs: ['log', 'mode', 'levels', 'patterns', 'text'], task: ['task', 'wait'], preflight: ['preflight'] };
-const stepText = (p, s, out) => `${KINDS[s.kind].label}: ${s.kind === 'task' && !s.name ? `${out.task}, ` : ''}${stepWhat(p, s)}${Object.entries(out).filter(([k]) => k !== 'type' && !SAID[s.kind].includes(k)).map(([k, v]) => `, ${labelOf(k).toLowerCase()}: ${k === 'onFail' ? (v === 'go' ? 'go on' : 'stop') : v === true ? 'yes' : v}`).join('')}`;
+const SAID = { script: ['file', 'args'], tests: ['command'], requests: ['folder'], db: ['query', 'column', 'op', 'value'], compare: ['of', 'left', 'right', 'query', 'against', 'keys'], logs: ['log', 'mode', 'levels', 'patterns', 'text'], task: ['task', 'wait'], batch: ['jobName', 'queue'], preflight: ['preflight'] };
+const stepText = (p, s, out) => `${KINDS[s.kind].label}: ${s.kind === 'task' && !s.name ? `${out.task}, ` : ''}${stepWhat(p, s)}${Object.entries(out).filter(([k]) => k !== 'type' && !(SAID[s.kind] || []).includes(k)).map(([k, v]) => `, ${labelOf(k).toLowerCase()}: ${k === 'onFail' ? (v === 'go' ? 'go on' : 'stop') : v === true ? 'yes' : v}`).join('')}`;
 export function stepFields(before, after, was, is) {
   const texts = (p, pl, list) => (pl ? pl.steps.map((s, i) => stepText(p, s, list[i])) : []);
   const old = texts(before, before.pipelines.find((x) => x.name === is.name), was?.steps || []), now = texts(after, after.pipelines.find((x) => x.name === is.name), is.steps);
