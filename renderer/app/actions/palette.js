@@ -112,6 +112,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
   page('S3 files: look through buckets, read and download files', act('open-s3'), 'amazon aws bucket object folder csv json browse');
   page('SQS queues: waiting messages and dead-letter queues', act('open-sqs'), 'amazon aws message queue dlq redrive backlog');
+  page('DynamoDB: find items by their key', act('open-ddb'), 'amazon aws dynamo table nosql item index query');
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
   page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
   page('Claude Code setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins', act('open-claudesetup'), 'claude code settings permissions rules agents memory manage');

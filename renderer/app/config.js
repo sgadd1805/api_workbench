@@ -29,7 +29,7 @@ const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
 // use the proxy (opens a port to the network) stay switches only the user flips in the app.
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
 const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
-const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues'];
+const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
 const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
 const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
