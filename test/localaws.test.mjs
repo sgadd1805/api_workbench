@@ -3,6 +3,7 @@
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -11,6 +12,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url), local = require('../main/localaws.js'), { look, namesIn, plainName } = require('../main/awsnames.js'), { createAws } = require('../main/aws.js');
 const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'localaws-')));
+process.env.HOME = process.env.USERPROFILE = dir; // the stand-in's own folder goes there
 const put = (files) => { for (const [f, text] of Object.entries(files)) { const at = path.join(dir, f); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, text); } };
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 
@@ -85,6 +87,11 @@ test('a program is started without a real sign-in, used by a task, and stopped; 
     await assert.rejects(local.start({ ...def, id: 'c' }), /another project/);
     await local.stop('b'); assert.equal(local.stateOf('b').state, 'stopped');
     await new Promise((resolve, reject) => { http.get(r.url, () => reject(new Error('still there'))).on('error', resolve); });
+    // The app was ended by force: what it left is ended by the next start, but not while that app is there.
+    const noted = path.join(dir, '.api-workbench', 'local-aws', 'b', 'left.json'), code = `const l = require(${JSON.stringify(require.resolve('../main/localaws.js'))}); l.start(${JSON.stringify(def)}).then(() => process.kill(process.pid, 'SIGKILL'))`;
+    spawnSync(process.execPath, ['-e', code]); const left = JSON.parse(fs.readFileSync(noted, 'utf8')); process.kill(left.pid, 0);
+    fs.writeFileSync(noted, JSON.stringify({ ...left, app: process.ppid })); await assert.rejects(local.start(def), (e) => e.portInUse === p);
+    fs.writeFileSync(noted, JSON.stringify(left)); const next = await local.start(def); assert.equal(next.state, 'running'); assert.notEqual(next.pid, left.pid); await local.stop('b');
     put({ broken: `#!${process.execPath}\nconsole.error('no good'); process.exit(3);` }); fs.chmodSync(path.join(dir, 'broken'), 0o755);
     await assert.rejects(local.start({ ...def, program: path.join(dir, 'broken') }), /didn't start: it ended with code 3/); assert.equal(local.stateOf('b').state, 'stopped');
   } finally { delete process.env.AWS_PROFILE; }

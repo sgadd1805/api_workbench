@@ -16,7 +16,7 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { sign } = require('./awssign');
 const { killTree } = require('./killtree');
 
@@ -211,16 +211,33 @@ const normal = (def) => ({ ...def, port: def.kind === 'running' ? portAt(String(
 const stateOf = (id) => { const r = running.get(id); return r ? { id, state: r.state, url: r.url, version: r.version, startedAt: r.startedAt, pid: r.proc?.pid || 0, results: r.results, kind: r.def.kind } : { id, state: 'stopped' }; };
 const changed = (id) => tell('local-aws-state', stateOf(id));
 
+// One that is left from an app that was ended by force is ended before the next start. Its number could be another program's by now, so what runs under it has to be the same.
+const noteOf = (id) => path.join(dataDir(id), 'left.json');
+const commandOf = (pid) => new Promise((resolve) => { const [exe, args] = process.platform === 'win32' ? ['tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']] : ['ps', ['-o', 'args=', '-p', String(pid)]]; execFile(exe, args, { windowsHide: true, timeout: 10_000 }, (err, out) => resolve(err ? '' : String(out))); });
+const isThere = (pid) => { try { process.kill(pid, 0); return pid !== process.pid; } catch (err) { return err.code === 'EPERM'; } };
+async function endLeftOver(def) {
+  let note; try { note = JSON.parse(fs.readFileSync(noteOf(def.id), 'utf8')); } catch { return; }
+  if (isThere(note.app)) return; // another window's, which goes on
+  if (note.port === def.port && Number.isInteger(note.pid) && note.pid > 1 && note.file && await answers(def.port)) {
+    const now = await commandOf(note.pid); // Windows tells only the program's name, which for moto is any Python
+    if (process.platform === 'win32' ? note.kind === 'floci' && now.toLowerCase().includes(`"${note.file.toLowerCase()}"`) : now.includes(note.file) && (note.kind !== 'moto' || now.includes(`moto.server -H ${HOST} -p ${note.port}`))) {
+      killTree({ pid: note.pid, kill() {} }); for (let i = 0; i < 50 && await answers(def.port); i++) await new Promise((r) => { setTimeout(r, 100); });
+    }
+  }
+  fs.rmSync(noteOf(def.id), { force: true });
+}
 const KIND_NAME = { floci: 'Floci', moto: 'moto' };
 // The program, once it answers on its port.
 async function launch(def, r) {
+  await endLeftOver(def);
   if (await answers(def.port)) throw fail(`Port ${def.port} is in use: another program answers on ${HOST}:${def.port}`, { portInUse: def.port, free: await freeFrom(def.port) });
   const { exe, args, env } = programOf(def), name = KIND_NAME[def.kind];
   const add = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { r.log.push(l.slice(0, 2000)); const v = /floci (\d[\w.-]*) native/.exec(l); if (v) r.version = v[1]; } r.log.splice(0, Math.max(0, r.log.length - LIMITS.log)); };
   const proc = r.proc = spawn(exe, args, { cwd: os.tmpdir(), env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (proc.pid) try { fs.mkdirSync(dataDir(def.id), { recursive: true }); fs.writeFileSync(noteOf(def.id), JSON.stringify({ app: process.pid, pid: proc.pid, port: def.port, kind: def.kind, file: path.basename(exe) })); } catch { /* only for the next start */ }
   let over = ''; proc.stdout.on('data', add); proc.stderr.on('data', add);
   proc.on('error', (err) => { over = err.code === 'ENOENT' ? `${exe} was not found` : err.message; });
-  proc.on('exit', (code, signal) => { over ||= `it ended ${signal ? `(${signal})` : `with code ${code}`}`; r.ended?.(over); });
+  proc.on('exit', (code, signal) => { fs.rm(noteOf(def.id), { force: true }, () => {}); over ||= `it ended ${signal ? `(${signal})` : `with code ${code}`}`; r.ended?.(over); });
   const end = Date.now() + LIMITS.start;
   while (!(await answers(def.port))) {
     if (over) throw fail(/No module named .?moto/.test(r.log.join('\n')) ? 'This Python has no moto. Install it with: pip install "moto[server]"' : /No module named .?(flask|werkzeug)/i.test(r.log.join('\n')) ? 'This Python has moto without its server. Install it with: pip install "moto[server]"' : `${name} didn't start: ${over}`, { log: true });
