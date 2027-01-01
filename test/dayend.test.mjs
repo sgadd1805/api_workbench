@@ -44,7 +44,7 @@ test('git: your own commits of the day on every local branch, by when they were 
   g(['switch', '-q', '-c', 'feature/US7-x', 'HEAD~1']); commit('elsewhere', '2026-03-02T10:00:00Z'); g(['switch', '-q', 'main']);
   g(['merge', '-q', '--no-ff', '-m', 'merge it', 'feature/US7-x'], { GIT_AUTHOR_DATE: '2026-03-02T11:00:00Z', GIT_COMMITTER_DATE: '2026-03-02T11:00:00Z' }); commit('day after', '2026-03-03T00:00:00Z');
   g(['switch', '-q', '-c', 'feature/US8-y']); commit('only here', '2026-03-02T12:00:00Z');
-  const r = await ask(); assert.deepEqual(r.commits.map((c) => [c.subject, c.merge]).sort(), [['elsewhere', false], ['merge it', true], ['mine', false], ['only here', false]]); assert.equal(r.repo, folder);
+  const r = await ask(); assert.deepEqual(r.commits.map((c) => [c.subject, c.merge]).sort(), [['elsewhere', false], ['merge it', true], ['mine', false], ['only here', false]]); assert.equal(path.normalize(r.repo), folder); // Git writes / on Windows too
   assert.deepEqual(['only here', 'mine', 'elsewhere'].map((x) => r.commits.find((c) => c.subject === x).branch), ['feature/US8-y', '', ''], 'one that is on several branches says none');
 });
 
