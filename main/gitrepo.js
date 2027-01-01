@@ -436,7 +436,7 @@ function register(ipcMain) {
       if (!Object.hasOwn(all, op)) throw new Error(`Unknown git operation ${op}`);
       if (!opts.folder) throw new Error('Choose a code folder first');
       return { ok: true, ...(await all[op](opts, trash)) };
-    } catch (err) { return { ok: false, error: err.message }; }
+    } catch (err) { return { ok: false, error: err.message, missing: !!err.missing }; }
   });
 }
 

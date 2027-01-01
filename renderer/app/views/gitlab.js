@@ -30,14 +30,15 @@ function notYet(p, st) {
 }
 const stateNow = () => gitlabState(currentProject()?.id || '');
 
+const userOf = (st) => st.servers.find((s) => s.id === st.place.server)?.user;
 const option = (value, label, now) => `<option value="${value}" ${value === now ? 'selected' : ''}>${label}</option>`;
 function narrowHtml(st) {
-  const l = st.lists[st.tab], q = l.query, server = st.servers.find((s) => s.id === st.place.server);
+  const l = st.lists[st.tab], q = l.query;
   if (st.tab === 'pipelines') return `<div class="gl-narrow"><input type="text" id="gl-ref" value="${esc(q.ref)}" placeholder="Branch or tag, then Enter" spellcheck="false"/><select id="gl-status" aria-label="Status">${[['', 'Any status'], ['running', 'Running'], ['failed', 'Failed'], ['success', 'Passed'], ['canceled', 'Canceled']].map(([v, t]) => option(v, t, q.status)).join('')}</select>${btn('watch-new', 'Tell me when one fails…', 'Add an alert for these pipelines', { data: `data-kind="gitlab" data-server="${esc(st.place.server)}" data-path="${esc(st.place.path)}" data-ref="${esc(q.ref)}"` })}</div>`;
   const mr = st.tab === 'mrs';
   return `<div class="gl-narrow"><input type="text" id="gl-search" value="${esc(q.search)}" placeholder="Search titles and text, then Enter" spellcheck="false"/>
     <select id="gl-state" aria-label="State">${[['opened', 'Open'], ...(mr ? [['merged', 'Merged']] : []), ['closed', 'Closed'], ['', 'All']].map(([v, t]) => option(v, t, q.state)).join('')}</select>
-    ${server?.user ? `<select id="gl-mine" aria-label="Whose">${[['', 'Everyone\'s'], ['author', 'By me'], ['assigned', 'Assigned to me'], ...(mr ? [['review', 'For me to review']] : [])].map(([v, t]) => option(v, t, q.mine)).join('')}</select>` : ''}</div>`;
+    ${userOf(st) ? `<select id="gl-mine" aria-label="Whose">${[['', 'Everyone\'s'], ['author', 'By me'], ['assigned', 'Assigned to me'], ...(mr ? [['review', 'For me to review']] : [])].map(([v, t]) => option(v, t, q.mine)).join('')}</select>` : ''}</div>`;
 }
 function rowHtml(st, x) {
   const o = st.open;
@@ -46,11 +47,13 @@ function rowHtml(st, x) {
   return `<button class="gl-row${o?.kind === kind && o.iid === x.iid ? ' active' : ''}" data-action="gitlab-open" data-kind="${kind}" data-id="${x.iid}" title="${esc(x.title)}"><span class="grow"><span class="gl-title">${x.draft ? '<span class="hint">Draft</span> ' : ''}${esc(x.title.replace(/^(draft|wip):\s*/i, ''))}</span>
     <span class="hint">${mark}${x.iid} ${who(x.author)}${kind === 'mr' ? ` <code>${esc(x.from)}</code>` : ''}</span></span>${x.state === 'opened' ? '' : chip(x.state)}${x.comments ? `<span class="hint" title="${plural(x.comments, 'comment')}">💬${x.comments}</span>` : ''}</button>`;
 }
+// Nothing in the list: when it was narrowed to yours, say so and offer the rest.
+const noneHtml = (st) => (st.lists[st.tab].query.mine && userOf(st) ? `<div class="gp-pad"><p class="hint">None of yours.</p>${btn('gitlab-everyone', 'Show everyone\'s')}</div>` : '<p class="hint gp-pad">None.</p>');
 function listHtml(st) {
   const l = st.lists[st.tab];
   const rows = l.items?.map((x) => rowHtml(st, x)).join('') || '';
   return `<div class="bc-tabs">${TABS.map(([id, label]) => `<button class="tab${st.tab === id ? ' active' : ''}" data-action="gitlab-tab" data-tab="${id}">${label}</button>`).join('')}</div>${narrowHtml(st)}
-    <div class="gp-scroll" data-scroll="gitlab-list">${l.error ? `<p class="error-text gp-pad">${esc(l.error)}</p>` : ''}${rows || (l.items && !l.error ? '<p class="hint gp-pad">None.</p>' : '')}${l.loading ? '<p class="hint gp-pad">Reading…</p>' : l.next ? `<div class="gp-pad">${btn('gitlab-more', 'Show more')}</div>` : ''}</div>`;
+    <div class="gp-scroll" data-scroll="gitlab-list">${l.error ? `<p class="error-text gp-pad">${esc(l.error)}</p>` : ''}${rows || (l.items && !l.error && !l.loading ? noneHtml(st) : '')}${l.loading ? '<p class="hint gp-pad">Reading…</p>' : l.next ? `<div class="gp-pad">${btn('gitlab-more', 'Show more')}</div>` : ''}</div>`;
 }
 const whereHtml = (st) => `<div class="gl-where"><button class="link-btn grow" data-action="gitlab-choose" title="Another project or server">${esc(st.place.path)}</button>${btn('gitlab-refresh', '↻', 'Read again')}${btn('gitlab-servers', '•••', 'Servers')}</div>`;
 
