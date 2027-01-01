@@ -21,13 +21,14 @@ export function stripSecrets(p) {
   p.requests.forEach((r) => blank(r.auth));
   for (const e of p.envs) { for (const v of e.vars) if (v.secret) v.v = ''; if (e.network?.passphrase) e.network.passphrase = ''; }
   for (const d of p.databases || []) d.password = '';
+  for (const x of p.localAws?.items || []) if (x.kind === 'secret' || x.secure) x.value = '';
   if (p.aws?.proxy?.includes('@')) p.aws.proxy = ''; // a name and password in its address
   return p;
 }
 // Whoever imports a project decides themselves what runs by itself on their computer.
 export const schedulesOff = (p) => { for (const x of [...(p.schedules || []), ...(p.watches || [])]) x.on = false; };
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); if (copy.aws) copy.aws.filesDir = ''; for (const x of copy.jobCauses || []) x.folder = '';
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); for (const t of copy.tasks || []) t.repeats = []; if (copy.aws) copy.aws.filesDir = ''; for (const x of copy.jobCauses || []) x.folder = '';
   return includeSecrets ? copy : stripSecrets(copy);
 };
 

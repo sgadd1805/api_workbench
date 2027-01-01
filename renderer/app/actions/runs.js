@@ -8,6 +8,7 @@ import { panelShows } from '../views/panel.js';
 import { runLogHtml, runLogNote, runWhen } from '../views/runs.js';
 import { loadKept } from '../retention.js';
 import { openModal } from '../modal.js';
+import { onRepeatInput, onRepeatChange } from './repeat.js';
 
 const R = () => S.runs;
 const api = () => window.electronAPI;
@@ -23,7 +24,7 @@ function forgetEmptyRepeats(p, list) {
 
 export async function loadRuns() {
   const p = currentPlace();
-  if (R().for !== p.id) Object.assign(R(), closed, { for: p.id, list: null });
+  if (R().for !== p.id) Object.assign(R(), closed, { for: p.id, list: null, repeat: null });
   const [r] = await Promise.all([api().jobRunList({ taskIds: p.tasks.map((t) => t.id) }), loadKept()]);
   if (R().for !== p.id) return;
   Object.assign(R(), r.ok ? { list: r.runs, error: '' } : { error: r.error });
@@ -65,7 +66,7 @@ export const runActions = {
     Object.assign(R(), closed, { id: d.id }); renderPage('tasks');
     await loadRun(); await loadLog();
   },
-  'job-run-close'() { Object.assign(R(), closed); renderPage('tasks'); },
+  'job-run-close'() { Object.assign(R(), closed); renderPage('tasks'); }, // back to the list, or the repeat it was opened from
   'job-run-changes'() { return work('changes', 'Comparing…', () => api().jobRunChanges(ref(R().id))); },
   'job-run-compare'(d = {}) { const a = ref(R().id), b = ref(R().other); if (a && b) return work('compared', 'Comparing…', () => api().jobRunCompare({ a, b, pairs: d.pairs })); },
   'job-run-delete'() {
@@ -79,12 +80,14 @@ export const runActions = {
 };
 
 export function onRunInput(el) {
+  if (onRepeatInput(el)) return true;
   if (el.id !== 'run-filter') return false;
   R().filter = el.value;
   clearTimeout(typing); typing = setTimeout(loadLog, 250);
   return true;
 }
 export function onRunChange(el) {
+  if (onRepeatChange(el)) return true;
   if (el.id === 'run-level') { R().level = el.value; loadLog(); return true; }
   if (el.id === 'run-pairs') { runActions['job-run-compare']({ pairs: el.value }); return true; }
   if (el.id === 'run-other') { Object.assign(R(), { other: el.value, compared: null }); renderPage('tasks'); return true; }

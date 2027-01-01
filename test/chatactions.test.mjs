@@ -173,3 +173,15 @@ test('topics in tabs of their own: beside each other, answered at the same time,
   } finally { api.claudeChat = was; }
   chatActions['chat-delete']({ id: 'old' }); await S.modal.onOk({}); assert.ok(!tabs().includes('c:old'), 'a deleted topic has no tab');
 });
+test('below each chat: the folder and branch of its own project', async () => {
+  const { footHtml, pastHtml } = await import('../renderer/app/views/chat.js'), { opened } = await import('../renderer/app/chats.js'), { general } = await import('../renderer/app/store.js');
+  api.gitInfo = async (folder) => (folder.startsWith('/code/orders') ? { ok: true, top: folder, branch: folder.endsWith('fix') ? 'fix/<totals>' : 'main' } : { ok: false, error: 'not a git repository' });
+  const q = addProject('Fix'); p.codeFolder = '/code/orders'; q.codeFolder = '/code/orders-fix';
+  const line = async (place) => { await chatActions['chat-new']({ place }); const s = allSpots().findLast((x) => x.kind === 'page'); footHtml(s, 'page'); await new Promise((r) => { setTimeout(r, 0); }); return footHtml(s, 'page').split('data-chat-at=')[1]; };
+  const mine = await line(p.id); assert.match(mine, /<span>orders<\/span>/); assert.match(mine, /<\/span> main</); assert.match(mine, /title="\/code\/orders\nBranch: main"/);
+  const other = await line(q.id); assert.match(other, /<span>orders-fix<\/span>/); assert.match(other, /fix\/&lt;totals&gt;/); assert.doesNotMatch(other, /<totals>/);
+  q.codeFolder = '/elsewhere'; const none = await line(q.id); assert.match(none, /<span>elsewhere<\/span>/); assert.match(none, /No Git branch/); assert.doesNotMatch(none, /⎇/);
+  q.codeFolder = ''; opened.folder = '/code/orders'; assert.match(await line(q.id), /No code folder/, 'the open folder may be another project\'s');
+  assert.match(await line(''), /open in VS Code/); general().codeFolder = '/code/orders-fix'; assert.match(await line(''), /orders-fix/); opened.folder = '';
+  const past = pastHtml({ id: 'x', title: 'T', cwd: '/code/orders', branch: 'old', at: 1, items: [] }).split('class="ai-foot"')[1]; assert.match(past, /<span>orders<\/span>[\s\S]*old</);
+});

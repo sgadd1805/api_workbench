@@ -3,6 +3,7 @@
 import { esc } from '../../shared/html.js';
 import { S } from '../store.js';
 import { pinButton, limitsHint } from '../retention.js';
+import { repeatHtml, repeatRowsHtml } from './repeat.js';
 import { foundText } from '../../shared/jobtotals.js';
 import { totalsFoundHtml } from './totals.js';
 import { icon } from '../../shared/icons.js';
@@ -34,7 +35,7 @@ const runRow = (run) => `<div class="rt-row"><div class="db-result run-row grow"
 
 function settingsHtml(run) {
   const s = run.settings, g = s.git;
-  const rows = [['Command', s.command], ['Folder', s.cwd], ['Spring profile', s.profile], ['JVM options', s.jvmOpts], ['JAVA_HOME', s.javaHome], ['Maven settings', s.mavenSettings],
+  const rows = [['Command', s.command], ['Folder', s.cwd], ['Spring profile', s.profile], ['JVM options', s.jvmOpts], ['JAVA_HOME', s.javaHome], ['Maven settings', s.mavenSettings], ['Local AWS', s.aws],
     ['Code', g && `${g.commit.slice(0, 10)}${g.branch !== 'HEAD' ? ` on ${g.branch}` : ''}${g.changes ? `, with ${plural(g.changes, 'uncommitted file')}` : ''}`], ['Preflight', s.preflight],
     ...Object.entries(s.env).map(([k, v]) => [k, v || '(empty)'])].filter(([, v]) => v);
   return `<details class="task-editor"><summary class="section-title" style="cursor:pointer">Started with</summary>
@@ -70,7 +71,7 @@ function runHtml(p, run) {
   const st = R(), sum = st.list?.find((x) => x.id === run.id) || run;
   const others = (st.list || []).filter((x) => x.id !== run.id && x.state !== 'running');
   const done = sum.state !== 'running' && !sum.pending;
-  return `<div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} All runs</button><b>${esc(runWhen(run.startedAt))}</b> ${runStateHtml(sum)} <span class="hint">${esc(facts(sum))}</span><span class="grow"></span>
+  return `<div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} ${st.repeat ? 'All options' : 'All runs'}</button><b>${esc(runWhen(run.startedAt))}</b> ${runStateHtml(sum)} <span class="hint">${esc(facts(sum))}</span><span class="grow"></span>
       ${pinButton('runs', run.id)}<button class="btn-ghost small" data-action="job-run-delete" ${done ? '' : 'disabled'}>Delete</button></div>
     ${run.notes.map((n) => `<p class="warn-text">⚠ ${esc(n)}</p>`).join('')}
     ${run.problem ? `<p class="assert-fail">✗ It ended with exit code 0, but ${esc(run.problem)}.</p>` : ''}${totalsFoundHtml(run.totals)}
@@ -92,8 +93,11 @@ export function runsHtml(p, task) {
   const st = R();
   if (st.for !== p.id || !st.list) return st.error ? `<p class="assert-fail">${esc(st.error)}</p>` : '<p class="hint">Reading…</p>';
   if (st.id) return st.run ? runHtml(p, st.run) : `<div class="spec-row"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} All runs</button></div>${st.error ? `<p class="assert-fail">${esc(st.error)}</p>` : '<p class="hint">Reading…</p>'}`;
-  const mine = st.list.filter((x) => x.taskId === task.id);
-  return `${mine.length ? `<div class="db-results">${mine.map(runRow).join('')}</div>` : `<p class="hint">No recorded runs yet. ${task.record ? 'The next start is recorded.' : 'Turn on <b>Record each run</b> in Settings above, then start the task.'}</p>`}
-    ${mine.length ? limitsHint('runs') : ''}
+  if (st.repeat) return repeatHtml(p, task);
+  // The runs of a repeat are in its table.
+  const mine = st.list.filter((x) => x.taskId === task.id && !task.repeats.some((r) => r.id === x.repeat?.id)), repeats = repeatRowsHtml(task);
+  return `<div class="spec-row"><button class="btn-ghost small" data-action="repeat-open" ${task.command ? '' : 'disabled'}>Repeat with different options…</button><span class="hint">Runs this task several times and compares the times, errors and totals.</span></div>
+    ${repeats}${mine.length ? `<div class="db-results">${mine.map(runRow).join('')}</div>` : repeats ? '' : `<p class="hint">No recorded runs yet. ${task.record ? 'The next start is recorded.' : 'Turn on <b>Record each run</b> in Settings above, then start the task.'}</p>`}
+    ${mine.length || repeats ? limitsHint('runs') : ''}
     <p class="hint">Runs stay on this computer and are left out of exports and backups. Known secrets are removed, but a log can still hold personal data.</p>`;
 }

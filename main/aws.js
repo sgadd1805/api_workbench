@@ -4,6 +4,7 @@
 //
 // Signing in, per project: temporary credentials pasted into the app, which stay in this process's memory only (never on disk, never told
 // to the page) and are gone when the app closes; a profile from ~/.aws, or from another folder with such files; or the AWS_… environment variables the app was started with.
+// Or not at all: 'local' is the stand-in on this computer (main/localaws.js), with made-up keys.
 // A profile that needs more than keys (single sign-on, a role, credential_process) is resolved by the AWS command line, which knows how,
 // and which opens the browser when single sign-on asks for it (ssoSignIn).
 // Must not require Electron at load time (tests run it in plain Node).
@@ -19,6 +20,7 @@ const { sign } = require('./awssign');
 const { scanJobLogs } = require('./joblog');
 const { storeOps } = require('./awsstore');
 const { dynamoOps } = require('./dynamo');
+const localAws = require('./localaws');
 
 const JSON11 = { 'content-type': 'application/x-amz-json-1.1' };
 const JSON10 = { 'content-type': 'application/x-amz-json-1.0' }, FORM = { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' };
@@ -193,7 +195,10 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     const had = resolved.get(key); if (had && fresh(had)) return had;
     const c = await fromCommandLine(name, envFor(env, dir), exec, usesSso(p)); resolved.set(key, c); return c;
   }
+  // Never another address when it isn't there.
+  const standIn = (project) => { const s = localAws.urlOf(project); if (!s) throw fail('Local AWS isn\'t running', { signIn: true }); return s; };
   async function credentials({ project, source, profile, filesDir }) {
+    if (source === 'local') { standIn(project); return { ...localAws.KEYS, token: '', expires: 0 }; }
     if (source === 'profile') return fromProfile(profile, filesDir);
     if (source === 'env') { const c = fromEnv(); if (!c) throw fail('The app was started without AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY', { signIn: true }); return c; }
     const s = pasted.get(project);
@@ -202,9 +207,9 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     return c;
   }
   const expire = (project) => pasted.set(project, { creds: null, who: null, expired: true });
-  const homeRegion = ({ source, profile, region, filesDir }) => text(region) || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.region) || env.AWS_REGION || env.AWS_DEFAULT_REGION || '';
+  const homeRegion = ({ project, source, profile, region, filesDir }) => (source === 'local' ? localAws.urlOf(project)?.region : text(region)) || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.region) || env.AWS_REGION || env.AWS_DEFAULT_REGION || '';
 
-  const otherAddress = ({ source, profile, filesDir }) => env.AWS_ENDPOINT_URL || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.endpoint_url) || '';
+  const otherAddress = ({ project, source, profile, filesDir }) => (source === 'local' && standIn(project).url) || env.AWS_ENDPOINT_URL || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.endpoint_url) || '';
 
   // at: { project, source, profile, region, filesDir, caFile, proxy }
   // One signed request → its answer, or what went wrong. Without a body it is a GET. opts: for get() in connections.js
@@ -212,7 +217,7 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     const used = creds || await credentials(at);
     for (let i = 0; ; i++) {
       const { host: _host, ...signed } = sign({ method: body == null ? 'GET' : 'POST', url, headers, body: body ?? '', service: CALLS[op].service, region, creds: used, now: new Date(now()) });
-      const r = await get({ caFile: at.caFile, proxy: at.proxy }, url, { ...opts, headers: { ...signed, ...(body != null && { 'content-length': Buffer.byteLength(body) }) }, body });
+      const r = await get({ caFile: at.caFile, proxy: at.proxy }, url, { ...opts, headers: { ...(CALLS[op].service === 's3' && { accept: '*/*' }), ...signed, ...(body != null && { 'content-length': Buffer.byteLength(body) }) }, body });
       if (r.status === 200 || r.status === 206) return r;
       const about = errorOf(r), err = explain(op, r.status, about); err.code ??= about.code;
       if (CALLS[op].service === 's3') err.region = r.headers['x-amz-bucket-region'] || /<Region>([\w-]+)<\/Region>/.exec(r.body.toString('utf8'))?.[1] || '';
@@ -247,7 +252,7 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     async state(at) {
       const s = pasted.get(at.project); if (at.source === 'pasted' && s?.creds && !fresh(s.creds)) expire(at.project);
       const mine = pasted.get(at.project), profiles = [...readProfiles(env, at.filesDir)].map(([name, p]) => ({ name, region: p.region || '', sso: usesSso(p) }));
-      return { profiles, files: awsFiles(env, at.filesDir).config, env: !!fromEnv(), region: homeRegion(at), ready: at.source === 'pasted' ? !!mine?.creds : at.source === 'profile' ? profiles.some((p) => p.name === at.profile) : at.source === 'env' && !!fromEnv(), expired: at.source === 'pasted' && !!mine?.expired, who: mine?.creds && at.source === 'pasted' ? mine.who : null, expires: mine?.creds?.expires || 0 };
+      return { profiles, files: awsFiles(env, at.filesDir).config, env: !!fromEnv(), region: homeRegion(at), ready: at.source === 'local' ? !!localAws.urlOf(at.project) : at.source === 'pasted' ? !!mine?.creds : at.source === 'profile' ? profiles.some((p) => p.name === at.profile) : at.source === 'env' && !!fromEnv(), expired: at.source === 'pasted' && !!mine?.expired, who: mine?.creds && at.source === 'pasted' ? mine.who : null, expires: mine?.creds?.expires || 0 };
     },
     // Asks AWS whether they work before anything is kept. Without new text, pasted ones already here are checked again.
     async signIn({ text: pastedText = '', ...at }) {
