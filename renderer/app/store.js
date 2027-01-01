@@ -73,6 +73,7 @@ export const KNOWLEDGE_DEFAULTS = { on: false, leaveOut: [] };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
   barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, vaultTags: false, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0,
   barOrder: null, barHidden: [], barPins: [], barLast: {}, projectId: undefined, // the left bar's pages (bar.js); barLast: group → its page opened last
+  projectUsed: {}, projectOrder: 'used', // project id → when it was last put in front; the Projects page's order
   chatFolded: [] }; // the projects whose Claude topics are hidden (id, or '' for no project)
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
@@ -89,7 +90,7 @@ export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
   claudeSetup: { kind: 'skills', filter: 'all', find: '', picked: null, here: [], at: '', draft: null, form: null, data: null, asked: null, error: '', extras: {} }, // the Claude Code setup page (claudesetup.js)
-  page: 'request', // what the front group shows: 'request' | 'morning' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'claudesetup' | 'knowledge' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
+  page: 'request', // what the front group shows: 'request' | 'morning' | 'projects' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'claudesetup' | 'knowledge' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -431,7 +432,9 @@ export function restoreTabs() {
 // The project in front, or none, is chosen again on the next start. (Its tabs alone don't say: none may be open.)
 export function rememberPlace() {
   const id = currentProject()?.id ?? null, l = DB.settings.layout;
-  if (l.projectId !== id) { l.projectId = id; saveDB(); }
+  if (l.projectId === id) return;
+  l.projectId = id; if (id) l.projectUsed = { ...Object.fromEntries(Object.entries(l.projectUsed).filter(([x]) => project(x))), [id]: Date.now() };
+  saveDB();
 }
 export function restorePlace() {
   const { projectId: id } = DB.settings.layout;

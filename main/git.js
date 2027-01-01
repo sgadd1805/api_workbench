@@ -3,6 +3,8 @@
 // the path template / operationId), then list commits that touched those files or added/removed
 // the path string itself (git log -S), and show any commit's diff.
 const { execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const FIELD = '\x1f', RECORD = '\x1e';
@@ -123,6 +125,19 @@ async function repoStatus(folder) {
   };
 }
 
+// One line on a code folder, for the Projects page: nothing is fetched. → { branch, detached, changes, ahead, behind }
+async function brief(folder) {
+  const dir = /^~(?=[/\\]|$)/.test(folder) ? path.join(os.homedir(), folder.slice(1)) : folder;
+  if (!fs.existsSync(dir)) throw new Error('This folder isn\'t there');
+  let out;
+  try { out = await git(dir, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal']); } catch (err) {
+    throw /not a git repository/i.test(err.message) ? new Error('Not a Git repository') : err;
+  }
+  const lines = out.split('\n').filter(Boolean), head = (name) => lines.find((l) => l.startsWith(`# branch.${name} `))?.slice(name.length + 10) || '';
+  const detached = head('head') === '(detached)', [, ahead = 0, behind = 0] = /^\+(\d+) -(\d+)$/.exec(head('ab')) || [];
+  return { branch: detached ? `commit ${head('oid').slice(0, 7)}` : head('head'), detached, changes: lines.filter((l) => !l.startsWith('#')).length, ahead: +ahead, behind: +behind };
+}
+
 const BRANCH_NAME = /^(?!-)(?!.*\.\.)(?!.*\/\/)[\w./-]+(?<![./])$/;
 
 // Switch to a local branch, a remote branch (creates a tracking branch), or create a new one.
@@ -175,6 +190,7 @@ function register(ipcMain) {
   ipcMain.handle('git-info', guard((folder) => repoInfo(folder)));
   ipcMain.handle('git-request-history', guard(requestHistory));
   ipcMain.handle('git-show', guard(show));
+  ipcMain.handle('git-brief', guard(brief));
   ipcMain.handle('git-status', guard(repoStatus));
   ipcMain.handle('git-checkout', guard(checkout));
   ipcMain.handle('git-fetch', guard(fetchAll));
@@ -182,4 +198,4 @@ function register(ipcMain) {
   ipcMain.handle('git-file-at', guard(fileAt));
 }
 
-module.exports = { requestHistory, fileVersions, fileAt, show, repoInfo, headState, repoStatus, checkout, fetchAll, parseLog, parseGrep, register };
+module.exports = { requestHistory, fileVersions, fileAt, show, repoInfo, headState, repoStatus, brief, checkout, fetchAll, parseLog, parseGrep, register };
