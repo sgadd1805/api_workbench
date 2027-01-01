@@ -198,6 +198,8 @@ export function planText(id, shown, edited, { servers = [], off = [], analysisOf
     mine = takeOut(mine, before, after);
     const wrap = (s) => ({ projects: [{ id: 'state', ...s }] }), { id: _id, ...state } = mergeDB(wrap(before), wrap(after), wrap(mine)).db.projects[0];
     for (const [fid, f] of shared) { const rest = f.requestIds.filter((x) => !ours.has(x)); if (rest.length && !state.features.some((x) => x.id === fid)) state.features.push({ ...f, requestIds: rest }); } // it groups other projects' requests too
+    // What is set per job has no ids, and its code folder isn't in the text.
+    if (state.project) { const list = state.project.jobCauses, told = new Set(before.project.jobCauses.map((x) => x.job)); for (const j of now.project.jobCauses) { const x = list.find((y) => y.job === j.job); if (x) x.folder ||= j.folder || ''; else if (!told.has(j.job)) list.push(clone(j)); } }
     const old = a.warnings, warnings = b.warnings.filter((w) => !old.includes(w)), lost = settle(now, state, at, warnings);
     return { state, warnings, specs: b.specs, lost };
   };

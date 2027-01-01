@@ -227,9 +227,22 @@
                 "enum": [
                   "tag",
                   "id",
+                  "build",
                   "time"
                 ],
-                "description": "The image's tag is a git tag (default), holds a commit id, or the commits are found by time."
+                "description": "The image's tag is a git tag (default), holds a commit id or a GitLab build number, or the commits are found by time."
+              },
+              "buildNumber": {
+                "enum": [
+                  "iid",
+                  "id",
+                  "job"
+                ],
+                "description": "With findBy build: the number is the pipeline's in its project (CI_PIPELINE_IID, default), the pipeline's ID (CI_PIPELINE_ID) or the ID of the job that built the image (CI_JOB_ID)."
+              },
+              "buildPattern": {
+                "type": "string",
+                "description": "With findBy build: regular expression finding the number in the image's tag; its first group is the number. Default: the last number in the tag."
               }
             }
           }

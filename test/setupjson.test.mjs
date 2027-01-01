@@ -66,6 +66,14 @@ test('the options of a task\'s repeat runs, and the record of earlier ones stays
   t.repeat.vary.push({ id: 'v9', kind: 'env', name: 'DB_PASSWORD' }); t.repeat.options[1].values.v9 = 'hunter2'; assert.ok(!JSON.stringify(setupCfg(p.id)).includes('hunter2')); makePlan(p.id, edit(p.id, (c) => { c.tasks[0].command = 'y'; })); assert.equal(t.repeat.options[1].values.v9, 'hunter2');
 });
 
+test('how a job\'s GitLab build is found can be set, and its code folder on this computer stays', () => {
+  const set = { job: 'nightly', findBy: 'build', buildNumber: 'job', buildPattern: 'b(\\d+)' }; makePlan(p.id, edit(p.id, (c) => { c.project.jobCauses = [...(c.project.jobCauses || []), set]; }));
+  const c = p.jobCauses.find((x) => x.job === 'nightly'); assert.deepEqual([c.findBy, c.buildKind, c.buildPattern], ['build', 'job', 'b(\\d+)']); c.folder = '/code/other'; p.jobCauses.push({ ...c, job: 'only-here', findBy: 'tag', buildKind: 'iid', buildPattern: '', folder: '/code/more' }); assert.ok(!JSON.stringify(setupCfg(p.id, servers)).includes('/code/other'));
+  assert.deepEqual(validateSchema(schema, setupCfg(p.id, servers), { root: schema }), []); makePlan(p.id, edit(p.id, (x) => { delete x.project.jobCauses.find((j) => j.job === 'nightly').buildNumber; }));
+  const now = p.jobCauses.find((x) => x.job === 'nightly'); assert.deepEqual([now.buildKind, now.folder, p.jobCauses.find((x) => x.job === 'only-here').folder], ['iid', '/code/other', '/code/more']);
+  makePlan(p.id, edit(p.id, (x) => { x.project.jobCauses = x.project.jobCauses.filter((j) => j.job !== 'nightly'); })); assert.ok(!p.jobCauses.some((x) => x.job === 'nightly'));
+});
+
 test('a file that is only about the app makes no project', () => {
   assert.ok(isAppOnly(SETTINGS)); const r = applyConfig(clone(SETTINGS)); assert.equal(r.project, null); assert.equal(DB.projects.length, 1);
   assert.ok(!isAppOnly(EXAMPLE)); assert.ok(!isAppOnly({ version: 1 }));
