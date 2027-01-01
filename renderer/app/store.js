@@ -90,7 +90,7 @@ export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
   claudeSetup: { kind: 'skills', filter: 'all', find: '', picked: null, here: [], at: '', draft: null, form: null, data: null, asked: null, error: '', extras: {} }, // the Claude Code setup page (claudesetup.js)
-  page: 'request', // what the front group shows: 'request' | 'morning' | 'projects' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'claudesetup' | 'knowledge' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
+  page: 'request', // what the front group shows: 'request' | 'morning' | 'projects' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'claudesetup' | 'knowledge' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 's3' | 'sqs' | 'ddb' | 'cause' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -214,7 +214,7 @@ export function normalizeProject(p) {
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];
   for (const s of p.fakes.scenarios) s.rules ||= [];
-  p.aws = { ...AWS_DEFAULTS, ...p.aws }; p.aws.logGroups = [...new Set(p.aws.logGroups)];
+  p.aws = { ...AWS_DEFAULTS, ...p.aws }; for (const k of ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables']) p.aws[k] = [...new Set(p.aws[k])];
   p.auth ||= { type: 'none' };
   for (const f of p.folders) { f.requests ||= []; f.auth ||= { type: 'inherit' }; }
   for (const e of p.envs) { e.vars ||= []; e.loginUrls ||= []; e.network = { ...NETWORK_DEFAULTS, ...e.network }; }
