@@ -6,6 +6,7 @@
 // Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass,
 //   mavenSettings: the settings.xml its Maven calls run with (main/maven.js),
 //   totals: the numbers in its log that decide whether a run that ended with exit code 0 was good (renderer/shared/jobtotals.js),
+//   network: what it may reach, where that is limited (main/netguard.js),
 //   noInput: nothing can be typed into it, so a question ends at once instead of waiting for ever (main/pipelines.js) }
 // With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
 // snapshots (the id of a set) is chosen; recording carries what those need.
@@ -25,6 +26,7 @@ const maven = require('./maven');
 const db = require('./db');
 const { buildFix } = require('./buildfix');
 const localAws = require('./localaws');
+const netguard = require('./netguard');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
 let totalsJudge = null; // renderer/shared/jobtotals.js, loaded by launch() for a task that has totals
@@ -35,7 +37,7 @@ const notify = (payload) => broadcast('task-state', payload);
 const stateOf = (id) => {
   if (launching.has(id)) return { id, state: 'starting', preparing: true };
   const t = running.get(id);
-  return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode, cwd: t.def.cwd, ...(t.totals?.length && { totals: t.totals, problem: t.problem }) } : { id, state: 'stopped' };
+  return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode, cwd: t.def.cwd, ...(t.totals?.length && { totals: t.totals, problem: t.problem }), ...(t.net && { net: t.net }), ...(t.cut && { problem: t.problem || 'It is being stopped' }) } : { id, state: 'stopped' };
 };
 function setState(id, state, extra = {}) {
   const t = running.get(id); if (!t) return;
@@ -80,8 +82,33 @@ function commandOf(def) {
   try { return { shell, command: maven.withSettings(def.command || '', { settings: def.mavenSettings, shell, cwd: def.cwd }) }; } catch (err) { return { error: err.message }; }
 }
 
-// run: the recorded run it belongs to (launch below).
-function start(def, allowed = null, run = null) {
+// What a limited task's programs tried to reach, kept with the task's state until it starts again.
+const guarded = new Set(); // the limited runs that are going
+const where = ({ host, ip, port }) => `${(host || ip).includes(':') ? `[${host || ip}]` : host || ip}:${port}`;
+async function guardFor(def) {
+  if (!def.network) return null;
+  let timer = null;
+  const say = (text) => logs.addLine(logs.source(def.id), text, 'system'), mine = () => running.get(def.id)?.guard === guard;
+  const show = () => { timer = null; if (!mine()) return; running.get(def.id).net = guard.found(); notify(stateOf(def.id)); };
+  // Its own stand-in is always within reach, and nothing else on this computer that isn't on the list.
+  const network = def.standIn ? { ...def.network, allow: [...(def.network.allow || []), { host: 'local', port: new URL(def.standIn.url).port }] } : def.network;
+  const guard = await netguard.begin(network, childEnv(def), {
+    changed: () => { timer ||= setTimeout(show, 200); },
+    refusedOne: (x) => say(`⛔ refused ${where(x)}${x.by ? `, asked for by ${x.by}` : ''}: it isn't on the list of what this run may reach`),
+    gotPast: (x) => {
+      say(`⚠ ${x.by || 'a program'} connected to ${where(x)}, which isn't on the list and couldn't be blocked${def.network.stop ? ': the run is stopped' : ''}`);
+      if (def.network.stop && mine() && running.get(def.id).proc) { running.get(def.id).cut = where(x); show(); stopProcess(def.id); }
+    },
+  });
+  guarded.add(guard);
+  const { end } = guard;
+  guard.end = async () => { await end(); clearTimeout(timer); show(); if (guarded.delete(guard) && !guarded.size) netguard.idle(); };
+  return guard;
+}
+
+// run: the recorded run it belongs to; guard: what limits its connections (both from launch below).
+function start(def, allowed = null, run = null, guard = null) {
+  if (def.network && !guard) return { ok: false, error: `${def.name} was not started: its connections can't be limited here` };
   if (running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
   const cwd = def.cwd || os.homedir();
   if (!fs.existsSync(cwd)) return { ok: false, error: `Folder not found: ${cwd}` };
@@ -96,10 +123,11 @@ function start(def, allowed = null, run = null) {
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
   if (def.standIn) for (const l of [def.standIn.note, ...def.standIn.problems]) logs.addLine(logs.source(def.id), l, 'system');
   let proc;
-  try { proc = spawn(exe, args, { cwd, env: childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...(def.noInput && { stdio: ['ignore', 'pipe', 'pipe'] }), ...extra }); }
+  try { proc = spawn(exe, args, { cwd, env: guard?.env || childEnv(def), detached: process.platform !== 'win32', windowsHide: true, ...(def.noInput && { stdio: ['ignore', 'pipe', 'pipe'] }), ...extra }); }
   catch (err) { return { ok: false, error: err.message }; }
-  const t = { proc, state: 'starting', startedAt: Date.now(), readyAt: null, port: null, exitCode: null, def };
+  const t = { proc, state: 'starting', startedAt: Date.now(), readyAt: null, port: null, exitCode: null, def, guard, net: guard?.found() };
   running.set(def.id, t);
+  if (proc.pid) guard?.watch(proc.pid);
   let readyRe = null;
   try { readyRe = new RegExp(def.readyLog || DEFAULT_READY_LOG); } catch {}
   const onData = (stream) => (d) => {
@@ -111,19 +139,21 @@ function start(def, allowed = null, run = null) {
   proc.stdout.on('data', onData('stdout'));
   proc.stderr.on('data', onData('stderr'));
   proc.on('error', (err) => { logs.push(def.id, `[failed to start: ${err.message}]\n`, 'stderr'); setState(def.id, 'failed'); });
-  proc.on('close', (code, signal) => {
+  proc.on('close', async (code, signal) => {
     clearInterval(t.readyTimer);
     if (running.get(def.id) !== t) return;
+    if (guard) await guard.end(); // it still counts as running until what it tried is known
     t.proc = null;
     logs.endInput(def.id);
     logs.addLine(logs.source(def.id), `■ exited ${signal ? `(${signal})` : `with code ${code}`}`, 'system');
     // One that was stopped by hand didn't get to its totals. With another exit code, that is why it failed.
-    const { totals = [], problem: bad = '' } = (!t.stopping && judge?.result()) || {}, problem = code === 0 ? bad : '';
+    const { totals = [], problem: bad = '' } = (!t.stopping && judge?.result()) || {}; let problem = code === 0 ? bad : '';
     if (problem) logs.addLine(logs.source(def.id), `■ failed, though its exit code is 0: ${problem}`, 'system');
     logs.tap(def.id, null);
     const good = code === 0 && !problem;
-    run?.finish({ state: t.stopping ? 'stopped' : good ? 'finished' : 'failed', exitCode: code, signal, totals, problem });
-    setState(def.id, t.stopping || good ? 'stopped' : 'failed', { exitCode: code, totals, problem });
+    run?.finish({ state: t.cut ? 'failed' : t.stopping ? 'stopped' : good ? 'finished' : 'failed', exitCode: code, signal, totals, problem });
+    if (t.cut) problem = `It connected to ${t.cut}, which isn't on the list of what it may reach`;
+    setState(def.id, !t.cut && (t.stopping || good) ? 'stopped' : 'failed', { exitCode: code, totals, problem });
   });
   // Health URL: poll until it answers (any status below 500).
   if (def.readyUrl) {
@@ -165,12 +195,12 @@ function waitStopped(id, ms = 15000) {
 }
 
 // A guarded task's check is settled before the running one is stopped.
-async function restart(def) {
+async function restart(def, guard = null) {
   const allowed = preflight.consume(def);
   if (!allowed.ok) return allowed;
   stopProcess(def.id); await waitStopped(def.id);
   await runs.whenSettled(def.id); // it may have been recorded until now
-  return start(def, allowed);
+  return start(def, allowed, null, guard);
 }
 
 // Start or restart, as asked for from the app. A recorded task's snapshot is taken after its check has passed and
@@ -187,16 +217,18 @@ async function launch(def, { again = false } = {}) {
   if (error) return { ok: false, error };
   const l = { snapshotId: crypto.randomUUID(), canceled: false };
   const canceled = () => { if (l.canceled) throw new Error('Canceled'); };
-  let run = null;
+  let run = null, guard = null, started = false;
   launching.set(def.id, l);
   try {
     // Never without it: the program would call the real AWS.
     if (def.localAws) { notify(stateOf(def.id)); def = { ...def, standIn: await localAws.ready(def.localAws).catch((err) => { throw new Error(`${def.name} was not started, because Local AWS isn't running: ${err.message}`); }) }; canceled(); }
+    guard = await guardFor(def);
     if (!def.record) {
       if (!again) await runs.whenSettled(def.id);
       canceled();
       launching.delete(def.id);
-      return again ? await restart(def) : start(def);
+      const res = again ? await restart(def, guard) : start(def, null, null, guard);
+      started = res.ok; return res;
     }
     const allowed = preflight.consume(def);
     if (!allowed.ok) return allowed;
@@ -208,13 +240,15 @@ async function launch(def, { again = false } = {}) {
     canceled();
     if (def.preflight && Date.now() - allowed.at > preflight.PASS_MS) throw Object.assign(new Error(`${def.name} was not started: its snapshot took so long that the preflight check is out of date. Run the check again.`), { needsPreflight: true });
     launching.delete(def.id);
-    const res = start(def, allowed, run);
+    const res = start(def, allowed, run, guard);
     if (!res.ok) throw Object.assign(new Error(res.error), res);
+    started = true;
     return res;
   } catch (err) {
     if (run) { logs.tap(def.id, null); await run.discard().catch(() => {}); }
     return { ok: false, error: err.message === 'Canceled' ? `${def.name} was not started: canceled` : err.message, ...(err.needsPreflight && { needsPreflight: true }) };
   } finally {
+    if (!started) await guard?.end();
     if (launching.get(def.id) === l) launching.delete(def.id);
     notify(stateOf(def.id));
   }

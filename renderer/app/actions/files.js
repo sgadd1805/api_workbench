@@ -16,6 +16,7 @@ import { scrollable } from '../autoscroll.js';
 import { showView, openPanel } from './panel.js';
 import { gitMoved, showFileHistory } from './gitpage.js';
 import { openDoc } from './swagger.js';
+import { openCodeQuery } from './codequery.js';
 import { useEditor, firstMode, hooksFor, markdownReady, markdownEdited, markdownMoved, markdownShown, arriveReading, tableItem } from './markdown.js';
 import { places, lastEdit } from '../places.js';
 import { noteMoved } from '../tabhistory.js';
@@ -66,6 +67,12 @@ function arrive(doc) {
   if (doc.focus) { doc.focus = false; doc.view.focus(); }
 }
 
+// "Run query" above each @Query of a Java file (querymarks.js)
+const queryHooks = (doc) => ({
+  find: async (text) => (await window.electronAPI.springQuery('marks', { text })).marks || [],
+  run: (view, line, show) => openCodeQuery({ file: doc.path, line, show, ...(doc.dirty && { text: view.state.doc.toString() }) }),
+});
+
 async function load(doc) {
   if (doc.state === 'loading') return;
   doc.state = 'loading';
@@ -83,7 +90,7 @@ async function load(doc) {
   if (!r.image) {
     Object.assign(doc, { bom: !!r.bom, eol: r.eol || '\n', readOnly: r.readOnly || '' });
     doc.mode ||= firstMode(doc.path);
-    doc.view = editor.makeEditor({ live: doc.mode === 'live', path: doc.path, text: r.text || '', eol: doc.eol, readOnly: !!doc.readOnly, wrap: !!DB.settings.editorWrap, on: { change: () => edited(doc), place: () => { drawPlace(doc); moveTo(doc); }, key: onCommandKey, md: hooksFor(doc) } });
+    doc.view = editor.makeEditor({ live: doc.mode === 'live', path: doc.path, text: r.text || '', eol: doc.eol, readOnly: !!doc.readOnly, wrap: !!DB.settings.editorWrap, on: { change: () => edited(doc), place: () => { drawPlace(doc); moveTo(doc); }, key: onCommandKey, md: hooksFor(doc), queries: queryHooks(doc) } });
     doc.wrap = !!DB.settings.editorWrap;
     doc.saved = doc.view.state.doc;
     if (!doc.readOnly && editor.textIn(doc.saved, doc.eol) !== (r.text || '')) doc.readOnly = 'Its line ends can\'t be kept as they are.'; // never expected

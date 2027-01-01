@@ -33,7 +33,7 @@ function stripSourceSecrets(t) {
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
 const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'pipelines', 'schedules', 'watches'];
-export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'].some((k) => g.aws?.[k]?.length) || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length || !!g.settingsCheck || !!g.localAws);
+export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'].some((k) => g.aws?.[k]?.length) || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length || !!g.settingsCheck || !!g.localAws || !!g.reach || !!g.codeQueries);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
 // What main/backup.js should read for these projects: certificate files and .proto files (with includes).
@@ -179,6 +179,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     const fresh = (list) => new Map(list.map((x) => [x.id, (x.id = uid())]));
     const dbIds = fresh(p.databases), queryIds = fresh(p.queries), checkIds = fresh(p.preflights); fresh(p.changelogs);
     for (const x of [...p.queries, ...p.preflights, ...p.dbSnapshots, ...p.changelogs]) x.databaseId = dbIds.get(x.databaseId) || '';
+    if (p.codeQueries) p.codeQueries.databaseId = dbIds.get(p.codeQueries.databaseId) || '';
     for (const e of p.settingsCheck?.environments || []) e.databaseId = dbIds.get(e.databaseId) || '';
     if (p.logScan?.queryId) p.logScan.queryId = queryIds.get(p.logScan.queryId) || '';
     for (const x of p.jobCauses || []) x.queryId = queryIds.get(x.queryId) || '';

@@ -148,4 +148,4 @@ function readCode(source, { jvm = true, hash = false } = {}) {
   }
 }
 
-module.exports = { readCode, placeholders, keyOf, IGNORED };
+module.exports = { readCode, placeholders, keyOf, IGNORED, scan, closing, pieces };

@@ -232,7 +232,7 @@ definitions:
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"x"}');
   fs.writeFileSync(path.join(dir, 'node_modules/x/openapi.json'), JSON.stringify(OAS3));
   fs.writeFileSync(path.join(dir, 'broken-openapi.yaml'), 'openapi: 3.0.0\n  bad: [');
-  const found = (await findSpecs(dir)).map((s) => [s.rel, s.title || null, !!s.error]);
+  const found = (await findSpecs(dir)).map((s) => [s.rel.replaceAll(path.sep, '/'), s.title || null, !!s.error]);
   assert.deepEqual(found.sort(), [['api/openapi.yaml', 'Files', false], ['broken-openapi.yaml', null, true], ['swagger.json', 'Legacy', false]]);
   const { doc, title, operationCount, specVersion } = await readSpec(path.join(dir, 'api/openapi.yaml'));
   assert.deepEqual([title, operationCount, specVersion], ['Files', 1, 'OpenAPI 3.0.0']);

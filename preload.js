@@ -191,6 +191,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/tasks.js + main/logs.js
   taskDetect: (folder) => inv('task-detect', folder),
   taskStart: (def) => inv('task-start', def),
+  netPlaces: (args) => inv('net-places', args),
   taskStop: (id) => inv('task-stop', id),
   taskRestart: (def) => inv('task-restart', def),
   mavenCommand: (opts) => inv('maven-command', opts),
@@ -267,6 +268,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
   // main/obsidian.js: vaults on this computer and their settings; op: 'known' | 'settings' | 'open'
   obsidian: (op, opts) => inv('obsidian', { ...opts, op }),
+  // main/springquery.js; op: 'find' | 'at' | 'again' | 'marks' | 'sql' | 'cancel'
+  springQuery: (op, opts) => inv('spring-query', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
   dbRunAll: (opts) => inv('db-run-all', opts),

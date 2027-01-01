@@ -25,7 +25,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), codeQueries: the queries in code page (codequery.js) | null, reach: what runs may connect to (reach.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -102,7 +102,7 @@ export const S = {
   notes: { id: null, preview: false, scope: 'project', filter: '', tag: '', popped: false }, // popped: shown in its own window (actions/notes.js)
   todos: { filter: '', ticket: '', showDone: false }, // the sidebar's To-do list; ticket: only the to-dos tagged with it
   tokens: { id: null, test: null },
-  tasks: { id: null, tag: '', filter: '', level: 'all', follow: true, editing: false, view: 'live',
+  tasks: { id: null, tag: '', filter: '', level: 'all', follow: true, editing: false, view: 'live', reach: null, // reach: the list of what runs may reach while it is edited (actions/reach.js): { p: project id, at: what was selected, hosts, stop, newOn, use: ids }
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
   runs: { for: null, list: null, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
   pipelines: { tab: 'steps', open: new Set(), more: new Set(), scans: new Map(), pick: null, shells: null, list: null, earlier: null }, // Tasks page, a pipeline (actions/pipelines.js): open: the steps whose settings show; more: the script steps whose checks show; scans: what scripts take, by 'code folder|file'; pick: the step of a run whose output shows; list: its earlier runs ({ for, runs }); earlier: the one opened
@@ -120,7 +120,7 @@ export const S = {
   meetings: { list: null, mics: [], now: null, starting: false, open: null, track: 'mix', convert: false, platform: '' }, // Audio page: meeting recordings (actions/meetings.js); now: the one under way
   transcripts: { setup: false, testing: false, tested: null, job: null, open: null }, // Audio page: speech to text (actions/transcripts.js); job: { id, done, step }, open: the transcript shown
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
-  database: { kind: 'database', id: null, limit: 200, runId: null, doing: '', result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, settings: false, part: 0, fileError: '' }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show; settings: a connection's settings show below its questions (askdb.js)
+  database: { kind: 'database', id: null, limit: 200, runId: null, doing: '', result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, settings: false, part: 0, fileError: '', alone: false }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show; settings: a connection's settings show below its questions (askdb.js)
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -201,16 +201,16 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s.kind === 'tests' ? { onlyListed: false, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   p.storyPath = { tests: null, branches: {}, ...p.storyPath };
-  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; t.totals ||= []; t.localAws ??= false; }
+  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; t.totals ||= []; t.localAws ??= false; t.onlyListed ??= false; }
   for (const q of p.queries) for (const [k, v] of Object.entries(QUERY_DEFAULTS())) q[k] ??= v;
   for (const f of p.preflights) f.rules ||= [];
   for (const s of p.dbSnapshots) s.queries ||= [];
   for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
   p.jobCauses ||= [];
-  p.settingsCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
+  p.reach ??= null; p.codeQueries ??= null; p.settingsCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
   p.localAws = normalLocalAws(p.localAws);
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];

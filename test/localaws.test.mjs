@@ -104,6 +104,15 @@ test('a task that uses it does not start without it', async () => {
   assert.equal(r.ok, false); assert.match(r.error, /Export was not started, because Local AWS isn't running/);
 });
 
+test('a run limited to an address list reaches its own stand-in, and no other port here', { skip: process.platform === 'win32' && 'the commands here are for a Unix shell' }, async () => {
+  require('../main/netguard.js').setBase(path.join(dir, 'guard')); const tasks = require('../main/tasks.js'), other = await freePort(), stand = { id: 'limited', kind: 'running', address: `127.0.0.1:${port}`, items: [], root: dir };
+  const r = await tasks.launch({ id: 'lim', name: 'Limited', command: `curl -s "$AWS_ENDPOINT_URL/"; curl -s http://127.0.0.1:${other}/; true`, cwd: dir, localAws: stand, network: { allow: [], stop: true } });
+  assert.equal(r.ok, true, r.error);
+  for (let i = 0; i < 100 && !['stopped', 'failed'].includes(tasks.stateOf('lim').state); i++) await new Promise((done) => { setTimeout(done, 100); });
+  const s = tasks.stateOf('lim'); assert.equal(s.exitCode, 0); assert.ok(asked.some((x) => x.op === 'GET /')); assert.deepEqual(s.net.refused.map((x) => x.port), [other]); assert.deepEqual(s.net.passed, []);
+  await local.stop('limited');
+});
+
 test('names in code and settings files: whole names only, no Kafka topics, no values', async () => {
   assert.equal(plainName('orders-${env:dev}'), 'orders-dev'); assert.equal(plainName('orders-${env}'), '');
   const code = namesIn('@SqsListener("orders-new")\nb.tableName("customers").bucket("UPPER")\nx = "arn:aws:sns:eu-west-1:123456789012:events";\n@KafkaListener(topics = "k")', 'A.java').map((x) => [x.kind, x.name, x.line]);

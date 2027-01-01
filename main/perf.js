@@ -78,16 +78,18 @@ const roomOf = async ({ at }, name) => { const d = await fs.promises.statfs(at).
 
 const WINDOWS_SCRIPT = `$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8
 $me=(Get-Process -Id $PID).SessionId
+function Processes {Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,KernelModeTime,UserModeTime,WorkingSetSize,CreationDate,Name,SessionId|ForEach-Object{,@($_.ProcessId,$_.ParentProcessId,(([double]$_.KernelModeTime+[double]$_.UserModeTime)/1e7),[double]$_.WorkingSetSize,$(if($_.CreationDate){([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}else{0}),$_.Name,($_.SessionId -eq $me))}}
 while ($null -ne ($q=[Console]::In.ReadLine())) {
 $r=@{}
 if ($q -eq 'drives') {$r.drives=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2 or DriveType=3'|Where-Object{$_.Size}|ForEach-Object{,@($_.DeviceID,$_.VolumeName,[double]$_.Size,[double]$_.FreeSpace)})}
+elseif ($q -eq 'processes') {$r.processes=@(Processes)}
 elseif ($q -like 'about *') {$f=($q.Substring(6).Split(',')|ForEach-Object{'ProcessId='+$_}) -join ' or '
 $r.about=@(Get-CimInstance Win32_Process -Filter $f -Property ProcessId,CommandLine|ForEach-Object{,@($_.ProcessId,$_.CommandLine)})}
 else {
 $d=Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'"
 $n=Get-CimInstance Win32_PerfRawData_Tcpip_NetworkInterface
 $r=@{read=[double]$d.DiskReadBytesPersec;write=[double]$d.DiskWriteBytesPersec;down=[double]($n|Measure-Object BytesReceivedPersec -Sum).Sum;up=[double]($n|Measure-Object BytesSentPersec -Sum).Sum}
-if ($q -eq 'all') {$r.processes=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,KernelModeTime,UserModeTime,WorkingSetSize,CreationDate,Name,SessionId|ForEach-Object{,@($_.ProcessId,$_.ParentProcessId,(([double]$_.KernelModeTime+[double]$_.UserModeTime)/1e7),[double]$_.WorkingSetSize,$(if($_.CreationDate){([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}else{0}),$_.Name,($_.SessionId -eq $me))})}}
+if ($q -eq 'all') {$r.processes=@(Processes)}}
 [Console]::Out.WriteLine(($r|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }`;
 function windowsAnswer(line) {
   // Windows' own PowerShell can write a list as { value: [...], Count }.
@@ -107,7 +109,7 @@ function linuxSource() {
   let fixed = null;
   const numbers = async () => (fixed ||= { tick: Number(await out('getconf', ['CLK_TCK']).catch(() => 100)) || 100, page: Number(await out('getconf', ['PAGESIZE']).catch(() => 4096)) || 4096, boot: Number(/^btime (\d+)/m.exec(await read('/proc/stat'))?.[1] || 0) * 1000 });
   const processes = async () => { const n = await numbers(); return (await Promise.all((await fs.promises.readdir('/proc')).filter((x) => /^\d+$/.test(x)).map((pid) => Promise.all([read(`/proc/${pid}/stat`), fs.promises.stat(`/proc/${pid}`)]).then(([t, s]) => ({ ...linuxProcess(t, n), uid: s.uid, mine: s.uid === process.getuid() }), () => null)))).filter(Boolean); };
-  return { stop() {},
+  return { stop() {}, processes,
     async drives() { return (await Promise.all(linuxMounts(await read('/proc/self/mounts')).map((m) => roomOf(m, '')))).flat(); },
     async about(pids) { return new Map(await Promise.all(pids.map(async (pid) => [pid, (await read(`/proc/${pid}/cmdline`).catch(() => '')).replace(/\0+$/, '').replace(/\0/g, ' ')]))); },
     async take(all) { const [mem, disk, net, list] = await Promise.all([maybe(read('/proc/meminfo')), maybe(read('/proc/diskstats')), maybe(read('/proc/net/dev')), all ? maybe(processes()) : null]); return { free: mem ? linuxFree(mem) : os.freemem(), disk: disk && linuxDisk(disk), net: net && linuxNet(net), processes: list }; } };
@@ -139,6 +141,7 @@ function windowsSource() {
   const ask = (question) => { shell ||= open(); return new Promise((resolve) => { waiting = resolve; shell.stdin.write(`${question}\n`); }); }; // one at a time: createPerf waits for each
   return {
     async drives() { return failed > 3 ? null : ask('drives'); },
+    async processes() { const r = failed > 3 ? null : await ask('processes'); if (r) failed = 0; return r; },
     // Twenty at a time: Windows refuses a question with too many parts.
     async about(pids) { const all = new Map(); for (let i = 0; i < pids.length && failed <= 3; i += 20) for (const [k, v] of (await ask(`about ${pids.slice(i, i + 20).join(',')}`)) || []) all.set(k, v); return all; },
     stop() { const s = shell; end(); s?.kill(); },
@@ -152,6 +155,13 @@ function windowsSource() {
   };
 }
 const sourceHere = () => (process.platform === 'win32' ? windowsSource() : process.platform === 'darwin' ? macSource() : linuxSource());
+
+// Only the processes, for main/netguard.js: list() → as above, or null
+function processSource() {
+  if (process.platform === 'win32') { const s = windowsSource(); return { list: async () => (await s.processes())?.processes || null, stop: () => s.stop() }; }
+  if (process.platform === 'darwin') return { list: async () => psProcesses(await out('/bin/ps', ['-axwwo', 'pid=,ppid=,pgid=,time=,rss=,etime=,uid=,comm='])), stop() {} };
+  const s = linuxSource(); return { list: () => s.processes(), stop() {} };
+}
 
 // ---- from two readings to numbers
 
@@ -282,4 +292,4 @@ function register(ipcMain) {
   app.on('before-quit', () => perf.watch(0));
 }
 
-module.exports = { createPerf, linuxDisk, linuxNet, linuxFree, linuxProcess, macDisk, macNet, macFree, psProcesses, linuxMounts, macMounts, windowsAnswer, owners, usage, busiest, killCommands, shownCommand, register };
+module.exports = { createPerf, processSource, linuxDisk, linuxNet, linuxFree, linuxProcess, macDisk, macNet, macFree, psProcesses, linuxMounts, macMounts, windowsAnswer, owners, usage, busiest, killCommands, shownCommand, register };
