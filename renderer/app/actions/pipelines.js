@@ -13,6 +13,7 @@ import { foundText } from '../../shared/jobtotals.js';
 import { isCredentialName } from '../../shared/redact.js';
 import { parseTags } from '../../shared/notesview.js';
 import { runCollection } from '../runner.js';
+import { limitNew, networkFor, triedText } from '../reach.js';
 import { send, newSendId, cancelSend } from '../http.js';
 import { attachValidation } from '../verify.js';
 import { recordHistory } from '../history.js';
@@ -80,6 +81,7 @@ function executor(p, steps, asked = {}) {
     const ended = new Promise((r) => { over = r; });
     const off = onTasksChanged((what) => {
       if (what.log === id) { look(); rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
+      if (what.task === id && taskInfo(id).net) { rec.net = taskInfo(id).net; refreshSoon(); }
       if (what.task === id && ['stopped', 'failed'].includes(taskState(id))) over();
     });
     const halt = () => api().taskStop(id);
@@ -100,10 +102,11 @@ function executor(p, steps, asked = {}) {
       const result = scriptResult(s), names = askNames(s); let refused = '';
       // Without its change, the rest of the script would work on data that isn't as it expects: it is ended there.
       const line = (l) => { result.add(l); if (!s.databaseId || refused) return false; refused = refusedWrite(l.text); return !!refused; };
-      const r = await program({ kind: 'script', file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
+      const r = await program({ kind: 'script', network: networkFor(p, s), file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
         asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, line);
       if (r.error) return { ok: false, message: r.error };
       if (refused) return { ok: false, lines: r.lines, message: `It was ended at its first change to the database (${refused}). A saved connection only reads` };
+      if (r.info.problem) return { ok: false, lines: r.lines, message: r.info.problem };
       const v = result.verdict(r.info.exitCode); if (v.ok || signal.aborted) return { ...v, lines: r.lines };
       const has = (re) => r.lines.some((l) => re.test(l.text));
       const why = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
@@ -113,8 +116,9 @@ function executor(p, steps, asked = {}) {
       return { ...v, lines: r.lines, message: [v.message, why].filter(Boolean).join('. ') };
     },
     async tests(s, rec, signal) {
-      const r = await program({ kind: 'tests', command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
+      const r = await program({ kind: 'tests', network: networkFor(p, s), command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
       if (r.error) return { ok: false, message: r.error };
+      if (r.info.problem) return { ok: false, lines: r.lines, message: r.info.problem };
       const ok = r.info.exitCode === 0, n = testCounts(r.lines), tests = (k) => `${k} test${k === 1 ? '' : 's'}`;
       return { ok, lines: r.lines, message: ok ? (n ? `${tests(n.total)} passed` : '') : n?.failed ? `${n.failed} of ${tests(n.total)} failed` : exited(r.info) };
     },
@@ -175,8 +179,9 @@ function executor(p, steps, asked = {}) {
       const up = ['starting', 'ready'].includes(taskState(t.id));
       if (up && s.wait === 'end') return { ok: false, message: `${t.name} is already running` };
       const from = await markNow(t.id), lines = () => linesAfter(t.id, from).slice(-KEPT_LINES);
-      const off = onTasksChanged((what) => { if (what.log === t.id) { rec.lines = lines(); refreshSoon(); } });
+      const off = onTasksChanged((what) => { if (what.log === t.id) rec.lines = lines(); else if (what.task === t.id && taskInfo(t.id).net) rec.net = taskInfo(t.id).net; else return; refreshSoon(); });
       const halt = () => { if (!up) api().taskStop(t.id); };
+      if (up && taskInfo(t.id).net) rec.net = taskInfo(t.id).net;
       try {
         if (!up) {
           const { def, problem } = await checkedDef(p, t); if (problem) return { ok: false, message: problem };
@@ -224,7 +229,10 @@ function executor(p, steps, asked = {}) {
       for (const id of toStop) await api().taskStop(id);
     },
     settle: () => wait(SETTLE * 2),
-    run: (s, rec, signal) => RUN[s.kind](s, rec, signal),
+    async run(s, rec, signal) {
+      const r = await RUN[s.kind](s, rec, signal), refused = triedText(rec.net);
+      return refused ? { ...r, message: [r.message, refused].filter(Boolean).join('. ') } : r;
+    },
     async watch(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
       const tests = s.patterns.split(',').map((x) => x.trim()).filter(Boolean).map(patternOf), src = source(s.sourceId), name = nameOf(s.sourceId);
@@ -380,7 +388,7 @@ export const pipelineActions = {
   async 'pipeline-import'() {
     const p = currentPlace(), files = await api().pickFile({ title: 'Scripts for a pipeline', many: true, ...(p.codeFolder && { from: p.codeFolder }), filters: SCRIPT_FILES }); if (!files?.length) return;
     const steps = [];
-    for (const path of files) { const file = inside(p, path); steps.push(...stepsForScript(p, file, await scanOf(p, file) || { options: [], choices: [], env: [], secrets: [] })); }
+    for (const path of files) { const file = inside(p, path); steps.push(...stepsForScript(p, file, await scanOf(p, file) || { options: [], choices: [], env: [], secrets: [] }).map((s) => limitNew(p, s))); }
     const pl = newPipeline({ name: files.length === 1 ? files[0].split(/[\\/]/).pop().replace(/\.\w+$/, '') : 'Imported scripts', steps }); p.pipelines.push(pl); saveDB();
     pipelineActions['pipeline-select']({ id: pl.id }); for (const s of steps.slice(0, 1)) P().open.add(s.id); renderPage('tasks'); loadScans();
     notify(`${pl.name}: ${steps.length} step${steps.length === 1 ? '' : 's'}. Check their arguments and variables, then run it.`, 'info', 7000);
@@ -428,7 +436,7 @@ export const pipelineActions = {
     const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
     const only = (list) => (list.length === 1 ? list[0].id : '');
     openMenu(Object.entries(KINDS).filter(([k]) => k !== 'requests' || p.id !== GENERAL).map(([kind, k]) => ({ label: k.label, hint: k.hint, run: () => {
-      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
+      const s = limitNew(p, newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) }));
       pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
     } })), el);
   },

@@ -46,7 +46,7 @@ test('tail commands: ssh, kubernetes (target / selector), docker; bad values rej
   assert.equal(sl.shq("a'b"), "'a'\\''b'");
 });
 
-test('remote grep script (run locally with sh): plain + .gz files, globs, context, quoting', () => {
+test('remote grep script (run locally with sh): plain + .gz files, globs, context, quoting', { skip: process.platform === 'win32' && 'the script is for servers with Unix paths' }, () => {
   const dir = fixture();
   const q = sl.normalizeQuery({ pattern: 'req-42', context: 1, max: 50 });
   const script = sl.remoteGrepScript([path.join(dir, 'app.log*')], q);
@@ -75,9 +75,10 @@ test('search: local files (glob, gz, context, max) and kubectl through a stand-i
   assert.match(r.error, /No files match/);
   await assert.rejects(sl.search('s4', { type: 'file', path: dir + '/app.log' }, { pattern: '(', regex: true }), /Bad regular expression/);
 
+  if (process.platform === 'win32') return; // the stand-in below is a shell script
   // A fake kubectl that prints prefixed lines and records its arguments.
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
-  fs.writeFileSync(path.join(bin, 'kubectl'), `#!/bin/sh\necho "$@" > "${bin}/args"\nprintf '[pod/pets-1/app] ok rid=1\\n[pod/pets-2/app] ERROR rid=req-42\\n'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'kubectl'), `#!/bin/sh\nprintf '%s' "$*" > "${bin}/args"\nprintf '[pod/pets-1/app] ok rid=1\\n[pod/pets-2/app] ERROR rid=req-42\\n'\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
   process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => { process.env.PATH = oldPath; });
@@ -85,5 +86,5 @@ test('search: local files (glob, gz, context, max) and kubectl through a stand-i
   assert.deepEqual(r.hits.map((h) => [h.file, h.text]), [['pod/pets-2/app', 'ERROR rid=req-42']]);
   assert.equal(fs.readFileSync(path.join(bin, 'args'), 'utf8').trim(), '-n pets logs --since=1h -l app=pets --prefix --max-log-requests=20 --all-containers');
   r = await sl.search('s6', { type: 'docker', docker: { container: 'pets' } }, { pattern: 'x' });
-  assert.ok(r.error === undefined || /docker/.test(r.error)); // docker may not be installed here
+  assert.ok(r.error === undefined || /docker|no such container/i.test(r.error), r.error); // docker may not be installed here, or has no such container
 });

@@ -34,7 +34,7 @@ Making a release: [docs/RELEASING.md](docs/RELEASING.md).
 ```bash
 npm install
 npm start      # run the app
-npm test       # unit tests (Node's built-in runner)
+npm test       # unit tests (Node's built-in runner); the Tests workflow runs them on Windows, macOS and Linux
 npm run dist   # installers for this system, in dist/
 ```
 
@@ -483,13 +483,21 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     that aren't what you expect (0, or anything else) are marked and named above the table.
   - **Copy** pastes as a formatted table into an email or a document, and as columns into a spreadsheet. **Save as CSV…** keeps every column.
   - A query may take up to 15 minutes if you set that; it is 30 seconds at first.
+- **Queries in code** (*Run query* above each Spring `@Query` in a Java file, or Database page → **Queries in code**): fill in a query's values and see
+  its rows, or its SQL. It works without a project.
+  - Queries that use **Java class names** are put into SQL by your project's own Hibernate, in a separate Java program that has no connection to a database. The
+    project has to be compiled, and a JDK has to be on the computer. **Build the project** compiles it with your Maven or Gradle, which may download
+    what it is missing; nothing is built until you press it. Queries with `nativeQuery = true` need neither.
+  - Queries that **change data are never run**. You see the rows they would change, add or delete, with each new value beside the old one.
+  - **Why is it slow?** and **Save as query** work as for other queries. The values you type aren't saved.
+  - Named queries, and queries whose text is put together from something that can't be found in the code, can't be run. Kotlin files aren't read.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
-- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator,
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
   Why it hangs, Settings check and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
@@ -534,6 +542,19 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Job result** (in a task's settings): a job can end with exit code 0 though some records failed. Say where its log has the totals and set a
     limit, such as *failed is at most 0*. A run over it is marked failed, also in pipelines, schedules and for Claude. *Pick from the log…* lists
     the numbers of the last run. A total that never comes fails the run too, unless you say it may be missing.
+  - **What runs may reach…** (on a task or pipeline): starting a fake doesn't stop your code from calling the real service if one setting is missed. List
+    the addresses a run may connect to, such as this computer and a test server, and choose the tasks, script steps and test steps it counts for. Anything
+    else is refused, and the task's **Blocked** tab lists it with the setting it comes from. Needs no administrator rights and no change in your code.
+    - **Java** (8 and later) is blocked from inside by a small add-on, which the app passes in `JAVA_TOOL_OPTIONS`: HTTP clients, JDBC, Kafka and the usual AWS clients.
+      The Gradle daemon is off for such a run.
+    - **Programs that follow the proxy variables**, such as curl, git, the AWS CLI, Python's `urllib` and PowerShell 7, get a proxy on this computer that refuses.
+      It reads only the address. What is allowed still goes through a proxy you had set.
+    - **Anything else can't be blocked.** Its connections are looked at about once a second. One to another address is reported, and stops the run unless you choose
+      otherwise, but some data may have been sent by then, and a very short connection can be missed.
+    - **What gets past the first two:** Java libraries with their own network code (AWS's CRT client, Netty's epoll), Windows PowerShell 5, and programs that ignore
+      proxy settings. **What isn't seen at all:** UDP, such as HTTP/3 and DNS lookups, and programs in Docker, in WSL, on other computers, or that were already running.
+    - A tunnel or proxy on this computer can lead to a real server: list the ports you need instead of *any*.
+    - Maven and Gradle can't download anything then, unless you list their servers. A step that starts a task follows the task's setting. Requests and database steps are the app itself and aren't limited.
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
@@ -1008,6 +1029,24 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
     are read every 10 seconds while the page is open; untick *Follow* to stop. *Save…* writes what is shown to a file.
   - Your role needs `logs:FilterLogEvents`, and `logs:DescribeLogGroups` to list the groups; without that one, type a group's full name.
+- **S3 files** (under *Data* in the left bar, or ⌘K → *S3 files*): your buckets and what is in them, with the same AWS sign-in. It only reads.
+  - **Go through** a bucket's folders, by name, newest or largest first, or only names with a certain beginning. Keep the folders you use at the top of the
+    project's list, or paste an `s3://` address. Addresses in a Batch job's command, parameters and environment are links to this page.
+  - **Read** the start of a file (its first MB): CSV as a table, JSON set out over lines, other text as it is, and any of them gzipped. Nothing is saved on
+    this computer until you press *Download…*, which writes the whole file, of any size, where you say.
+  - Your role needs `s3:ListBucket` and `s3:GetObject`, and `s3:ListAllMyBuckets` to list the buckets; without that one, type a bucket's name.
+- **SQS queues** (under *Data*, or ⌘K → *SQS queues*): how many messages wait in each queue, how many are being worked on, how long the oldest has waited, and where
+  failed messages go. The open queue is read again every 10 seconds.
+  - **Messages** are shown for dead-letter queues only. SQS has no way to look at a message without receiving it, which adds 1 to its receive count and, in a
+    queue that sends failed messages on, can move it to the dead-letter queue. So the app asks you before each look, hides the messages for only 15 seconds, reads
+    at most 100, and never deletes one. *Save…* writes them to a file.
+  - Your role needs `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sqs:GetQueueUrl` and `sqs:ListDeadLetterSourceQueues`; `sqs:ReceiveMessage` to look at messages,
+    and `cloudwatch:GetMetricStatistics` for the oldest message's age.
+- **DynamoDB** (under *Data*, or ⌘K → *DynamoDB*): your tables, and the items in them by key. It only reads.
+  - **Search** a table or one of its indexes: the whole value of the partition key and, if you like, a value, beginning or range of the sort key. Up to 50 items
+    are read at a time, and the page says how many read units that used. Click one to see it as JSON, with or without DynamoDB's types; *Save as JSON…* keeps those read so far.
+  - ***Show 25 items*** reads 25 in no order, to see what a table holds. The app never reads a whole table, because that can slow down the programs that use it.
+  - Your role needs `dynamodb:DescribeTable` and `dynamodb:Query`, `dynamodb:ListTables` for the list (without it, type a table's name), and `dynamodb:Scan` for *Show 25 items*.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -1190,6 +1229,7 @@ api-workbench snapshot compare "Job rows" before.json after.json --allow added
   each query with the one it is paired with, such as an old version's table with the new one's; one snapshot is enough for that.
 - **A snapshot file holds the rows as they are, unencrypted**, readable by your user only. Keep it out of a build's artifacts when the rows are
   sensitive. The result names how many rows differ; `--verbose` and `--json` also show the rows.
+- **What runs may reach** counts here too. `--json` has the addresses that were refused (`refused`) and those that got past (`gotPast`).
 - Nothing goes into the app's data: no earlier runs, no recorded runs, and these snapshots don't show on the Database page.
 
 ## Data
@@ -1246,6 +1286,9 @@ main/
   mock.js               Mock server from a spec's route table; stateful store and faults
   fakewhen.js           Conditions on a request, for the fake services
   load.js               Load test runner and statistics
+  springquery.js        Queries in code: a Spring @Query as SQL, through the project's own Hibernate (java/QuerySql.java); springcode.js reads them from the
+                        code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
+  netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
   settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
@@ -1257,6 +1300,8 @@ main/
   suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
+  awsstore.js           S3 files and SQS queues, for aws.js
+  dynamo.js             DynamoDB: tables and their items by key, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
@@ -1355,6 +1400,8 @@ renderer/
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
+    codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
+    reach.js            What runs may reach: the list, reading addresses, and what a run is given
     settingscheck.js    Settings check: its setup, and what each result means in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases

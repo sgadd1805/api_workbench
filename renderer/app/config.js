@@ -8,6 +8,7 @@
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
 import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
+import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { adoptCookies, assignCookies } from './cookies.js';
@@ -29,7 +30,7 @@ const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
 // use the proxy (opens a port to the network) stay switches only the user flips in the app.
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
 const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
-const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'];
+const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
 const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
 const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
@@ -220,7 +221,7 @@ function applyDatabases(p, cfg, base, count, warnings) {
 // A pipeline's steps in the file ↔ in the app. Per kind: [the file's key, the step's, what it names by name: a list of the project]
 const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
-  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['totals']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
+  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
   logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
 };
@@ -249,6 +250,11 @@ function stepOut(p, s, steps) {
 }
 // until: a later step, by its place in the list (from 1) or its name
 const untilStep = (steps, v) => (v === undefined || v === '' ? undefined : steps[Number(v) - 1] || steps.find((x) => x.name === v));
+// What runs may reach (reach.js). In the file: { addresses: [{ host, port, note }], gotPast: 'stop' | 'report', newRuns }
+function reachIn(list, warnings = []) {
+  return [].concat(list).map((a) => ({ ...readAddress(a?.host ?? a, a?.port), note: String(a?.note ?? '') })).filter((a) => { const why = addressProblem(a); if (why) warnings.push(`project.reach: ${why}`); return !why; });
+}
+const reachOut = ({ hosts, stop, newOn }) => ({ addresses: hosts.map(({ host, port, note }) => ({ host, ...(port && { port: Number(port) }), ...(note && { note }) })), gotPast: stop ? 'stop' : 'report', newRuns: newOn });
 // What a task or pipeline is for, and its tags
 function applyTags(x, c) { if (c.label !== undefined) x.label = String(c.label); if (c.tags !== undefined) x.tags = parseTags([].concat(c.tags).join(',')); }
 const tagsOut = (x) => ({ ...(x.label && { label: x.label }), ...(x.tags?.length && { tags: [...x.tags] }) });
@@ -260,10 +266,13 @@ function applyPipelines(p, cfg, base, count, warnings) {
     applyTags(pl, c);
     if (!c.steps) continue;
     const known = c.steps.filter((x) => { const ok = Object.hasOwn(STEP_KINDS, x.type); if (!ok) warnings.push(`Pipeline "${c.name}": unknown step type "${x.type}"`); return ok; });
+    // A limit that the file doesn't mention stays on a step that runs the same thing.
+    const had = pl.steps, same = (s, x) => s.kind === x.type && (s.file ?? s.command) === (x.file ?? x.command);
     pl.steps = known.map((x) => {
-      const from = normalStep(x), s = newStep(x.type);
+      const from = normalStep(x), s = limitNew(p, newStep(x.type));
+      if ('onlyListed' in s) s.onlyListed = !!(x.onlyListed ?? had.find((y) => same(y, x))?.onlyListed ?? s.onlyListed);
       for (const { key, own, list } of stepFields(x.type)) {
-        if (from[key] === undefined || key === 'until') continue;
+        if (from[key] === undefined || key === 'until' || key === 'onlyListed') continue;
         if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = key === 'env' ? from[key].join('\n') : key === 'totals' ? from[key].map(totalIn) : from[key];
       }
       return s;
@@ -348,7 +357,11 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
   if ((pc.repoDir !== undefined && repoDirOk) || pc.repoSync !== undefined) p.repo = { ...(p.repo || {}), ...(pc.repoDir !== undefined && repoDirOk && { dir: pc.repoDir }), ...(pc.repoSync !== undefined && { auto: !!pc.repoSync }) };
   if (pc.actuatorBase !== undefined) p.actuatorBase = pc.actuatorBase;
-  if (pc.aws) { for (const k of AWS_KEYS) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); if (Array.isArray(pc.aws.logGroups)) p.aws.logGroups = [...new Set(pc.aws.logGroups.map(String).filter(Boolean))]; if (pc.aws.profile) p.aws.source = 'profile'; }
+  if (pc.aws) { for (const k of AWS_KEYS) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); for (const k of AWS_LISTS) if (Array.isArray(pc.aws[k])) p.aws[k] = [...new Set(pc.aws[k].map(String).filter(Boolean).map((x) => (k !== 's3Places' ? x : x.replace(/^s3:\/\//, '').replace(/\/?$/, '/'))))]; if (pc.aws.profile) p.aws.source = 'profile'; }
+  if (pc.reach) {
+    const { addresses, gotPast, newRuns } = pc.reach, now = reachOf(p);
+    p.reach = { ...now, ...(addresses && { hosts: reachIn(addresses, warnings) }), ...(gotPast !== undefined && { stop: gotPast !== 'report' }), ...(newRuns !== undefined && { newOn: !!newRuns }) };
+  }
   if (pc.logWatch) {
     const w = pc.logWatch;
     p.logWatch = { ...LOG_WATCH_DEFAULTS, ...p.logWatch, ...pick(w, ['levels', 'notify']), ...(w.patterns !== undefined && { patterns: Array.isArray(w.patterns) ? w.patterns.join(', ') : w.patterns }) };
@@ -443,7 +456,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   for (const tc of cfg.tasks || []) {
     if (!tc.name) continue;
     let t = p.tasks.find((x) => x.name === tc.name);
-    if (!t) { t = newTask({ name: tc.name }); p.tasks.push(t); count('tasks'); }
+    if (!t) { t = limitNew(p, newTask({ name: tc.name })); p.tasks.push(t); count('tasks'); }
     applyTags(t, tc);
     for (const k of ['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl']) if (tc[k] !== undefined) t[k] = tc[k];
     if (tc.waitForReady !== undefined) t.waitForReady = !!tc.waitForReady;
@@ -453,6 +466,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
       t.preflight = tc.preflight ? check?.id || 'missing' : '';
     }
     if (tc.totals !== undefined) t.totals = [].concat(tc.totals || []).map(totalIn);
+    if (tc.onlyListed !== undefined) t.onlyListed = !!tc.onlyListed;
     if (tc.record !== undefined) t.record = !!tc.record;
     if (tc.snapshots !== undefined) {
       const set = p.dbSnapshots.find((x) => x.name === tc.snapshots);
@@ -525,6 +539,14 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     diff('Environment', e.name, 'proxy', old.proxy, e.network.proxy);
     diff('Environment', e.name, 'CA file', old.caFile, e.network.caFile && join(base, e.network.caFile));
   }
+  // What limited runs can connect to
+  const reach = cfg.project?.reach, hostsText = (list) => list.map((a) => `${a.host}${a.port ? `:${a.port}` : ''}`).join('\n');
+  if (reach) {
+    const was = reachOf(p || {}), name = cfg.project.name || p?.name || '';
+    if (reach.addresses) diff('Project', name, 'what runs may reach', hostsText(was.hosts), hostsText(reachIn(reach.addresses)));
+    if (reach.gotPast !== undefined) flag('Project', name, 'go on when a connection gets past the list', !was.stop, reach.gotPast === 'report');
+    if (reach.newRuns !== undefined) flag('Project', name, 'new runs can reach any address', !!p?.reach && !was.newOn, !reach.newRuns);
+  }
   // Whose AWS sign-in on this computer is used
   if (cfg.project?.aws?.profile) diff('Project', cfg.project.name || p?.name || '', 'AWS profile', p?.aws.profile, String(cfg.project.aws.profile));
   for (const tc of cfg.tasks || []) {
@@ -571,6 +593,7 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (!tc.name) continue;
     const t = p?.tasks.find((x) => x.name === tc.name);
     if (tc.totals !== undefined) diff('Task', tc.name, 'totals', t?.totals?.length ? JSON.stringify(totalsOut(t.totals), null, 1) : '', normalTotals(tc.totals).length ? JSON.stringify(normalTotals(tc.totals), null, 1) : '');
+    if (tc.onlyListed !== undefined) flag('Task', tc.name, 'can reach any address', t ? !t.onlyListed : !p?.reach?.newOn, !tc.onlyListed);
     if (tc.record !== undefined) flag('Task', tc.name, 'record runs', t?.record, tc.record);
     if (tc.snapshots !== undefined) diff('Task', tc.name, 'snapshots', p?.dbSnapshots.find((x) => x.id === t?.snapshots)?.name, tc.snapshots);
   }
@@ -708,8 +731,9 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.repo?.auto !== undefined) proj.repoSync = !!p.repo.auto;
   if (p.actuatorBase) proj.actuatorBase = p.actuatorBase;
   const aws = Object.fromEntries(AWS_KEYS.filter((k) => p.aws[k] && (k !== 'profile' || p.aws.source === 'profile')).map((k) => [k, p.aws[k]]));
-  if (p.aws.logGroups.length) aws.logGroups = [...p.aws.logGroups];
+  for (const k of AWS_LISTS) if (p.aws[k].length) aws[k] = [...p.aws[k]];
   if (Object.keys(aws).length) proj.aws = aws;
+  if (p.reach) proj.reach = reachOut(p.reach);
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
@@ -762,7 +786,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.onlyListed && { onlyListed: true }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);
