@@ -194,7 +194,7 @@ export function tasksPageHtml() {
   return `<div class="page-head"><h3>Tasks &amp; logs: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">
       ${viewOpen('run') || viewOpen('pipelines') ? '' : `<div class="tasks-list">${taskListHtml()}</div>`}
-      <div class="tasks-main">${reachShown(p) ? reachHtml(p) : onPipeline(p) ? pipelineHtml(p) : sel ? `<div class="spec-row"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${sel.kind === 'task' ? reachButton() : ''}${popOut}</div>
+      <div class="tasks-main">${reachShown(p) ? reachHtml(p) : onPipeline(p) ? pipelineHtml(p) : sel ? `<div class="spec-row wrap"><b>${esc(sel.item.name)}</b> ${controls}${sel.kind === 'task' && !['stopped', 'failed'].includes(taskInfo(sel.item.id).state) ? runsInHtml(p, sel.item, { long: true }) : ''}<span class="grow"></span>${sel.kind === 'task' ? reachButton() : ''}${popOut}</div>
         ${sel.kind === 'task' ? taskEditor(sel.item) : sourceEditor(sel.item)}${viewTabs}${logs}` : '<p class="hint">Add a task to start a local service (e.g. a Spring Boot app), or a log source to follow and search logs on a server (SSH), in Kubernetes or Docker, or in a file.</p>'}</div></div>`;
 }
 
