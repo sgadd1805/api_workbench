@@ -34,7 +34,7 @@ Making a release: [docs/RELEASING.md](docs/RELEASING.md).
 ```bash
 npm install
 npm start      # run the app
-npm test       # unit tests (Node's built-in runner)
+npm test       # unit tests (Node's built-in runner); the Tests workflow runs them on Windows, macOS and Linux
 npm run dist   # installers for this system, in dist/
 ```
 
