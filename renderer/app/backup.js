@@ -33,7 +33,7 @@ function stripSourceSecrets(t) {
 
 // Whether anything was ever put in what belongs to no project (store.js DB.general).
 const KEPT = ['tasks', 'logSources', 'databases', 'queries', 'preflights', 'dbSnapshots', 'changelogs', 'schemaComparisons', 'permissionChecks', 'pipelines', 'schedules', 'watches'];
-export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'].some((k) => g.aws?.[k]?.length) || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length || !!g.settingsCheck || !!g.localAws || !!g.reach || !!g.codeQueries);
+export const inUse = (g) => !!g && (KEPT.some((k) => g[k]?.length) || !!g.codeFolder || !!g.docsUrl || !!g.actuatorBase || !!g.aws?.source || ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'].some((k) => g.aws?.[k]?.length) || !!g.timeline?.queries?.length || !!g.logWatch?.patterns || !!g.logScan || !!g.jobCauses?.length || !!g.settingsCheck || !!g.releaseCheck || !!g.localAws || !!g.reach || !!g.codeQueries);
 const placesIn = (d) => [...d.projects, ...(d.general ? [d.general] : [])];
 
 // What main/backup.js should read for these projects: certificate files and .proto files (with includes).

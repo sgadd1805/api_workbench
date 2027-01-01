@@ -948,6 +948,15 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     - **Epics:** make one, tag stories and branches to it, and see how much of all of it is read, what changed since, and which files
       more than one of its stories changes. If Rally is connected, a story's parent there is offered as its epic. Epics are saved in
       the app and in full backups; Rally and the repository are only read.
+  - **Release check** (in the *Code* group, or *In a release?* on a story in *Story changes*): is all of a story in a release branch? Type
+    the story's number, or a branch, and choose the release.
+    - It finds the story's commits by the number in their message, in merges and on its branches, also after the branch was deleted. For each it says
+      whether the release has it: as the same commit, cherry-picked, cherry-picked with changes (click it to see which lines), squashed or
+      picked with others in one commit, undone again, or missing. A commit whose lines are there already counts as there (needs Git 2.40).
+    - For the missing ones it lists the Liquibase changesets and SQL files they bring and the settings they add or read, compared with the
+      release. A setting that no settings file has a value for is pointed out. Secret values are compared, but never shown.
+    - *Copy the cherry-pick command* gives the missing commits, the oldest first; the app doesn't run it. Only *Fetch* uses the network.
+    - *Options…* sets which branches are releases and more settings files; `project.releaseCheck` in `api-client.json` does too. Works without a project.
   - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
     into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
     with the next file; scrolling, clicking in the text or pressing a key pauses it.
@@ -1400,6 +1409,7 @@ main/
                         code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
   netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
   settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
+  releasecheck.js       Release check: which of a story's commits a release branch has, and what the missing ones need
   localaws.js           Local AWS: runs the stand-in and creates what is on the list; awsnames.js finds the names in the code
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
@@ -1526,6 +1536,7 @@ renderer/
     codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
     reach.js            What runs may reach: the list, reading addresses, and what a run is given
     settingscheck.js    Settings check: its setup, and what each result means in words
+    releasecheck.js     Release check: its state, and what each result means in words
     localaws.js         Local AWS: its setup, rules for names, and what an item is in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases

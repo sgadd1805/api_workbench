@@ -65,6 +65,7 @@ const P = {
   pulse: '<path d="M1.5 8.5h3l2-5 3 9 2-4h3"/>',
   mic: '<rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/>',
   audio: '<path d="M2.5 6.5v3M5.2 4v8M8 2.5v11M10.8 5v6M13.5 6.5v3"/>',
+  release: '<path d="M8 1.8 13.5 4.6v6.8L8 14.2l-5.5-2.8V4.6z"/><path d="m5.5 8 1.8 1.8 3.2-3.4"/>',
   compare: '<path d="M2.5 3h4.5v10H2.5zM9 3h4.5v10H9z"/>',
   split: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M8 3v10"/>',
   'side-left': '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M6 3v10"/>',

@@ -25,7 +25,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs, schemaComparisons, permissionChecks (database.js), codeQueries: the queries in code page (codequery.js) | null, reach: what runs may connect to (reach.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs, schemaComparisons, permissionChecks (database.js), codeQueries: the queries in code page (codequery.js) | null, reach: what runs may connect to (reach.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, releaseCheck: which branches are releases (releasecheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -213,7 +213,7 @@ export function normalizeProject(p) {
   for (const c of p.schemaComparisons) for (const k of ['databaseId', 'otherId', 'changelogId', 'ignore']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
   p.jobCauses ||= [];
-  p.reach ??= null; p.codeQueries ??= null; p.settingsCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
+  p.reach ??= null; p.codeQueries ??= null; p.settingsCheck ??= null; p.releaseCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
   p.localAws = normalLocalAws(p.localAws);
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];

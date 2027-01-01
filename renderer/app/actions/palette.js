@@ -161,6 +161,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
+  page('Release check: is a story in a release', act('open-releasecheck'), 'story release branch missing commits cherry-pick backport git deploy liquibase settings');
   page('Settings check: values by environment', act('open-settingscheck'), 'config configuration properties application.yml compare environments missing default database table profile');
   page('Local AWS: a stand-in on this computer', act('open-localaws'), 'localstack floci moto queue table bucket secret parameter topic test data offline fake');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
