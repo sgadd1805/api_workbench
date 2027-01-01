@@ -5,7 +5,8 @@
 // main/tasks.js drives it: begin() before the process starts, add() for each log line, finish() once it has ended.
 // Stored as userData/job-runs/<task id>/<run id>.json: { version, id, taskId, task, startedAt, endedAt, state, exitCode, signal,
 //   errors, lines, setId, before, after, pending, afterFailed, logFailed, body }, and <run id>.log.
-//   state: 'running' | 'finished' (exit code 0) | 'failed' | 'stopped' (by the user) | 'interrupted' (only when read: the
+//   totals: [{ name, value, op, limit, ok }] found in its log, problem: why it failed by them (renderer/shared/jobtotals.js)
+//   state: 'running' | 'finished' (exit code 0, and its totals are good) | 'failed' | 'stopped' (by the user) | 'interrupted' (only when read: the
 //          app closed before the run ended)
 //   before / after: snapshot ids; pending: the snapshot after the run isn't there yet
 //   body: { settings, set, notes }: what may hold data or settings worth protecting; encrypted, like each part of the
@@ -188,11 +189,11 @@ async function begin(def, { allowed = {}, snapshotId } = {}) {
     if (tail.length >= LIMITS.tail * 2) { left += tail.length - LIMITS.tail; tail = tail.slice(-LIMITS.tail); }
   };
 
-  async function complete({ state, exitCode = null, signal = null }) {
+  async function complete({ state, exitCode = null, signal = null, totals = [], problem = '' }) {
     if (left) keep([Date.now(), 'system', 0, `… ${left} lines not kept: the log is over ${Math.round(LIMITS.log / 1024 / 1024)} MB …`]);
     for (const line of tail) keep(line);
     tail = [];
-    Object.assign(meta, { state, exitCode, signal, endedAt: new Date().toISOString() });
+    Object.assign(meta, { state, exitCode, signal, ...(totals.length && { totals, problem: clean(problem, known) }), endedAt: new Date().toISOString() });
     await flush();
     const saveMeta = () => write(meta).catch((err) => { console.error('Job run not saved:', err.message); });
     await saveMeta(); // how it ended is safe before the last snapshot is tried
@@ -292,6 +293,8 @@ async function compare(x, y, { pairs = 'forward' } = {}) {
     const [first, second] = [a, b].map((r) => (Object.hasOwn(r.settings.env, k) ? r.settings.env[k] || '(empty)' : '(not set)'));
     if (first !== second) settings.push({ name: k, first, second });
   }
+  const total = (r, name) => { const t = (r.totals || []).find((x) => x.name === name); return !t ? '' : t.value === null ? 'not found' : String(t.value); };
+  for (const name of new Set([a, b].flatMap((r) => (r.totals || []).map((t) => t.name)))) if (total(a, name) !== total(b, name)) settings.push({ name, first: total(a, name), second: total(b, name) });
   const out = { first: { id: a.id, task: a.task, startedAt: a.startedAt }, second: { id: b.id, task: b.task, startedAt: b.startedAt }, settings, pairs: b.set?.queries?.some((q) => q.other) ? pairs : null, rows: null, rowsError: '' };
   try {
     if (!a.setId && !b.setId) throw new Error('Neither run has snapshots, so their rows can\'t be compared');

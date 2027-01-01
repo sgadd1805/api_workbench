@@ -6,6 +6,7 @@
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
 import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
+import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
 import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
@@ -219,7 +220,7 @@ function applyDatabases(p, cfg, base, count, warnings) {
 // A pipeline's steps in the file ↔ in the app. Per kind: [the file's key, the step's, what it names by name: a list of the project]
 const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
-  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
+  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['totals']], tests: [['command'], ['cwd']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
   logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
 };
@@ -228,11 +229,16 @@ const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, o
 const plainStep = (type) => newStep(type, { id: '' });
 // A script's variables: a list of 'NAME=value', or { NAME: value }
 const envText = (v) => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(String).join('\n') : Object.entries(v || {}).map(([k, x]) => `${k}=${x}`).join('\n')).trim();
+// The totals a job is judged by, as written in a file: what is as usual is left out.
+const totalOut = (t) => { const { find, op, limit, take, need } = { ...TOTAL_DEFAULTS, ...t }; return { find, ...(op !== TOTAL_DEFAULTS.op && { op }), limit: Number(limit), ...(take !== 'last' && { take }), ...(!need && { need }) }; };
+const totalIn = (c) => ({ id: uid(), ...TOTAL_DEFAULTS, find: String(c.find ?? ''), limit: String(c.limit ?? 0), ...(TOTAL_OPS.some(([v]) => v === c.op) && { op: c.op }), ...(c.take === 'sum' && { take: 'sum' }), ...(c.need === false && { need: false }) });
+const totalsOut = (list) => filled(list).map(totalOut), normalTotals = (list) => totalsOut([].concat(list || []).map(totalIn));
 // As written in a file, in stepOut's form, so an unchanged one compares equal.
 function normalStep(c) {
   const type = Object.hasOwn(STEP_KINDS, c.type) ? c.type : 'script', plain = plainStep(type);
   return { type, ...Object.fromEntries(stepFields(type).flatMap(({ key, own }) => {
     if (c[key] === undefined) return [];
+    if (key === 'totals') { const l = normalTotals(c.totals); return l.length ? [[key, l]] : []; }
     const v = key === 'env' ? envText(c[key]) : ['patterns', 'ask', 'warnCodes', 'failOn', 'mustSay'].includes(key) ? columnList(c[key]) : key === 'until' ? c[key] : typeof plain[own] === 'number' ? Math.max(0, Number(c[key]) || 0) : typeof plain[own] === 'boolean' ? !!c[key] : String(c[key]);
     return v === plain[own] ? [] : [[key, key === 'env' ? v.split('\n') : v]];
   })) };
@@ -258,7 +264,7 @@ function applyPipelines(p, cfg, base, count, warnings) {
       const from = normalStep(x), s = newStep(x.type);
       for (const { key, own, list } of stepFields(x.type)) {
         if (from[key] === undefined || key === 'until') continue;
-        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = key === 'env' ? from[key].join('\n') : from[key];
+        if (list) { s[own] = list(p).find((y) => y.name === from[key])?.id || 'missing'; if (s[own] === 'missing') warnings.push(`Pipeline "${c.name}": no ${key} "${from[key]}"`); } else s[own] = key === 'env' ? from[key].join('\n') : key === 'totals' ? from[key].map(totalIn) : from[key];
       }
       return s;
     });
@@ -446,6 +452,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
       if (tc.preflight && !check) warnings.push(`Task "${tc.name}": no preflight check "${tc.preflight}", so it can't start until one is chosen`);
       t.preflight = tc.preflight ? check?.id || 'missing' : '';
     }
+    if (tc.totals !== undefined) t.totals = [].concat(tc.totals || []).map(totalIn);
     if (tc.record !== undefined) t.record = !!tc.record;
     if (tc.snapshots !== undefined) {
       const set = p.dbSnapshots.find((x) => x.name === tc.snapshots);
@@ -563,6 +570,7 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (tc.name && tc.preflight !== undefined) diff('Task', tc.name, 'preflight', p?.preflights.find((x) => x.id === p.tasks.find((t) => t.name === tc.name)?.preflight)?.name, tc.preflight);
     if (!tc.name) continue;
     const t = p?.tasks.find((x) => x.name === tc.name);
+    if (tc.totals !== undefined) diff('Task', tc.name, 'totals', t?.totals?.length ? JSON.stringify(totalsOut(t.totals), null, 1) : '', normalTotals(tc.totals).length ? JSON.stringify(normalTotals(tc.totals), null, 1) : '');
     if (tc.record !== undefined) flag('Task', tc.name, 'record runs', t?.record, tc.record);
     if (tc.snapshots !== undefined) diff('Task', tc.name, 'snapshots', p?.dbSnapshots.find((x) => x.id === t?.snapshots)?.name, tc.snapshots);
   }
@@ -754,7 +762,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   const features = DB.features.filter((f) => f.requestIds.some((id) => pathOf.has(id)));
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);

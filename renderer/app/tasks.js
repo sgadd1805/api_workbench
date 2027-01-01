@@ -4,6 +4,7 @@
 // Project.tasks: [{ id, name, label, tags (runnables.js), command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, waitForReady,
 //   preflight: id of the check that must pass before it starts (database.js),
 //   mavenSettings: the settings.xml for its Maven calls ('' = the one in the app's settings),
+//   totals: [Total]: numbers in its log that a run is judged by besides its exit code (shared/jobtotals.js),
 //   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
 import { DB, uid, findReq, general, GENERAL } from './store.js';
@@ -19,6 +20,8 @@ const waiters = new Map(); // task id → [resolve] waiting for 'ready' (or a fi
 
 export const taskState = (id) => states.get(id)?.state || 'stopped';
 export const taskInfo = (id) => states.get(id) || { state: 'stopped' };
+// Why it ended badly
+export const endedWhy = (info) => info.problem || (info.exitCode == null ? 'It was ended or couldn\'t be started' : `Exit code ${info.exitCode}`);
 export const logLines = (id) => lines.get(id) || [];
 // Emptied where they are: a view may hold a list.
 export function forgetLines() { for (const [id, list] of lines) { list.length = 0; changed({ log: id }); } }
@@ -41,7 +44,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', totals: [], ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
