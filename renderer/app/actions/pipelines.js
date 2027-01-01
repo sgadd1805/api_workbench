@@ -1,17 +1,20 @@
 // Pipelines on the Tasks page (pipelines.js has their shape and runs the steps in order; views/pipelines.js draws them): editing them, and
 // what each kind of step does. Scripts and tests run as a task does (main/pipelines.js, main/tasks.js), so Stop ends all they started.
+import { loadKept } from '../retention.js';
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
-import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
-import { connectionDef, preflightDef, needsValue } from '../database.js';
+import { endedWhy as exited, taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
+import { connectionDef, preflightDef, needsValue, ruleLines, awsPlace } from '../database.js';
 import { activeVars } from '../vars.js';
 import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
+import { foundText } from '../../shared/jobtotals.js';
 import { isCredentialName } from '../../shared/redact.js';
 import { parseTags } from '../../shared/notesview.js';
 import { runCollection } from '../runner.js';
+import { limitNew, networkFor, triedText } from '../reach.js';
 import { send, newSendId, cancelSend } from '../http.js';
 import { attachValidation } from '../verify.js';
 import { recordHistory } from '../history.js';
@@ -21,10 +24,11 @@ import { renderPage, renderSideView } from '../views/index.js';
 import { refreshTaskLists } from '../views/tasks.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
-import { scriptResult, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
+import { scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
+import { currentSql, readFilesOf } from './queryfiles.js';
 
 const api = () => window.electronAPI;
 const P = () => S.pipelines;
@@ -40,7 +44,7 @@ const SETTLE = 250;    // the page gets log lines in batches, a moment after the
 const KEPT_LINES = 1000;
 
 // Resolves once ready() gives something, asked at every change of a task or a log; null when the signal ends it first.
-function until(ready, signal) {
+export function until(ready, signal) {
   return new Promise((resolve) => {
     let off = () => {};
     const over = (x) => { off(); clearInterval(timer); signal.removeEventListener('abort', gone); resolve(x); };
@@ -49,6 +53,15 @@ function until(ready, signal) {
     off = onTasksChanged(look); signal.addEventListener('abort', gone);
     if (signal.aborted) gone(); else look();
   });
+}
+// What starts a task without anyone there: its preflight check is run as Start does, and one that asks for a person's confirmation doesn't
+// pass here. → { def } | { problem }
+export async function checkedDef(p, t) {
+  const def = startDef(p, t); if (!t.preflight) return { def };
+  const f = p.preflights.find((x) => x.id === t.preflight); if (!f) return { problem: `${t.name}'s preflight check was deleted` };
+  const r = await api().preflightRun({ id: uid(), connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p), task: taskDef(p, t) });
+  if (r.outcome !== 'pass') return { problem: `The preflight check "${f.name}" didn't pass${r.error ? `: ${r.error}` : `: ${r.rules.filter((x) => !['pass', 'show'].includes(x.status)).map((x) => `${x.name}: ${x.found}`).join('; ')}`}` };
+  return { def: { ...def, pass: { runId: r.runId, confirm: '' } } };
 }
 const linesAfter = (id, n) => logLines(id).filter((l) => l.n > n);
 
@@ -62,13 +75,14 @@ function executor(p, steps, asked = {}) {
   const markNow = async (id) => (await api().logsLines(id, 0)).at(-1)?.n || 0;
 
   // Runs a program and waits for its end. onLine gets each of its lines, also those no longer kept. → { info, lines }
-  async function program(def, rec, signal, onLine = () => {}) {
+  async function program(def, rec, signal, onLine = () => {}) { // onLine gives true to end it
     const id = `step-${uid()}`;
     let over = null, seen = 0;
-    const look = () => { for (const l of linesAfter(id, seen)) { onLine(l); seen = l.n; } };
+    const look = () => { for (const l of linesAfter(id, seen)) { seen = l.n; if (onLine(l) === true) halt(); } };
     const ended = new Promise((r) => { over = r; });
     const off = onTasksChanged((what) => {
       if (what.log === id) { look(); rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
+      if (what.task === id && taskInfo(id).net) { rec.net = taskInfo(id).net; refreshSoon(); }
       if (what.task === id && ['stopped', 'failed'].includes(taskState(id))) over();
     });
     const halt = () => api().taskStop(id);
@@ -83,24 +97,29 @@ function executor(p, steps, asked = {}) {
       api().logsClear(id); logLines(id).length = 0;
     }
   }
-  const exited = (info) => (info.exitCode == null ? 'It was ended or couldn\'t be started' : `Exit code ${info.exitCode}`);
 
   const RUN = {
     async script(s, rec, signal) {
-      const result = scriptResult(s), names = askNames(s);
-      const r = await program({ kind: 'script', file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
-        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, result.add);
+      const result = scriptResult(s), names = askNames(s); let refused = '';
+      // Without its change, the rest of the script would work on data that isn't as it expects: it is ended there.
+      const line = (l) => { result.add(l); if (!s.databaseId || refused) return false; refused = refusedWrite(l.text); return !!refused; };
+      const r = await program({ kind: 'script', network: networkFor(p, s), file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
+        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, line);
       if (r.error) return { ok: false, message: r.error };
+      if (refused) return { ok: false, lines: r.lines, message: `It was ended at its first change to the database (${refused}). A saved connection only reads` };
+      if (r.info.problem) return { ok: false, lines: r.lines, message: r.info.problem };
       const v = result.verdict(r.info.exitCode); if (v.ok || signal.aborted) return { ...v, lines: r.lines };
       const has = (re) => r.lines.some((l) => re.test(l.text));
       const why = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
         : has(/declare: -A: invalid option/) ? 'It needs bash 4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
-          : r.lines.length < 20 && (await scanOf(p, s.file))?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
+          : has(/\[@\]: unbound variable/) ? 'It needs bash 4.4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
+            : r.lines.length < 20 && !/\d (?:passed|warnings?|failed)\b/.test(v.message) && (await scanOf(p, s.file))?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
       return { ...v, lines: r.lines, message: [v.message, why].filter(Boolean).join('. ') };
     },
     async tests(s, rec, signal) {
-      const r = await program({ kind: 'tests', command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
+      const r = await program({ kind: 'tests', network: networkFor(p, s), command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
       if (r.error) return { ok: false, message: r.error };
+      if (r.info.problem) return { ok: false, lines: r.lines, message: r.info.problem };
       const ok = r.info.exitCode === 0, n = testCounts(r.lines), tests = (k) => `${k} test${k === 1 ? '' : 's'}`;
       return { ok, lines: r.lines, message: ok ? (n ? `${tests(n.total)} passed` : '') : n?.failed ? `${n.failed} of ${tests(n.total)} failed` : exited(r.info) };
     },
@@ -129,14 +148,14 @@ function executor(p, steps, asked = {}) {
     async db(s, _rec, signal) {
       const q = p.queries.find((x) => x.id === s.queryId), connection = q && connectionDef(p, s.databaseId || q.databaseId);
       if (!connection) return { ok: false, message: 'Its query or its connection was deleted' };
-      const id = uid(), halt = () => api().dbCancel(id);
+      const id = uid(), halt = () => api().dbCancel(id), sql = await currentSql(p, q, connection.id);
       signal.addEventListener('abort', halt);
-      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql: q.sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
+      const r = await api().preflightRun({ id, connection, vars: activeVars(p), preflight: { id: s.id, name: q.name, rules: [{ name: q.name, sql, column: s.column, op: s.op, value: s.value, level: 'block' }] } });
       signal.removeEventListener('abort', halt);
       const x = r.rules?.[0]; if (!x) return { ok: false, message: r.error || 'The query couldn\'t be run' };
       const ok = x.status === 'pass' || x.status === 'show', col = s.column || 'The value', judged = x.status !== 'error' && needsValue(s.op);
       const message = !judged ? x.found : ok ? `${col} is ${x.found.replace(/ \(.*\)$/, '')}` : `${col} is ${x.found.replace(/ \(.*\)$/, '')}, but should be ${{ atMost: 'at most ', atLeast: 'at least ', oneOf: 'one of ' }[s.op] || ''}${s.value}`;
-      return { ok, message, table: { sql: q.sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
+      return { ok, message, table: { sql, connection: connection.name, columns: x.columns || null, rows: x.rows || [], more: !!x.more } };
     },
     async logs(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
@@ -156,22 +175,30 @@ function executor(p, steps, asked = {}) {
       if (found?.ended) return { ok: false, lines, message: src ? `${src.name} is no longer followed, and the line hadn't come` : `${nameOf(s.sourceId)} isn't running, and the line hadn't come` };
       return { ok: false, lines, message: missing.has(s.sourceId) && !lines.length ? `File not found: ${src?.path}` : signal.reason === 'time' ? 'The line didn\'t come' : 'Stopped' };
     },
+    // The rules are judged by main/preflight.js. Nobody is asked to override here: what blocks ends the step.
+    async preflight(s, _rec, signal) {
+      const f = p.preflights.find((x) => x.id === s.preflightId); if (!f) return { ok: false, message: 'Its preflight check was deleted' };
+      const id = uid(), gone = new Promise((r) => { signal.addEventListener('abort', () => { api().dbCancel(id); r(null); }, { once: true }); });
+      const r = await Promise.race([(async () => { await readFilesOf(p, f.rules.map((x) => x.queryId)); return api().preflightRun({ id, connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p) }); })(), gone]);
+      if (!r) return { ok: false, message: 'Stopped' };
+      if (r.error) return { ok: false, message: r.error };
+      const at = (...states) => r.rules.filter((x) => states.includes(x.status)), bad = at('block', 'error'), warned = at('warn');
+      const places = [r.identity && `${r.identity.database} · ${r.identity.schema} · user ${r.identity.user}`, r.aws?.identity && awsPlace(r.aws.identity)].filter(Boolean);
+      const lines = [...places.map((text) => ({ text, level: '' })), ...ruleLines(r.rules)].map((l, i) => ({ n: i + 1, at: Date.now(), cont: false, ...l }));
+      const said = (bad.length ? bad : warned).map((x) => `${x.name}: ${x.found}`).join('; ');
+      return { ok: !bad.length, warn: !!warned.length, lines, check: r, message: bad.length ? `Blocked. ${said}` : said || 'All rules passed' };
+    },
     async task(s, rec, signal) {
       const t = p.tasks.find((x) => x.id === s.taskId); if (!t) return { ok: false, message: 'Its task was deleted' };
       const up = ['starting', 'ready'].includes(taskState(t.id));
       if (up && s.wait === 'end') return { ok: false, message: `${t.name} is already running` };
       const from = await markNow(t.id), lines = () => linesAfter(t.id, from).slice(-KEPT_LINES);
-      const off = onTasksChanged((what) => { if (what.log === t.id) { rec.lines = lines(); refreshSoon(); } });
+      const off = onTasksChanged((what) => { if (what.log === t.id) rec.lines = lines(); else if (what.task === t.id && taskInfo(t.id).net) rec.net = taskInfo(t.id).net; else return; refreshSoon(); });
       const halt = () => { if (!up) api().taskStop(t.id); };
+      if (up && taskInfo(t.id).net) rec.net = taskInfo(t.id).net;
       try {
         if (!up) {
-          let def = startDef(p, t);
-          if (t.preflight) { // checked as Start does; one that asks for a person's confirmation doesn't pass here
-            const f = p.preflights.find((x) => x.id === t.preflight); if (!f) return { ok: false, message: `${t.name}'s preflight check was deleted` };
-            const r = await api().preflightRun({ id: uid(), connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p), task: taskDef(p, t) });
-            if (r.outcome !== 'pass') return { ok: false, message: `The preflight check "${f.name}" didn't pass${r.error ? `: ${r.error}` : `: ${r.rules.filter((x) => !['pass', 'show'].includes(x.status)).map((x) => `${x.name}: ${x.found}`).join('; ')}`}` };
-            def = { ...def, pass: { runId: r.runId, confirm: '' } };
-          }
+          const { def, problem } = await checkedDef(p, t); if (problem) return { ok: false, message: problem };
           if (signal.aborted) return { ok: false, message: 'Stopped' };
           const r = await api().taskStart(def); if (!r.ok) return { ok: false, message: r.error };
           if (s.stopAfter) toStop.add(t.id);
@@ -186,7 +213,7 @@ function executor(p, steps, asked = {}) {
         }
         const info = await until(() => (['stopped', 'failed'].includes(taskState(t.id)) ? taskInfo(t.id) : null), signal);
         await wait(SETTLE);
-        return info ? { ok: info.exitCode === 0, lines: lines(), message: info.exitCode === 0 ? '' : exited(info) } : { ok: false, lines: lines(), message: 'Stopped' };
+        return info ? { ok: info.exitCode === 0 && !info.problem, lines: lines(), message: info.exitCode !== 0 || info.problem ? exited(info) : (info.totals || []).map(foundText).join(', ') } : { ok: false, lines: lines(), message: 'Stopped' };
       } finally { off(); signal.removeEventListener('abort', halt); }
     },
   };
@@ -216,7 +243,10 @@ function executor(p, steps, asked = {}) {
       for (const id of toStop) await api().taskStop(id);
     },
     settle: () => wait(SETTLE * 2),
-    run: (s, rec, signal) => RUN[s.kind](s, rec, signal),
+    async run(s, rec, signal) {
+      const r = await RUN[s.kind](s, rec, signal), refused = triedText(rec.net);
+      return refused ? { ...r, message: [r.message, refused].filter(Boolean).join('. ') } : r;
+    },
     async watch(s, rec, signal) {
       if (problems.has(s.sourceId)) return { ok: false, message: problems.get(s.sourceId) };
       const tests = s.patterns.split(',').map((x) => x.trim()).filter(Boolean).map(patternOf), src = source(s.sourceId), name = nameOf(s.sourceId);
@@ -244,7 +274,7 @@ let refreshTimer = 0;
 const refreshSoon = () => { refreshTimer ||= setTimeout(() => { refreshTimer = 0; refreshRun(); }, 200); };
 let clock = 0; // the running step's seconds
 
-const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
+const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, check: _check, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
 
 export const pipelineRunning = () => running()?.run || null;
 
@@ -260,9 +290,9 @@ const askFor = (title, names) => new Promise((resolve) => {
 });
 
 // envId: an environment to use instead of the active one. quiet: it leaves what is on screen alone and says nothing. unattended: a schedule
-// started it (actions/schedules.js), so it is quiet and nobody can be asked for a value. signal: ended before it starts, it doesn't.
+// started it (actions/schedules.js) or the command line (cli/jobs.mjs), so it is quiet and nobody can be asked for a value: given has them. signal: ended before it starts, it doesn't.
 // → { state, message, run: what startRun gave, if it got that far }
-export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false, quiet = unattended, signal = null } = {}) {
+export async function runPipeline(project, pl, { from = 0, envId = '', unattended = false, quiet = unattended, given = {}, signal = null } = {}) {
   const p = envId ? inEnv(project, envId) : project;
   const refuse = (message) => { if (!quiet) notify(message, 'error', 8000); return { state: 'failed', message }; };
   const show = () => { if (!quiet) return renderPage('tasks'); refreshChips(); if (S.tasks.id === pl.id && P().tab !== 'steps') renderPage('tasks'); };
@@ -278,8 +308,9 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
   }
   const names = [...new Set(wanted.filter((s) => s.kind === 'script').flatMap(askNames))]; let asked = {};
   if (names.length) {
-    if (unattended) return refuse(`It asks for ${names.join(', ')} when it runs, and nobody is there to type it. Use a saved database connection or a secret variable instead.`);
-    asked = await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
+    const open = names.filter((n) => !Object.hasOwn(given, n));
+    if (unattended && open.length) return refuse(`It asks for ${open.join(', ')} when it runs, and nobody is there to type it. Use a saved database connection or a secret variable instead.`);
+    asked = unattended ? given : await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
     const started = running(); if (started) return refuse(`${started.run.name} is still running. One pipeline runs at a time.`);
   }
   const exec = executor(p, wanted, asked);
@@ -325,7 +356,7 @@ export async function startTaskFor(p, t, { signal, ms, seen = () => {} }) {
     const info = taskInfo(t.id), ended = info.startedAt !== before && ['stopped', 'stopping'].includes(info.state), lines = r.lines || [];
     if (r.ok) return { state: 'ready', message: r.message === 'Ready' ? '' : r.message, lines };
     if (ended && info.state === 'stopped' && info.exitCode === 0) return { state: 'passed', message: 'It ended with exit code 0', lines };
-    return ended || signal.aborted ? { state: 'stopped', message: '', lines } : { state: 'failed', message: r.message, lines };
+    return ended || signal.aborted ? { state: 'stopped', message: '', lines } : { state: 'failed', message: info.problem || r.message, lines };
   } finally { clearTimeout(timer); off(); }
 }
 
@@ -335,7 +366,7 @@ export async function initPipelines() {
 }
 
 async function loadEarlier(id) {
-  const r = await api().pipelineRunList({ pipelineId: id });
+  const [r] = await Promise.all([api().pipelineRunList({ pipelineId: id }), loadKept()]);
   if (!r.ok) return notify(r.error, 'error');
   const now = lastRun(id);
   P().list = { for: id, runs: r.runs.map((x) => (x.state === 'running' && !(now?.id === x.id && now.state === 'running') ? { ...x, state: 'interrupted' } : x)) };
@@ -371,7 +402,7 @@ export const pipelineActions = {
   async 'pipeline-import'() {
     const p = currentPlace(), files = await api().pickFile({ title: 'Scripts for a pipeline', many: true, ...(p.codeFolder && { from: p.codeFolder }), filters: SCRIPT_FILES }); if (!files?.length) return;
     const steps = [];
-    for (const path of files) { const file = inside(p, path); steps.push(...stepsForScript(p, file, await scanOf(p, file) || { options: [], choices: [], env: [], secrets: [] })); }
+    for (const path of files) { const file = inside(p, path); steps.push(...stepsForScript(p, file, await scanOf(p, file) || { options: [], choices: [], env: [], secrets: [] }).map((s) => limitNew(p, s))); }
     const pl = newPipeline({ name: files.length === 1 ? files[0].split(/[\\/]/).pop().replace(/\.\w+$/, '') : 'Imported scripts', steps }); p.pipelines.push(pl); saveDB();
     pipelineActions['pipeline-select']({ id: pl.id }); for (const s of steps.slice(0, 1)) P().open.add(s.id); renderPage('tasks'); loadScans();
     notify(`${pl.name}: ${steps.length} step${steps.length === 1 ? '' : 's'}. Check their arguments and variables, then run it.`, 'info', 7000);
@@ -419,7 +450,7 @@ export const pipelineActions = {
     const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
     const only = (list) => (list.length === 1 ? list[0].id : '');
     openMenu(Object.entries(KINDS).filter(([k]) => k !== 'requests' || p.id !== GENERAL).map(([kind, k]) => ({ label: k.label, hint: k.hint, run: () => {
-      const s = newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) });
+      const s = limitNew(p, newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'preflight' && { preflightId: only(p.preflights) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) }));
       pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
     } })), el);
   },

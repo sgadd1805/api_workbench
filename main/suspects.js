@@ -28,8 +28,8 @@ async function byId(top, tag) {
   return null;
 }
 // What was checked in by then on the branch that is checked out here. Merges count from when they were merged.
-async function byTime(top, ms) {
-  const hash = (await run(top, ['rev-list', '--first-parent', '-1', `--before=${new Date(ms).toISOString()}`, 'HEAD', '--'])).trim();
+async function byTime(top, ms, from = 'HEAD') {
+  const hash = (await run(top, ['rev-list', '--first-parent', '-1', `--before=${new Date(ms).toISOString()}`, from, '--'])).trim();
   return hash ? { kind: 'commit', name: hash.slice(0, 7), hash } : null;
 }
 
@@ -49,14 +49,24 @@ function placesIn(files, lines) {
 const parseFiles = (out) => out.split('\x1e').filter((s) => s.trim()).map((rec) => { const [hash, ...files] = rec.split('\0').map((s) => s.trim()).filter(Boolean); return [hash, files]; });
 
 // tags: the image tags of the last run that passed ('' = none known) and of the one that failed; times: when each started (0 = not known).
-// by: 'tag' | 'id' (which is tried first) | 'time'. throws: the lines the errors come from, trace: every line of their stack traces.
-// → { top, by: 'tag' | 'id' | 'time', why: why it went by time, branch, was, now: { kind, name, hash }, back: commits only the earlier run had,
+// by: 'tag' | 'id' (which is tried first) | 'build' | 'time'. builds: for 'build', what GitLab said of the same two runs: { number, sha } | null. throws: the lines the errors come from, trace: every line of their stack traces.
+// → { top, by: 'tag' | 'id' | 'build' | 'time', why: why it went by time, week: the earlier build isn't known, so it is the week before the run, branch, was, now: { kind, name, hash }, back: commits only the earlier run had,
 //     commits: [{ hash, parent, subject, date, count, line: { path, line } | null, files: [path] }], more, named: whether the errors name files here,
 //     code: [{ path, lines, from, text }], patches: [{ hash, text }] }
-async function suspects({ folder, tags = [], times = [], by = 'tag', throws = [], trace = [] }) {
+async function suspects({ folder, tags = [], times = [], by = 'tag', builds = [], throws = [], trace = [] }) {
   const top = await topOf(homely(String(folder || ''))), [wasTag, nowTag] = tags.map((t) => String(t || ''));
   if (!await commitAt(top, 'HEAD')) throw new Error('This repository has no commits yet');
-  let was = null, now = null, how = by === 'time' ? 'time' : '', why = '';
+  let was = null, now = null, how = by === 'time' ? 'time' : '', why = '', week = false;
+  if (by === 'build') {
+    how = 'build';
+    const made = async (b) => {
+      if (!b || !/^[0-9a-f]{7,64}$/i.test(b.sha || '')) return null;
+      const hash = await commitAt(top, b.sha); if (!hash) throw Object.assign(new Error(`The commit ${b.sha.slice(0, 7)} of build ${b.number} isn't in this copy of the repository`), { missing: true });
+      return { kind: 'commit', name: hash.slice(0, 7), hash };
+    };
+    now = await made(builds[1]); if (!now) throw new Error('It isn\'t known which build this run used');
+    was = await made(builds[0]); if (!was) { week = true; was = await byTime(top, (Number(times[1]) || Date.now()) - WEEK, now.hash); }
+  }
   if (!how) {
     const ways = by === 'id' ? [['id', byId], ['tag', byTag]] : [['tag', byTag], ['id', byId]];
     for (const [name, find] of ways) { if (how || !wasTag || !nowTag) break; [was, now] = [await find(top, wasTag), await find(top, nowTag)]; if (was && now) how = name; }
@@ -98,7 +108,7 @@ async function suspects({ folder, tags = [], times = [], by = 'tag', throws = []
     const at = [...new Set([...(c.line ? [c.line.path] : []), ...c.files])], text = c.parent ? await run(top, [...DIFF, c.parent, c.hash, '--', ...at]).catch(() => '') : '';
     if (text) patches.push({ hash: c.hash, text: text.length > MAX_PATCH ? `${text.slice(0, MAX_PATCH)}\n(cut off here)` : text });
   }
-  return { top, by: how, why, branch: branch.trim(), was, now, back: Number(String(back).trim()) || 0, commits, more: list.length > MOST, named: all.length > 0, code, patches };
+  return { top, by: how, why, week, branch: branch.trim(), was, now, back: Number(String(back).trim()) || 0, commits, more: list.length > MOST, named: all.length > 0, code, patches };
 }
 
 module.exports = { suspects, placesIn };

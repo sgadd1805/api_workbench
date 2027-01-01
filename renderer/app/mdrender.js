@@ -37,9 +37,10 @@ const HIDDEN = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark', 'S
 const kids = (node) => { const out = []; for (let c = node.firstChild; c; c = c.nextSibling) out.push(c); return out; };
 
 // missing(target): whether a [[link]] leads nowhere yet. shift: where `text` starts in the file, for data-at.
-// tagged: whether its tags can be pressed. around(info, code): { above, below } to draw around a code block, or nothing.
+// tagged: whether its tags can be pressed. around(info, code): { above, below } to draw around a code block, { instead } of it, or nothing.
+// value(code): what to draw in place of a piece of code in the text, or nothing.
 // site: the address of the page the text is from, when it isn't a file: links and pictures in it lead there.
-function writer(text, { missing = () => false, shift = 0, site = '', around = null } = {}) {
+function writer(text, { missing = () => false, shift = 0, site = '', around = null, value = null } = {}) {
   const cut = (n) => text.slice(n.from, n.to), refs = new Map();
   const unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
   const web = (url, html) => `<a href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
@@ -67,7 +68,7 @@ function writer(text, { missing = () => false, shift = 0, site = '', around = nu
     const tag = WRAP[n.name]; if (tag) return `<${tag}>${inline(n)}</${tag}>`;
     if (HIDDEN.has(n.name)) return '';
     switch (n.name) {
-      case 'InlineCode': { const c = kids(n), s = text.slice(c[0].to, c.at(-1).from).replace(/\n/g, ' '); return `<code>${esc(/^ .*[^ ].* $|^ [^ ] $/.test(s) ? s.slice(1, -1) : s)}</code>`; }
+      case 'InlineCode': { const c = kids(n), s = text.slice(c[0].to, c.at(-1).from).replace(/\n/g, ' '), h = value?.(s); if (h) return h; return `<code>${esc(/^ .*[^ ].* $|^ [^ ] $/.test(s) ? s.slice(1, -1) : s)}</code>`; }
       case 'Link': case 'Image': return link(n);
       case 'WikiLink': {
         const embed = cut(n)[0] === '!', inner = cut(n).slice(embed ? 3 : 2, -2), w = readWiki(inner);
@@ -85,7 +86,7 @@ function writer(text, { missing = () => false, shift = 0, site = '', around = nu
   }
 
   const at = (n) => ` data-at="${n.from + shift}"`;
-  const code = (n) => { const c = kids(n), info = c.find((x) => x.name === 'CodeInfo'), box = info && n.parent?.name === 'Document' && around?.(cut(info), c.filter((x) => x.name === 'CodeText').map(cut).join('').replace(/ \n/g, '\n')), pre = `<pre class="md-pre"${at(n)}><code${info ? ` data-lang="${esc(cut(info).split(/[\s{]/)[0])}"` : ''}>${esc(c.filter((x) => x.name === 'CodeText').map(cut).join(''))}</code></pre>`; return box ? `<div class="nq">${box.above}${pre}${box.below}</div>` : pre; };
+  const code = (n) => { const c = kids(n), info = c.find((x) => x.name === 'CodeInfo'), box = info && n.parent?.name === 'Document' && around?.(cut(info), c.filter((x) => x.name === 'CodeText').map(cut).join('').replace(/ \n/g, '\n')), pre = `<pre class="md-pre"${at(n)}><code${info ? ` data-lang="${esc(cut(info).split(/[\s{]/)[0])}"` : ''}>${esc(c.filter((x) => x.name === 'CodeText').map(cut).join(''))}</code></pre>`; return box?.instead ? `<div class="dv"${at(n)}>${box.instead}</div>` : box ? `<div class="nq">${box.above}${pre}${box.below}</div>` : pre; };
   function list(n, tag) {
     const items = kids(n).filter((x) => x.name === 'ListItem'), first = tag === 'ol' && parseInt(cut(items[0]), 10);
     const loose = /\n[ \t>]*\n/.test(items.map((i, k) => text.slice(k ? items[k - 1].to : i.from, i.from)).join('')) || items.some((i) => kids(i).filter((x) => x.name === 'Paragraph').length > 1);
