@@ -6,7 +6,8 @@
 //   script:   file (relative to the code folder), args, cwd, shell ('' = bash, or Git Bash on Windows), and what it is given: env ('NAME=value'
 //             lines, with {{variables}}), databaseId (a connection, as DB_… and PG… variables; '' = none), ask ('NAME, NAME': typed when the
 //             run starts, never saved); and what else its result depends on: warnCodes ('1, 3': exit codes that pass with a warning),
-//             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each)
+//             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each),
+//             totals ([Total]: numbers in its output that have to be within a limit, shared/jobtotals.js)
 //   tests:    command, cwd
 //   requests: folder: id of a folder of requests ('' = all of the project)
 //   db:       databaseId ('' = the query's own), queryId, column, op, value (as a preflight rule, database.js)
@@ -22,9 +23,10 @@
 import { S, uid, currentPlace } from './store.js';
 import { OPS, needsValue, preflightProblem } from './database.js';
 import { patternOf } from './logwatch.js';
+import { totalsJudge, totalsProblem, foundText } from '../shared/jobtotals.js';
 import { isCredentialName } from '../shared/redact.js';
 
-export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '' };
+export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '', totals: [] };
 
 export const KINDS = {
   script: { label: 'Shell script', icon: 'commands', hint: 'Run a .sh file with arguments', make: { file: '', args: '', cwd: '', shell: '', ...SCRIPT_DEFAULTS, timeoutSec: 600 } },
@@ -79,6 +81,7 @@ export function stepProblem(p, s, steps = []) {
     if (askNames(s).some((n) => !NAME.test(n))) return 'Ask for: write names of variables, with commas between';
     if (words(s.warnCodes).some((c) => !/^\d+$/.test(c))) return 'Exit codes are numbers, with commas between';
     try { [...words(s.failOn), ...words(s.mustSay)].forEach(patternOf); } catch (err) { return err.message; }
+    const why = totalsProblem(s.totals); if (why) return why;
     return s.databaseId ? gone(p.databases, s.databaseId, 'a database') : '';
   }
   if (s.kind === 'tests') return s.command.trim() ? '' : 'Enter the command that runs the tests';
@@ -165,11 +168,12 @@ export function startRun({ pipelineId, name, steps, from = 0, describe, exec, ch
 // a line "RESULT: …" is quoted.
 const PLURAL = { PASS: () => 'passed', WARN: (n) => `warning${n === 1 ? '' : 's'}`, FAIL: () => 'failed' };
 export function scriptResult(s) {
-  const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number);
+  const bad = words(s.failOn).map((x) => [x, patternOf(x)]), need = new Map(words(s.mustSay).map((x) => [x, patternOf(x)])), codes = words(s.warnCodes).map(Number), judge = totalsJudge(s.totals);
   const each = { PASS: 0, WARN: 0, FAIL: 0 }, sum = { PASS: 0, WARN: 0, FAIL: 0 }; let sums = false, said = '', hit = '';
   return {
     add({ text }) {
       if (/^[▶■] /.test(text)) return; // the app's own lines
+      judge.add({ text });
       if (!hit) { const b = bad.find(([, re]) => re.test(text)); if (b) hit = `Its output has "${b[0]}": ${text.trim().slice(0, 300)}`; }
       for (const [x, re] of need) if (re.test(text)) need.delete(x);
       const total = /^\s*(PASS|WARN|FAIL)(?:ED|INGS?)?\s*[:=]\s*(\d+)(?:\s+(?:passed|warned|warnings?|failed|failures?|checks?))?\s*$/.exec(text);
@@ -180,10 +184,11 @@ export function scriptResult(s) {
     },
     verdict(code) {
       const n = sums ? sum : each, counts = Object.entries(n).filter(([, k]) => k).map(([w, k]) => `${k} ${PLURAL[w](k)}`).join(', ');
-      const warned = codes.includes(code), ran = code === 0 || warned, what = [counts, said].filter(Boolean).join('. ');
+      const warned = codes.includes(code), ran = code === 0 || warned, { totals, problem } = judge.result(), what = [counts, totals.map(foundText).join(', '), said].filter(Boolean).join('. ');
       if (hit) return { ok: false, message: hit };
       if (ran && need.size) return { ok: false, message: `It ended without the line "${[...need.keys()].join('", "')}"` };
       if (!ran) return { ok: false, message: [code == null ? 'It was ended or couldn\'t be started' : `Exit code ${code}`, what].filter(Boolean).join('. ') };
+      if (problem) return { ok: false, message: problem[0].toUpperCase() + problem.slice(1) };
       return { ok: true, warn: warned || n.WARN > 0 || n.FAIL > 0, message: what || (warned ? `Exit code ${code}` : '') };
     },
   };

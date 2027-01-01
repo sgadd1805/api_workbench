@@ -440,6 +440,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - It takes three thread dumps a few seconds apart, and the service goes on running. What is at the same place in all three is stuck.
   - It names deadlocks, locks and who holds them, an empty connection pool and who uses its connections, waits for a database or another
     service, request threads that are all taken, loops that keep a core busy, and memory that is almost full. Click a line of your code to open it.
+  - **Virtual threads** (Java 21 and later) are listed too, those that wait at the same place on one line. It says when they can't start because all the
+    threads that run them are taken. Java 25 also says who holds a lock that they wait for.
   - It lists every Java program on this computer, also ones it didn't start. This needs a JDK, which has `jcmd`; a JRE isn't enough.
   - For a service in Docker or on a server, give its Actuator address with `threaddump` allowed. Or open or paste a dump you already have.
   - **Have Claude explain it**, once Claude chat is set up, sends what is stuck and the stacks behind it, and shows first what that is.
@@ -457,14 +459,14 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   or restart (*at most 100 rows waiting*, *email is off*). The app never changes data
   in a database: every query runs in a read-only transaction that Postgres enforces and that is rolled back, on a
   database whose name and schema are checked first. A query that calls a function which could get around that, or one that
-  can't be checked for it, is refused. Also `api-workbench preflight <check>` for scripts.
+  can't be checked for it, is refused. Scripts can use [preflight checks and snapshots](#pipelines-tasks-and-snapshots) too.
+  **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
+  column by column. A query can also be compared with another one, such as an old version's table with the new one's.
+  See [CONFIGURING.md](docs/CONFIGURING.md).
   - A check can look at **AWS Batch** too, with the sign-in of the AWS Batch page: the job queue is on, its compute environments can take jobs, and the newest
     version of the job has the number or the image tag you expect. AWS is only read. Your role needs `batch:DescribeJobQueues`, `batch:DescribeComputeEnvironments`
     and `batch:DescribeJobDefinitions`. When AWS can't be asked, the start is blocked. Each rule blocks or warns.
   - A **Preflight** step in a pipeline goes on only if the check isn't blocked; warnings are shown. Nobody can override it there.
-  **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
-  column by column. A query can also be compared with another one, such as an old version's table with the new one's.
-  See [CONFIGURING.md](docs/CONFIGURING.md).
 - **Ask the database** (Database page, choose a connection; needs [Claude chat](#claude-chat) set up): write a question, and Claude writes the
   query. You see the SQL first and press **Run**, edit it, or save it with your other queries. It runs like any other query
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
@@ -491,7 +493,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   *Runs again*, *Skipped* (with why: context, label or database) or *Not in files*. Click a change to read it. It never runs a
   change, and it doesn't recalculate checksums: a change edited after it ran shows as run.
   Groovy files are read, never run: changes made by a loop, a condition or your own code aren't listed, and a note names the lines.
-- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, Database, Record timeline, Spring Boot Actuator,
+- **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
   Why it hangs, Settings check and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
   request still belongs to a project, so making one asks which. The project you had in front, or none, comes back on the next start.
@@ -533,6 +535,9 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
   - **Labels and tags:** give a task or pipeline a label that says what it is for, and tags such as `smoke`. Click a tag above the list to see only those.
     Claude can run one by its name, or all with a tag, [in a topic](#claude-chat) or [from Claude Code](#mcp-server-claude-code-claude-desktop-).
+  - **Job result** (in a task's settings): a job can end with exit code 0 though some records failed. Say where its log has the totals and set a
+    limit, such as *failed is at most 0*. A run over it is marked failed, also in pipelines, schedules and for Claude. *Pick from the log…* lists
+    the numbers of the last run. A total that never comes fails the run too, unless you say it may be missing.
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
@@ -541,7 +546,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each
         time it runs, such as a password, which are never saved.
       - A script that tries to change data over one of your saved connections is ended there. Its settings say when its SQL would.
-      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, and what its output must or must not say.
+      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, what its output must or must not say, and limits for its totals.
     - **Import scripts…** makes a pipeline from `.sh` files you have, with a step for each. One that is run `before` and `after` something gets
       two steps, to put the job between. A step's settings list the arguments and variables its script takes.
       One that waits for something, or puts things back when it ends, gets no time limit.
@@ -711,7 +716,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       a project), recent ones, Save As, Save All, Auto Save (a second after the last edit), Revert and Reopen Closed Tab.
     - *Edit and Selection:* comments, copying and moving lines, more than one cursor, growing the selection step by step,
       and **Replace in Files**, which asks first and leaves each file's earlier text in its local history.
-    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and both sides.
+    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and the sides.
     - *Go:* Back and Forward through the places you were, the last edit, a line, a bracket, or a symbol of the open file
       (its classes, functions and headings; `@` in the Ctrl+P / ⌘P box does the same).
     - *Run and Terminal:* the open file with its own program (Node, Python, Go, Java and others), the selected text, and this project's tasks.
@@ -719,9 +724,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Tab history:** the clock at the end of the tabs, Go → Tab History… or Ctrl+Alt+H (⌃⌥H) lists the tabs you had in front,
     newest first, open or closed. Type to narrow it, and Enter goes to one. It keeps the last 100, also after a restart, and
     Reopen Closed Tab uses it too. **Clear** empties it.
-  - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
-    divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
-    of it that comes alive when you click it.
+  - **Up to six sides:** drag a tab to the right part of a side to open a new one after it, or use the button at the end of
+    the tabs, which also moves a tab to a side you have. Drag a divider to resize, and double-click one to make all sides
+    equally wide. Ctrl+1 to Ctrl+6 (⌘1 to ⌘6) go to a side. When they don't all fit, the area scrolls sideways. Each page is
+    open once. Requests can be side by side; those you aren't in are pictures that come alive when you click them.
   - **Windows of their own:** drag a tab out of the window, or right-click it → Move to its own window, and put it on another
     screen. More tabs can be dragged into that window, and any tab back. Sending, unsaved text and live logs go on as before.
     Closing such a window moves its tabs back to the main one; after a restart the windows are where they were. A request in
@@ -1002,6 +1008,24 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
     are read every 10 seconds while the page is open; untick *Follow* to stop. *Save…* writes what is shown to a file.
   - Your role needs `logs:FilterLogEvents`, and `logs:DescribeLogGroups` to list the groups; without that one, type a group's full name.
+- **S3 files** (under *Data* in the left bar, or ⌘K → *S3 files*): your buckets and what is in them, with the same AWS sign-in. It only reads.
+  - **Go through** a bucket's folders, by name, newest or largest first, or only names with a certain beginning. Keep the folders you use at the top of the
+    project's list, or paste an `s3://` address. Addresses in a Batch job's command, parameters and environment are links to this page.
+  - **Read** the start of a file (its first MB): CSV as a table, JSON set out over lines, other text as it is, and any of them gzipped. Nothing is saved on
+    this computer until you press *Download…*, which writes the whole file, of any size, where you say.
+  - Your role needs `s3:ListBucket` and `s3:GetObject`, and `s3:ListAllMyBuckets` to list the buckets; without that one, type a bucket's name.
+- **SQS queues** (under *Data*, or ⌘K → *SQS queues*): how many messages wait in each queue, how many are being worked on, how long the oldest has waited, and where
+  failed messages go. The open queue is read again every 10 seconds.
+  - **Messages** are shown for dead-letter queues only. SQS has no way to look at a message without receiving it, which adds 1 to its receive count and, in a
+    queue that sends failed messages on, can move it to the dead-letter queue. So the app asks you before each look, hides the messages for only 15 seconds, reads
+    at most 100, and never deletes one. *Save…* writes them to a file.
+  - Your role needs `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sqs:GetQueueUrl` and `sqs:ListDeadLetterSourceQueues`; `sqs:ReceiveMessage` to look at messages,
+    and `cloudwatch:GetMetricStatistics` for the oldest message's age.
+- **DynamoDB** (under *Data*, or ⌘K → *DynamoDB*): your tables, and the items in them by key. It only reads.
+  - **Search** a table or one of its indexes: the whole value of the partition key and, if you like, a value, beginning or range of the sort key. Up to 50 items
+    are read at a time, and the page says how many read units that used. Click one to see it as JSON, with or without DynamoDB's types; *Save as JSON…* keeps those read so far.
+  - ***Show 25 items*** reads 25 in no order, to see what a table holds. The app never reads a whole table, because that can slow down the programs that use it.
+  - Your role needs `dynamodb:DescribeTable` and `dynamodb:Query`, `dynamodb:ListTables` for the list (without it, type a table's name), and `dynamodb:Scan` for *Show 25 items*.
 - **Performance** (its icon in the left bar, or ⌘K → *Performance*): how busy this computer is, and what makes it so.
   - The **status bar** shows processor, memory, disk and network. Click one for the last two minutes and what uses most.
     *Hide from the status bar* takes it away; Settings brings it back.
@@ -1096,7 +1120,7 @@ and nothing goes to History.
 | `-k, --insecure`, `--ca-file`, `--cert` + `--key`, `--pfx`, `--proxy`, `--http2` | Override the environment's Network settings. The certificate passphrase comes from `AW_PASSPHRASE`. |
 | `--junit <file>`, `--json <file>` | Write JUnit XML (as the Runner page exports it) or the results as JSON. |
 | `-v, --verbose` | Also show script `log()` output and warnings for passing requests. |
-| `list` | `api-workbench list [--data <dir> \| --config <file>]` lists projects, environments and folders. |
+| `list` | `api-workbench list [--data <dir> \| --config <file>]` lists projects, environments, folders, pipelines, tasks, snapshot sets and preflight checks. |
 
 **Secrets.** Secret variables are blank in `api-client.json`, so the run needs their values from CI:
 
@@ -1115,8 +1139,8 @@ Actions (`GITHUB_ACTIONS=true`), failures also become `::error` annotations. Col
 terminal; `NO_COLOR=1` or `--no-color` turns it off, and `FORCE_COLOR=1` turns it on for CI logs.
 
 **What doesn't run:** WebSocket, SSE and GraphQL subscription requests fail in a run, as they do in the app's runner, so
-keep them out of the folders you run. Tasks (local services) aren't started: start the service
-under test in an earlier CI step.
+keep them out of the folders you run. `run` doesn't start tasks (local services): start the service
+under test in an earlier CI step, or with a pipeline that has both.
 
 **Scripts** run in a worker thread with a fresh JavaScript context, as in the app: no `require`,
 `process`, files or network, an empty environment, and the same 5 s limit. Node's `vm` is not as
@@ -1153,6 +1177,38 @@ jobs:
 **Windows:** the command works the same in Command Prompt and PowerShell. Set secrets with
 `set AW_VAR_token=…` (Command Prompt) or `$env:AW_VAR_token = '…'` (PowerShell), and quote names
 that contain spaces with double quotes.
+
+### Pipelines, tasks and snapshots
+
+Scripts and build servers can also run a saved pipeline or task, and compare database rows before and after a job:
+
+```bash
+set -e
+api-workbench snapshot take "Job rows" --out before.json
+./run-job.sh                       # or: api-workbench task "Nightly load", or: api-workbench pipeline "Check the export"
+api-workbench snapshot take "Job rows" --out after.json
+api-workbench snapshot compare "Job rows" before.json after.json --allow added
+```
+
+| Command | Exit code |
+|---|---|
+| `pipeline <name>` | **0** passed, also with warnings. **1** a step failed, or it was stopped. **2** it couldn't begin. |
+| `task <name>` | **0** the task ended with exit code 0. **1** it failed or was stopped. It has no time limit. |
+| `snapshot take <set> --out <file>` | **0** saved. **2** not saved; an earlier snapshot in that file is removed first, so a script can't compare an old one. |
+| `snapshot compare <set> <before> <after>` | **0** nothing differs. **1** rows differ, or there were none on either side. **2** they can't be compared. |
+
+- They find things by name, also those that belong to no project. When two projects have one of that name, add `--project <name>`. `list` shows the names.
+- **Steps mean the same as in the app.** A failed step shows its last 30 lines; `--verbose` shows all output while it runs. `--json` and, except for a
+  task, `--junit` write the result to a file.
+- **What a script asks for** when it runs (`ask`) comes from `AW_VAR_<name>` or `--var`. Without it, the pipeline doesn't begin.
+- **Database passwords** come from `AW_DB_PASSWORD`, or from `AW_DB_PASSWORD_<CONNECTION>` (`AW_DB_PASSWORD_ORDERS_TEST` for *Orders test*) when a
+  project has several connections, or from the connection's password command.
+- **Everything that was started is stopped** when the command ends, including services that a pipeline in the app would leave running.
+- **Differences that are fine:** `--allow added,removed,changed` takes any of the three, and `--allow-empty` accepts no rows at all. `--pairs` compares
+  each query with the one it is paired with, such as an old version's table with the new one's; one snapshot is enough for that.
+- **A snapshot file holds the rows as they are, unencrypted**, readable by your user only. Keep it out of a build's artifacts when the rows are
+  sensitive. The result names how many rows differ; `--verbose` and `--json` also show the rows.
+- Nothing goes into the app's data: no earlier runs, no recorded runs, and these snapshots don't show on the Database page.
 
 ## Data
 
@@ -1219,6 +1275,8 @@ main/
   suspects.js           Find the cause: the commits that were new in a failed run, and the lines of the stack trace they changed
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
+  awsstore.js           S3 files and SQS queues, for aws.js
+  dynamo.js             DynamoDB: tables and their items by key, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
   rally.js              Reading Rally: iterations, stories, defects, tasks, discussions
@@ -1266,6 +1324,8 @@ cli/
   load.mjs              db.json or api-client.json → in-memory DB; project / environment / scope, --var and AW_VAR_
   node-api.mjs          window.electronAPI for Node: calls main/http.js, protocols.js and specs.js directly
   sandbox.mjs, sandbox-thread.cjs   Script sandbox for Node (worker thread + vm context)
+  app.mjs               For saved things: by name, database passwords, and main/'s tasks and logs without the app's window
+  jobs.mjs, snapshot.mjs, preflight.mjs   The pipeline and task, snapshot, and preflight commands
   report.mjs            Console progress, JUnit / JSON files, secrets redacted
 
 renderer/
@@ -1309,7 +1369,7 @@ renderer/
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
     knowledge.js        Knowledge: its state, and the words that were found
     mdhistory.js        Markdown history: its state, and the list by day and by file
-    groups.js           The editor area: open tabs, the two sides and the windows of tabs
+    groups.js           The editor area: open tabs, the sides and the windows of tabs
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services

@@ -2,6 +2,8 @@
 // It checks each signature by computing it again, as AWS does.
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { s3, sqs, metrics, queryOf } from './awsstore.mjs';
+import { dynamo } from './dynamo.mjs';
 
 export const KEY = 'ASIAMADEUPKEY0000000', SECRET = 'made/up+secret0000000000000000000000000x', TOKEN = `made-up-session-token${'A'.repeat(120)}==`;
 export const PASTED = `export AWS_ACCESS_KEY_ID="${KEY}"\nexport AWS_SECRET_ACCESS_KEY="${SECRET}"\nexport AWS_SESSION_TOKEN="${TOKEN}"\n`;
@@ -60,6 +62,7 @@ export async function startAws({ now = Date.now() } = {}) {
     const n = +a.nextToken; return { events: hits.slice(n, n + 20), ...(hits.length > n + 20 && { nextToken: String(n + 20) }) };
   };
   const LOGS = { GetLogEvents: logEvents, DescribeLogGroups: logGroups, FilterLogEvents: filterEvents };
+  const files = s3(), queues = sqs(state), tables = dynamo(state);
   const server = http.createServer((req, res) => {
     const parts = []; req.on('data', (d) => parts.push(d)); req.on('end', () => {
       const body = Buffer.concat(parts).toString(), h = req.headers, target = h['x-amz-target'] || '';
@@ -69,10 +72,14 @@ export async function startAws({ now = Date.now() } = {}) {
       const no = (code, message) => (sts ? say(403, `<ErrorResponse><Error><Code>${code.replace(/Exception$/, '')}</Code><Message>${message}</Message></Error></ErrorResponse>`) : target ? say(400, { __type: code, message }) : say(403, { message }, code));
       if (!m) return no('MissingAuthenticationTokenException', 'Missing');
       if (m[1] !== KEY || h['x-amz-security-token'] !== TOKEN) return no(sts ? 'InvalidClientTokenId' : 'UnrecognizedClientException', 'The security token included in the request is invalid');
-      const names = m[5].split(';'), canonical = [req.method, req.url, '', ...names.map((n) => `${n}:${h[n]}`), '', m[5], sha(body)].join('\n'), scope = `${m[2]}/${m[3]}/${m[4]}/aws4_request`;
+      const names = m[5].split(';'), canonical = [req.method, req.url.split('?')[0], queryOf(req.url), ...names.map((n) => `${n}:${h[n]}`), '', m[5], sha(body)].join('\n'), scope = `${m[2]}/${m[3]}/${m[4]}/aws4_request`;
       const key = [m[2], m[3], m[4], 'aws4_request'].reduce((k, s) => mac(k, s), `AWS4${SECRET}`);
       if (mac(key, ['AWS4-HMAC-SHA256', h['x-amz-date'], scope, sha(canonical)].join('\n'), 'hex') !== m[6]) return no('InvalidSignatureException', 'The request signature we calculated does not match the signature you provided.');
       if (state.expired) return no('ExpiredTokenException', 'The security token included in the request is expired');
+      if (m[4] === 's3') { if (state.denied.has('s3')) return say(403, '<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>'); const r = files(req, m[3]); res.writeHead(r.status, { 'content-type': 'application/xml', 'content-length': Buffer.byteLength(r.body), ...r.headers }); return res.end(r.body); }
+      if (m[4] === 'monitoring') return say(200, metrics(body));
+      if (m[4] === 'sqs') { const name = target.replace('AmazonSQS.', ''); if (state.denied.has(name)) return no('AccessDeniedException', 'no'); const r = queues(name, JSON.parse(body)); return say(r.status, r.o); }
+      if (m[4] === 'dynamodb') { const name = target.replace('DynamoDB_20120810.', ''); if (state.denied.has(name)) return no('AccessDeniedException', 'no'); const r = tables(name, JSON.parse(body)); return say(r.status, r.o); }
       const op = sts ? 'sts' : target ? 'log' : req.url.split('/').at(-1);
       if (state.denied.has(op)) return no('AccessDeniedException', `User: x is not authorized to perform: ${op}`);
       if (state.throttle-- > 0) return no('TooManyRequestsException', 'Too many');

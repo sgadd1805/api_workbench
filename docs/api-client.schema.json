@@ -86,6 +86,27 @@
                 "type": "string"
               },
               "description": "Names of the CloudWatch log groups kept in the list, e.g. /ecs/orders."
+            },
+            "s3Places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Buckets and folders kept in the list of the S3 files page, e.g. shop-exports/orders/."
+            },
+            "sqsQueues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the queues kept in the list of the SQS queues page, e.g. orders-export."
+            },
+            "dynamoTables": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the tables kept in the list of the DynamoDB page, e.g. shop-orders."
             }
           }
         },
@@ -1117,6 +1138,14 @@
             "type": "string",
             "description": "Name of the preflight check that must pass before the task starts (\"\" removes it)."
           },
+          "totals": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/total"
+            },
+            "description": "Numbers in its log that a run is judged by, besides its exit code. They replace the ones it has; [] removes them."
+          },
           "record": {
             "type": "boolean",
             "description": "Keep each run: settings, code commit, log and exit code (default false)."
@@ -1375,6 +1404,14 @@
                     }
                   ],
                   "description": "script: it fails when a line of its output has one of these, as text or /regex/flags."
+                },
+                "totals": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "$ref": "#/$defs/total"
+                  },
+                  "description": "script: numbers in its output that have to be within a limit."
                 },
                 "mustSay": {
                   "oneOf": [
@@ -1711,6 +1748,45 @@
     }
   },
   "$defs": {
+    "total": {
+      "type": "object",
+      "required": [
+        "find"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "find": {
+          "type": "string",
+          "description": "Where the number is: text right before it (failed, for failed=13 or failed: 13), text with {n} where it stands ({n} records failed), or a /regex/ whose first group is the number."
+        },
+        "op": {
+          "enum": [
+            "atMost",
+            "equals",
+            "atLeast"
+          ],
+          "description": "Default: atMost."
+        },
+        "limit": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Default: 0."
+        },
+        "take": {
+          "enum": [
+            "last",
+            "sum"
+          ],
+          "description": "The last one in the log (default), or all of them added up."
+        },
+        "need": {
+          "type": "boolean",
+          "description": "The run also fails when the number never comes (default true)."
+        }
+      }
+    },
     "auth": {
       "oneOf": [
         {

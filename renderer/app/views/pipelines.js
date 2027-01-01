@@ -7,6 +7,7 @@ import { showing } from '../groups.js';
 import { checkHtml } from './preflight.js';
 import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
+import { totalsFieldsHtml } from './totals.js';
 import { keepingPlace } from './keep.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 
@@ -69,8 +70,8 @@ function settings(p, s, steps) {
         ${row('env', 'Variables', `<textarea id="${id('env')}" rows="${Math.min(8, Math.max(2, s.env.split('\n').length))}" placeholder="API_URL={{baseUrl}}&#10;REPORT_DIR=reports" spellcheck="false" class="grow mono">${esc(s.env)}</textarea>`)}
         ${field('ask', 'Ask for', 'DB_PASSWORD  (variables you type each time it runs; never saved)', '', 'grow mono')}${cwd()}
         ${row('shell', 'Run with', shells && !shells.length ? '<span class="warn-text">Git Bash wasn\'t found. It runs .sh files on Windows and comes with Git for Windows.</span>' : select('shell', [['', shells ? `${shells[0].label} (found on this computer)` : 'bash'], ...(shells || []).slice(1).map((x) => [x.id, x.label])]))}
-        ${P().more.has(s.id) || s.warnCodes || s.failOn || s.mustSay ? `${row('warnCodes', 'Exit codes', `${input('warnCodes', '1', 'pl-short')}<span class="hint">pass with a warning, besides 0</span>`)}
-        ${field('failOn', 'Fails if it says', 'OutOfMemoryError, /timed? out/i', '', 'grow mono')}${field('mustSay', 'Has to say', 'Import finished', '', 'grow mono')}` : `<p class="pl-note">${button('pl-more', 'More checks…', 'Exit codes that are warnings, and what its output must or must not have')}</p>`}
+        ${P().more.has(s.id) || s.warnCodes || s.failOn || s.mustSay || s.totals.length ? `${row('warnCodes', 'Exit codes', `${input('warnCodes', '1', 'pl-short')}<span class="hint">pass with a warning, besides 0</span>`)}
+        ${field('failOn', 'Fails if it says', 'OutOfMemoryError, /timed? out/i', '', 'grow mono')}${field('mustSay', 'Has to say', 'Import finished', '', 'grow mono')}${totalsFieldsHtml(s, lastRun(S.tasks.id)?.steps.find((x) => x.id === s.id)?.lines)}` : `<p class="pl-note">${button('pl-more', 'More checks…', 'Exit codes that are warnings, what its output must or must not have, and limits for its totals')}</p>`}
         <p class="hint pl-note">Passes with exit code 0. Lines such as "PASS: …", "WARN: …" and "FAIL: …" are counted, and warnings show in the result.</p>`;
     },
     tests: () => `${field('command', 'Command', './mvnw test', button('pl-detect', 'Detect…', 'Suggest a command from the folder'), 'grow mono')}${cwd()}<p class="hint pl-note">Passes when the command ends with exit code 0.</p>`,

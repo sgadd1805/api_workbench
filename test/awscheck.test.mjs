@@ -16,7 +16,7 @@ const { stepProblem, stepWhat, newStep } = await import('../renderer/app/pipelin
 const { checkHtml } = await import('../renderer/app/views/preflight.js');
 const { main } = await import('../cli/main.mjs');
 const require = createRequire(import.meta.url);
-const { createAws, CALLS } = require('../main/aws.js');
+const { createAws } = require('../main/aws.js');
 const preflight = require('../main/preflight.js');
 const { tagOf, judgeVersion } = require('../main/awscheck.js');
 
@@ -40,7 +40,7 @@ test('all in place: it passes without a database, says where, and only reads', a
   assert.deepEqual(r.aws.identity, { profile: '', account: '123456789012', name: 'Developer', region: 'eu-west-1' });
   assert.deepEqual(r.rules.map((x) => x.found), ['nightly: on', '2 of 2 can take jobs', '42']);
   assert.equal(cloud.calls.filter((c) => c.path === '/v1/describejobqueues').length, 1, 'the queue is asked for once');
-  assert.ok(Object.keys(CALLS).every((c) => /^(Describe|List|Get|Filter)/.test(c)));
+  assert.ok(cloud.calls.every((c) => c.path === '/' || /^\/v1\/describe/.test(c.path)), 'nothing but AWS\'s questions');
 });
 
 test('the queue: off, invalid, being updated, unknown', async () => {
@@ -127,10 +127,17 @@ test('the result on screen escapes what AWS says', async () => {
 
 test('the command line: its own sign-in, notes and exit codes', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'awscli-')), file = path.join(dir, 'api-client.json');
-  fs.writeFileSync(file, JSON.stringify({ version: 1, project: { name: 'Jobs', aws: { region: 'eu-west-1' } }, preflights: [{ name: 'Safe', queue: 'nightly', jobDefinition: 'orders', rules: [{ name: 'on', aws: 'queue' }, { name: 'version', aws: 'version', value: '{{v}}' }] }] }));
-  const run = async (v, e = env) => { let out = ''; const w = { write: (s) => { out += s; } }; return { code: await main(['preflight', 'Safe', '--config', file, '--var', `v=${v}`], { stdout: w, stderr: w, env: e, cwd: dir }), out }; };
+  fs.writeFileSync(file, JSON.stringify({ version: 1, project: { name: 'Jobs', aws: { region: 'eu-west-1' } }, preflights: [{ name: 'Safe', queue: 'nightly', jobDefinition: 'orders', rules: [{ name: 'on', aws: 'queue' }, { name: 'version', aws: 'version', value: '{{v}}' }] }],
+    pipelines: [{ name: 'Export', steps: [{ type: 'preflight', preflight: 'Safe' }, { type: 'tests', command: 'echo started' }] }] }));
+  const run = async (v, e = env, command = ['preflight', 'Safe']) => { let out = ''; const w = { write: (s) => { out += s; } }; return { code: await main([...command, '--config', file, '--var', `v=${v}`], { stdout: w, stderr: w, env: e, cwd: dir }), out }; };
   let r = await run(42); assert.equal(r.code, 0, r.out); assert.match(r.out, /AWS · account 123456789012 · eu-west-1 · queue nightly/);
   r = await run(43); assert.equal(r.code, 1); assert.match(r.out, /BLOCK +version +42 \(expected 43\)\n +orders has no active version 43/); assert.ok(!r.out.includes(SECRET) && !r.out.includes(TOKEN));
   r = await run(42, { AWS_ENDPOINT_URL: cloud.url }); assert.equal(r.code, 2);
+  // In a pipeline, main/aws.js signs in with this process's own environment.
+  const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])); Object.assign(process.env, env);
+  try {
+    r = await run(42, env, ['pipeline', 'Export', '--verbose']); assert.equal(r.code, 0, r.out); assert.match(r.out, /PASS +1\/2 Safe/);
+    r = await run(43, env, ['pipeline', 'Export', '--verbose']); assert.equal(r.code, 1, r.out); assert.match(r.out, /FAIL +1\/2 Safe +Blocked\. version: 42 \(expected 43\)/); assert.match(r.out, /SKIP +2\/2/); assert.ok(!r.out.includes(SECRET) && !r.out.includes(TOKEN));
+  } finally { for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   fs.rmSync(dir, { recursive: true, force: true });
 });

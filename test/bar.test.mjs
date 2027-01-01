@@ -44,7 +44,7 @@ test('groups: empty ones go, one with a single page left goes by its name, a cho
 
 test('a group opens its first page, then the one it was on last; its icon closes the sidebar again', () => {
   group('data'); assert.ok(viewOpen('database')); assert.deepEqual(lit(), ['group-data']);
-  assert.deepEqual(inList(), ['database', 'aws', 'cloudwatch']);
+  assert.deepEqual(inList(), ['database', 'aws', 'cloudwatch', 's3', 'sqs', 'ddb']);
   page('aws'); assert.ok(showing('aws') && viewOpen('aws')); assert.deepEqual(lit(), ['group-data']);
   assert.equal($('requests-view').style.display, 'none', 'a page that is only a tab has no other list under the group\'s');
   group('requests'); assert.ok(viewOpen('requests')); assert.deepEqual(inList(), [], 'one page: no list');
