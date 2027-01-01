@@ -336,6 +336,11 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
   branch changes: what is done, what can still go wrong, what is missing, each with the lines to look at. Only commits count. The open points can go on
   your to-do list, and Claude can write the title and description of the merge request, for you to change. Without a project open, choose the one that
   has the code. Rally is only read.
+- **Draft a QA test plan:** on a story or defect of the **Rally** page, Claude drafts one from the acceptance criteria and, when there is a branch for it, from
+  what that changes. You read it, change it, and save it as a note in your Obsidian vault. It follows the app's own format, or a note of yours: a template
+  (`{{id}}`, `{{name}}`, `{{url}}`, `{{branch}}`, `{{title}}`, `{{date}}` and `{{time}}` are filled in) or a plan you already have, of which only the shape is
+  taken over. The folder, the way the note is named and the format are remembered. A note that is there is never replaced unless you press *Replace it*.
+  Claude also lists what it wasn't sure about. Works without a project, then from the ticket alone.
 - **Speak instead of typing:** the microphone button beside the message listens until you press **Done** (ten minutes at most), and the
   [Whisper you have installed](#speech-to-text) writes down what you said, in the language you spoke. The text goes into the message box, for you to
   look at and send. The first time, it finds your Whisper by itself; it is also under *Chat settings*, and it is the same one the Audio page uses.
@@ -1021,6 +1026,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     4. **Merge request:** a title and description, written by Claude or started from your commits, and what is still open before you ask for a review.
        *Push and open in GitLab* pushes the branch and opens GitLab's own page in your browser with all of it filled in; you press *Create* there. A
        description that is too long for a link is copied, to paste. Then the step shows the merge request's pipeline and whether it can be merged.
+  - **QA test plan:** Claude drafts one, for you to check and save in your Obsidian vault ([Draft a QA test plan](#claude-chat)).
   - **Customize** (on a ticket) chooses what its page shows: tick or untick the fields at the top and the sections, move them with the arrows or by
     dragging, and put a section in the other column. *Add a field from Rally* lists your workspace's other fields, its custom ones too, as Rally names
     them. A field with formatted text becomes a section. The page follows at once. The choices hold for every story, defect and task, stay
@@ -1444,6 +1450,7 @@ renderer/
     gitlab.js, gitlabmd.js   GitLab page: its state, and a merge request written out as Markdown
     coverage.js           Which changed lines no test runs, on Compare branches and in a ticket's Tests step
     storypath.js, storycheck.js   From a Rally ticket to its merge request: the four steps, and holding its acceptance criteria against a branch
+    testplan.js         A QA test plan from a Rally ticket: its format, what Claude is given, where it is saved
     rally.js, rallypage.js, richtext.js   Rally page: its state, what a ticket shows in which order, and making other people's HTML safe to show
     todos.js            The to-do list and reading ticket IDs out of text
     menus.js            The menu bar: every entry, its key and when it can be used; actions/menubar.js runs them
