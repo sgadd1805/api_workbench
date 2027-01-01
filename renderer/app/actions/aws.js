@@ -3,7 +3,7 @@ import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
-import { awsState, freshStores, isOver, logText, mergeJobs, signInOf as at } from '../aws.js';
+import { awsState, freshStores, isOver, logText, mergeJobs, pageSignIn as at, showLocal, showsLocal, signInOf } from '../aws.js';
 import { openModal } from '../modal.js';
 import { renderPage, pageEl } from '../views/index.js';
 import { keepingPlace } from '../views/keep.js';
@@ -46,7 +46,7 @@ async function readQueues(p, st) {
 }
 // Who is signed in → whether anyone is
 export async function readMe(p, st, again) {
-  if (!st.me || again) { const me = await window.electronAPI.aws('state', at(p)); if (!me.ok) { notify(me.error, 'error'); return false; } st.me = { ...me, who: me.who || (st.me?.source === p.aws.source ? st.me.who : null), source: p.aws.source }; rerender(st); }
+  if (!st.me || again) { const me = await window.electronAPI.aws('state', at(p)); if (!me.ok) { notify(me.error, 'error'); return false; } st.me = { ...me, who: me.who || (st.me?.source === at(p).source ? st.me.who : null), source: at(p).source }; rerender(st); }
   return st.me.ready;
 }
 export async function loadAws({ again = false } = {}) {
@@ -124,17 +124,19 @@ function watch() {
 // ---- signing in
 const HOW = [['pasted', 'Temporary credentials that I paste'], ['profile', 'A profile from my AWS files'], ['env', 'The environment variables this app was started with']];
 async function signInModal(p, typed = {}) {
-  const filesDir = typed.filesDir ?? p.aws.filesDir, me = await window.electronAPI.aws('state', { ...at(p), filesDir }); if (!me.ok) return notify(me.error, 'error');
+  const filesDir = typed.filesDir ?? p.aws.filesDir, me = await window.electronAPI.aws('state', { ...signInOf(p), filesDir }); if (!me.ok) return notify(me.error, 'error');
   const names = me.profiles.map((x) => x.name), chosen = typed.profile || p.aws.profile;
-  const v = { source: p.aws.source || (names.length ? 'profile' : 'pasted'), text: '', region: p.aws.region, filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy, ...typed, profile: names.includes(chosen) ? chosen : names[0] || chosen };
+  const v = { source: showsLocal(p.id) ? 'local' : p.aws.source || (names.length ? 'profile' : 'pasted'), text: '', region: p.aws.region, filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy, ...typed, profile: names.includes(chosen) ? chosen : names[0] || chosen };
+  const real = (get) => get('source') !== 'local';
   return openModal({ title: 'Sign in to AWS', ok: 'Sign in', hint: 'Pasted credentials stay in memory until you sign out, they expire or the app closes. They are not saved in the project, exports or logs.',
-    fields: [{ key: 'source', label: 'With', type: 'select', value: v.source, options: HOW.map(([value, label]) => ({ value, label })) },
+    fields: [{ key: 'source', label: 'With', type: 'select', value: v.source, options: [...HOW, ...(p.localAws ? [['local', 'Local AWS: the stand-in on this computer']] : [])].map(([value, label]) => ({ value, label })) },
       { key: 'text', label: 'Pasted: the access key id, secret access key and session token, in any form AWS gives them', type: 'secret', value: v.text, when: ['source', 'pasted'] },
       { key: 'profile', label: names.length ? 'Profile' : `Profile (none found in ${me.files})`, value: v.profile, when: ['source', 'profile'], ...(names.length && { type: 'select', options: me.profiles.map((x) => ({ value: x.name, label: profileLabel(x) })) }) },
       { key: 'filesDir', label: 'Folder with your AWS config and credentials files (empty: the usual place)', value: v.filesDir, placeholder: me.files.replace(/[\\/]config$/, ''), when: ['source', 'profile'] },
-      { key: 'region', label: 'Region, such as eu-west-1 (empty: the profile\'s own)', value: v.region },
-      { key: 'caFile', label: 'CA certificate file, if your company has its own', value: v.caFile }, { key: 'proxy', label: 'Proxy, if one is needed (http://host:port)', value: v.proxy }],
+      { key: 'region', when: real, label: 'Region, such as eu-west-1 (empty: the profile\'s own)', value: v.region },
+      { key: 'caFile', when: real, label: 'CA certificate file, if your company has its own', value: v.caFile }, { key: 'proxy', when: real, label: 'Proxy, if one is needed (http://host:port)', value: v.proxy }],
     async onOk(f) {
+      if (f.source === 'local') return useLocal(p, true);
       const filesDir = f.filesDir.trim(), next = { ...p.aws, source: f.source, profile: f.profile.trim(), filesDir, region: f.region.trim(), caFile: f.caFile.trim(), proxy: f.proxy.trim() };
       if (f.source === 'profile' && filesDir !== v.filesDir) { notify('Choose a profile from that folder'); return signInModal(p, f); }
       const r = await signIn(p, next, f.text);
@@ -146,24 +148,29 @@ const profileLabel = (x) => [x.name, x.region, x.sso && 'single sign-on'].filter
 // Signs in with these settings, and keeps them once AWS accepts them.
 async function signIn(p, next, text = '') {
   const st = awsState(p.id); Object.assign(st, { busy: 'Asking AWS…', signInError: '', sso: false }); rerender(st);
-  const r = await window.electronAPI.aws('signIn', { ...at({ ...p, aws: next }), text }); st.busy = '';
+  const r = await window.electronAPI.aws('signIn', { ...signInOf({ ...p, aws: next }), text }); st.busy = '';
   if (!r.ok) {
     if (r.sso) { p.aws = { ...next }; saveDB(); st.me = null; await readMe(p, st, true); } // the button for it needs to know the profile
     Object.assign(st, { signInError: r.sso || !st.me?.ready ? r.error : '', sso: r.sso }); // who is signed in already stays so
     notify(`Not signed in. ${r.error}`, 'error', 10000, r.sso ? { label: 'Sign in with single sign-on', run: () => ssoSignIn(p) } : null); rerender(st); return r;
   }
-  const same = ['region', 'source', 'profile', 'filesDir'].every((k) => p.aws[k] === next[k]);
-  p.aws = next; saveDB(); notify(r.who?.name ? `Signed in as ${r.who.name}` : 'Signed in to AWS');
+  const same = !showsLocal(p.id) && ['region', 'source', 'profile', 'filesDir'].every((k) => p.aws[k] === next[k]);
+  showLocal(p.id, false); p.aws = next; saveDB(); notify(r.who?.name ? `Signed in as ${r.who.name}` : 'Signed in to AWS');
   Object.assign(st, { me: { source: next.source, who: r.who, ready: true }, read: {}, queues: null, ...(!same && { open: null }) }); st.list.items = null;
   if (!same) { Object.assign(st.logs, { open: null, groups: null }); Object.assign(st, freshStores()); }
   window.electronAPI.alertsCheck?.(); // alerts that waited for it go on
   reload(); return r;
 }
+// The pages show Local AWS, or AWS again. What was read from the other is forgotten.
+export function useLocal(p, on) { if (showsLocal(p.id) === on) return; showLocal(p.id, on); startOver(awsState(p.id)); reload(); }
+function startOver(st) { Object.assign(st, { me: null, read: {}, queues: null, open: null, sso: false, signInError: '' }, freshStores()); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); }
+// Local AWS was started or stopped (actions/localaws.js).
+export function localChanged(id) { startOver(awsState(id)); if (id === currentPlace().id) reload(); }
 // The AWS command line opens the browser for it; then the profile is tried again.
 async function ssoSignIn(p) {
   const st = awsState(p.id); if (st.busy) return null;
   st.busy = 'Finish signing in in your browser…'; rerender(st);
-  const r = await window.electronAPI.aws('ssoSignIn', at(p)); st.busy = '';
+  const r = await window.electronAPI.aws('ssoSignIn', signInOf(p)); st.busy = '';
   if (!r.ok) { st.signInError = r.error; notify(r.error, 'error', 10000); return rerender(st); }
   return signIn(p, { ...p.aws });
 }
@@ -176,9 +183,11 @@ export const here = (fn) => (d, el) => fn(currentPlace(), now(), d, el); // for 
 export const awsActions = {
   'open-aws'() { setPage('aws'); return loadAws(); },
   'aws-sign-in': here((p) => signInModal(p)),
-  'aws-sign-out': here(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); Object.assign(st, freshStores()); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
+  'aws-sign-out': here(async (p, st) => { await window.electronAPI.aws('signOut', signInOf(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); Object.assign(st, freshStores()); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
   'aws-use-profile': here((p, st, d) => { const x = st.me?.profiles.find((y) => y.name === d.id); return !x ? null : x.region || p.aws.region ? signIn(p, { ...p.aws, source: 'profile', profile: x.name }) : signInModal(p, { source: 'profile', profile: x.name }); }),
   'aws-files': here((p) => signInModal(p, { source: 'profile' })),
+  'aws-local': here((p) => useLocal(p, true)),
+  'aws-local-off': here((p) => useLocal(p, false)),
   'aws-sso': here((p) => ssoSignIn(p)),
   'aws-refresh'() { return loadAws({ again: true }); },
   'aws-more': here((p, st) => readList(p, st, { more: true })),

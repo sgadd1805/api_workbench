@@ -3,7 +3,7 @@ import { copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
-import { baseName, newFolder, placeOf, s3Address, signInOf } from '../aws.js';
+import { baseName, newFolder, placeOf, s3Address, pageSignIn } from '../aws.js';
 import { ask, isDrawing, loadFor, needsReading, now, onAwsReload, readMe, rerender, here } from './aws.js';
 import { setPage } from './core.js';
 
@@ -59,7 +59,7 @@ async function download(p, st, o, f) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`; f.saving = { id, bytes: 0 }; rerender(st);
   const timer = setInterval(async () => { const r = await ask(p, st, 's3Progress', { id }); if (f.saving && r.ok && !r.over && r.bytes !== f.saving.bytes) { Object.assign(f.saving, r); rerender(st); } }, 1000);
   try {
-    const r = await window.electronAPI.s3Download({ ...signInOf(p), bucket: o.bucket, key: f.key, name: baseName(f.key), id });
+    const r = await window.electronAPI.s3Download({ ...pageSignIn(p), bucket: o.bucket, key: f.key, name: baseName(f.key), id });
     if (r.ok && r.stopped) notify('The download was stopped'); else if (r.ok) notify(`Saved ${r.filePath}`); else if (!r.canceled) notify(`Could not download it: ${r.error}`, 'error', 8000);
   } finally { clearInterval(timer); f.saving = null; rerender(st); }
 }
