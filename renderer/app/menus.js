@@ -5,6 +5,7 @@
 //   role: the system does it. listed: false keeps it out of the palette, which has it under another name.
 // No DOM here. A state is what menuState() in actions/menubar.js returns.
 import { baseName, dirName } from './files.js';
+import { MAX_GROUPS } from './groups.js';
 
 const SEP = { sep: true };
 const c = (id, label, run, more = {}) => ({ id, label, run, ...more });
@@ -52,9 +53,9 @@ export function menus({ projects = [], recent = [], tasks = [], views = [] } = {
         c('sidebar', 'Side Bar', 'bar-toggle', { key: 'Mod+B', own: true, on: 'sidebar', listed: false }), c('side-panel', 'Right Side Panel', 'side-toggle', { key: 'Mod+\\', own: true, on: 'sidePanel', listed: false }), c('panel', 'Bottom Panel', 'panel-toggle', { key: 'Mod+J', own: true, on: 'panel' }),
         c('status', 'Status Bar', 'status-toggle', { on: 'statusBar' }), c('session', 'Session Toolbar', 'session-toggle', { on: 'session', listed: false }), SEP,
         c('zoom-in', 'Zoom In', ['zoom-by', { by: 0.1 }], { key: 'Mod+=', listed: false }), c('zoom-out', 'Zoom Out', ['zoom-by', { by: -0.1 }], { key: 'Mod+-', listed: false }), c('zoom-reset', 'Reset Zoom', 'zoom-reset', { key: 'Mod+0', listed: false })] },
-      { label: 'Editor Layout', items: [c('split', 'Split: Move Tab to the Other Side', 'tab-across', { when: 'canSplit' }), c('join', 'Join Both Sides', 'groups-join', { when: 'two' }), SEP,
+      { label: 'Editor Layout', items: [c('split', 'Split: Move Tab to a New Side', 'tab-split', { when: 'canSplit' }), c('across', 'Move Tab to the Next Side', 'tab-across', { when: 'canCross' }), c('join', 'Join All Sides', 'groups-join', { when: 'side-2' }), SEP,
         c('tab-window', 'Move Tab to Its Own Window', 'tab-window', { when: 'canPopOut' }), c('tabs-home', 'Bring All Tabs Back to the Main Window', 'tabs-home', { when: 'poppedOut' }), SEP,
-        c('left', 'Go to the Left Side', ['side-focus', { i: 0 }], { key: 'Mod+1', own: true, when: 'two' }), c('right', 'Go to the Right Side', ['side-focus', { i: 1 }], { key: 'Mod+2', own: true, when: 'two' })] }, SEP,
+        ...Array.from({ length: MAX_GROUPS }, (_, i) => c(`side-${i + 1}`, `Go to Side ${i + 1}`, ['side-focus', { i }], { key: `Mod+${i + 1}`, own: true, when: `side-${Math.max(2, i + 1)}` }))] }, SEP,
       ...first.map(view), { label: 'More Views', items: rest.map(view) }, SEP,
       c('terminal', 'Terminal', 'term-toggle', { key: 'Ctrl+`', own: true, listed: false }), c('logs', 'Logs', ['panel-tab', { tab: 'logs' }], { key: 'Mod+Shift+U', listed: false }), c('messages', 'Messages', ['panel-tab', { tab: 'messages' }], { listed: false }), SEP,
       c('wrap', 'Word Wrap', 'wrap-toggle', { key: 'Alt+Z', on: 'wrap', listed: false }),

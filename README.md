@@ -716,7 +716,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       a project), recent ones, Save As, Save All, Auto Save (a second after the last edit), Revert and Reopen Closed Tab.
     - *Edit and Selection:* comments, copying and moving lines, more than one cursor, growing the selection step by step,
       and **Replace in Files**, which asks first and leaves each file's earlier text in its local history.
-    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and both sides.
+    - *View:* Zen Mode (the file alone on the whole screen, Esc twice to leave), Full Screen, zoom, word wrap, the status bar and the sides.
     - *Go:* Back and Forward through the places you were, the last edit, a line, a bracket, or a symbol of the open file
       (its classes, functions and headings; `@` in the Ctrl+P / ⌘P box does the same).
     - *Run and Terminal:* the open file with its own program (Node, Python, Go, Java and others), the selected text, and this project's tasks.
@@ -724,9 +724,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Tab history:** the clock at the end of the tabs, Go → Tab History… or Ctrl+Alt+H (⌃⌥H) lists the tabs you had in front,
     newest first, open or closed. Type to narrow it, and Enter goes to one. It keeps the last 100, also after a restart, and
     Reopen Closed Tab uses it too. **Clear** empties it.
-  - **Two sides:** drag a tab to the right part of the window, or use the button at the end of the tabs. Drag the
-    divider to resize. Each page is open once. Two requests can be side by side; the one you aren't in is a picture
-    of it that comes alive when you click it.
+  - **Up to six sides:** drag a tab to the right part of a side to open a new one after it, or use the button at the end of
+    the tabs, which also moves a tab to a side you have. Drag a divider to resize, and double-click one to make all sides
+    equally wide. Ctrl+1 to Ctrl+6 (⌘1 to ⌘6) go to a side. When they don't all fit, the area scrolls sideways. Each page is
+    open once. Requests can be side by side; those you aren't in are pictures that come alive when you click them.
   - **Windows of their own:** drag a tab out of the window, or right-click it → Move to its own window, and put it on another
     screen. More tabs can be dragged into that window, and any tab back. Sending, unsaved text and live logs go on as before.
     Closing such a window moves its tabs back to the main one; after a restart the windows are where they were. A request in
@@ -1348,7 +1349,7 @@ renderer/
     recentfiles.js      The files that were in front last (the Files view's Recent files, File → Open Recent)
     knowledge.js        Knowledge: its state, and the words that were found
     mdhistory.js        Markdown history: its state, and the list by day and by file
-    groups.js           The editor area: open tabs, the two sides and the windows of tabs
+    groups.js           The editor area: open tabs, the sides and the windows of tabs
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
