@@ -16,7 +16,7 @@ globalThis.window = { electronAPI: { storageSet() {} } };
 const { editBetween, indentOf, placeIn, rowsOf, gitMarks, onePath } = await import('../renderer/app/files.js');
 
 const hasGit = (() => { try { execFileSync('git', ['--version']); return true; } catch { return false; } })();
-function tmp(t) { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'files-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 })); return d; }
+function tmp(t) { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'files-'))); t.after(() => fs.promises.rm(d, { recursive: true, force: true, maxRetries: 10 })); return d; }
 const until = async (ok, ms = 8000) => { const end = Date.now() + ms; for (;;) { const r = await ok(); if (r) return r; if (Date.now() > end) throw new Error('timed out'); await new Promise((r2) => setTimeout(r2, 50)); } };
 
 test('a file is read with its line ends and mark, and written back the same', async (t) => {

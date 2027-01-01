@@ -15,7 +15,7 @@ const skip = !hasGit && 'git not installed';
 
 function makeRepo(t, { empty = false } = {}) {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gitrepo-')));
-  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  t.after(() => fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 10 }));
   const g = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   g('init', '-q', '-b', 'main');
   for (const [k, v] of [['user.name', 'Ann'], ['user.email', 'ann@example.com'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) g('config', k, v);

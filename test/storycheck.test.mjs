@@ -37,7 +37,7 @@ before(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-story-'))); run('init', '-q', '-b', 'main'); put('Refund.java', REFUND); commit('start');
   run('checkout', '-qb', 'other'); put('b.txt', 'b\n'); commit('b'); run('checkout', '-q', 'main'); run('checkout', '-qb', 'feature/US1042-refunds'); put('Refund.java', NEW); put('RefundTest.java', 'class RefundTest {}\n'); commit('refunds');
 });
-after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 })); // Windows: git may still be running in it
+after(() => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10 })); // Windows: git may still be running in it
 
 const ITEM = { id: 'US1042', kind: 'story', name: 'Refund an order', text: '<p>As an <b>agent</b> I refund orders</p>', criteria: '<ul><li>Only paid orders</li><li>Only an ADMIN</li></ul>', notes: '' };
 const point = (title, state, x = {}) => ({ title, state, text: `${title}.`, places: [], todo: '', ...x });
