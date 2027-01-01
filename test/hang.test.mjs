@@ -23,7 +23,7 @@ Object.assign(globalThis, { Element: class {}, innerWidth: 1000, innerHeight: 80
 globalThis.document = { getElementById: fakeEl, createElement: fakeEl, body: fakeEl(), addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], documentElement: fakeEl(), activeElement: fakeEl() };
 
 const { DB, S, normalizeDB, addProject, general, currentPlace } = await import('../renderer/app/store.js');
-const { readDumps, readActuator, look, findingsText, frameText } = await import('../renderer/app/threads.js');
+const { readDumps, readActuator, look, findingsText, frameText, fullJson, withVirtual } = await import('../renderer/app/threads.js');
 const H = await import('../renderer/app/hang.js');
 const { hangActions, onHangInput, onHangChange } = await import('../renderer/app/actions/hang.js');
 const { hangPageHtml, hangButtonHtml } = await import('../renderer/app/views/hang.js');
@@ -78,7 +78,7 @@ test('slow answers, connections, results and what is idle', () => {
 });
 test('memory that is nearly full, and virtual threads that a dump leaves out', () => {
   const d = (cpu, at) => readDumps(`Full thread dump X\n\n"main" #1 prio=5 cpu=1.0ms elapsed=${at}s tid=0x1 nid=1 runnable\n   java.lang.Thread.State: RUNNABLE\n\tat com.acme.M.main(M.java:1)\n\n"ForkJoinPool-1-worker-1" #2 daemon prio=5 cpu=1ms elapsed=1.0s tid=0x2 nid=2 [0x1]\n   Carrying virtual thread #21\n\tat java.lang.VirtualThread.runContinuation(java.base@21/VirtualThread.java:1)\n\n"GC Thread#0" os_prio=0 cpu=${cpu}ms elapsed=${at}s tid=0x3 nid=3 runnable\n`)[0];
-  const l = look([d(100, 10), d(2900, 13)]); assert.deepEqual(kinds(l), ['memory']); assert.ok(l.virtual); assert.equal(l.total, 2); assert.equal(l.idle.length, 1); assert.deepEqual(kinds(look([d(100, 10), d(300, 13)])), []);
+  const l = look([d(100, 10), d(2900, 13)]); assert.deepEqual(kinds(l), ['memory']); assert.ok(l.unlisted); assert.equal(l.total, 2); assert.equal(l.idle.length, 1); assert.deepEqual(kinds(look([d(100, 10), d(300, 13)])), []);
 });
 test('what Spring Boot\'s Actuator answers', () => {
   const f = (cls, methodName, fileName, lineNumber) => ({ className: cls, methodName, fileName, lineNumber, nativeMethod: false }), lock = (n) => ({ className: 'java.lang.Object', identityHashCode: n });
@@ -90,6 +90,39 @@ test('a loop without processor times, as in Java 8 and Actuator: said less surel
   const t = (name, id, cls) => ({ threadName: name, threadId: id, threadState: 'RUNNABLE', stackTrace: [{ className: cls, methodName: 'go', lineNumber: 5 }, { className: 'com.shop.Main', methodName: 'run', lineNumber: 9 }] });
   const d = (at) => readActuator({ threads: [t('worker', 1, 'com.shop.Sums'), t('native', 2, 'java.lang.Foo')] }, at), l = look([d(1000), d(4000), d(7000)]);
   assert.deepEqual(kinds(l), ['busy']); assert.equal(l.stuck, 1); assert.match(findingsText(l), /worker is probably in a loop that doesn't end\n- It ran in Sums\.go, line 5 all three times/); assert.deepEqual(kinds(look([d(1000)])), []);
+});
+
+// ---- virtual threads. Platform threads come from the usual dump, virtual ones from Java's other one; the lines are as Java 21 and 25 write them.
+const RUN = 'java.base/java.lang.VirtualThread.run(VirtualThread.java:329)', VPARK = ['java.base/java.lang.VirtualThread.park(VirtualThread.java:596)', 'java.base/java.util.concurrent.locks.LockSupport.park(LockSupport.java:219)'];
+const ON_LOCK = [...VPARK, 'java.base/java.util.concurrent.locks.ReentrantLock.lock(ReentrantLock.java:322)', 'com.acme.Report.write(Report.java:6)', RUN], NAP = ['java.base/java.lang.VirtualThread.parkNanos(VirtualThread.java:635)', 'java.base/java.lang.Thread.sleep(Thread.java:507)', 'com.acme.Report.hold(Report.java:5)', RUN];
+const json = (threads) => ({ threadDump: { time: '2027-01-01T10:00:00.5Z', threadContainers: [{ container: '<root>', threads: threads.map(([tid, stack, more]) => ({ tid: `${tid}`, name: '', stack, ...more })) }] } });
+// carried: [number of the virtual thread, ms of processor time so far] of each thread that runs them
+const usual = (s, carried = []) => `Full thread dump OpenJDK 64-Bit Server VM (21 mixed mode):\n\n"main" #1 [9] prio=5 os_prio=0 cpu=5.00ms elapsed=${s}.00s tid=0x1 nid=9 waiting on condition  [0x1]\n   java.lang.Thread.State: RUNNABLE\n\tat java.lang.Thread.sleep(java.base@21/Native Method)\n\n"VirtualThread-unparker" #22 [8] daemon prio=5 os_prio=0 cpu=0.1ms elapsed=${s}.00s tid=0x2 nid=8 waiting on condition  [0x1]\n   java.lang.Thread.State: WAITING (parking)\n\tat jdk.internal.misc.Unsafe.park(java.base@21/Native Method)\n${carried.map(([v, cpu], i) => `\n"ForkJoinPool-1-worker-${i + 1}" #${50 + i} [7] daemon prio=5 os_prio=0 cpu=${cpu}.00ms elapsed=${s}.00s tid=0x5${i}  [0x1]\n   Carrying virtual thread #${v}\n\tat jdk.internal.vm.Continuation.run(java.base@21/Continuation.java:248)\n   Mounted virtual thread #${v}\n\tat com.acme.Other.x(Other.java:1)\n`).join('')}`;
+const taken = (threads, carried = () => []) => [0, 3, 6].map((s) => Object.assign(withVirtual(readDumps(usual(10 + s, carried(s)))[0], json(threads)), { at: 1e6 + s * 1000 }));
+test('virtual threads of Java 25: who holds the lock, a deadlock, permits, and many that do the same are one line', () => {
+  const wait = (tid) => [tid, ON_LOCK, { virtual: true, state: 'WAITING', parkBlocker: { object: 'java.util.concurrent.locks.ReentrantLock$NonfairSync@1', owner: '30' } }], both = (tid, name, has, wants) => [tid, ['com.acme.Stock.both(Stock.java:8)', RUN], { virtual: true, name, state: 'BLOCKED', blockedOn: `java.lang.Object@${wants}`, monitorsOwned: [{ depth: 0, locks: [`java.lang.Object@${has}`] }] }];
+  const l = look(taken([[1, ['java.base/java.lang.Thread.sleep(Native Method)']], [30, NAP, { virtual: true, state: 'TIMED_WAITING' }], ...[31, 32, 33, 34, 35].map(wait), both(40, 'reserve', 'a', 'b'), both(41, 'reprice', 'b', 'a'), [45, [...VPARK, 'java.base/java.util.concurrent.Semaphore.acquire(Semaphore.java:318)', 'com.acme.Limit.in(Limit.java:3)', RUN], { virtual: true, state: 'WAITING' }]])), text = findingsText(l);
+  assert.deepEqual(kinds(l), ['deadlock', 'lock', 'permit']); assert.equal(l.virtual, 9); assert.equal(l.total, 11); assert.equal(l.unlisted, false); assert.equal(l.stuck, 8);
+  assert.match(text, /Two virtual threads wait for each other and will never go on\n- reserve is in Stock\.both, line 8 and waits for a lock that reprice holds/);
+  assert.match(text, /Five virtual threads wait for a lock that virtual #30 holds\n- 5 virtual threads want it in Report\.write, line 6\n- virtual #30 sleeps in Report\.hold, line 5 and keeps the lock/);
+  assert.match(text, /One virtual thread waits for a permit of a semaphore\n- virtual #45 asks for one in Limit\.in, line 3/); assert.equal(l.groups[0].threads.length, 5);
+});
+test('virtual threads of Java 21, without states: what keeps the others from starting, told from a loop by the processor time', () => {
+  const inside = ['com.acme.Report.enter(Report.java:12)', RUN], spin = ['com.acme.Sums.go(Sums.java:5)', RUN];
+  const l = look(taken([[30, inside], [31, spin], [32, []], [33, []], [34, ON_LOCK], [60, ['com.acme.Late.run(Late.java:1)', 'java.base/java.lang.Thread.run(Thread.java:1583)']]], (s) => [[30, 4], [31, 100 + s * 1000]])), text = findingsText(l);
+  assert.deepEqual(kinds(l), ['start', 'lock', 'lock', 'busy']); assert.equal(l.virtual, 5, 'a usual thread that started in between is none of them'); assert.equal(l.stuck, 5);
+  assert.match(text, /Two virtual threads can't start, because no thread is free to run them\n- These keep the threads that could:\n- virtual #30 waits for a lock in Report\.enter, line 12\n- virtual #31 runs in Sums\.go, line 5\n- Up to Java 23/);
+  assert.match(text, /virtual #31 keeps one processor core fully busy/); assert.match(text, /From Java 25 on it does/);
+  const moved = taken([[32, []]]); moved[2] = Object.assign(withVirtual(readDumps(usual(16))[0], json([[90, []]])), { at: 1e6 + 6000 }); assert.deepEqual(kinds(look(moved)), [], 'another one each time: they do start');
+});
+test('a usual thread that waits for what a virtual one holds; dumps without them; files that list them', () => {
+  const t = usual(10).replace('"main" #1', '"worker" #5').replace('RUNNABLE\n\tat java.lang.Thread.sleep(java.base@21/Native Method)', 'WAITING (parking)\n\tat jdk.internal.misc.Unsafe.park(java.base@21/Native Method)\n\t- parking to wait for  <0x9> (a java.util.concurrent.locks.ReentrantLock$NonfairSync)\n\tat com.acme.A.b(A.java:3)');
+  const j = json([[5, [], { name: 'worker', parkBlocker: { object: 'L@1', owner: '30' } }], [30, NAP, { virtual: true, state: 'TIMED_WAITING' }]]); assert.match(findingsText(look([withVirtual(readDumps(t)[0], j)])), /One thread waits for a lock that virtual #30 holds/);
+  const none = look(readDumps(usual(10))); assert.equal(none.unlisted, true); assert.equal(none.virtual, 0);
+  const saved = readDumps(`${usual(10)}\n${JSON.stringify(j, null, 1)}\n${usual(13)}\n${JSON.stringify(j)}`); assert.equal(saved.length, 2); assert.ok(saved.every((d) => d.listed && d.threads.some((x) => x.name === 'virtual #30')));
+  const [alone] = readDumps(JSON.stringify(j, null, 2)); assert.equal(alone.at, Date.parse('2027-01-01T10:00:00.5Z')); assert.equal(look([alone]).virtual, 1);
+  const [plain] = readDumps(`123\n2027-01-01T00:51:09.684Z\n25.0.5\n\n#3 "main" TIMED_WAITING 2027-01-01T00:51:09.685Z\n    at java.base/java.lang.Thread.sleep(Thread.java:540)\n\n#32 "" virtual\n${NAP.map((x) => `      ${x}`).join('\n')}\n\n#33 "" virtual\n`); assert.deepEqual(look([plain]).groups.map((g) => g.kind).sort(), ['sleep', 'start']);
+  for (const x of ['{"threadDump": {', '{"threadDump": 1}', '{"threadDump": {"threadContainers": [null, {"threads": 2}]}}', '#1 "']) assert.ok(look(readDumps(x).length ? readDumps(x) : [{ at: 0, threads: [], cycles: [] }]));
 });
 test('odd input gives no threads and no error', () => { for (const x of ['', 'hello', '"a": 1', '"x" #1 prio=5', JSON.stringify({ a: 1 })]) look(readDumps(x).length ? readDumps(x) : [{ at: 0, threads: [], cycles: [], virtual: false }]); assert.equal(readDumps(`${FIRST}\n12:00 INFO something\n${SECOND}`).length, 2); assert.equal(readDumps(FIRST.replaceAll('\n', '\r\n'))[0].threads.length, readDumps(FIRST)[0].threads.length); });
 
@@ -107,6 +140,14 @@ test('asking jcmd: only programs it lists, the next JDK when one can\'t, and wor
   assert.match((await T.threadDump('dump', { pid: 4242, find: async () => [bad] })).error, /AttachNotSupported/);
   const none = await T.threadDump('list', { find: async () => [] }); assert.equal(none.kind, 'jdk'); delete process.env.JAVA_TOOL_OPTIONS;
   assert.equal((await T.threadDump('constructor')).ok, false);
+});
+test('the virtual threads: asked for only where there are any, and their file is deleted', { skip: process.platform === 'win32' && 'the stand-in is a shell script' }, async () => {
+  const f = path.join(dir, 'virtual', 'jcmd'), tell = (usualLine, other) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `#!/bin/sh\ncase "$2$1" in -l) echo "4242 com.acme.App";; Thread.print*) printf 'Full thread dump X\\n${usualLine}\\n';; *) for to; do :; done; echo "$to" >> ${dir}/files; ${other};; esac\n`, { mode: 0o755 }); };
+  const files = () => (fs.existsSync(`${dir}/files`) ? fs.readFileSync(`${dir}/files`, 'utf8').trim().split('\n') : []), ask = (virtual = true) => T.dump({ pid: 4242, virtual, find: async () => [f] }), many = JSON.stringify(json([[30, NAP], [31, NAP], [32, []]]));
+  tell('"main" #1', 'exit 1'); assert.equal((await ask()).virtual, undefined); tell('"VirtualThread-unparker" #22', `echo '${many}' > "$to"; echo "Created $to"`); assert.equal((await ask(false)).virtual, undefined); assert.equal(files().length, 0);
+  const { json: got } = (await ask()).virtual; assert.equal(got.stacks.length, 2); assert.deepEqual(JSON.parse(fullJson(got)), JSON.parse(many)); assert.equal(fs.existsSync(path.dirname(files()[0])), false);
+  tell('   Carrying virtual thread #3', 'echo "4242:"; echo "Created $to"'); const far = await ask(); assert.match(far.text, /Full thread dump/); assert.match(far.virtual.error, /in a container/);
+  tell('   Carrying virtual thread #3', 'echo no >&2; echo "{" > "$to"; exit 1'); assert.equal((await ask()).virtual.error, 'no'); assert.ok(files().every((x) => !fs.existsSync(path.dirname(x))));
 });
 test('a dump saved by PowerShell is read too', async () => { const f = path.join(dir, 'd.txt'); fs.writeFileSync(f, Buffer.from(`\uFEFF${FIRST}`, 'utf16le')); assert.equal(readDumps((await T.open({ path: f })).text).length, 1); });
 
@@ -147,4 +188,11 @@ test('through the Actuator with the project\'s sign-in, and a dump from a file',
   const f = path.join(dir, 'app.log'); fs.writeFileSync(f, `12:00 INFO up\n${FIRST}\n${SECOND}`);
   const real = window.electronAPI; window.electronAPI = new Proxy(real, { get: (t, k) => (k === 'pickFile' ? async () => f : t[k]) }); await hangActions['hang-file'](); window.electronAPI = real;
   assert.match(page(), /Why app\.log hangs/); assert.match(page(), /Looked 2 times within 4 seconds/); assert.doesNotMatch(page(), /Look again/); assert.equal(h.look.stuck, 9);
+});
+test('virtual threads on the page: counted, saved with the dump, and a word when they can\'t be listed', async () => {
+  fresh(); S.currentProject = null; general(); programs = []; const asks = []; let s = 0, more = { json: { ...json([[30, 0, { name: '<i>x' }], [31, 1], [32, 1], [33, 1], [34, 1]]), stacks: [NAP, ON_LOCK] } };
+  dumpOf = (a) => { asks.push(a.virtual); return { ok: true, at: 1000 + 3000 * s, text: usual(10 + 3 * s++), ...(a.virtual && { virtual: more }) }; };
+  await hangActions['hang-pid']({ pid: '8' }); assert.match(page(), /It has 2 threads and 5 virtual threads, and goes on running/); assert.match(page(), /4 virtual threads want it in /); assert.match(page(), /&lt;i&gt;x/); assert.equal(page().match(/<pre/g).length, 2, 'the same stack is shown once'); assert.match(page(), /<pre class="jc-lines">&quot;4 virtual threads&quot;/); assert.doesNotMatch(page(), /aren't listed here/);
+  await hangActions['hang-save'](); const back = readDumps(saved[1]); assert.equal(back.length, 3); assert.equal(look(back).virtual, 5);
+  more = { error: 'Java wrote no file.' }; asks.length = 0; await hangActions['hang-again'](); assert.deepEqual(asks, [true, false, false], 'not asked again after it failed'); assert.match(page(), /aren't listed here, so one that is stuck can't be seen\. Java wrote no file\./);
 });

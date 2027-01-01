@@ -175,4 +175,32 @@ function createRetention({ dir, use, now = Date.now }) {
   return { settings, pins, pin, plan, turnOn, turnOff, sweep, pipelineExcess };
 }
 
-module.exports = { createRetention, choose, LIMITS };
+// ---- in the app
+
+let made = null, timer = null;
+const shared = () => (made ||= (() => {
+  const runs = require('./runs'), pipelines = require('./pipelines'), snapshots = require('./dbsnapshots'), { broadcast } = require('./windows');
+  return createRetention({ dir: require('electron').app.getPath('userData'), use: { runs, pipelines: { remove: pipelines.removeRun }, snapshots, live: runs.isLive, changed: (taskId) => broadcast('job-run', { taskId }) } });
+})());
+// Shortly after the app opened or a run ended, several at once as one
+function soon(ms = 5000) {
+  clearTimeout(timer);
+  timer = setTimeout(() => { shared().sweep().then((r) => { if (r.failed.length) console.error('Automatic cleanup:', r.failed.join('. ')); }, (err) => console.error('Automatic cleanup:', err.message)); }, ms);
+  timer.unref?.();
+}
+
+function register(ipcMain) {
+  const OPS = {
+    state: async () => ({ settings: shared().settings(), pins: await shared().pins() }),
+    plan: async ({ limits }) => ({ plan: await shared().plan(limits) }),
+    on: (args) => shared().turnOn(args),
+    off: () => ({ settings: shared().turnOff() }),
+    pin: (args) => { shared().pin(args); },
+  };
+  ipcMain.handle('retention', async (_e, { op, ...args } = {}) => {
+    try { if (!Object.hasOwn(OPS, op)) throw new Error('Unknown'); return { ok: true, ...await OPS[op](args) }; } catch (err) { return { ok: false, error: err.message }; }
+  });
+  soon(30_000);
+}
+
+module.exports = { createRetention, choose, LIMITS, excess: (list, keep) => shared().pipelineExcess(list, keep), soon, register };

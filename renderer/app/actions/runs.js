@@ -1,11 +1,12 @@
 // Tasks page, Runs tab (views/runs.js): recorded runs, read from main/runs.js as they're needed.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
-import { S, currentPlace } from '../store.js';
+import { S, currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
 import { renderPage, renderPanel } from '../views/index.js';
 import { panelShows } from '../views/panel.js';
 import { runLogHtml, runLogNote, runWhen } from '../views/runs.js';
+import { loadKept } from '../retention.js';
 import { openModal } from '../modal.js';
 
 const R = () => S.runs;
@@ -14,12 +15,19 @@ const visible = () => (showing('tasks') && S.tasks.view === 'runs') || panelShow
 const rerender = () => { if (S.tasks.view === 'runs') renderPage('tasks'); if (panelShows('runs')) renderPanel(); };
 const closed = { id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '', error: '' };
 
+// A repeat whose runs were all deleted, by automatic cleanup or by hand, has nothing left to show. One without an end may still be going.
+function forgetEmptyRepeats(p, list) {
+  const left = new Set(list.map((x) => x.repeat?.id)), gone = (x) => !left.has(x.id) && (x.ended || Date.now() - new Date(x.at) > 24 * 3600e3);
+  for (const t of p.tasks) if (t.repeats?.some(gone)) { t.repeats = t.repeats.filter((x) => !gone(x)); saveDB(); }
+}
+
 export async function loadRuns() {
   const p = currentPlace();
   if (R().for !== p.id) Object.assign(R(), closed, { for: p.id, list: null });
-  const r = await api().jobRunList({ taskIds: p.tasks.map((t) => t.id) });
+  const [r] = await Promise.all([api().jobRunList({ taskIds: p.tasks.map((t) => t.id) }), loadKept()]);
   if (R().for !== p.id) return;
   Object.assign(R(), r.ok ? { list: r.runs, error: '' } : { error: r.error });
+  if (r.ok) forgetEmptyRepeats(p, r.runs);
   rerender();
 }
 

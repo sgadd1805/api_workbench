@@ -195,7 +195,8 @@ const clearAll = () => { if (store) fs.rmSync(store.dir, { recursive: true, forc
 const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
 
 function register(ipcMain) {
-  store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets };
+  store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets,
+    excess: (runs, keep) => require('./retention').excess(runs, keep), ended: () => require('./retention').soon() };
   ipcMain.handle('pipeline-shells', guard(() => ({ shells: scriptShells() })));
   ipcMain.handle('pipeline-script-scan', guard((opts) => ({ scan: scan(opts) })));
   ipcMain.handle('pipeline-step-start', guard((def) => start(def)));

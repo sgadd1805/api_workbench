@@ -131,3 +131,22 @@ test('pipelines keep their last 30 while it is off, without the pinned ones, and
   await on(retention, limits({ pipelines: { last: 5, days: null } }));
   assert.deepEqual(left('pipeline-runs/p'), ['r00', 'r47', 'r48', 'r49', 'r50', 'r51']);
 });
+
+test('the page: the limits, the list with names, and what is pinned', async () => {
+  globalThis.window ||= {}; globalThis.document ||= { getElementById: () => null, addEventListener() {}, querySelector: () => null };
+  const { kept, retentionHtml, planHtml, limitsText } = await import('../renderer/app/retention.js');
+  const { DB } = await import('../renderer/app/store.js'), size = (n) => `${n} B`;
+  const l = { runs: { last: 30, days: 90 }, pipelines: { last: 30, days: null }, snapshots: { last: null, days: null } };
+  kept.settings = { on: false, limits: l, lastRun: null };
+  assert.match(retentionHtml(size), /○ off[\s\S]*retention-plan/);
+  assert.deepEqual([limitsText('runs'), limitsText('pipelines', 30)], ['', 'The app keeps the last 30. Pinned runs stay.']);
+  kept.settings = { on: true, limits: l, lastRun: null };
+  assert.match(retentionHtml(size), /● on[\s\S]*retention-off/); assert.doesNotMatch(retentionHtml(size), /<select/);
+  assert.equal(limitsText('runs'), 'Automatic cleanup keeps the last 30, and none older than 90 days. Pinned runs stay.');
+  assert.equal(limitsText('snapshots'), '');
+  DB.projects.push({ id: 'p', tasks: [{ id: 't', name: 'A <b>' }], pipelines: [], dbSnapshots: [] });
+  const gone = (id, why) => ({ id, at: NOW, state: 'finished', exitCode: 0, bytes: 1, why });
+  const html = planHtml({ notes: [], groups: [{ kind: 'runs', folder: 't', name: 'Old name', total: 9, pinned: 2, bytes: 2, gone: [gone('a', 'last'), gone('b', 'days')] }, { kind: 'pipelines', folder: 'x', name: '', total: 2, pinned: 0, bytes: 1, gone: [gone('c', 'last')] }] }, l, size);
+  assert.match(html, /A &lt;b&gt;/); assert.match(html, /2 of 9/); assert.match(html, /beyond the last 30, or older than 90 days/); assert.match(html, /Deleted pipeline[\s\S]*pipeline deleted/); assert.match(html, /because pinned: 2 of A/);
+  DB.projects.pop();
+});

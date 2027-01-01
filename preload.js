@@ -253,6 +253,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/cleanup.js: what the app's own data takes, by kind, and deleting it
   cleanupSizes: () => inv('cleanup-sizes'),
   cleanupClear: (kinds) => inv('cleanup-clear', { kinds }),
+  // main/retention.js: automatic cleanup of runs and snapshots; op: 'state' | 'plan' | 'on' | 'off' | 'pin'
+  retention: (op, args) => inv('retention', { ...args, op }),
   // main/localhistory.js: earlier versions of files; op: 'set' | 'list' | 'get' | 'recent' | 'restore' | 'remove'
   localHistory: (op, opts) => inv('local-history', { ...opts, op }),
   // main/mdhistory.js: the Markdown files that were opened; op: 'note' | 'before' | 'list' | 'open' | 'moved' | 'forget' | 'clear'
