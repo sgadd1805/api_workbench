@@ -16,7 +16,7 @@ const you = (text, n, more) => line('user', text, n, more), claude = (text, n, m
 function start(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-kb-')), from = path.join(root, 'projects'), dir = path.join(root, 'data', 'knowledge'), made = [];
   const create = () => { const k = createKnowledge({ dir, folder: () => from }); made.push(k); return k; };
-  t.after(() => { for (const k of made) k.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { for (const k of made) await k.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const k = create(), ok = async (op, args) => { const r = await k.ask(op, args); assert.equal(r.ok, true, r.error); return r; };
   return { dir, from, k, ok, create,
     put(project, id, lines) { const d = path.join(from, project); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${id}.jsonl`), `${lines.join('\n')}\n`); },
@@ -112,9 +112,9 @@ test('folders that are left out', async (t) => {
   await s.ok('update', { leaveOut: ['/work/secret/', 'C:\\x', ' '] }); assert.deepEqual(await s.ids(''), ['near']);
 });
 test('a damaged or older index is made again and loses nothing; a damaged copy is named', async (t) => {
-  const s = start(t); s.put('-a', 'one', [you('words', 1)]); s.put('-a', 'two', [you('words too', 2)]); await s.ok('update'); s.k.close(); s.drop('-a', 'one');
+  const s = start(t); s.put('-a', 'one', [you('words', 1)]); s.put('-a', 'two', [you('words too', 2)]); await s.ok('update'); await s.k.close(); s.drop('-a', 'one');
   const index = path.join(s.dir, 'index.db'); fs.writeFileSync(index, 'not a database at all'.repeat(100));
-  const k = s.create(); assert.equal((await k.ask('search', { query: 'words' })).hits.length, 2); k.close(); fs.rmSync(index);
+  const k = s.create(); assert.equal((await k.ask('search', { query: 'words' })).hits.length, 2); await k.close(); fs.rmSync(index);
   fs.writeFileSync(path.join(s.dir, 'sessions', 'one.json'), '{"id":'); const l = s.create(), r = await l.ask('state'); assert.deepEqual([r.sessions, r.failed.map((f) => f.id)], [1, ['one']]);
 });
 test('in its thread: how far it is, the app\'s secrets, and going on after a stop', async (t) => {

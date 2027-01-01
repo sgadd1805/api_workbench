@@ -17,6 +17,7 @@ import { openPreflightFor } from './database.js';
 import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
 import { pickMavenSettings } from './maven.js';
 import { totalActions, onTotalInput } from './totals.js';
+import { limitNew } from '../reach.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
 
 const p = () => currentPlace();
@@ -51,7 +52,7 @@ export const taskActions = {
   'list-stop'(d) { return stopItem(d.id); },
   'task-new'() {
     const proj = p();
-    const t = newTask(); proj.tasks.push(t); S.tasks.id = t.id; S.tasks.editing = true; saveDB(); toFront();
+    const t = limitNew(proj, newTask()); proj.tasks.push(t); S.tasks.id = t.id; S.tasks.editing = true; saveDB(); toFront();
     $('task-name')?.select();
   },
   async 'task-delete'() {
@@ -189,6 +190,8 @@ export function onTaskChange(el) {
   if (el.id === 'task-preflight' && sel.kind === 'task') { sel.item.preflight = el.value; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-record' && sel.kind === 'task') { sel.item.record = el.checked; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-snapshots' && sel.kind === 'task') { sel.item.snapshots = el.value; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
+  if (el.id === 'task-localAws' && sel.kind === 'task') { sel.item.localAws = el.checked; S.tasks.editing = true; saveDB(); return true; }
+  if (el.id === 'task-onlyListed' && sel.kind === 'task') { sel.item.onlyListed = el.checked; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-waitForReady' && sel.kind === 'task') { sel.item.waitForReady = el.checked; saveDB(); return true; }
   if (el.id === 'task-name' || el.id === 'ls-name') { renderPage('tasks'); return true; } // refresh the list label
   return false;

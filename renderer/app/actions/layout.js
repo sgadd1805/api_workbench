@@ -90,6 +90,7 @@ const PROJECT_ITEMS = () => {
     { label: 'S3 files…', hint: 'buckets, folders and what is in a file', run: () => ACTIONS_REF['open-s3']() },
     { label: 'SQS queues…', hint: 'how many messages wait, and dead-letter queues', run: () => ACTIONS_REF['open-sqs']() },
     { label: 'DynamoDB…', hint: 'find items by their key', run: () => ACTIONS_REF['open-ddb']() },
+    { label: 'Local AWS…', hint: 'a stand-in for AWS on this computer, with test data', run: () => ACTIONS_REF['open-localaws']() },
     { label: 'Claude chat…', hint: 'through your own AWS account', run: () => ACTIONS_REF['open-claude']() },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator']() },

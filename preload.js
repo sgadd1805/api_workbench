@@ -173,6 +173,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   threadDump: (op, opts) => inv('thread-dump', { ...opts, op }),
   // main/settingscheck.js; op: 'look' | 'check' | 'cancel'
   settingsCheck: (op, opts) => inv('settings-check', { ...opts, op }),
+  // main/localaws.js; op: 'start' | 'renew' | 'stop' | 'add' | 'check' | 'states' | 'log' | 'look'
+  localAws: (op, opts) => inv('local-aws', { ...opts, op }),
+  onLocalAwsState: (cb) => { ipcRenderer.on('local-aws-state', (_e, msg) => cb(msg)); },
   onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },
   // main/terminal.js
   termShells: () => inv('term-shells'),
@@ -189,6 +192,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/tasks.js + main/logs.js
   taskDetect: (folder) => inv('task-detect', folder),
   taskStart: (def) => inv('task-start', def),
+  netPlaces: (args) => inv('net-places', args),
   taskStop: (id) => inv('task-stop', id),
   taskRestart: (def) => inv('task-restart', def),
   mavenCommand: (opts) => inv('maven-command', opts),
@@ -265,6 +269,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
   // main/obsidian.js: vaults on this computer and their settings; op: 'known' | 'settings' | 'open'
   obsidian: (op, opts) => inv('obsidian', { ...opts, op }),
+  // main/springquery.js; op: 'find' | 'at' | 'again' | 'marks' | 'sql' | 'cancel'
+  springQuery: (op, opts) => inv('spring-query', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
   dbRunAll: (opts) => inv('db-run-all', opts),

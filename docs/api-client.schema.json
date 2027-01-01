@@ -222,6 +222,52 @@
               "description": "Name of the query in queries[] run for an id, which it receives as {{recordId}}."
             }
           }
+        },
+        "reach": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The addresses that limited tasks and pipeline steps (onlyListed) can connect to. Anything else is refused and listed.",
+          "properties": {
+            "addresses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "host"
+                ],
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "A name, *.example.com for all names below one, an IP address, or \"local\" for this computer."
+                  },
+                  "port": {
+                    "type": [
+                      "integer",
+                      "string"
+                    ],
+                    "description": "Default: any port."
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "What it is."
+                  }
+                }
+              },
+              "description": "They replace the ones it has."
+            },
+            "gotPast": {
+              "enum": [
+                "stop",
+                "report"
+              ],
+              "description": "What happens when a program that couldn't be blocked connects to another address: the run is stopped (default), or goes on and it is reported."
+            },
+            "newRuns": {
+              "type": "boolean",
+              "description": "New tasks and pipeline steps are limited too (default true)."
+            }
+          }
         }
       }
     },
@@ -1038,6 +1084,122 @@
         }
       }
     },
+    "localAws": {
+      "type": "object",
+      "description": "A stand-in for AWS on each person's own computer, and what is created in it at each start. Each person chooses where its program is in the app.",
+      "additionalProperties": false,
+      "properties": {
+        "program": {
+          "type": "string",
+          "enum": [
+            "floci",
+            "moto",
+            "running"
+          ],
+          "description": "running: one that runs already, at address."
+        },
+        "address": {
+          "type": "string",
+          "description": "With program running: its address on this computer, such as http://127.0.0.1:4566."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "region": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "boolean",
+          "description": "Floci keeps what is in it when it stops (default false)."
+        },
+        "create": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "queue",
+                  "topic",
+                  "table",
+                  "bucket",
+                  "secret",
+                  "parameter"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string",
+                "description": "queue: its messages; table: its items. A JSON list or one JSON value a line, inside the code folder."
+              },
+              "deadLetter": {
+                "type": "string",
+                "description": "queue: the queue for messages that fail too often."
+              },
+              "tries": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000,
+                "description": "queue: after how many tries (default 3)."
+              },
+              "queues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "topic: the queues that get its messages."
+              },
+              "key": {
+                "type": "string",
+                "description": "table: the name of its key."
+              },
+              "keyType": {
+                "type": "string",
+                "enum": [
+                  "S",
+                  "N",
+                  "B"
+                ]
+              },
+              "sort": {
+                "type": "string",
+                "description": "table: the name of its sort key."
+              },
+              "sortType": {
+                "type": "string",
+                "enum": [
+                  "S",
+                  "N",
+                  "B"
+                ]
+              },
+              "folder": {
+                "type": "string",
+                "description": "bucket: a folder inside the code folder whose files are put in it."
+              },
+              "value": {
+                "type": "string",
+                "description": "parameter: its value. Ignored for a secret and a secure parameter."
+              },
+              "secure": {
+                "type": "boolean",
+                "description": "parameter: a secure string."
+              }
+            }
+          }
+        }
+      }
+    },
     "tasks": {
       "type": "array",
       "description": "Local services to start from Tasks & logs.",
@@ -1100,6 +1262,10 @@
             "type": "boolean",
             "description": "Hold sends until the task is ready (default true)."
           },
+          "localAws": {
+            "type": "boolean",
+            "description": "Its AWS calls go to the stand-in of localAws, which is started first (default false)."
+          },
           "preflight": {
             "type": "string",
             "description": "Name of the preflight check that must pass before the task starts (\"\" removes it)."
@@ -1119,6 +1285,10 @@
           "snapshots": {
             "type": "string",
             "description": "Name of the snapshot set to take before and after each recorded run (\"\" removes it)."
+          },
+          "onlyListed": {
+            "type": "boolean",
+            "description": "It can connect only to the addresses in project.reach."
           }
         }
       }
@@ -1496,6 +1666,10 @@
                 "stopAfter": {
                   "type": "boolean",
                   "description": "task: stop it when the pipeline ends, if this step started it."
+                },
+                "onlyListed": {
+                  "type": "boolean",
+                  "description": "script, tests: it can connect only to the addresses in project.reach. A step that doesn't say keeps what it had."
                 }
               }
             }

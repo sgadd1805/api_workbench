@@ -3,6 +3,9 @@
 //
 // Pipelines and tasks run with the same code as in the app (renderer/app/actions/pipelines.js and main/), so a step means the same in
 // both. Nothing is written to the app's data: no kept run, no recorded run.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { places } from '../renderer/app/store.js';
 import { initTasks } from '../renderer/app/tasks.js';
@@ -65,6 +68,9 @@ export function startPrograms(warn) {
   const file = require.resolve('../main/windows.js'), broadcast = (channel, payload) => { for (const fn of handlers[channel] || []) fn(payload); };
   require.cache[file] ||= { id: file, filename: file, loaded: true, children: [], paths: [], exports: { broadcast, windows: {}, alive: () => null } };
   const logs = require('../main/logs.js'), tasks = require('../main/tasks.js'), pipelines = require('../main/pipelines.js'), preflight = require('../main/preflight.js'), db = require('../main/db.js');
+  // What limited programs need (main/netguard.js) goes with the command's end.
+  const limits = fs.mkdtempSync(path.join(os.tmpdir(), 'api-workbench-')); require('../main/netguard.js').setBase(limits);
+  process.on('exit', () => { try { fs.rmSync(limits, { recursive: true, force: true }); } catch { /* still in use */ } });
   const guard = (fn) => async (opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
   Object.assign(nodeApi, {
     onTaskState: on('task-state'), onLogLines: on('log-lines'),
@@ -91,6 +97,7 @@ export async function stopPrograms() {
   const { tasks } = main;
   for (const { id } of tasks.processes()) tasks.stop(id);
   for (let k = 0; k < 120 && tasks.processes().length; k++) await new Promise((r) => { setTimeout(r, 100); }); // killed after 10 s
+  await require('../main/localaws.js').stopAll();
 }
 
 // Text without secrets, also those that were handed to scripts.
