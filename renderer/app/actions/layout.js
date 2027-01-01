@@ -17,6 +17,8 @@ import { openMenu } from '../views/menu.js';
 import { openModal } from '../modal.js';
 import { setPage } from './core.js';
 import { canPopOut } from '../tabwindows.js';
+import { sides, remember } from '../groups.js';
+import { onNewSide, MIN_SIDE } from '../views/editors.js';
 import { showSection } from './panel.js';
 import { loadGit, loadRepo } from './git.js';
 import { selectActiveEnv } from './envs.js';
@@ -224,11 +226,17 @@ export function wireLayoutDrag() {
     renderSplit();
   }, saveDB);
   $('split-handle').addEventListener('dblclick', () => setSplit(L().split === 'row' ? 'column' : 'row'));
-  drag($('group-handle'), (e) => {
-    const r = $('editors').getBoundingClientRect();
-    L().groupRatio = Math.min(0.85, Math.max(0.15, (e.clientX - r.left) / r.width));
-    for (const [i, el] of document.querySelectorAll('#editors .editor-group').entries()) el.style.flex = `${i ? 1 - L().groupRatio : L().groupRatio} 1 0`;
-  }, saveDB);
+  // Between two sides: what one gets the other gives, and the rest stay as they are.
+  onNewSide((handle, i) => {
+    drag(handle, (e) => {
+      const els = [...document.querySelectorAll('#editors .editor-group')], all = sides(), widths = all.map((_, n) => els[n].offsetWidth);
+      const pair = widths[i - 1] + widths[i], least = Math.min(pair / 2, all.length > 2 ? MIN_SIDE : pair * 0.15);
+      widths[i - 1] = Math.min(pair - least, Math.max(least, e.clientX - els[i - 1].getBoundingClientRect().left)); widths[i] = pair - widths[i - 1];
+      const total = widths.reduce((a, b) => a + b);
+      for (const [n, g] of all.entries()) { g.size = widths[n] / total; els[n].style.flexGrow = g.size; }
+    }, remember);
+    handle.addEventListener('dblclick', () => { for (const g of sides()) delete g.size; renderAll(); });
+  });
   drag($('panel-resize'), (e) => {
     const r = $('editors').parentElement.getBoundingClientRect();
     L().panelHeight = Math.round(Math.min(r.height - 120, Math.max(90, r.bottom - e.clientY)));
