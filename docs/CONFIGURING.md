@@ -174,6 +174,7 @@ and `settings`. All are optional.
 | `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-", "logGroups": ["/ecs/orders"], "s3Places": ["shop-exports/orders/"], "sqsQueues": ["orders-export"], "dynamoTables": ["shop-orders"] }`: the queue and the start of the job names on the AWS Batch page, and the log groups, buckets or folders, queues and tables kept on the CloudWatch logs, S3 files, SQS queues and DynamoDB pages. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. |
 | `logWatch` | `{ "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true }`. `levels` flags ERROR / FATAL; patterns are text or `/regex/flags`. |
 | `timeline` | `{ "queries": [{ "query": "Pet events", "time": "created_at", "title": "type" }], "databaseZone": "utc" }`. Saved queries that use `{{recordId}}`, with the column that says when and the one that says what. `databaseZone` and `logZone` say what times without a zone mean: `local` (default) or `utc`. Log lines are found with `logScan.idPattern`, or by the id as a separate word. |
+| `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
 | `logScan` | `{ "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)", "query": "One pet" }`, all optional. Groups a log's errors by cause. `packages` is the project's own code. `idPattern` is a regular expression whose first group is a record's id, and `query` a saved query that looks one up as `{{recordId}}`. |
 | `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id) or `time`. |
 
@@ -308,6 +309,7 @@ They answer on that computer only. Use made-up responses, since the file is shar
 | `waitForReady` | Hold sends until the task is ready (default `true`). |
 | `preflight` | Name of a check in `preflights[]` that must pass before the task starts or restarts. `""` removes it. |
 | `totals` | Numbers in its log that a run is judged by, besides its exit code; see below. `[]` removes them. |
+| `onlyListed` | It can connect only to the addresses in `project.reach` (default: as `newRuns` there says for a new task). |
 | `record` | Keep each run (default `false`); see below. |
 | `snapshots` | Name of a set in `dbSnapshots[]` to take before and after each recorded run. `""` removes it. |
 
@@ -388,7 +390,7 @@ Instead of `sql`, a query can have a `file`: a `.sql` file that is read again be
 
 A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
-or a task's `preflight`, `totals`, `record` or `snapshots` lists it for review first.
+or a task's `preflight`, `totals`, `onlyListed`, `record` or `snapshots`, or `project.reach`, lists it for review first.
 
 A Liquibase changelog shows which of its changesets have run on a database and which haven't. It only reads:
 
@@ -457,6 +459,8 @@ A pipeline can have a `label` and `tags`, as a task can.
 | `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
 | `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
 | `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
+
+`script` and `tests` steps can have `onlyListed`: they can connect only to the addresses in `project.reach`. A step that doesn't say keeps what it had.
 
 A `script` step can also have:
 

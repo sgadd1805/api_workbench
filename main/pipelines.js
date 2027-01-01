@@ -110,7 +110,7 @@ async function start(def) {
   const { command, shell, cwd, env } = commandOf(def);
   const own = def.kind === 'script' ? [...await connectionEnv(def.connection), ...envRows(def.env, def.vars), ...Object.entries(def.asked || {}).map(([k, v]) => ({ k, v: String(v), on: true }))] : [];
   for (const r of own) if (r.v && (isSecretName(r.k) || Object.hasOwn(def.asked || {}, r.k))) given.add(r.v);
-  return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env: [...own, ...env], mavenSettings: def.mavenSettings || '', readyLog: NEVER, noInput: true });
+  return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env: [...own, ...env], mavenSettings: def.mavenSettings || '', readyLog: NEVER, noInput: true, network: def.network || null });
 }
 
 const handedOut = () => [...given]; // for the command line, which prints what steps say
@@ -172,7 +172,7 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, wa
     inKey = hide && !ends;
     return { level: l.level || '', text: hide ? '[REDACTED]' : text(l.text), ...(l.cont && { cont: true }) };
   };
-  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), lines: (s.lines || []).slice(-LINES).map(line) })) };
+  const body = { name, steps: steps.map((s) => ({ id: s.id, kind: s.kind, name: s.name, state: s.state, message: text(s.message), ms: s.ms ?? null, ...(s.warn && { warn: true }), ...(s.net && { net: s.net }), lines: (s.lines || []).slice(-LINES).map(line) })) };
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
   replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });
