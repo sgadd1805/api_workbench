@@ -113,10 +113,11 @@ body.main-page { display: flex; flex-direction: column; background: var(--bar-bg
 /* Editor groups (renderer/app/groups.js, views/editors.js) */
 .editors { display: flex; flex: 1; min-height: 0; }
 .editor-group { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; border-radius: var(--r-lg); overflow: hidden; background: var(--bg); }
+.editors.many { overflow-x: auto; } .editors.many > .editor-group { min-width: 220px; }
 .editor-body { container: editor / size; position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
 .split-handle.group-handle { flex-basis: 8px; padding: 0 3px; background: content-box transparent; cursor: col-resize; }
 .editor-body.drop-side::after { content: ''; position: absolute; inset: 0; z-index: 5; background: var(--accent); opacity: .15; pointer-events: none; }
-.editor-body.drop-side.drop-half::after { left: 50%; }
+.editor-body.drop-side.drop-half::after { left: 50%; } .editors.many .drop-half::after { left: 70%; }
 .tab-strip { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tab-bar-btn { flex: none; width: 32px; height: 30px; border-radius: var(--r); background: none; border: 0; color: var(--text-muted); cursor: pointer; }
 .tab-bar-btn:hover:not([disabled]) { color: var(--text); background: var(--hover-1); }
@@ -449,6 +450,7 @@ pre.resp-body { background: var(--term-bg); border: 1px solid var(--border); pad
 
 /* ---- Workspace: request and response side by side (.split-row) or stacked (.split-column) ---- */
 .workspace { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.workspace.drawing { display: none; }
 .workspace.split-row { flex-direction: row; }
 .workspace.split-column { flex-direction: column; }
 .workspace > .request-panel { flex: 0 0 var(--ratio); }

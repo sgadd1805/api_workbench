@@ -1,18 +1,18 @@
 // The editor area (groups.js): puts what each group shows into it. Every page has one element of its own, and so does the
-// request editor, moved to the group that shows it. A second request on screen is a still copy until it's clicked.
+// request editor, moved to the group that shows it. Any other request on screen is a still copy until it's clicked.
 import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S, findReq, tabFor, methodLabel, currentPlace } from '../store.js';
 import { causeTitle } from '../jobcause.js';
 import { hangTitle } from '../hang.js';
-import { isReq, isFile, isChat, isOpen, idOf, liveGroup, reqKey, sides } from '../groups.js';
+import { isReq, isFile, isChat, isOpen, idOf, liveGroup, reqKey, sides, sizeOf } from '../groups.js';
 import { chatTitle, spotOfTab } from '../chats.js';
 import { waiting } from '../chat.js';
 import { baseName, dirName, isDirty, openFiles, preview } from '../files.js';
 import { vaultOf } from '../vault.js';
 import { filePane, fileLeaves, fileEnters } from './files.js';
 import { welcomeHtml } from './welcome.js';
-import { scrollsOf, applyScrolls } from './keep.js';
+import { scrollsOf, applyScrolls, keepingPlace } from './keep.js';
 import { copyOf, branchLabel } from '../copies.js';
 import { keyLabel } from '../menus.js';
 import { syncWindows, closeWindows, windowOf, raise } from '../tabwindows.js';
@@ -60,13 +60,36 @@ function tabHtml(key, active, differ) {
       <span class="method-tag m-${esc(methodLabel(r))}">${esc(methodLabel(r))}</span><span class="req-tab-name">${esc(r.name)}</span>${differ && copy ? `<span class="req-tab-copy">${esc(copy.name)}</span>` : ''}${status}${closeBtn(key)}</div>`;
 }
 
-// A tab in words, for the title of its window.
-const nameOf = (key) => (isReq(key) ? findReq(idOf(key))?.r.name : isFile(key) ? baseName(idOf(key)) : isChat(key) ? chatTitle(idOf(key)) : PAGE_INFO[idOf(key)]?.[0]) || '';
+// A tab in words, for the title of its window and the menu of sides.
+export const nameOf = (key) => (isReq(key) ? findReq(idOf(key))?.r.name : isFile(key) ? baseName(idOf(key)) : isChat(key) ? chatTitle(idOf(key)) : PAGE_INFO[idOf(key)]?.[0]) || '';
 
-// The two sides of the main window, then the group of each window of tabs → [{ g: the group, or undefined, i: its place in S.groups, el, w }]
+// index.html has the first side; the others are made when they're first needed, each with the divider before it.
+export const MIN_SIDE = 220; // px, with three sides or more: when they don't fit, the editor area scrolls (styles/app.css has it too)
+let wireSide = null;
+export const onNewSide = (fn) => { wireSide = fn; };
+function makeSides() {
+  const root = $('editors');
+  for (let i = Math.max(1, root.querySelectorAll('.editor-group').length); i < sides().length; i++) {
+    const handle = document.createElement('div'), el = root.querySelector('.editor-group').cloneNode(true);
+    handle.className = 'split-handle group-handle'; handle.title = 'Drag to resize, double-click to make all sides equally wide';
+    el.querySelector('.tab-strip').innerHTML = ''; el.querySelector('.tab-strip').setAttribute('aria-label', `Open tabs, side ${i + 1}`);
+    el.querySelector('.editor-body').innerHTML = '';
+    for (const x of [el, el.querySelector('[data-action="tab-other-side"]')]) x.dataset.group = i;
+    root.append(handle, el); wireSide?.(handle, i);
+  }
+}
+// The side in front comes into view when they don't all fit, except one that was pressed: that would move from under the pointer.
+let inView = 0;
+export const pressedSide = (i) => { inView = i; };
+export function showSide() {
+  inView = S.focus;
+  if (!S.groups[S.focus]?.win) document.querySelectorAll('#editors .editor-group')[S.focus]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+// The sides of the main window, then the group of each window of tabs → [{ g: the group, or undefined, i: its place in S.groups, el, w }]
 function places() {
-  const two = [...document.querySelectorAll('#editors .editor-group')].map((el, i) => ({ g: sides()[i], i, el }));
-  return [...two, ...S.groups.flatMap((g, i) => { const w = g.win && windowOf(g.win); if (!w) return []; w.el.dataset.group = i; return [{ g, i, el: w.el, w }]; })];
+  const main = [...document.querySelectorAll('#editors .editor-group')].map((el, i) => ({ g: sides()[i], i, el }));
+  return [...main, ...S.groups.flatMap((g, i) => { const w = g.win && windowOf(g.win); if (!w) return []; w.el.dataset.group = i; return [{ g, i, el: w.el, w }]; })];
 }
 
 const drawn = new WeakMap(); // strip → its markup
@@ -80,7 +103,7 @@ export function renderTabBar() {
     if (drawn.get(strip) !== html) { strip.innerHTML = html; drawn.set(strip, html); } // a tab being dragged has to stay the same element
     if (w) w.doc.title = [nameOf(g.active), 'API Workbench'].filter(Boolean).join(' – ');
     const move = el.querySelector(w ? '[data-action="tab-home"]' : '[data-action="tab-other-side"]');
-    move.title = w ? 'Move this tab back to the main window' : two ? 'Move this tab to the other side' : 'Split: move this tab to its own side';
+    move.title = w ? 'Move this tab back to the main window' : two ? 'Move this tab to another side' : 'Split: move this tab to its own side';
     move.innerHTML = icon(w ? 'back' : 'split', { size: 15 }); move.setAttribute('aria-label', move.title);
     const past = el.querySelector('[data-action="tab-history"]');
     past.title = `Tab history (${keyLabel('Ctrl+Alt+H', mac)})`; past.setAttribute('aria-label', 'Tab history'); past.innerHTML ||= icon('history', { size: 15 });
@@ -108,12 +131,20 @@ export function keepLogs(el) { for (const x of el.querySelectorAll('[data-chat-l
 export function placeLogs(el) { for (const x of el.querySelectorAll('[data-chat-log]')) x.scrollTop = logTops.get(x.dataset.chatLog) ?? x.scrollHeight; }
 
 // A picture of a request that isn't the live one: the real panels drawn for it, copied, with nothing to click or tab to.
-export function stillCopy(id, draw) {
+// old: the one on screen, which stays when nothing in it changed. What it was made from tells that: labels are added to it later.
+const madeFrom = new WeakMap(); // still copy → markup
+export function stillCopy(id, draw, old = null) {
   const keep = S.req;
   S.req = findReq(id).r;
-  let copy;
-  try { draw(); copy = $('workspace').cloneNode(true); } finally { S.req = keep; }
-  copy.classList.add('still'); copy.style.display = '';
+  let copy, markup;
+  try {
+    draw();
+    const ws = $('workspace'); markup = [ws.className, ws.style.cssText, $('request-panel').innerHTML, $('response-panel').innerHTML].join('\n');
+    if (old && madeFrom.get(old) === markup) return old;
+    copy = ws.cloneNode(true);
+  } finally { S.req = keep; }
+  madeFrom.set(copy, markup);
+  copy.classList.remove('drawing'); copy.classList.add('still'); copy.style.display = '';
   copy.dataset.still = id;
   for (const el of [copy, ...copy.querySelectorAll('*')]) {
     el.removeAttribute('id');
@@ -123,20 +154,40 @@ export function stillCopy(id, draw) {
   return copy;
 }
 
+// The still copies needed, by request id. They are drawn where the live request is, so that is put aside meanwhile, and
+// out of the page's layout, which would be worked out again for each. A copy that came out the same stays the one on screen.
+function stillCopies(ids, draw) {
+  const out = new Map(), ws = $('workspace'); if (!ids.length) return out;
+  const on = new Map([...document.querySelectorAll('#editors .still'), ...S.groups.flatMap((g) => [...(windowOf(g.win)?.el.querySelectorAll('.still') || [])])].map((x) => [x.dataset.still, x]));
+  const panels = [$('request-panel'), $('response-panel')];
+  keepingPlace(ws, () => {
+    const at = scrollsOf(ws), own = panels.map((x) => [...x.childNodes]);
+    ws.classList.add('drawing');
+    try { for (const id of ids) out.set(id, stillCopy(id, draw, on.get(id))); } finally {
+      panels.forEach((x, i) => x.replaceChildren(...own[i])); ws.classList.remove('drawing');
+    }
+    applyScrolls(ws, at);
+  });
+  return out;
+}
+
 export function renderEditors(draw) {
-  const leaving = syncWindows(), live = liveGroup(), two = sides().length > 1, all = places();
+  makeSides();
+  const leaving = syncWindows(), count = sides().length, live = liveGroup(), two = count > 1, all = places();
+  const stills = stillCopies(S.groups.filter((g, i) => isReq(g.active) && i !== live).map((g) => idOf(g.active)), draw);
   const wanted = S.groups.map((g, i) => {
     if (!g.active) return $('welcome');
-    if (isReq(g.active)) return i === live ? $('workspace') : stillCopy(idOf(g.active), draw);
+    if (isReq(g.active)) return i === live ? $('workspace') : stills.get(idOf(g.active));
     if (isFile(g.active)) return filePane(idOf(g.active));
     return g.active === 'p:compare' ? $('compare-layout') : hostOf(isChat(g.active) ? g.active : idOf(g.active)).el;
   });
-  $('group-handle').style.display = two ? '' : 'none';
-  const ratio = Math.min(0.85, Math.max(0.15, DB.settings.layout.groupRatio));
+  for (const [i, el] of document.querySelectorAll('#editors .group-handle').entries()) el.style.display = i + 1 < count ? '' : 'none';
+  $('editors').classList.toggle('many', count > 2);
+  const total = sides().reduce((sum, g) => sum + sizeOf(g), 0); // shares of 1: less than that in all would leave a gap
   for (const { g, i, el, w } of [...leaving.map((x) => ({ el: x.el, w: x })), ...all]) {
     if (!w) {
       el.style.display = g ? '' : 'none';
-      el.style.flex = two ? `${i ? 1 - ratio : ratio} 1 0` : '';
+      el.style.flex = two && g ? `${sizeOf(g) / total} 1 0` : '';
       el.classList.toggle('focused', two && i === S.focus);
     }
     const body = el.querySelector('.editor-body'), want = g && wanted[i];
@@ -164,6 +215,7 @@ export function renderEditors(draw) {
     }
   }
   closeWindows(leaving); raise();
+  if (S.focus !== inView) showSide();
   for (const [key, { el }] of hosts) if (isChat(key) && !isOpen(key)) { el.remove(); hosts.delete(key); }
   if (!S.groups[0]?.active) $('welcome').innerHTML = welcomeHtml();
 }
@@ -171,7 +223,7 @@ export function renderEditors(draw) {
 // Puts a page back where it was scrolled to, once it has its content again.
 export function restoreScroll(page) { const h = hosts.get(page); if (h?.top) { h.el.scrollTop = h.top; h.top = 0; } }
 
-// The two sides' copies swap when focus moves between two requests: keep both where they were scrolled to.
+// The copies swap when focus moves between two requests: keep both where they were scrolled to.
 // key: the request that comes alive.
 export function swappingFocus(key, change) {
   const copyOfReq = (k) => [...document.querySelectorAll('.workspace.still')].find((x) => reqKey(x.dataset.still) === k);
