@@ -5,7 +5,8 @@ const list = (query) => ({ items: null, next: 0, total: null, loading: false, er
 const fresh = () => ({
   servers: null, place: null,       // where this project is: { server, path }; hosts: what its remotes name when no server fits
   hosts: [], error: '',
-  tab: 'mrs', lists: { mrs: list({ state: 'opened', mine: '', search: '' }), pipelines: list({ ref: '', status: '' }), issues: list({ state: 'opened', mine: '', search: '' }) },
+  // Merge requests start with your own (without a token there is no "you", and main/gitlab.js then reads everyone's).
+  tab: 'mrs', lists: { mrs: list({ state: 'opened', mine: 'author', search: '' }), pipelines: list({ ref: '', status: '' }), issues: list({ state: 'opened', mine: '', search: '' }) },
   open: null,                       // what the page shows: { kind: 'mr' | 'issue', iid, tab, item, talk, files, commits, runs, error } or { kind: 'pipeline', id, item, log, error }
   diff: null, filter: '', split: false, picked: new Set(), // the open file of a merge request, as in branches.js
 });

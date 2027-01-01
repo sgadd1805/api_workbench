@@ -68,6 +68,19 @@ test('lists: pages, and what is yours', async () => {
   assert.deepEqual((await ask('issues', { ...P, state: 'opened' })).list.map((i) => i.title), ['Order 12 is refunded twice']);
 });
 
+test('the page starts with your own merge requests, and everyone\'s are a click away', async () => {
+  globalThis.window = { electronAPI: new Proxy({}, { get: () => () => Promise.resolve({ ok: true }) }) }; globalThis.navigator ||= { platform: 'MacIntel' };
+  const { gitlabState } = await import('../renderer/app/gitlab.js'), { gitlabSideHtml } = await import('../renderer/app/views/gitlab.js'), { DB, S, normalizeDB } = await import('../renderer/app/store.js');
+  Object.assign(DB, normalizeDB({ projects: [{ id: 'p', name: 'Shop', codeFolder: '/x' }] })); S.projectId = 'p';
+  const st = gitlabState('p'), l = st.lists.mrs; Object.assign(st, { servers: [{ id: P.server, url: lab.url, user: 'ana' }], place: P });
+  await ask('mrs', { ...P, ...l.query }); assert.equal(new URLSearchParams(lab.calls.at(-1).query).get('author_username'), 'ana');
+  assert.equal(st.lists.issues.query.mine, ''); // issues stay everyone's
+  l.items = []; assert.match(gitlabSideHtml(), /value="author" selected[^]*None of yours[^]*data-action="gitlab-everyone"/);
+  l.loading = true; assert.doesNotMatch(gitlabSideHtml(), /None/); l.loading = false;
+  st.servers[0].user = ''; assert.doesNotMatch(gitlabSideHtml(), /gl-mine|gitlab-everyone/); st.servers[0].user = 'ana'; // no token: nobody is "you"
+  l.query.mine = ''; assert.doesNotMatch(gitlabSideHtml(), /gitlab-everyone/);
+});
+
 test('a merge request: files as git patches, commits, discussion; and the older way to get the files', async () => {
   const { item } = await ask('mr', { ...P, iid: 7 }); assert.deepEqual([item.from, item.reviewers[0].name, canMerge(item), item.pipeline.status], ['feature/refund-7', 'Ben Okafor', 'Needs approval', 'running']);
   const { files, more } = await ask('mrFiles', { ...P, iid: 7 });
