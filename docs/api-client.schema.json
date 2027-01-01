@@ -80,6 +80,10 @@
               "type": "string",
               "description": "Show only jobs whose name begins with this."
             },
+            "closeMinutes": {
+              "type": ["integer", "string"],
+              "description": "A scheduled start within so many minutes of a run of the same job is close, and is warned about. Default 60."
+            },
             "logGroups": {
               "type": "array",
               "items": {
@@ -1258,7 +1262,7 @@
                     "block",
                     "warn"
                   ],
-                  "description": "Default block."
+                  "description": "Default block; for aws schedule, warn."
                 },
                 "allowOverride": {
                   "type": "boolean",
@@ -1268,9 +1272,10 @@
                   "enum": [
                     "queue",
                     "compute",
-                    "version"
+                    "version",
+                    "schedule"
                   ],
-                  "description": "A rule about AWS Batch instead of a query. queue: the job queue is on. compute: its compute environments can take jobs. version: the newest active version of the job definition is the one in value."
+                  "description": "A rule about AWS Batch instead of a query. queue: the job queue is on. compute: its compute environments can take jobs. version: the newest active version of the job definition is the one in value. schedule: AWS doesn't start the job definition within value minutes (default 60)."
                 },
                 "some": {
                   "enum": [

@@ -26,6 +26,7 @@ import { cloudwatchPageHtml } from './cloudwatch.js';
 import { s3PageHtml } from './s3.js';
 import { sqsPageHtml } from './sqs.js';
 import { dynamoPageHtml } from './dynamo.js';
+import { jobSchedulesPageHtml } from './jobschedules.js';
 import { jobCausePageHtml } from './jobcause.js';
 import { hangPageHtml } from './hang.js';
 import { settingsCheckPageHtml } from './settingscheck.js';
@@ -68,7 +69,7 @@ export { forgetBranch } from '../repoat.js';
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { projects: projectsPageHtml, cause: jobCausePageHtml, hang: hangPageHtml, settingscheck: settingsCheckPageHtml, localaws: localAwsPageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, s3: s3PageHtml, sqs: sqsPageHtml, ddb: dynamoPageHtml, claude: claudePageHtml, claudesetup: setupPageHtml, knowledge: knowledgePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, meetnotes: meetNotesPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml, setupjson: setupJsonPageHtml };
+const PAGES = { projects: projectsPageHtml, cause: jobCausePageHtml, hang: hangPageHtml, settingscheck: settingsCheckPageHtml, localaws: localAwsPageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, s3: s3PageHtml, sqs: sqsPageHtml, ddb: dynamoPageHtml, jobschedules: jobSchedulesPageHtml, claude: claudePageHtml, claudesetup: setupPageHtml, knowledge: knowledgePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, meetnotes: meetNotesPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml, setupjson: setupJsonPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 

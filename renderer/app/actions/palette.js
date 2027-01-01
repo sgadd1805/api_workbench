@@ -113,6 +113,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Check database permissions per environment', act('open-permission-checks'), 'database postgres role user login grant grants privileges permission denied sequence table rights');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
+  page('Job schedules: when AWS starts each job next', act('open-jobschedules'), 'amazon aws batch eventbridge scheduler cron rule timer upcoming overlap');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
   page('S3 files: look through buckets, read and download files', act('open-s3'), 'amazon aws bucket object folder csv json browse');
   page('SQS queues: waiting messages and dead-letter queues', act('open-sqs'), 'amazon aws message queue dlq redrive backlog');

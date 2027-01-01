@@ -16,7 +16,7 @@ let drawing = false; export const isDrawing = () => drawing;
 export function rerender(st) { drawing = true; try { redraw(st); } finally { drawing = false; } }
 function redraw(st) {
   if (st !== now()) return; // another project is in front by now
-  for (const page of ['cloudwatch', 's3', 'sqs', 'ddb']) if (showing(page)) { const el = pageEl(page), draw = () => renderPage(page); if (el) keepingPlace(el, draw); else draw(); }
+  for (const page of ['cloudwatch', 's3', 'sqs', 'ddb', 'jobschedules']) if (showing(page)) { const el = pageEl(page), draw = () => renderPage(page); if (el) keepingPlace(el, draw); else draw(); }
   if (!showing('aws')) return;
   const el = pageEl('aws'), open = el?.querySelector('.aws-more')?.open, draw = () => renderPage('aws');
   if (!el) return draw();

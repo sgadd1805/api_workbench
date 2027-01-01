@@ -142,12 +142,12 @@ done
 if [[ -z "\${DB_PASSWORD:-}" ]]; then read -rsp "Password: " DB_PASSWORD; fi
 echo "\${COUNT:-0} \${BASH_SOURCE[0]}"
 `);
-  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true, long: false, writes: [], does: [], real: '', dry: '' });
+  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true, long: false, writes: [], jobs: [], does: [], real: '', dry: '' });
   const p = { databases: [] }, steps = stepsForScript(p, 'checks/check-stock.sh', s);
   assert.deepEqual(steps.map((x) => [x.name, x.args, x.ask, x.databaseId]), [['check-stock.sh before', 'before', 'DB_PASSWORD', ''], ['check-stock.sh after', 'after', 'DB_PASSWORD', '']]);
   assert.deepEqual(stepsForScript({ databases: [{ id: 'd' }] }, 'a.sh', { ...s, choices: [] }).map((x) => [x.name, x.args, x.ask, x.databaseId]), [['', '', '', 'd']]);
   assert.equal(stepsForScript(p, 'a.sh', { ...s, choices: [], asks: false })[0].ask, '', 'one that never asks may well do without');
-  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false, long: false, writes: [], does: [], real: '', dry: '' });
+  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false, long: false, writes: [], jobs: [], does: [], real: '', dry: '' });
   const writes = (t) => main.scanScript(t).writes, long = (t) => main.scanScript(t).long;
   assert.deepEqual(writes('psql -c "UPDATE $SCHEMA.app_setting SET v=1"\npsql -c "DELETE FROM ${SCHEMA}.new_orders\n WHERE id IN ($IDS)"\npsql -c "UPDATE orders o SET x=1"'), ['UPDATE', 'DELETE']);
   assert.deepEqual(writes('# DELETE FROM orders\necho "UPDATE the README and SET it"\npsql -c "SELECT last_update FROM orders FOR UPDATE"\ncreate_table orders'), []);

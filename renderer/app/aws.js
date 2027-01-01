@@ -1,13 +1,14 @@
 // AWS Batch, CloudWatch logs, S3 files and SQS queues: their state, one per project for the session (asking AWS: main/aws.js; drawing: views/aws.js,
 // cloudwatch.js, s3.js and sqs.js; doing: the same names in actions/).
 // Project.aws: { source: how to sign in, '' | 'pasted' | 'profile' | 'env'; profile; region ('' = the profile's or the environment's);
-//   filesDir: the folder with the AWS config and credentials files ('' = ~/.aws); queue; jobName: what job names begin with;
+//   filesDir: the folder with the AWS config and credentials files ('' = ~/.aws); queue; jobName: what job names begin with; closeMinutes: how soon a scheduled start is close to a run ('' = 60, jobschedules.js);
 //   logGroups, s3Places ('bucket/folder/'), sqsQueues, dynamoTables: names of what is kept at the top of those pages' lists; caFile, proxy: only when the company network needs them }.
 // Credentials are never here: main/aws.js holds them in memory.
 import { csvRows } from '../shared/csv.js';
 import { freshDdb } from './dynamo.js';
+import { freshSchedules } from './jobschedules.js';
 
-export const AWS_DEFAULTS = { source: '', profile: '', region: '', filesDir: '', queue: '', jobName: '', logGroups: [], s3Places: [], sqsQueues: [], dynamoTables: [], caFile: '', proxy: '' };
+export const AWS_DEFAULTS = { source: '', profile: '', region: '', filesDir: '', queue: '', jobName: '', closeMinutes: '', logGroups: [], s3Places: [], sqsQueues: [], dynamoTables: [], caFile: '', proxy: '' };
 
 // How a project (or none) signs in, as main/aws.js is asked
 export const signInOf = (p) => ({ project: p.id, source: p.aws.source, profile: p.aws.profile, region: p.aws.region, filesDir: p.aws.filesDir, caFile: p.aws.caFile, proxy: p.aws.proxy });
@@ -19,12 +20,12 @@ export const showLocal = (id, on) => { if (on) locals.add(id); else locals.delet
 export const pageSignIn = (p) => (locals.has(p.id) ? { project: p.id, source: 'local', profile: '', region: '', filesDir: '', caFile: '', proxy: '' } : signInOf(p));
 
 const states = new Map();
-// What S3, SQS and DynamoDB (dynamo.js) show. s3.open: newFolder(); sqs.open: newQueueView()
-export const freshStores = () => ({ s3: { find: '', typed: {}, buckets: null, next: '', error: '', loading: false, open: null }, sqs: { find: '', typed: {}, queues: null, next: '', error: '', problem: '', loading: false, open: null }, ddb: freshDdb() });
+// What S3, SQS, DynamoDB (dynamo.js) and Job schedules (jobschedules.js) show. s3.open: newFolder(); sqs.open: newQueueView()
+export const freshStores = () => ({ s3: { find: '', typed: {}, buckets: null, next: '', error: '', loading: false, open: null }, sqs: { find: '', typed: {}, queues: null, next: '', error: '', problem: '', loading: false, open: null }, ddb: freshDdb(), sched: freshSchedules() });
 const fresh = () => ({
   ...freshStores(),
   me: null,                          // main/aws.js state(): { ready, expired, who, region, expires, profiles: [{ name, region, sso }], files, env }
-  read: {},                          // the pages ('aws', 'cloudwatch', 's3', 'sqs', 'ddb') that have asked for what they show
+  read: {},                          // the pages ('aws', 'cloudwatch', 's3', 'sqs', 'ddb', 'jobschedules') that have asked for what they show
   sso: false, signInError: '', busy: '', // single sign-on would help; why signing in failed; what is being waited for
   queues: null, queuesError: '',
   show: 'day', list: { items: null, next: '', loading: false, error: '' },

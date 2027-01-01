@@ -10,7 +10,7 @@ import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
-import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, newPermissionCheck, newPermissionSide, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, awsLevel, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, newPermissionCheck, newPermissionSide, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
@@ -28,7 +28,7 @@ import { safeRepoSubdir } from './repo.js';
 
 export const CONFIG_FILE = 'api-client.json';
 const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
-const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LOCAL = ['caFile', 'proxy', 'filesDir'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
+const AWS_KEYS = ['region', 'profile', 'queue', 'jobName', 'closeMinutes'], AWS_LOCAL = ['caFile', 'proxy', 'filesDir'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
 const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
 
@@ -133,9 +133,9 @@ function applyTokenSource(c, count) {
 
 // { sql: string or a list of lines }
 const sqlText = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
-// A rule about AWS: { name, aws: queue | compute | version, op and value (version), some (compute), level, allowOverride }
-const awsRuleOut = (r) => ({ ...(r.name && { name: r.name }), aws: r.aws, ...(r.aws === 'version' && { op: r.op || 'number', value: String(r.value ?? '') }), ...(r.aws === 'compute' && r.some && r.some !== 'warn' && { some: r.some }),
-  ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && r.aws !== 'compute' && { allowOverride: true }) });
+// A rule about AWS: { name, aws: queue | compute | version | schedule, op and value (version), value: minutes (schedule), some (compute), level, allowOverride }
+const awsRuleOut = (r) => ({ ...(r.name && { name: r.name }), aws: r.aws, ...(r.aws === 'version' && { op: r.op || 'number', value: String(r.value ?? '') }), ...(r.aws === 'schedule' && { value: String(r.value ?? '') || '60' }), ...(r.aws === 'compute' && r.some && r.some !== 'warn' && { some: r.some }),
+  ...((r.level || awsLevel(r.aws)) !== awsLevel(r.aws) && { level: r.level }), ...(r.allowOverride && r.aws !== 'compute' && { allowOverride: true }) });
 const ruleFrom = (p, c) => (c.aws ? newAwsRule(c.aws, { name: '', ...awsRuleOut(c) }) : newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
   op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride }));
 const ruleOut = (p, r) => (r.aws ? awsRuleOut(r) : { ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
