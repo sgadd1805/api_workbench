@@ -1,4 +1,4 @@
-// AWS Batch: signing in (for CloudWatch logs, S3 and SQS too: cloudwatch.js, s3.js, sqs.js), reading the list and the open job, and following a job that is still going.
+// AWS Batch: signing in (for CloudWatch logs, S3, SQS and DynamoDB too: cloudwatch.js, s3.js, sqs.js, dynamo.js), reading the list and the open job, and following a job that is still going.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, currentPlace, saveDB } from '../store.js';
@@ -16,7 +16,7 @@ let drawing = false; export const isDrawing = () => drawing;
 export function rerender(st) { drawing = true; try { redraw(st); } finally { drawing = false; } }
 function redraw(st) {
   if (st !== now()) return; // another project is in front by now
-  for (const page of ['cloudwatch', 's3', 'sqs']) if (showing(page)) { const el = pageEl(page), draw = () => renderPage(page); if (el) keepingPlace(el, draw); else draw(); }
+  for (const page of ['cloudwatch', 's3', 'sqs', 'ddb']) if (showing(page)) { const el = pageEl(page), draw = () => renderPage(page); if (el) keepingPlace(el, draw); else draw(); }
   if (!showing('aws')) return;
   const el = pageEl('aws'), open = el?.querySelector('.aws-more')?.open, draw = () => renderPage('aws');
   if (!el) return draw();

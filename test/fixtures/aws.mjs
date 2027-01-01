@@ -3,6 +3,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { s3, sqs, metrics, queryOf } from './awsstore.mjs';
+import { dynamo } from './dynamo.mjs';
 
 export const KEY = 'ASIAMADEUPKEY0000000', SECRET = 'made/up+secret0000000000000000000000000x', TOKEN = `made-up-session-token${'A'.repeat(120)}==`;
 export const PASTED = `export AWS_ACCESS_KEY_ID="${KEY}"\nexport AWS_SECRET_ACCESS_KEY="${SECRET}"\nexport AWS_SESSION_TOKEN="${TOKEN}"\n`;
@@ -54,7 +55,7 @@ export async function startAws({ now = Date.now() } = {}) {
     const n = +a.nextToken; return { events: hits.slice(n, n + 20), ...(hits.length > n + 20 && { nextToken: String(n + 20) }) };
   };
   const LOGS = { GetLogEvents: logEvents, DescribeLogGroups: logGroups, FilterLogEvents: filterEvents };
-  const files = s3(), queues = sqs(state);
+  const files = s3(), queues = sqs(state), tables = dynamo(state);
   const server = http.createServer((req, res) => {
     const parts = []; req.on('data', (d) => parts.push(d)); req.on('end', () => {
       const body = Buffer.concat(parts).toString(), h = req.headers, target = h['x-amz-target'] || '';
@@ -71,6 +72,7 @@ export async function startAws({ now = Date.now() } = {}) {
       if (m[4] === 's3') { if (state.denied.has('s3')) return say(403, '<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>'); const r = files(req, m[3]); res.writeHead(r.status, { 'content-type': 'application/xml', 'content-length': Buffer.byteLength(r.body), ...r.headers }); return res.end(r.body); }
       if (m[4] === 'monitoring') return say(200, metrics(body));
       if (m[4] === 'sqs') { const name = target.replace('AmazonSQS.', ''); if (state.denied.has(name)) return no('AccessDeniedException', 'no'); const r = queues(name, JSON.parse(body)); return say(r.status, r.o); }
+      if (m[4] === 'dynamodb') { const name = target.replace('DynamoDB_20120810.', ''); if (state.denied.has(name)) return no('AccessDeniedException', 'no'); const r = tables(name, JSON.parse(body)); return say(r.status, r.o); }
       const op = sts ? 'sts' : target ? 'log' : req.url.split('/').at(-1);
       if (state.denied.has(op)) return no('AccessDeniedException', `User: x is not authorized to perform: ${op}`);
       if (state.throttle-- > 0) return no('TooManyRequestsException', 'Too many');
