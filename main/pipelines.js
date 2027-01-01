@@ -113,6 +113,8 @@ async function start(def) {
   return require('./tasks').launch({ id: def.id, name: def.name, command, shell, cwd, env: [...own, ...env], mavenSettings: def.mavenSettings || '', readyLog: NEVER, noInput: true });
 }
 
+const handedOut = () => [...given]; // for the command line, which prints what steps say
+
 // ---- what a script takes, read from its text (it isn't run)
 
 const SCAN_BYTES = 1024 * 1024;
@@ -200,4 +202,4 @@ function register(ipcMain) {
   ipcMain.handle('pipeline-run-delete', guard(({ pipelineId }) => { remove(pipelineId); }));
 }
 
-module.exports = { scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, clearAll, KEEP, setStore: (s) => { store = s; }, register };
+module.exports = { handedOut, scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, clearAll, KEEP, setStore: (s) => { store = s; }, register };

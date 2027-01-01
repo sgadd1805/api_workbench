@@ -5,6 +5,7 @@
 //
 // Task (renderer): { id, name, command, cwd, javaHome, profile, jvmOpts, env: [Row], readyLog, readyUrl, preflight, pass,
 //   mavenSettings: the settings.xml its Maven calls run with (main/maven.js),
+//   totals: the numbers in its log that decide whether a run that ended with exit code 0 was good (renderer/shared/jobtotals.js),
 //   noInput: nothing can be typed into it, so a question ends at once instead of waiting for ever (main/pipelines.js) }
 // With record on, a start goes through launch(): main/runs.js saves the run, with snapshots before and after it when
 // snapshots (the id of a set) is chosen; recording carries what those need.
@@ -24,6 +25,7 @@ const db = require('./db');
 const { buildFix } = require('./buildfix');
 
 const DEFAULT_READY_LOG = 'Started \\S+ in [\\d.]+ seconds|Tomcat started on port|Netty started on port|Jetty started on port';
+let totalsJudge = null; // renderer/shared/jobtotals.js, loaded by launch() for a task that has totals
 const launching = new Map(); // task id → { snapshotId, canceled } while a recorded run is being prepared
 const running = new Map(); // task id → { proc, state, startedAt, readyAt, port, def, readyTimer }
 
@@ -31,7 +33,7 @@ const notify = (payload) => broadcast('task-state', payload);
 const stateOf = (id) => {
   if (launching.has(id)) return { id, state: 'starting', preparing: true };
   const t = running.get(id);
-  return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode, cwd: t.def.cwd } : { id, state: 'stopped' };
+  return t ? { id, state: t.state, pid: t.proc?.pid, startedAt: t.startedAt, readyAt: t.readyAt, port: t.port, exitCode: t.exitCode, cwd: t.def.cwd, ...(t.totals?.length && { totals: t.totals, problem: t.problem }) } : { id, state: 'stopped' };
 };
 function setState(id, state, extra = {}) {
   const t = running.get(id); if (!t) return;
@@ -85,9 +87,9 @@ function start(def, allowed = null, run = null) {
   if (error) return { ok: false, error };
   allowed ||= preflight.consume(def);
   if (!allowed.ok) return allowed;
-  const [exe, args, extra] = shellCommand(shell, command);
+  const [exe, args, extra] = shellCommand(shell, command), judge = def.totals?.length ? totalsJudge(def.totals) : null;
   logs.source(def.id, def.name);
-  logs.tap(def.id, run ? run.add : null);
+  logs.tap(def.id, run || judge ? (line) => { run?.add(line); judge?.add(line); } : null);
   logs.addLine(logs.source(def.id), `▶ ${command}   (in ${cwd}${def.profile ? `, profile ${def.profile}` : ''})`, 'system');
   if (allowed.note) logs.addLine(logs.source(def.id), allowed.note, 'system');
   let proc;
@@ -112,9 +114,13 @@ function start(def, allowed = null, run = null) {
     t.proc = null;
     logs.endInput(def.id);
     logs.addLine(logs.source(def.id), `■ exited ${signal ? `(${signal})` : `with code ${code}`}`, 'system');
+    // One that was stopped by hand didn't get to its totals. With another exit code, that is why it failed.
+    const { totals = [], problem: bad = '' } = (!t.stopping && judge?.result()) || {}, problem = code === 0 ? bad : '';
+    if (problem) logs.addLine(logs.source(def.id), `■ failed, though its exit code is 0: ${problem}`, 'system');
     logs.tap(def.id, null);
-    run?.finish({ state: t.stopping ? 'stopped' : code === 0 ? 'finished' : 'failed', exitCode: code, signal });
-    setState(def.id, t.stopping || code === 0 ? 'stopped' : 'failed', { exitCode: code });
+    const good = code === 0 && !problem;
+    run?.finish({ state: t.stopping ? 'stopped' : good ? 'finished' : 'failed', exitCode: code, signal, totals, problem });
+    setState(def.id, t.stopping || good ? 'stopped' : 'failed', { exitCode: code, totals, problem });
   });
   // Health URL: poll until it answers (any status below 500).
   if (def.readyUrl) {
@@ -168,6 +174,11 @@ async function restart(def) {
 // before the process starts, so what the job changed is the difference to the one taken after it.
 async function launch(def, { again = false } = {}) {
   if (launching.has(def.id)) return { ok: false, error: `${def.name} is already starting` };
+  if (def.totals?.length) {
+    const shared = await import('../renderer/shared/jobtotals.js'), why = shared.totalsProblem(def.totals); totalsJudge = shared.totalsJudge;
+    if (why) return { ok: false, error: `${def.name}'s job result: ${why}` };
+    if (launching.has(def.id)) return { ok: false, error: `${def.name} is already starting` };
+  }
   if (!again && running.get(def.id)?.proc) return { ok: false, error: `${def.name} is already running` };
   const { error } = commandOf(def); // before a running one is stopped or a snapshot is taken
   if (error) return { ok: false, error };
