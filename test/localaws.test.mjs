@@ -85,10 +85,11 @@ test('a program is started without a real sign-in, used by a task, and stopped; 
     assert.equal(env.PATH, '/bin'); assert.equal(env.AWS_ENDPOINT_URL, r.url); assert.equal(env.AWS_ACCESS_KEY_ID, 'test'); assert.equal(env.AWS_REGION, 'eu-west-1');
     for (const k of ['AWS_PROFILE', 'AWS_SESSION_TOKEN', 'AWS_ENDPOINT_URL_S3']) assert.ok(!(k in env)); assert.ok(!fs.existsSync(env.AWS_SHARED_CREDENTIALS_FILE));
     await assert.rejects(local.start({ ...def, id: 'c' }), /another project/);
-    await local.stop('b'); assert.equal(local.stateOf('b').state, 'stopped');
+    const noted = path.join(dir, '.api-workbench', 'local-aws', 'b', 'left.json'); assert.ok(fs.existsSync(noted));
+    await local.stop('b'); assert.equal(local.stateOf('b').state, 'stopped'); assert.ok(!fs.existsSync(noted)); // gone by then, or it could take the next start's with it
     await new Promise((resolve, reject) => { http.get(r.url, () => reject(new Error('still there'))).on('error', resolve); });
     // The app was ended by force: what it left is ended by the next start, but not while that app is there.
-    const noted = path.join(dir, '.api-workbench', 'local-aws', 'b', 'left.json'), code = `const l = require(${JSON.stringify(require.resolve('../main/localaws.js'))}); l.start(${JSON.stringify(def)}).then(() => process.kill(process.pid, 'SIGKILL'))`;
+    const code = `const l = require(${JSON.stringify(require.resolve('../main/localaws.js'))}); l.start(${JSON.stringify(def)}).then(() => process.kill(process.pid, 'SIGKILL'))`;
     spawnSync(process.execPath, ['-e', code]); const left = JSON.parse(fs.readFileSync(noted, 'utf8')); process.kill(left.pid, 0);
     fs.writeFileSync(noted, JSON.stringify({ ...left, app: process.ppid })); await assert.rejects(local.start(def), (e) => e.portInUse === p);
     fs.writeFileSync(noted, JSON.stringify(left)); const next = await local.start(def); assert.equal(next.state, 'running'); assert.notEqual(next.pid, left.pid); await local.stop('b');
