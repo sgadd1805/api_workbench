@@ -77,6 +77,7 @@ async function apply(p, content, codeFolder, { force = false, confirmed = false,
   try { res = applyConfig(cfg, { project: p, codeFolder, adoptCodeFolder: !!content, servers }); } catch (err) { return notify(err.message, 'error'); }
   let attached = 0;
   for (const location of res.specs) if (await attachSpec(res.project, { type: /^https?:/i.test(location) ? 'url' : 'file', location })) attached++;
+  for (const location of res.docs) await attachSpec({ specs: DB.settings.apiDocs ||= [] }, { type: /^https?:/i.test(location) ? 'url' : 'file', location });
   if (res.links.length) { await ensureProjectSpecs(res.project); res.warnings.push(...linkOperations(res.project, res.links, specAnalysis)); }
   if (res.accounts.length) { const n = await mergeAccounts(res.accounts); if (n) res.summary['test accounts'] = n; }
   if (fresh.length) { res.summary.servers = fresh.length; res.warnings.push(`Enter the token of ${fresh.map((x) => x.url).join(' and ')} on its page`); }

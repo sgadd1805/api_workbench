@@ -7,7 +7,7 @@
 import { applyConfig, exportApp, exportConfig, linkOperations } from './config.js';
 import { CHAT_KEYS, CLEANUP_WAITS, scheduleOut, targetName, withoutLogin } from './configparts.js';
 import { stepFields, labelOf as known, showValue, mapText, MONO, RUNS_TEXT } from './setup.js';
-import { DB, GENERAL, normalizeDB, normalizeProject, allRequests, general, project } from './store.js';
+import { DB, GENERAL, places, normalizeDB, normalizeProject, allRequests, general, project } from './store.js';
 import { settleLimits, wantedLimits } from './retention.js';
 import { nextTimes, scheduleProblem, timeText } from './schedules.js';
 import { mergeDB, updateInPlace, same } from '../shared/merge.js';
@@ -20,14 +20,14 @@ export const scopeName = (id) => (id === APP ? 'the app\'s settings' : id === GE
 
 // ---- the data a text is about: { project, features, notes } or { settings, notes, todos }, and the token sources
 function stateOf(id) {
-  if (id === APP) return clone({ settings: { ...DB.settings, ...(Object.keys(wantedLimits()).length && { cleanup: wantedLimits() }) }, tokenSources: DB.tokenSources, notes: DB.notes.filter((n) => !n.projectId), todos: DB.todos });
+  if (id === APP) return clone({ settings: { ...DB.settings, ...(Object.keys(wantedLimits()).length && { cleanup: wantedLimits() }) }, tokenSources: DB.tokenSources, notes: DB.notes.filter((n) => !n.projectId), todos: DB.todos, epics: DB.epics });
   const p = placeOf(id), ids = new Set(allRequests(p).map((r) => r.id));
   return clone({ project: p, tokenSources: DB.tokenSources, notes: id === GENERAL ? [] : DB.notes.filter((n) => n.projectId === id), features: DB.features.filter((f) => f.requestIds.some((x) => ids.has(x))) });
 }
 // Runs fn while the app's data is `state` and nothing else. Nothing may wait in fn.
 function within(state, fn) {
   const real = { ...DB };
-  const p = state.project, set = { projects: p && p.id !== GENERAL ? [p] : [], general: p?.id === GENERAL ? p : undefined, features: state.features || [], notes: state.notes, todos: state.todos || [], epics: [], tokenSources: state.tokenSources, settings: state.settings || real.settings };
+  const p = state.project, set = { projects: p && p.id !== GENERAL ? [p] : [], general: p?.id === GENERAL ? p : undefined, features: state.features || [], notes: state.notes, todos: state.todos || [], epics: state.epics || [], tokenSources: state.tokenSources, settings: state.settings || real.settings };
   Object.assign(DB, set);
   try { const out = fn(); for (const k of Object.keys(state)) if (k !== 'project') state[k] = DB[k]; return out; } finally { for (const k of Object.keys(DB)) if (!Object.hasOwn(real, k)) delete DB[k]; Object.assign(DB, real); }
 }
@@ -49,17 +49,18 @@ export const textOf = (cfg) => `${written(cfg, '', 0)}\n`;
 // What a file holds on top of what there is, as applying it would leave it → { cfg, warnings }
 export function withFile(id, file, servers = []) {
   const state = stateOf(id), { accounts: _a, ...cfg } = file, warnings = within(state, () => {
-    if (id === APP) { const res = applyConfig({ version: 1, settings: {}, ...Object.fromEntries(['settings', 'todos', 'tokenSources', 'notes'].filter((k) => cfg[k]).map((k) => [k, k === 'notes' ? cfg.notes.filter((n) => n.global) : cfg[k]])) }, { servers }); return res.warnings; }
-    const { settings: _s, todos: _t, ...own } = cfg; return applyConfig(own, { project: state.project, adoptCodeFolder: false, codeFolder: state.project.codeFolder, servers }).warnings;
+    if (id === APP) { const res = applyConfig({ version: 1, settings: {}, ...Object.fromEntries(['settings', 'todos', 'epics', 'tokenSources', 'notes'].filter((k) => cfg[k]).map((k) => [k, k === 'notes' ? cfg.notes.filter((n) => n.global) : cfg[k]])) }, { servers }); return res.warnings; }
+    const { settings: _s, todos: _t, epics: _e, ...own } = cfg; return applyConfig(own, { project: state.project, adoptCodeFolder: false, codeFolder: state.project.codeFolder, servers }).warnings;
   });
   const out = cfgOf(state, servers), more = (file.settings?.servers || []).filter((x) => id === APP && !servers.some((s) => s.url === x.url)); if (more.length) out.settings.servers = [...(out.settings.servers || []), ...more];
+  const docs = id === APP ? (file.settings?.swaggerDocs || []).filter((l) => !out.settings.swaggerDocs?.includes(l)) : []; if (docs.length) out.settings.swaggerDocs = [...(out.settings.swaggerDocs || []), ...docs];
   if (file.specs && id !== APP) out.specs = [...new Set([...(out.specs || []), ...file.specs])];
   return { cfg: out, warnings };
 }
 
 // ---- a text applied to an empty place
 function applied(now, cfg, known, { servers, analysisOf }) {
-  const p = now.project, state = clone({ tokenSources: now.settings ? [] : now.tokenSources, notes: [], ...(now.settings ? { settings: {}, todos: [] } : { features: [], project: null }) }); let specs = [], warnings = [], codeFolder = '';
+  const p = now.project, state = clone({ tokenSources: now.settings ? [] : now.tokenSources, notes: [], ...(now.settings ? { settings: { apiDocs: now.settings.apiDocs || [] }, todos: [], epics: [] } : { features: [], project: null }) }); let specs = [], docs = [], warnings = [], codeFolder = '';
   cfg = clone(cfg);
   if (p) {
     // A limit that the text doesn't mention is no limit, except for something new.
@@ -71,12 +72,12 @@ function applied(now, cfg, known, { servers, analysisOf }) {
   within(state, () => {
     if (state.settings) normalizeDB(DB);
     const { accounts: _a, ...rest } = cfg;
-    if (!p) { const r = applyConfig({ version: 1, settings: {}, ...rest }, { servers }); warnings = r.warnings; return; }
-    const { settings: _s, todos: _t, ...own } = rest, r = applyConfig(own, { project: state.project, adoptCodeFolder: false, codeFolder, servers });
+    if (!p) { const r = applyConfig({ version: 1, ...rest, settings: { swaggerDocs: [], ...rest.settings } }, { servers }); ({ warnings, docs } = r); return; }
+    const { settings: _s, todos: _t, epics: _e, ...own } = rest, r = applyConfig(own, { project: state.project, adoptCodeFolder: false, codeFolder, servers });
     warnings = r.warnings; specs = r.specs; if (r.links.length) warnings.push(...linkOperations(state.project, r.links, analysisOf).filter(() => !specs.length));
   });
   if (p) { const listed = new Set((cfg.specs || []).map((s) => joinPath(codeFolder, typeof s === 'string' ? s : s.location))); state.project.specs = state.project.specs.filter((s) => [...listed].some((l) => samePath(l, s.source.location))); }
-  return { state, warnings, specs, cfg };
+  return { state, warnings, specs, docs, cfg };
 }
 
 // ---- telling which thing in one result is which in another
@@ -128,7 +129,7 @@ function moveRequests(state, after) {
 }
 
 // ---- what the texts hold, one entry each: key → { section, name, entry, folder }
-const SECTIONS = { environments: 'environment', folders: 'folder', requests: 'request', features: 'feature group', specs: 'API spec', fakeServices: 'fake service', fakeScenarios: 'fake scenario', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', schemaComparisons: 'schema comparison', permissionChecks: 'permissions check', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule', alerts: 'alert', tokenSources: 'token source', notes: 'note', todos: 'to-do', servers: 'server' };
+const SECTIONS = { environments: 'environment', folders: 'folder', requests: 'request', features: 'feature group', epics: 'epic', specs: 'API spec', fakeServices: 'fake service', fakeScenarios: 'fake scenario', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', schemaComparisons: 'schema comparison', permissionChecks: 'permissions check', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule', alerts: 'alert', tokenSources: 'token source', notes: 'note', todos: 'to-do', servers: 'server' };
 const nameIn = (section, x) => String({ specs: () => (typeof x === 'string' ? x : x.location), schedules: () => x.task || x.pipeline, alerts: () => (x.batch ? `${x.jobs || 'every job'} in ${x.batch}` : `${x.project}${x.branch ? `, ${x.branch}` : ''}`), notes: () => x.title, todos: () => x.text, servers: () => x.url }[section]?.() ?? x?.name ?? '');
 export function entriesOf(cfg) {
   const out = new Map(), twice = [];
@@ -153,8 +154,8 @@ function fromEntries(entries) {
 }
 
 // ---- what differs, in words
-const MAPS = ['variables', 'loginUrls', 'headers', 'env', 'extract'];
-const OWN_LABELS = { url: 'Address', gitlab: 'GitLab server', batch: 'AWS Batch queue', jdkHome: 'JDK folder', docsUrl: 'Docs address', cleanup: 'Automatic cleanup', runs: 'Recorded runs', pipelines: 'Pipeline runs', snapshots: 'Database snapshots', aws: 'AWS', otel: 'OpenTelemetry', localAws: 'Local AWS', aiPrompt: 'What Claude is sent', on: 'On' }, IN_APP = { profile: 'AWS profile' };
+const MAPS = ['coverage', 'noteDatabases', 'variables', 'loginUrls', 'headers', 'env', 'extract'];
+const OWN_LABELS = { url: 'Address', gitlab: 'GitLab server', batch: 'AWS Batch queue', jdkHome: 'JDK folder', docsUrl: 'Docs address', cleanup: 'Automatic cleanup', testPlan: 'Test plan', meetingNotes: 'Meeting notes', meetings: 'Recorded meetings', coverage: 'Test coverage', swaggerDocs: 'Documents in the Swagger viewer', noteDatabases: 'Database of a note', signIn: 'Sign-in', runs: 'Recorded runs', pipelines: 'Pipeline runs', snapshots: 'Database snapshots', aws: 'AWS', otel: 'OpenTelemetry', localAws: 'Local AWS', aiPrompt: 'What Claude is sent', on: 'On' }, IN_APP = { profile: 'AWS profile' };
 function fieldsOf(section, a, b, states) {
   const whole = section === 'settings' || section === 'project', labelOf = (k) => (whole && IN_APP[k]) || OWN_LABELS[k] || known(k), part = (k) => (/^[A-Z]{2}/.test(labelOf(k)) ? labelOf(k) : labelOf(k).toLowerCase());
   const out = [], put = (label, x, y, mono) => { if (x !== y) out.push({ label, before: x, after: y, mono }); };
@@ -177,6 +178,7 @@ function warnOf(section, a, b, gone) {
   if (['requests', 'project'].includes(section) && b.scripts && SCRIPTS(a) !== SCRIPTS(b)) out.push('Its scripts run on your computer with each send, and can read your variables.');
   if (section === 'schedules' && b.on !== false) out.push('Starts by itself while the app or VS Code is open.');
   if (section === 'environments' && CERTS(b) && !CERTS(a)) out.push('Certificates aren\'t checked any more, so someone on the way could read what is sent.');
+  if (section === 'settings' && changed('coverage')) out.push('The command runs on your computer when you run the tests with coverage.');
   if (section === 'settings' && changed('cleanup')) out.push(`${CLEANUP_WAITS}.`);
   if (section === 'servers' && !a) out.push('Enter its token on its page in the app.');
   if (gone) out.push('It points somewhere else, so its saved password is forgotten and you enter it again.');
@@ -186,8 +188,8 @@ function warnOf(section, a, b, gone) {
 // What the edited text would change → { items: [{ key, section, name, what, fields, warn }], problems: [text], warnings: [text], specs, servers: { add, change, remove }, state, now, cfg }
 // edited: the text as an object. off: keys of items that are left out. analysisOf: as config.js linkOperations
 export function planText(id, shown, edited, { servers = [], off = [], analysisOf = () => null, at = Date.now() } = {}) {
-  const now = stateOf(id), none = { items: [], warnings: [], specs: [], servers: { add: [], change: [], remove: [] } };
-  const wrong = Object.keys(edited).filter((k) => !['$schema', 'version', ...(id === APP ? ['settings', 'todos', 'tokenSources', 'notes'] : ['project', 'tokenSources', 'notes', ...Object.keys(SECTIONS).filter((s) => !['todos', 'servers'].includes(s))])].includes(k));
+  const now = stateOf(id), none = { items: [], warnings: [], specs: [], docs: [], servers: { add: [], change: [], remove: [] } };
+  const wrong = Object.keys(edited).filter((k) => !['$schema', 'version', ...(id === APP ? ['settings', 'todos', 'epics', 'tokenSources', 'notes'] : ['project', 'tokenSources', 'notes', ...Object.keys(SECTIONS).filter((s) => !['todos', 'epics', 'servers'].includes(s))])].includes(k));
   if (wrong.length) return { ...none, problems: [`"${wrong[0]}" belongs ${id === APP ? 'to a project: choose one on the left' : 'to the app: choose App settings on the left'}`] };
   const was = entriesOf(shown), want = entriesOf(edited);
   for (const x of [...was.twice, ...want.twice]) { const of = ({ entries }) => JSON.stringify([...entries.values()].filter((y) => y.section === x.section && y.name === x.name && y.folder === x.folder).map((y) => y.entry)); if (of(was) !== of(want)) return { ...none, problems: [`There are two of ${SECTIONS[x.section]} "${x.name}", so it can't be told which one you mean. Give one another name${was.twice.includes(x) ? ' on its page first' : ''}`] }; }
@@ -200,13 +202,12 @@ export function planText(id, shown, edited, { servers = [], off = [], analysisOf
     mine = takeOut(mine, before, after);
     const wrap = (s) => ({ projects: [{ id: 'state', ...s }] }), { id: _id, ...state } = mergeDB(wrap(before), wrap(after), wrap(mine)).db.projects[0];
     for (const [fid, f] of shared) { const rest = f.requestIds.filter((x) => !ours.has(x)); if (rest.length && !state.features.some((x) => x.id === fid)) state.features.push({ ...f, requestIds: rest }); } // it groups other projects' requests too
-    // What is set per job has no ids, and its code folder isn't in the text.
-    if (state.project) { const list = state.project.jobCauses, told = new Set(before.project.jobCauses.map((x) => x.job)); for (const j of now.project.jobCauses) { const x = list.find((y) => y.job === j.job); if (x) x.folder ||= j.folder || ''; else if (!told.has(j.job)) list.push(clone(j)); } }
     const old = a.warnings, warnings = b.warnings.filter((w) => !old.includes(w) && w !== CLEANUP_WAITS), lost = settle(now, state, at, warnings);
-    return { state, warnings, specs: b.specs, lost };
+    return { state, warnings, specs: b.specs, docs: b.docs, lost };
   };
   let r = make(edited);
   const isCfg = cfgOf(r.state, servers); if (r.specs.length) isCfg.specs = [...(isCfg.specs || []), ...r.specs.map((x) => relPath(r.state.project.codeFolder, x))];
+  if (r.docs.length) isCfg.settings.swaggerDocs = [...(isCfg.settings.swaggerDocs || []), ...r.docs];
   const list = edited.settings?.servers; if (id === APP) { if (list?.length) isCfg.settings.servers = list; else delete isCfg.settings.servers; }
   const a = entriesOf(cfgOf(now, servers)).entries, b = entriesOf(isCfg).entries, items = [], states = { before: now.project, after: r.state.project }, added = [...b].filter(([k]) => !a.has(k)), gone = new Set([...a.keys()].filter((k) => !b.has(k)));
   const item = (key, from, to) => {
@@ -232,7 +233,7 @@ export function planText(id, shown, edited, { servers = [], off = [], analysisOf
     const urls = (c) => (c.settings?.servers || []), key = (s) => `${s.type || s.kind}\n${s.url}`, had = (x) => servers.find((s) => key(s) === key(x));
     // Only what the text changes, as a proxy's sign-in isn't in it
     const change = id === APP ? urls(cfg).flatMap((x) => { const s = had(x); if (!s) return []; const d = { ...((x.caFile || '') !== (s.caFile || '') && { caFile: x.caFile || '' }), ...((x.proxy || '') !== withoutLogin(s.proxy || '') && { proxy: x.proxy || '' }) }; return Object.keys(d).length ? [{ id: s.id, ...d }] : []; }) : [];
-    return { warnings: r.warnings, specs: r.specs, state: r.state, now, cfg, servers: { add: id === APP ? urls(cfg).filter((x) => !had(x)) : [], change, remove: id === APP ? servers.filter((s) => !urls(cfg).some((x) => key(x) === key(s))) : [] } };
+    return { warnings: r.warnings, specs: r.specs, docs: r.docs, state: r.state, now, cfg, servers: { add: id === APP ? urls(cfg).filter((x) => !had(x)) : [], change, remove: id === APP ? servers.filter((s) => !urls(cfg).some((x) => key(x) === key(s))) : [] } };
   }
   return { ...finish(isCfg), items, problems };
 }
@@ -257,9 +258,10 @@ function settle(now, state, at, warnings) {
 // Makes it → a function that takes it back, and leaves what was changed since
 export function makePlan(id, plan) {
   const put = (state) => {
-    if (state.project) updateInPlace(placeOf(id), state.project);
+    if (state.project) { updateInPlace(placeOf(id), state.project); for (const x of places()) if (x.id !== id) for (const path of Object.keys(state.project.noteDatabases)) delete x.noteDatabases?.[path]; } // a note has one connection
     if (state.settings) { settleLimits(state.settings); updateInPlace(DB.settings, state.settings); }
     if (state.todos) updateInPlace(DB.todos, state.todos);
+    if (state.epics) updateInPlace(DB.epics, state.epics);
     updateInPlace(DB.tokenSources, state.tokenSources);
     const mine = id === APP ? (n) => !n.projectId : (n) => n.projectId === id; if (id !== GENERAL) replace(DB.notes, mine, state.notes);
     if (state.features) { const ids = new Set([...plan.now.features, ...plan.state.features].map((f) => f.id)); replace(DB.features, (f) => ids.has(f.id), state.features); }

@@ -11,7 +11,7 @@ import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
 import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, awsLevel, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, newPermissionCheck, newPermissionSide, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
-import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
+import { alertOut, applyAlerts, applyProjectParts, applyEpics, applyRepeats, applySchedules, applySettings, applyTodos, epicsOut, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
@@ -28,6 +28,7 @@ import { safeRepoSubdir } from './repo.js';
 
 export const CONFIG_FILE = 'api-client.json';
 const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
+const AWS_SIGN_INS = ['profile', 'pasted', 'env'];
 const AWS_KEYS = ['region', 'profile', 'queue', 'jobName', 'closeMinutes'], AWS_LOCAL = ['caFile', 'proxy', 'filesDir'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
 const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
@@ -382,9 +383,13 @@ function localAwsOut(p, warnings) {
 
 // What a file says of the app itself
 const applyTokenSources = (cfg, count, warnings) => { for (const tc of cfg.tokenSources || []) if (tc.name) applyTokenSource(tc, count); else warnings.push('A token source without a name was skipped'); };
+// → the API documents for the Swagger viewer that have to be read
 function applyAppParts(cfg, count, warnings) {
+  const docs = [];
   if (cfg.todos) applyTodos(cfg.todos, { count, warnings });
-  if (cfg.settings) { applySettings(cfg.settings, { warnings }); count('app settings'); }
+  if (cfg.epics) applyEpics(cfg.epics, { count, warnings });
+  if (cfg.settings) { applySettings(cfg.settings, { warnings, docs }); count('app settings'); }
+  return docs;
 }
 function applyNotes(cfg, p, count, warnings) {
   for (const nc of cfg.notes || []) {
@@ -400,13 +405,13 @@ function applyNotes(cfg, p, count, warnings) {
 const accountsIn = (cfg) => (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
 export const newServers = (cfg, known) => (cfg.settings?.servers || []).filter((x) => x?.url && ['gitlab', 'rally'].includes(x.type) && !known.some((s) => s.kind === x.type && (x.type === 'rally' || s.url.replace(/\/+$/, '').toLowerCase() === String(x.url).trim().replace(/\/+$/, '').toLowerCase())));
 
-// → { project, created: bool, summary: { [what]: n }, specs: [locations to attach],
+// → { project, created: bool, summary: { [what]: n }, specs: [locations to attach], docs: [locations the Swagger viewer has to read],
 //     links: [{ id: requestId, operation }] (linkOperations), accounts: [{ label, user, env }] (saved by the
 //     caller: they live in the main process), servers: [{ type, url, caFile, proxy }] (the same), settings: bool (app settings changed), warnings: [] }
 // project is null for a file that is only about the app itself (APP_PARTS).
 // servers: the GitLab and Rally servers there are: [{ id, kind, url }]. codeFolder: the file's folder, for relative paths; adoptCodeFolder: make it the project's code folder if it has none.
-const APP_PARTS = new Set(['$schema', 'version', 'settings', 'todos', 'tokenSources', 'accounts']);
-export const isAppOnly = (cfg) => Object.keys(cfg || {}).some((k) => k === 'settings' || k === 'todos') && Object.keys(cfg).every((k) => APP_PARTS.has(k) || (k === 'notes' && cfg.notes.every((n) => n.global)));
+const APP_PARTS = new Set(['$schema', 'version', 'settings', 'todos', 'epics', 'tokenSources', 'accounts']);
+export const isAppOnly = (cfg) => Object.keys(cfg || {}).some((k) => k === 'settings' || k === 'todos' || k === 'epics') && Object.keys(cfg).every((k) => APP_PARTS.has(k) || (k === 'notes' && cfg.notes.every((n) => n.global)));
 export function applyConfig(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true, servers = [] } = {}) {
   const warnings = [], summary = {}, links = [];
   const count = (k) => { summary[k] = (summary[k] || 0) + 1; };
@@ -414,7 +419,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   if (cfg.version !== undefined && cfg.version !== 1) warnings.push(`Unknown version ${cfg.version}; applied as version 1`);
   const pc = cfg.project || {};
   let p = target || (pc.name && DB.projects.find((x) => x.name === pc.name)) || null;
-  if (!p && isAppOnly(cfg)) { applyTokenSources(cfg, count, warnings); applyNotes(cfg, null, count, warnings); applyAppParts(cfg, count, warnings); return { project: null, created: false, summary, specs: [], links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings }; }
+  if (!p && isAppOnly(cfg)) { applyTokenSources(cfg, count, warnings); applyNotes(cfg, null, count, warnings); const docs = applyAppParts(cfg, count, warnings); return { docs, project: null, created: false, summary, specs: [], links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings }; }
   const created = !p;
   if (!p) { p = addProject(pc.name || 'New project'); count('project'); }
   if (adoptCodeFolder && codeFolder && !p.codeFolder) p.codeFolder = codeFolder;
@@ -430,7 +435,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
   if ((pc.repoDir !== undefined && repoDirOk) || pc.repoSync !== undefined) p.repo = { ...(p.repo || {}), ...(pc.repoDir !== undefined && repoDirOk && { dir: pc.repoDir }), ...(pc.repoSync !== undefined && { auto: !!pc.repoSync }) };
   if (pc.actuatorBase !== undefined) p.actuatorBase = pc.actuatorBase;
-  if (pc.aws) { for (const k of [...AWS_KEYS, ...AWS_LOCAL]) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); for (const k of AWS_LISTS) if (Array.isArray(pc.aws[k])) p.aws[k] = [...new Set(pc.aws[k].map(String).filter(Boolean).map((x) => (k !== 's3Places' ? x : x.replace(/^s3:\/\//, '').replace(/\/?$/, '/'))))]; if (pc.aws.profile) p.aws.source = 'profile'; }
+  if (pc.aws) { for (const k of [...AWS_KEYS, ...AWS_LOCAL]) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); for (const k of AWS_LISTS) if (Array.isArray(pc.aws[k])) p.aws[k] = [...new Set(pc.aws[k].map(String).filter(Boolean).map((x) => (k !== 's3Places' ? x : x.replace(/^s3:\/\//, '').replace(/\/?$/, '/'))))]; if (pc.aws.profile) p.aws.source = 'profile'; if (AWS_SIGN_INS.includes(pc.aws.signIn)) p.aws.source = pc.aws.signIn; }
   if (pc.reach) {
     const { addresses, gotPast, newRuns } = pc.reach, now = reachOf(p);
     p.reach = { ...now, ...(addresses && { hosts: reachIn(addresses, warnings) }), ...(gotPast !== undefined && { stop: gotPast !== 'report' }), ...(newRuns !== undefined && { newOn: !!newRuns }) };
@@ -521,8 +526,8 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (query && !q) warnings.push(`project.logScan: no query "${query}"`);
   }
   for (const c of [].concat(pc.jobCauses || [])) { // the code folder is each computer's own
-    const { job, idPattern, query, changed, findBy, buildNumber, buildPattern } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
-    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }), ...(BUILD_KINDS.some(([v]) => v === buildNumber) && { buildKind: buildNumber }), ...(buildPattern !== undefined && { buildPattern: String(buildPattern) }) });
+    const { job, idPattern, query, changed, findBy, buildNumber, buildPattern, codeFolder: folder } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
+    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }), ...(BUILD_KINDS.some(([v]) => v === buildNumber) && { buildKind: buildNumber }), ...(buildPattern !== undefined && { buildPattern: String(buildPattern) }), ...(folder !== undefined && { folder: String(folder) }) });
     if (query && !q) warnings.push(`project.jobCauses: no query "${query}"`);
   }
 
@@ -568,14 +573,14 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   applyAlerts(p, cfg.alerts || [], { servers, count, warnings });
   applyProjectParts(p, pc, { base, servers, warnings });
   applyNotes(cfg, p, count, warnings);
-  applyAppParts(cfg, count, warnings);
+  const docs = applyAppParts(cfg, count, warnings);
 
   // Last, as cookies without a site need the project's requests to tell which it is.
   if (typeof pc.cookies === 'string') { p.cookies = pc.cookies; adoptCookies(p); if (p.cookies) warnings.push('project.cookies doesn\'t say which site it is for, so it isn\'t sent yet: write { "api.example.com": "a=1" }, or choose the site in Project → Cookies…'); }
   else for (const [site, text] of Object.entries(pc.cookies || {})) if (!assignCookies(p, site, text)) warnings.push(`project.cookies: "${site}" isn't a site, such as api.example.com`);
 
   const specs = (cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location)).filter((loc) => !p.specs.some((x) => x.source.location === loc));
-  return { project: p, created, summary, specs, links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings };
+  return { project: p, created, summary, specs, docs, links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings };
 }
 
 // What applying cfg would change that runs code on this computer or weakens TLS: task and log-source
@@ -835,18 +840,18 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
   if (p.repo?.auto !== undefined) proj.repoSync = !!p.repo.auto;
   if (p.actuatorBase) proj.actuatorBase = p.actuatorBase;
   const aws = Object.fromEntries(AWS_KEYS.filter((k) => p.aws[k] && (k !== 'profile' || p.aws.source === 'profile')).map((k) => [k, p.aws[k]]));
-  if (local) { for (const k of AWS_LOCAL) if (p.aws[k]) aws[k] = k === 'proxy' ? withoutLogin(p.aws[k]) : p.aws[k]; if (p.codeFolder) proj.codeFolder = p.codeFolder; }
+  if (local) { for (const k of AWS_LOCAL) if (p.aws[k]) aws[k] = k === 'proxy' ? withoutLogin(p.aws[k]) : p.aws[k]; if (p.aws.source && !(p.aws.source === 'profile' && p.aws.profile)) aws.signIn = p.aws.source; if (p.codeFolder) proj.codeFolder = p.codeFolder; }
   for (const k of AWS_LISTS) if (p.aws[k].length) aws[k] = [...p.aws[k]];
   if (Object.keys(aws).length) proj.aws = aws;
   if (p.reach) proj.reach = reachOut(p.reach);
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
-  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }), ...(x.findBy === 'build' && x.buildKind && x.buildKind !== 'iid' && { buildNumber: x.buildKind }), ...(x.findBy === 'build' && x.buildPattern && { buildPattern: x.buildPattern }) }; }).filter((x) => Object.keys(x).length > 1);
+  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }), ...(x.findBy === 'build' && x.buildKind && x.buildKind !== 'iid' && { buildNumber: x.buildKind }), ...(x.findBy === 'build' && x.buildPattern && { buildPattern: x.buildPattern }), ...(local && x.folder && { codeFolder: x.folder }) }; }).filter((x) => Object.keys(x).length > 1);
   if (jobs.length) proj.jobCauses = jobs;
   const tl = p.timeline, tq = tl.queries.flatMap((x) => { const q = p.queries.find((y) => y.id === x.queryId); return q ? [{ query: q.name, time: x.time, ...(x.title && { title: x.title }) }] : []; });
   if (tq.length || tl.databaseZone !== 'local' || tl.logZone !== 'local') proj.timeline = { ...(tq.length && { queries: tq }), ...(tl.databaseZone !== 'local' && { databaseZone: tl.databaseZone }), ...(tl.logZone !== 'local' && { logZone: tl.logZone }) };
-  Object.assign(proj, projectPartsOut(p, servers));
+  Object.assign(proj, projectPartsOut(p, servers, local));
   cfg.project = proj;
 
   const sourceIds = new Set();
@@ -912,7 +917,7 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
   const notes = DB.notes.filter((n) => n.projectId === p.id && n.title);
   if (notes.length) cfg.notes = notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }) }));
   if (accounts.length) cfg.accounts = accounts.map((a) => ({ label: a.label, user: a.user, ...(a.env && { env: a.env }) }));
-  if (settings) { cfg.settings = settingsOut(DB.settings, servers); if (DB.todos.length) cfg.todos = todosOut(); }
+  if (settings) { cfg.settings = settingsOut(DB.settings, servers); if (DB.todos.length) cfg.todos = todosOut(); if (DB.epics.length) cfg.epics = epicsOut(); }
   return { config: cfg, warnings };
 }
 
@@ -920,7 +925,7 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
 export function exportApp({ servers = [] } = {}) {
   const warnings = [], notes = DB.notes.filter((n) => !n.projectId && n.title);
   return { warnings, config: { version: 1, settings: settingsOut(DB.settings, servers), ...(DB.tokenSources.length && { tokenSources: DB.tokenSources.map((t) => tokenSourceOut(t, warnings)) }),
-    ...(notes.length && { notes: notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }), global: true })) }), ...(DB.todos.length && { todos: todosOut() }) } };
+    ...(notes.length && { notes: notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }), global: true })) }), ...(DB.todos.length && { todos: todosOut() }), ...(DB.epics.length && { epics: epicsOut() }) } };
 }
 
 // ---- Importing just the requests of an api-client.json

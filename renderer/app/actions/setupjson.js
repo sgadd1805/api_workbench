@@ -68,6 +68,7 @@ export function onSetupJsonChange(el) {
   const key = el.dataset?.sjItem, t = now(); if (key === undefined || !t?.review) return false;
   const r = t.review; r.off = el.checked ? r.off.filter((x) => x !== key) : [...r.off, key]; r.plan = planOf(J.id, t, r.off); draw(); return true;
 }
+const sourceAt = (location) => ({ type: /^https?:/i.test(location) ? 'url' : 'file', location });
 async function make() {
   const id = J.id, t = now(), { off, plan: seen } = t.review; if (t.making) return;
   t.making = true; draw();
@@ -78,13 +79,14 @@ async function make() {
     plan = planOf(id, t, off); // nothing waits between this and the change
     const n = seen.items.filter((x) => !off.includes(x.key)).length, undos = [makePlan(id, plan)], p = project(id), added = [];
     if (plan.specs.length && p) {
-      for (const location of plan.specs) { const m = await attachSpec(p, { type: /^https?:/i.test(location) ? 'url' : 'file', location }); if (m) added.push(m.id); }
+      for (const location of plan.specs) { const m = await attachSpec(p, sourceAt(location)); if (m) added.push(m.id); }
       if (added.length) { await ensureProjectSpecs(p); const again = planText(id, setupCfg(id, servers), plan.cfg, { servers, analysisOf: specAnalysis }); if (!again.problems.length) undos.push(makePlan(id, again)); } // requests that name an operation of a new spec
     }
+    const read = []; for (const location of plan.docs) { const m = await attachSpec({ specs: DB.settings.apiDocs ||= [] }, sourceAt(location)); if (m) read.push(m.id); }
     if (id === APP) settingsApplied();
     Object.assign(t, { review: null, was: t.text }); // the edits are made: what is set now is shown next
     t.done = { text: `Made ${n} change${n === 1 ? '' : 's'}`, undo: async () => {
-      for (const undo of undos.reverse()) undo(); if (p) p.specs = p.specs.filter((s) => !added.includes(s.id));
+      for (const undo of undos.reverse()) undo(); if (p) p.specs = p.specs.filter((s) => !added.includes(s.id)); if (read.length) DB.settings.apiDocs = DB.settings.apiDocs.filter((s) => !read.includes(s.id));
       await backServers(); servers = await setupServers(); if (id === APP) settingsApplied();
     } };
     after(id, t); if (plan.warnings.length) notify(plan.warnings.join(' · '), 'info', 9000);

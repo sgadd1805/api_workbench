@@ -123,6 +123,14 @@
             "filesDir": {
               "type": "string",
               "description": "The folder with your AWS config and credentials files, when it isn't the usual one. Not written by an export."
+            },
+            "signIn": {
+              "enum": [
+                "profile",
+                "pasted",
+                "env"
+              ],
+              "description": "How you sign in: a profile, credentials that you paste in the app, or the environment variables the app was started with. A profile alone means profile. Not written by an export."
             }
           }
         },
@@ -247,6 +255,10 @@
               "buildPattern": {
                 "type": "string",
                 "description": "With findBy build: regular expression finding the number in the image's tag; its first group is the number. Default: the last number in the tag."
+              },
+              "codeFolder": {
+                "type": "string",
+                "description": "The folder of its code, when it isn't the project's. Not written by an export."
               }
             }
           }
@@ -374,6 +386,13 @@
               "description": "Name of one of databases[]."
             }
           }
+        },
+        "noteDatabases": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The connection that a note's queries run on: the note's path → a name in databases[]. Not written by an export."
         },
         "settingsCheck": {
           "type": "object",
@@ -2472,6 +2491,53 @@
       },
       "description": "The to-do list, which is one for the whole app. Matched by text."
     },
+    "epics": {
+      "type": "array",
+      "description": "Epics of the Story changes page, for the whole app. Matched by name.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rally": {
+            "type": "string",
+            "description": "The Rally item it stands for, such as F210."
+          },
+          "stories": {
+            "type": "array",
+            "description": "Rally IDs, or a repository's folder and a branch that names none. A story is in one epic.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "repository",
+                    "branch"
+                  ],
+                  "properties": {
+                    "repository": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,
@@ -2511,6 +2577,14 @@
             "session": {
               "type": "boolean",
               "description": "Show the Session toolbar."
+            },
+            "projectOrder": {
+              "enum": [
+                "used",
+                "name",
+                "added"
+              ],
+              "description": "The order of the Projects page."
             }
           }
         },
@@ -2863,6 +2937,54 @@
           },
           "description": "Obsidian vaults: their folders."
         },
+        "testPlan": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "QA test plans drafted from a Rally ticket.",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "The vault's folder they are saved in."
+            },
+            "name": {
+              "type": "string",
+              "description": "The note's name, with {{id}} and {{name}} of the ticket."
+            },
+            "format": {
+              "type": "string",
+              "description": "The note in the vault to write them like."
+            },
+            "useFormat": {
+              "type": "boolean",
+              "description": "Write them like that note. Default: false, the app's own format."
+            }
+          }
+        },
+        "meetingNotes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Notes of a recorded meeting.",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "The vault's folder they are saved in. Default: Meetings."
+            }
+          }
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The command that runs the tests with coverage: a code folder → its command."
+        },
+        "swaggerDocs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "API documents opened in the Swagger viewer only to read: addresses or files."
+        },
         "rally": {
           "type": "object",
           "additionalProperties": false,
@@ -3018,6 +3140,25 @@
                 400
               ],
               "description": "Speed of messages played as sound."
+            },
+            "meetings": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What a recorded meeting takes.",
+              "properties": {
+                "device": {
+                  "type": "string",
+                  "description": "Id of the microphone. Default: the system's."
+                },
+                "microphone": {
+                  "type": "boolean",
+                  "description": "Your microphone. Default: true."
+                },
+                "computer": {
+                  "type": "boolean",
+                  "description": "The computer's sound. Default: true."
+                }
+              }
             },
             "whisper": {
               "type": "object",

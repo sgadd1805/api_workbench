@@ -184,6 +184,8 @@ export function normalizeDB(db) {
   db.settings.mavenSettings ??= ''; // the settings.xml Maven runs with where a task names none ('' = Maven's own)
   db.settings.audio = { device: '', baud: 100, ...db.settings.audio };
   db.projects.forEach(normalizeProject);
+  for (const [path, [place, id]] of Object.entries(db.settings.noteDatabases || {})) { const p = place === GENERAL ? db.general : db.projects.find((x) => x.id === place); if (p) (p.noteDatabases ||= {})[path] = id; } // kept with the app's settings up to version 1
+  delete db.settings.noteDatabases;
   if (db.general) normalizeProject(db.general);
   db.features ||= [];
   for (const f of db.features) { f.requestIds ||= []; f.notes ??= ''; f.branch ??= ''; f.done ??= false; f.collapsed ??= false; }
@@ -212,7 +214,7 @@ export function normalizeProject(p) {
   for (const c of p.permissionChecks) { c.ignore ??= ''; c.sides = (c.sides || []).map((s) => ({ ...s, id: s.id || uid(), databaseId: s.databaseId ?? '', role: s.role ?? '' })); }
   for (const c of p.schemaComparisons) for (const k of ['databaseId', 'otherId', 'changelogId', 'ignore']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
-  p.jobCauses ||= [];
+  p.jobCauses ||= []; p.noteDatabases ||= {};
   p.reach ??= null; p.codeQueries ??= null; p.settingsCheck ??= null; p.releaseCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
   p.localAws = normalLocalAws(p.localAws);
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
