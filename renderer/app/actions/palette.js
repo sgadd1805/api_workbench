@@ -110,6 +110,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only slow explain plan index rows compare before after diff');
   page('Liquibase: which changes have run', act('open-changelogs'), 'database changelog changeset migration pending not run databasechangelog');
   page('Compare the schemas of two databases', act('open-schema-comparisons'), 'database postgres structure tables columns indexes constraints difference diff drift liquibase');
+  page('Check database permissions per environment', act('open-permission-checks'), 'database postgres role user login grant grants privileges permission denied sequence table rights');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');

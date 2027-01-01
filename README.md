@@ -548,7 +548,14 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     ran* (it ran on both with different texts, by Liquibase's checksums), *Maybe explained* (a change might have made it, such as code in a `DO` block) or *No change explains it*, which may
     have been done by hand. Click a difference to read both sides in full and the change behind it.
   - An index or constraint that only has another name is listed apart. **Leave out** takes tables you don't want compared, such as `tmp_*`.
-  - Functions, triggers, permissions, sequences and the order of columns aren't compared. Partitions and Liquibase's own tables are left out.
+  - Functions, triggers, permissions (see below), sequences and the order of columns aren't compared. Partitions and Liquibase's own tables are left out.
+- **Check permissions** (Database page → **+ Permissions check**, or ⌘K → "permissions"): what a role, such as your service's login, may do with each table,
+  view and sequence, side by side for two to eight Postgres connections. What it lacks in one and has in another stands out. It reads only permissions, never
+  rows, and changes nothing. The role can have another name in each database, and its password isn't needed.
+  - A sequence that numbers a table's rows is also called missing where the role may insert into the table but not use the sequence, since inserts fail there.
+  - Click a row to see why it matters and the `GRANT` that would fix it, to copy for whoever owns the table. The app never runs it.
+  - Grants through other roles and to everyone count, and so do grants for single columns. A superuser sets no example for the other databases.
+  - Partitions, functions, and the sequences of identity columns, which need no permission, are left out.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
   Why it hangs, Settings check, Local AWS and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A

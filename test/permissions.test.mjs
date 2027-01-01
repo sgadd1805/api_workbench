@@ -4,9 +4,21 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { startPostgres } from './fixtures/postgres.mjs';
+import schema from '../docs/api-client.schema.json' with { type: 'json' };
 
 const require = createRequire(import.meta.url), { checkPermissions } = require('../main/permissions.js');
 const pg = await startPostgres(), pg2 = await startPostgres(); // two, since PGlite takes one connection at a time
+const calls = [], copied = [], noop = () => {}; // before there is a window: with one, PGlite takes this for a browser
+globalThis.window = { electronAPI: new Proxy({ storageSet: noop, permissionsCheck: async (o) => { calls.push(o); return { ok: false, error: 'one: <no>\ntwo: down' }; } }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }) };
+globalThis.document ||= { getElementById: (id) => (id === 'notice' ? {} : null), querySelector: () => null, querySelectorAll: () => [], addEventListener: noop };
+Object.defineProperty(globalThis, 'navigator', { value: { platform: 'Linux', userAgent: '', clipboard: { writeText: async (t) => { copied.push(t); } } }, configurable: true });
+const { DB, S, normalizeDB } = await import('../renderer/app/store.js');
+const { applyConfig, riskyChanges, exportConfig } = await import('../renderer/app/config.js');
+const { validateSchema } = await import('../renderer/app/openapi/schema.js');
+const { entriesOf } = await import('../renderer/app/setupjson.js');
+const { databasePageHtml } = await import('../renderer/app/views/database.js');
+const { databaseActions, onDatabaseInput, onDatabaseChange } = await import('../renderer/app/actions/database.js');
+const { restoreBackup } = await import('../renderer/app/backup.js');
 const ROLES = ['aw_app', 'aw_base', 'aw_later'], clean = (s) => `DROP SCHEMA IF EXISTS ${s} CASCADE;`;
 const on = (name, more) => ({ ...(name === 'test' ? pg : pg2).connection, name, schema: name === 'test' ? 'aw_p1' : 'aw_p2', ...more });
 const check = (more) => checkPermissions({ id: 'r1', sides: [{ connection: on('test'), role: 'aw_app' }, { connection: on('preprod'), role: ' aw_app ' }], ignore: '', ...more });
@@ -74,4 +86,37 @@ test('the sequence of a serial column needs a permission, that of an identity co
   await pg.admin('REVOKE ALL ON SEQUENCE aw_p1.audit_id_seq, aw_p1.auto_id_seq FROM aw_app');
   const { Client } = require('pg'), c = new Client({ ...pg.connection, port: Number(pg.connection.port), ssl: false, user: 'aw_app', password: 'x' }); await c.connect();
   try { await c.query('INSERT INTO aw_p1.auto (n) VALUES (1)'); await assert.rejects(c.query("INSERT INTO aw_p1.audit (note) VALUES ('a')"), /permission denied for sequence audit_id_seq/); } finally { await c.end(); }
+});
+
+test('api-client.json both ways, a restored backup, and the page', async () => {
+  Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } }); normalizeDB(DB);
+  const base = { host: 'h', database: 'd', schema: 's', user: 'u' }, cfg = { version: 1, project: { name: 'Shop' }, databases: [{ name: 'test', ...base }, { name: 'preprod', ...base }],
+    permissionChecks: [{ name: 'A <b>', environments: [{ database: 'test', role: 'app' }, { database: 'preprod' }], ignore: ['tmp_*', 'x'] }] };
+  assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
+  const { project: p, warnings } = applyConfig(structuredClone(cfg), { codeFolder: '/work' }), c = p.permissionChecks[0]; assert.deepEqual(warnings, []);
+  const out = exportConfig(p).config; assert.deepEqual(out.permissionChecks, cfg.permissionChecks); assert.deepEqual(validateSchema(schema, out, { root: schema }), []);
+  assert.ok([...entriesOf({ ...out, schemaComparisons: [{ name: 'x' }] }).entries.values()].filter((x) => ['permissionChecks', 'schemaComparisons'].includes(x.section)).length === 2, 'Setup as JSON knows both');
+  assert.deepEqual(riskyChanges(cfg, { project: p, codeFolder: '/work' }), []);
+  assert.deepEqual(riskyChanges({ permissionChecks: [{ name: c.name, environments: [{ database: 'test' }], ignore: '*' }] }, { project: p, codeFolder: '/work' }).map((x) => x.field), ['environments', 'ignore']);
+  assert.match(applyConfig({ version: 1, project: { name: 'Shop' }, permissionChecks: [{ name: 'B', environments: [{ database: 'gone' }] }] }, { project: p, codeFolder: '/work' }).warnings.join(), /no database "gone"/);
+  restoreBackup({ data: structuredClone({ projects: [p] }) }, { projects: [p.id], sameName: 'keep' });
+  const q = DB.projects.find((x) => x.id !== p.id); assert.deepEqual(q.permissionChecks[0].sides.map((s) => s.databaseId), q.databases.map((d) => d.id)); assert.notEqual(q.databases[0].id, p.databases[0].id);
+
+  S.projectId = p.id; Object.assign(S.database, { kind: 'permission', id: c.id, runId: null, result: null, status: '', find: '', change: null, editing: false });
+  assert.match(databasePageHtml(), /A &lt;b&gt;/); assert.match(databasePageHtml(), /data-action="pm-check" >/);
+  await databaseActions['pm-check'](); assert.deepEqual(calls[0].sides.map((s) => [s.connection.name, s.role]), [['test', 'app'], ['preprod', '']]); assert.match(databasePageHtml(), /one: &lt;no&gt;[\s\S]*two: down/);
+  onDatabaseInput({ id: 'dbp-1-role', value: ' other', type: 'text' }); assert.equal(c.sides[1].role, ' other'); assert.equal(S.database.result, null, 'the answer was for the roles as they were');
+  databaseActions['pm-side-add'](); onDatabaseChange({ id: 'dbp-2-databaseId', value: p.databases[0].id }); assert.equal(c.sides[2].databaseId, p.databases[0].id); databaseActions['pm-side-delete']({ index: '2' }); assert.equal(c.sides.length, 2);
+
+  const cell = (has, lacks = [], grant = '') => ({ kind: 'table', owner: 'own<er', has, lacks, grant }), no = (privilege, more) => ({ privilege, columns: null, breaks: [], ...more }), side = (name, more) => ({ name, role: 'app', superuser: false, without: [], lacking: 0, identity: { database: 'd', schema: 's', version: '16.4', encrypted: true }, ...more });
+  const r = { ok: true, for: c.id, at: Date.now(), failed: [{ name: 'prod', error: '<down>' }], sides: [side('test', { superuser: true }), side('preprod', { lacking: 2, without: ['boss'] })], items: [
+    { name: '', kind: 'schema', numbers: [], status: 'same', cells: [{ ...cell({ USAGE: true }), kind: 'schema' }, { ...cell({ USAGE: true }), kind: 'schema' }] },
+    { name: 'a_seq', kind: 'sequence', numbers: [['a', 'id']], status: 'missing', cells: [{ ...cell({ USAGE: true }), kind: 'sequence' }, { ...cell({ USAGE: false }, [no('USAGE', { breaks: [['a', 'id']] })], 'GRANT 1;'), kind: 'sequence' }] },
+    { name: '<i>', kind: 'table', numbers: [], status: 'missing', cells: [cell({ SELECT: true }), cell({ SELECT: ['x'] }, [no('SELECT', { columns: ['<y>'] })], 'GRANT 2;')] },
+    { name: 'only_test', kind: 'table', numbers: [], status: 'absent', cells: [cell({ SELECT: false }), null] }] };
+  Object.assign(S.database, { result: r }); let html = databasePageHtml(); assert.doesNotMatch(html, /<i>|<y>|<down>|own<er/);
+  assert.match(html, /Missing: 2 permissions on preprod/); assert.match(html, /Missing somewhere <b>2<\/b>[\s\S]*Not in every database <b>1<\/b>[\s\S]*Same everywhere <b>1<\/b>[\s\S]*All <b>4<\/b>/); assert.match(html, /superuser on test/); assert.match(html, /belongs to boss without inheriting/); assert.doesNotMatch(html, /only_test/);
+  S.database.change = 1; html = databasePageHtml(); assert.match(html, /inserting a row into a fails with &quot;permission denied for sequence a_seq/); assert.match(html, /own&lt;er can run this on preprod/);
+  await databaseActions['pm-copy']({ side: '1' }); await databaseActions['pm-copy']({ side: '1', all: '1' }); assert.deepEqual(copied, ['GRANT 1;', 'GRANT 1;\nGRANT 2;']);
+  Object.assign(S.database, { status: 'absent', change: null }); assert.match(databasePageHtml(), /only_test[\s\S]*nothing[\s\S]*not there/);
 });
