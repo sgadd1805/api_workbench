@@ -126,7 +126,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Git: commit graph, changes and branches', act('open-git-page'), 'commit stage push pull merge rebase stash branch tag history diff cherry-pick');
   page('Clear caches and logs', act('space-clear-caches'), 'delete cache log data free space clean');
   page('Projects: folder, branch, tasks and latest run of each', act('open-projects'), 'all overview list switch repositories');
-  page('Morning: what failed, reviews, stories and to-dos', act('open-morning'), 'today overview start day standup overnight waiting');
+  page('Morning: what failed, reviews, stories and to-dos', act('open-morning'), 'today overview start day overnight waiting');
+  page('End of day: what you did, as a summary for a standup', act('open-day-end'), 'today yesterday daily status report commits stories claude draft copy');
   page('Rally: stories, defects and tasks', act('open-rally'), 'ticket iteration sprint backlog user story agile');
   page('GitLab: merge requests, pipelines and issues', act('open-gitlab'), 'mr review ci cd jobs logs diff');
   if (hasEditor()) page('VS Code: a full editor with its plugins', act('open-vscode'), 'extensions vsix open vsx codium marketplace ide');
