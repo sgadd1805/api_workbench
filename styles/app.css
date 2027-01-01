@@ -1445,8 +1445,11 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 .hang-row { display: grid; grid-template-columns: 34px 170px minmax(0, 1fr) minmax(0, max-content); gap: 12px; align-items: baseline; padding: 6px 12px; } .hang-row > * { min-width: 0; overflow-wrap: anywhere; } summary.hang-row { cursor: pointer; list-style: none; } summary.hang-row:hover { background: var(--hover-1); } .hang-group > pre, .hang-group > .hint { margin: 0 12px 8px; } .hang-where { font-size: 12.5px; } #hang-filter { width: 220px; }
 @container editor (max-width: 700px) { .hang-row { grid-template-columns: 30px minmax(0, 1fr); } .hang-row > :nth-child(n+3) { grid-column: 2; } }
 
-/* ---- AWS Batch and CloudWatch logs (views/aws.js, views/cloudwatch.js); lists and logs look like GitLab's */
+/* ---- AWS Batch, CloudWatch logs, S3 and SQS (views/aws.js, cloudwatch.js, s3.js, sqs.js); lists and logs look like GitLab's */
 .aws-page .gl-log-box { min-height: 0; } .aws-facts { flex: none; max-height: 45%; overflow: auto; padding: 8px 14px 0; border-bottom: 1px solid var(--border); } .aws-facts .mono { overflow-wrap: anywhere; } .aws-more { margin: -4px 0 8px; } .aws-more summary { cursor: pointer; } .aws-sign-in { max-width: 560px; padding: 24px; overflow: auto; } .aws-sign-in > * + * { margin-top: 10px; } .aws-profiles { margin: 6px 0; border: 1px solid var(--border); border-radius: var(--r-md); max-height: 320px; overflow: auto; } .aws-profiles .gl-row:last-child { border-bottom: 0; } .cw-ask { flex-wrap: wrap; } .cw-ask input[type=text] { flex: 1 1 160px; min-width: 0; } .aws-page .gp-bar select { max-width: 260px; }
+.s3-name .icon { vertical-align: -2px; margin-right: 4px; } .s3-size, .s3-when { flex: none; text-align: right; font-variant-numeric: tabular-nums; } .s3-size { width: 76px; } .gl-row > .s3-when { width: 150px; } .sqs-messages ~ .gp-scroll .s3-when { text-align: left; }
+.gp-scroll.s3-half { flex: 0 1 auto; max-height: 45%; } .s3-file, .sqs-message { flex: 1 1 55%; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); } .s3-file > .gl-log, .sqs-message > .gl-log { flex: 1; min-height: 0; } .s3-table { flex: 0 1 auto; min-height: 0; max-height: none; margin: 8px 10px; }
+.sqs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 4px 0 12px; } .sqs-card { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel-bg); } .sqs-card b { display: block; font-size: 20px; font-weight: 600; } .sqs-facts { max-height: 60%; } .sqs-why p { max-width: 660px; }
 .secret-text { -webkit-text-security: disc; }
 /* ---- Stored data (views/space.js) */
 .space-head { display: flex; align-items: center; gap: 10px; max-width: 900px; margin-top: 14px; } .space-head .grow { flex: 1; }
@@ -1454,6 +1457,8 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 /* In a narrow tab the list goes above what is open. */
 .aws-page { container-type: inline-size; }
 @container (max-width: 640px) { .aws-page .gp-layout.bc-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 5fr); } .aws-page .gp-side.bc-list { border-right: 0; border-bottom: 1px solid var(--border); } }
+/* There, S3 and SQS scroll as a whole, with their parts below each other at a height of their own. */
+@container (max-width: 640px) { .store-main { overflow: auto; } .store-main > * { flex: none; } .store-main .gp-bar > .grow { flex: 1 1 200px; } .s3-file > .gp-bar > .gl-head { flex: 1 1 100%; } .store-main > .sqs-facts { max-height: none; overflow: visible; } .store-main > .gp-scroll.gp-scroll { flex: none; max-height: 260px; } .s3-files .gl-row, .sqs-messages ~ .gp-scroll .gl-row { flex-wrap: wrap; row-gap: 2px; } .s3-files .gl-title, .sqs-messages ~ .gp-scroll .gl-title { flex: 1 1 100%; } .s3-files .gl-row .hint, .gl-row > .s3-when { width: auto; } .sqs-messages ~ .gp-scroll .gl-title { order: 1; } .sqs-messages ~ .gp-scroll .s3-when { flex: 1; } .s3-file > .gl-log, .s3-table, .sqs-message > .gl-log { flex: none; max-height: 340px; } }
 
 /* The Claude chat (views/chat.js): a card on a response or a log, and the Claude page */
 .btn-ghost.with-icon { display: inline-flex; align-items: center; gap: 5px; }

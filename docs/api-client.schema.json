@@ -86,6 +86,20 @@
                 "type": "string"
               },
               "description": "Names of the CloudWatch log groups kept in the list, e.g. /ecs/orders."
+            },
+            "s3Places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Buckets and folders kept in the list of the S3 files page, e.g. shop-exports/orders/."
+            },
+            "sqsQueues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the queues kept in the list of the SQS queues page, e.g. orders-export."
             }
           }
         },

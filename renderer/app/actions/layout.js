@@ -87,6 +87,8 @@ const PROJECT_ITEMS = () => {
     { label: 'Fake services…', hint: 'stand-ins that can be slow or fail', run: () => ACTIONS_REF['open-fakes'](), disabled: !p },
     { label: 'AWS Batch…', hint: 'jobs and their CloudWatch logs', run: () => ACTIONS_REF['open-aws']() },
     { label: 'CloudWatch logs…', hint: 'log groups: search and follow', run: () => ACTIONS_REF['open-cloudwatch']() },
+    { label: 'S3 files…', hint: 'buckets, folders and what is in a file', run: () => ACTIONS_REF['open-s3']() },
+    { label: 'SQS queues…', hint: 'how many messages wait, and dead-letter queues', run: () => ACTIONS_REF['open-sqs']() },
     { label: 'Claude chat…', hint: 'through your own AWS account', run: () => ACTIONS_REF['open-claude']() },
     { label: 'Intercepting proxy…', run: () => ACTIONS_REF['open-proxy']() },
     { label: 'Spring Boot Actuator…', hint: 'health, env, mappings, log levels', run: () => ACTIONS_REF['open-actuator']() },

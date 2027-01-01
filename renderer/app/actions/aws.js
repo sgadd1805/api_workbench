@@ -1,9 +1,9 @@
-// AWS Batch: signing in (for CloudWatch logs too, actions/cloudwatch.js), reading the list and the open job, and following a job that is still going.
+// AWS Batch: signing in (for CloudWatch logs, S3 and SQS too: cloudwatch.js, s3.js, sqs.js), reading the list and the open job, and following a job that is still going.
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, currentPlace, saveDB } from '../store.js';
 import { showing } from '../groups.js';
-import { awsState, isOver, logText, mergeJobs, signInOf as at } from '../aws.js';
+import { awsState, freshStores, isOver, logText, mergeJobs, signInOf as at } from '../aws.js';
 import { openModal } from '../modal.js';
 import { renderPage, pageEl } from '../views/index.js';
 import { keepingPlace } from '../views/keep.js';
@@ -11,12 +11,12 @@ import { scrollable } from '../autoscroll.js';
 import { setPage } from './core.js';
 
 export const now = () => awsState(currentPlace().id);
-// Both pages show who is signed in. A field that is replaced while it has the focus says it changed: that isn't the reader's doing (isDrawing).
+// All the pages show who is signed in. A field that is replaced while it has the focus says it changed: that isn't the reader's doing (isDrawing).
 let drawing = false; export const isDrawing = () => drawing;
 export function rerender(st) { drawing = true; try { redraw(st); } finally { drawing = false; } }
 function redraw(st) {
   if (st !== now()) return; // another project is in front by now
-  if (showing('cloudwatch')) { const el = pageEl('cloudwatch'), draw = () => renderPage('cloudwatch'); if (el) keepingPlace(el, draw); else draw(); }
+  for (const page of ['cloudwatch', 's3', 'sqs']) if (showing(page)) { const el = pageEl(page), draw = () => renderPage(page); if (el) keepingPlace(el, draw); else draw(); }
   if (!showing('aws')) return;
   const el = pageEl('aws'), open = el?.querySelector('.aws-more')?.open, draw = () => renderPage('aws');
   if (!el) return draw();
@@ -156,7 +156,7 @@ async function signIn(p, next, text = '') {
   const same = ['region', 'source', 'profile', 'filesDir'].every((k) => p.aws[k] === next[k]);
   p.aws = next; saveDB(); notify(r.who?.name ? `Signed in as ${r.who.name}` : 'Signed in to AWS');
   Object.assign(st, { me: { source: next.source, who: r.who, ready: true }, read: {}, queues: null, ...(!same && { open: null }) }); st.list.items = null;
-  if (!same) Object.assign(st.logs, { open: null, groups: null });
+  if (!same) { Object.assign(st.logs, { open: null, groups: null }); Object.assign(st, freshStores()); }
   window.electronAPI.alertsCheck?.(); // alerts that waited for it go on
   reload(); return r;
 }
@@ -177,7 +177,7 @@ export const here = (fn) => (d, el) => fn(currentPlace(), now(), d, el); // for 
 export const awsActions = {
   'open-aws'() { setPage('aws'); return loadAws(); },
   'aws-sign-in': here((p) => signInModal(p)),
-  'aws-sign-out': here(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
+  'aws-sign-out': here(async (p, st) => { await window.electronAPI.aws('signOut', at(p)); Object.assign(st, { me: null, read: {}, queues: null, open: null }); st.list.items = null; Object.assign(st.logs, { open: null, groups: null, error: '' }); Object.assign(st, freshStores()); notify('The AWS credentials are forgotten'); return readMe(p, st); }),
   'aws-use-profile': here((p, st, d) => { const x = st.me?.profiles.find((y) => y.name === d.id); return !x ? null : x.region || p.aws.region ? signIn(p, { ...p.aws, source: 'profile', profile: x.name }) : signInModal(p, { source: 'profile', profile: x.name }); }),
   'aws-files': here((p) => signInModal(p, { source: 'profile' })),
   'aws-sso': here((p) => ssoSignIn(p)),
