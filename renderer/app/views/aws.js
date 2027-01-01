@@ -1,7 +1,7 @@
 // AWS Batch page (S.page === 'aws'): the jobs of a queue on the left, the open one with its log on the right.
 import { esc } from '../../shared/html.js';
 import { currentPlace } from '../store.js';
-import { awsState, SHOW, STYLE, isOver, jobWord, logText } from '../aws.js';
+import { awsState, linkS3, SHOW, STYLE, isOver, jobWord, logText } from '../aws.js';
 import { took } from '../gitlab.js';
 import { scrollButtons } from '../autoscroll.js';
 import { btn, when } from './gitpage.js';
@@ -17,16 +17,16 @@ function whoHtml(p, me, otherwise) {
   return `<b>${me.who?.name && otherwise === 'Signed in' ? `${esc(me.who.name)}${me.who.account ? ` <span class="hint">in ${esc(me.who.account)}</span>` : ''}` : otherwise}</b> <span class="hint">${esc(how)}, ${esc(me.region || 'no region')}${me.expires ? `, until ${esc(when(me.expires))}` : ''}</span>`;
 }
 const profileRow = (st, x) => `<button class="gl-row" data-action="aws-use-profile" data-id="${esc(x.name)}" ${st.busy ? 'disabled' : ''}><span class="grow"><span class="gl-title">${esc(x.name)}</span><span class="hint">${esc([x.region || 'asks for the region', x.sso && 'single sign-on'].filter(Boolean).join(', '))}</span></span><span class="link-btn">Use</span></button>`;
-// what: what signing in is for
-export function signInHtml(st, what) {
+// what: what signing in is for. but: the exception to only reading
+export function signInHtml(st, what, but = '') {
   const me = st.me;
   return `<div class="gp-pad aws-sign-in">${me.expired ? '<p class="warn-text">⚠ Your AWS credentials have expired. Get new ones and paste them.</p>' : ''}
   <p>Sign in to ${what}</p>${st.busy ? `<p class="hint" role="status">${esc(st.busy)}</p>` : ''}${st.signInError ? `<p class="error-text">${esc(st.signInError)}</p>` : ''}
   ${me.profiles.length ? `<h4 class="section-title">Profiles on this computer</h4><div class="aws-profiles">${me.profiles.map((x) => profileRow(st, x)).join('')}</div><p class="hint">From ${esc(me.files)} and the credentials file next to it.</p>` : `<p class="hint">No AWS profiles were found in ${esc(me.files)}.</p>`}
   <p>${btn('aws-sign-in', me.expired ? 'Paste new credentials…' : 'Other ways to sign in…', 'Paste temporary credentials, or use environment variables', { cls: me.profiles.length ? 'btn-ghost' : 'btn-primary' })} ${btn('aws-files', 'My AWS files are in another folder…')}</p>
-  <p class="hint">The app only reads: it can't change anything in your AWS account. It contacts AWS only for these pages, and for alerts you add.</p></div>`;
+  <p class="hint">The app only reads: it can't change anything in your AWS account. ${but ? `${but} ` : ''}It contacts AWS only for these pages, and for alerts you add.</p></div>`;
 }
-// The bar above both pages. refresh: the action that reads the page again
+// The bar above each page. refresh: the action that reads the page again
 export const awsBarHtml = (p, st, refresh) => `<div class="gp-bar"><span class="grow gp-path">${whoHtml(p, st.me, st.sso ? 'Not signed in' : 'Signed in')}</span>${st.busy ? `<span class="hint" role="status">${esc(st.busy)}</span>` : st.sso ? btn('aws-sso', 'Sign in with single sign-on', 'Opens your browser', { cls: 'btn-primary' }) : ''}${btn(refresh, '↻', 'Read again')}${btn('aws-sign-in', 'Change…', 'Other profile, credentials or region')}${p.aws.source === 'pasted' ? btn('aws-sign-out', 'Sign out', 'Forget the credentials now') : ''}</div>${st.signInError ? `<p class="error-text gp-pad">${esc(st.signInError)}</p>` : ''}`;
 
 const rowHtml = (j, o, part) => `<button class="gl-row${o?.id === j.id ? ' active' : ''}" data-action="aws-open" data-id="${esc(j.id)}" ${part ? `data-back="${esc(part)}"` : ''} title="${esc(j.why || j.name)}">${badge(j.status)}<span class="grow"><span class="gl-title">${part ? `#${j.index ?? '?'}` : esc(j.name)}${j.children && !part ? ` <span class="hint">${j.children} jobs</span>` : ''}</span><span class="hint">${esc(when(j.created))}${j.started ? `, ${lasted(j)}` : ''}${j.exitCode ? `, exit code ${j.exitCode}` : ''}</span></span></button>`;
@@ -41,9 +41,9 @@ function listHtml(p, st) {
 }
 
 const fact = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
-const pairs = (list) => list.map(([k, v]) => `<div class="mono">${esc(k)}=${esc(v)}</div>`).join('');
+const pairs = (list) => list.map(([k, v]) => `<div class="mono">${esc(k)}=${linkS3(esc(v))}</div>`).join('');
 function factsHtml(j) {
-  const more = [fact('Command', j.command.map((c) => `<div class="mono">${esc(c)}</div>`).join('')), fact('Parameters', pairs(j.parameters)), fact('Environment', pairs(j.environment)), fact('Image', j.images.map(esc).join('<br/>')), fact('Job id', `<span class="mono">${esc(j.id)}</span>`), fact('Waits for', j.dependsOn.map((d) => `<button class="link-btn mono" data-action="aws-open" data-id="${esc(d)}">${esc(d)}</button>`).join('<br/>'))].join('');
+  const more = [fact('Command', j.command.map((c) => `<div class="mono">${linkS3(esc(c))}</div>`).join('')), fact('Parameters', pairs(j.parameters)), fact('Environment', pairs(j.environment)), fact('Image', j.images.map(esc).join('<br/>')), fact('Job id', `<span class="mono">${esc(j.id)}</span>`), fact('Waits for', j.dependsOn.map((d) => `<button class="link-btn mono" data-action="aws-open" data-id="${esc(d)}">${esc(d)}</button>`).join('<br/>'))].join('');
   return `<table class="gl-facts"><tbody>${fact('Reason', esc([j.why, j.reason].filter((x, i, a) => x && a.indexOf(x) === i).join('. ')))}${fact('Exit code', j.exitCode == null ? '' : String(j.exitCode))}
     ${fact('Created', j.created ? esc(when(j.created)) : '')}${fact('Ran', j.started ? `${esc(when(j.started))}${j.stopped ? ` to ${esc(when(j.stopped))}` : ''} (${lasted(j)})` : '')}${fact('Attempts', j.attempts > 1 || j.tries > 1 ? `${j.attempts}${j.tries ? ` of ${j.tries}` : ''}` : '')}${fact('Definition', esc(j.definition))}</tbody></table>
     <details class="aws-more" data-key="aws-more"><summary class="hint">Command, environment and more</summary><table class="gl-facts"><tbody>${more}</tbody></table></details>`;
