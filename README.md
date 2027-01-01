@@ -531,6 +531,9 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - Logs are live, searchable and level-filtered, with stack traces folded into their entry.
   - **Labels and tags:** give a task or pipeline a label that says what it is for, and tags such as `smoke`. Click a tag above the list to see only those.
     Claude can run one by its name, or all with a tag, [in a topic](#claude-chat) or [from Claude Code](#mcp-server-claude-code-claude-desktop-).
+  - **Job result** (in a task's settings): a job can end with exit code 0 though some records failed. Say where its log has the totals and set a
+    limit, such as *failed is at most 0*. A run over it is marked failed, also in pipelines, schedules and for Claude. *Pick from the log…* lists
+    the numbers of the last run. A total that never comes fails the run too, unless you say it may be missing.
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
@@ -539,7 +542,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each
         time it runs, such as a password, which are never saved.
       - A script that tries to change data over one of your saved connections is ended there. Its settings say when its SQL would.
-      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, and what its output must or must not say.
+      - Its `PASS`, `WARN` and `FAIL` lines are counted. *More checks* sets which exit codes are only warnings, what its output must or must not say, and limits for its totals.
     - **Import scripts…** makes a pipeline from `.sh` files you have, with a step for each. One that is run `before` and `after` something gets
       two steps, to put the job between. A step's settings list the arguments and variables its script takes.
       One that waits for something, or puts things back when it ends, gets no time limit.
