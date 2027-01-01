@@ -987,6 +987,13 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-main .spec-row select.db-short { flex: none; width: auto; }
 .db-column { width: 180px; }
 .db-identity { margin: 8px 0 4px; }
+/* Queries in Java code (views/codequery.js, querymarks.js) */
+.cm-querymark { display: flex; gap: 14px; font: 12px/1.7 var(--ui-font, system-ui, sans-serif); } .cm-querymark button { all: unset; cursor: pointer; color: var(--text-muted); } .cm-querymark button:hover { color: var(--accent); text-decoration: underline; } .cm-querymark button:first-child:not(:last-child) { color: var(--accent); } .cm-querymark button:focus-visible { outline: 1px solid var(--accent); }
+.cq-alone { padding-bottom: 20px; } .cq-filter { width: 100%; margin-bottom: 4px; } .cq-repo { padding: 6px 8px 2px; } .cq-tag { flex: none; margin-left: 8px; font-size: 11px; } #cq-list { max-height: 420px; overflow: auto; margin-bottom: 6px; }
+.cq-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; } .cq-head h3 { margin: 0; overflow-wrap: anywhere; } .cq-text, .cq-sql pre { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .cq-text { padding: 8px 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r); }
+.cq-values, .cq-sql { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px; margin-bottom: 10px; } .cq-values > .hint { margin-bottom: 6px; } .cq-sql summary { cursor: pointer; }
+.cq-value > label:first-child { width: 100px; flex: none; overflow: hidden; text-overflow: ellipsis; } .cq-value .grow { min-width: 0; } .cq-type { width: 120px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cq-null { width: 52px; flex: none; white-space: nowrap; } .cq-bad { border-color: var(--error) !important; } .cq-problem { margin: 8px 0; }
+@container editor (max-width: 480px) { .cq-value { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .cq-value > label:first-child, .cq-value .cq-type { width: auto; } .cq-value .grow { order: 1; } .cq-value .cq-null { order: 2; } }
 .db-table { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: var(--r-md); margin: 4px 0 8px; }
 .db-table table { border-collapse: collapse; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .db-table th { position: sticky; top: 0; background: var(--panel-bg); text-align: left; }
@@ -1573,3 +1580,10 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 .rt-row { display: flex; align-items: center; gap: 8px; } .rt-row > .grow { flex: 1; min-width: 0; } .pin-btn.on { color: var(--accent); }
 .rt-list { max-height: 50vh; overflow: auto; } .rt-list summary { cursor: pointer; list-style: none; } .rt-list summary::before { content: '▸'; color: var(--text-muted); } .rt-list details[open] > summary::before { content: '▾'; } .rt-head, .rt-list summary, .rt-item { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; border-bottom: 1px solid var(--border); } .rt-item { padding: 3px 4px 3px 20px; } .rt-list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rt-n { flex: none; width: 76px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .rt-why { flex: none; width: 190px; } .rt-item .rt-n { margin-right: 202px; }
+
+/* What runs may reach (views/reach.js) */
+.rc-row { display: grid; grid-template-columns: minmax(0, 5fr) 80px minmax(0, 5fr) 34px; gap: 10px; align-items: center; margin-bottom: 6px; } .rc-row input { width: 100%; min-width: 0; } .rc-row .hint { overflow-wrap: anywhere; }
+.rc-use { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; } .rc-use input { margin-top: 3px; flex: none; } .rc-use .hint { display: block; overflow-wrap: anywhere; }
+.rc-past { border-color: var(--error); } .rc-past h4 { color: var(--error); } .rc-sum { font-size: inherit; }
+.rc-table { margin-bottom: 8px; } .rc-table :is(th, td) { min-width: 0; } .rc-table td:first-child { min-width: 110px; } .rc-table th:nth-child(2) { min-width: 56px; } .rc-place { display: block; text-align: left; } .rc-do .small { white-space: nowrap; margin: 0 6px 4px 0; }
+.rc-program { display: flex; gap: 10px; margin: 4px 0; } .rc-program b { width: 76px; flex: none; font-size: inherit; } .rc-program span { overflow-wrap: anywhere; }

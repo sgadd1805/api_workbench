@@ -15,7 +15,7 @@ const skip = !hasGit && 'git not installed';
 
 function makeRepo(t, { empty = false } = {}) {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gitrepo-')));
-  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  t.after(() => fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 10 }));
   const g = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   g('init', '-q', '-b', 'main');
   for (const [k, v] of [['user.name', 'Ann'], ['user.email', 'ann@example.com'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) g('config', k, v);
@@ -49,9 +49,10 @@ test('a repository with no commits: overview, log, staging, unstaging, first com
 
 test('names that look like options or patterns are only names', { skip }, async (t) => {
   const { folder, write } = makeRepo(t);
-  write('*.txt', 'star\n'); write('b.txt', 'b\n'); write('-x', 'dash\n');
-  let o = await G.stage({ folder, paths: ['*.txt'] });
-  assert.deepEqual(o.files.filter((f) => f.staged).map((f) => f.path), ['*.txt']);
+  const pattern = process.platform === 'win32' ? '[b].txt' : '*.txt'; // a * can't be in a name there
+  write(pattern, 'star\n'); write('b.txt', 'b\n'); write('-x', 'dash\n');
+  let o = await G.stage({ folder, paths: [pattern] });
+  assert.deepEqual(o.files.filter((f) => f.staged).map((f) => f.path), [pattern]);
   o = await G.stage({ folder, paths: ['-x'] });
   assert.equal(o.files.filter((f) => f.staged).length, 2);
   for (const name of ['-D', '--force', 'a b', 'a..b', 'x~1', '@{u}', '']) await assert.rejects(G.createBranch({ folder, name }), /not a valid branch name/, name);
