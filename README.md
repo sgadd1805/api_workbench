@@ -629,6 +629,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - Responses come from an attached spec's examples, from your own samples, or from recorded traffic.
   - A **scenario** makes some of them slow or fail, for every route or one: a delay, an error status, an empty body, a
     dropped connection or no answer, for a share of calls or only the first ones. Switch scenarios while they run.
+  - **Only when…** limits a scenario's line or a response to some requests, by a part of the address, a query parameter, a
+    header, a body field or the body's text: customer 2 fails while everyone else succeeds. The request list says which applied.
 - **Secrets:**
   - **What's encrypted:** tokens, passwords, cookies, secret variables, certificate passphrases,
     Session test-account passwords and TOTP secrets, and the proxy's CA key. They're encrypted on disk
@@ -1192,6 +1194,7 @@ main/
   grpcreflect.js        gRPC server reflection: services and descriptors from the server, without a .proto file
   proxy.js, proxyca.js  Intercepting proxy; local CA + leaf certificates (node-forge)
   mock.js               Mock server from a spec's route table; stateful store and faults
+  fakewhen.js           Conditions on a request, for the fake services
   load.js               Load test runner and statistics
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
