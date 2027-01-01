@@ -6,14 +6,14 @@ import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, uid, findReq, project, general, currentPlace, currentProject, addProject, viewOpen, activeTab, addNote, updateNote, GENERAL } from '../store.js';
 import { chatKey, chatTabs, closeKey, isOpen, pageKey, replaceKey, showing } from '../groups.js';
 import { answerParts, citedLines, contextText, createConversation, logResult, newChat, nextLine, numberLines, requestFor, responseResult, waiting } from '../chat.js';
-import { TITLES, addSpot, allSpots, chatExists, chatOn, claudePage, dropSpot, logsKey, responseKey, spotAt, spotOf, topicGroups } from '../chats.js';
+import { TITLES, addSpot, allSpots, chatExists, chatOn, claudePage, dropSpot, logsKey, opened, responseKey, spotAt, spotOf, topicGroups } from '../chats.js';
 import { awsState } from '../aws.js';
 import { send, newSendId } from '../http.js';
 import { historyEntry } from '../history.js';
 import { logLines, sourceDef, SEARCHABLE } from '../tasks.js';
 import { cachedTokenValues } from '../tokens.js';
 import { openModal } from '../modal.js';
-import { answerHtml, cardInside, codeListHtml, runAsShown, talkHtml, writingOf } from '../views/chat.js';
+import { answerHtml, cardInside, chatAtHtml, codeListHtml, runAsShown, talkHtml, writingOf } from '../views/chat.js';
 import { openMenu } from '../views/menu.js';
 import { keepingPlace } from '../views/keep.js';
 import { pageEl, renderAll, renderCompare, renderPage, renderResponsePanel, renderSideView, renderTabBar } from '../views/index.js';
@@ -25,6 +25,7 @@ import { setPage } from './core.js';
 import { changeSetup, isSetupTopic, onSetupTick, setupActions, setupFor, setupPlace, setupProblem, stillAsShown } from './setup.js';
 import { runAll } from './runnables.js';
 import { listText, outcomeShort, outcomeText, runnablesOf, wantedOf } from '../runnables.js';
+import { onRepoChange } from '../repoat.js';
 import { onWhisperChange, onWhisperInput } from './transcripts.js';
 
 const api = () => window.electronAPI;
@@ -68,6 +69,13 @@ function draw(s) {
   for (const card of cardsOf(s)) if (ends.includes(card.dataset.where)) { const el = card.querySelector('[data-chat-log]'); if (el) el.scrollTop = el.scrollHeight; }
 }
 export const redrawCards = (s) => { for (const card of cardsOf(s)) keepingPlace(card, () => { card.innerHTML = cardInside(s, card.dataset.where); }); };
+
+// The folder and branch below each chat on screen. Only that line is drawn again, so what is typed stays.
+const AT_MS = 10000;
+function drawAt(maxAge) { for (const el of document.querySelectorAll('[data-chat-at]')) { const s = spotOf(el.dataset.chatAt), html = s && chatAtHtml(s, maxAge); if (html && el.atHtml !== html) { el.innerHTML = html; el.atHtml = html; } } }
+// A branch can be switched in a terminal or another program, which tells nobody.
+const followBranches = () => { if (document.hasFocus()) drawAt(AT_MS - 1000); };
+async function findOpened() { const [folder = ''] = await api().openFolders().catch(() => null) || []; if (folder !== opened.folder) { opened.folder = folder; drawAt(); } }
 
 // ---- a place to talk
 function makeSpot(fields, chat = newChat()) {
@@ -438,6 +446,7 @@ export function onChatKey(e) {
 export function initChat() {
   api().onClaudeChat?.((e) => spotOf(e.id)?.talk.onEvent(e));
   on('investigate', investigate);
+  onRepoChange(() => drawAt()); findOpened(); setInterval(followBranches, AT_MS); window.addEventListener('focus', followBranches);
   if (viewOpen('claude')) loadList(); else if (chatTabs().length) loadTopics();
   const topicAt = (e) => e.target.closest?.('[data-action="chat-open"]')?.dataset.id;
   document.addEventListener('auxclick', (e) => { const id = e.button === 1 && topicAt(e); if (id) { e.preventDefault(); chatActions['chat-open']({ id, own: true }); } });

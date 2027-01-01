@@ -8,6 +8,7 @@ import { hitsFor } from '../logwatch.js';
 import { refreshTotalSays, totalsFieldsHtml, totalsFoundHtml } from './totals.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
+import { going } from './repeat.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
 import { pipelineHtml, pipelineListHtml } from './pipelines.js';
 import { buildFixHtml } from './buildfix.js';
@@ -21,6 +22,7 @@ import { stateChip, logEntriesHtml, searchFormHtml, searchResultsHtml, LEVEL_RAN
 
 export { stateChip, logEntriesHtml, searchResultsHtml, LEVEL_RANK };
 
+const localAwsField = (t) => (currentPlace().localAws || t.localAws ? `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-localAws" ${t.localAws ? 'checked' : ''}/> Use Local AWS: its AWS calls go to the stand-in on this computer, which is started first</label></div>` : '');
 function preflightField(t) {
   const list = currentPlace().preflights;
   if (!list.length && !t.preflight) return '';
@@ -56,7 +58,7 @@ function taskEditor(t) {
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     ${currentPlace().id === GENERAL ? '' : `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>`}
     <div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-onlyListed" ${t.onlyListed ? 'checked' : ''}/> Can reach only the addresses on the list</label></div>
-    ${preflightField(t)}${totalsFieldsHtml(t, logLines(t.id))}${recordFields(t)}
+    ${localAwsField(t)}${preflightField(t)}${totalsFieldsHtml(t, logLines(t.id))}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
@@ -163,10 +165,10 @@ export function tasksPageHtml() {
   const p = currentPlace();
   const all = inList(p), sel = chosen(all);
   const controls = !sel ? '' : sel.kind === 'task'
-    ? (() => { const st = taskInfo(sel.item.id).state; const on = st === 'starting' || st === 'ready' || st === 'stopping';
-        return `<button class="btn-primary small" data-action="task-start" ${on ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
+    ? (() => { const st = taskInfo(sel.item.id).state, on = st === 'starting' || st === 'ready' || st === 'stopping', busy = going.taskId === sel.item.id; // between two of its repeated runs
+        return `<button class="btn-primary small" data-action="task-start" ${on || busy ? 'disabled' : ''}>${icon('play')} ${sel.item.preflight ? 'Check and start…' : 'Start'}</button>
           <button class="btn-ghost small" data-action="task-stop" ${on ? '' : 'disabled'}>${icon('stop')} Stop</button>
-          <button class="btn-ghost small" data-action="task-restart" ${sel.item.command ? '' : 'disabled'}>↻ Restart</button>
+          <button class="btn-ghost small" data-action="task-restart" ${sel.item.command && !busy ? '' : 'disabled'}>↻ Restart</button>
           ${taskInfo(sel.item.id).port && st === 'ready' ? `<button class="btn-ghost small" data-action="open-actuator" data-port="${taskInfo(sel.item.id).port}" title="Health, environment, mappings and log levels of this running app">Actuator</button>` : ''}${hangButtonHtml(sel.item, st === 'starting' || st === 'ready')}`; })()
     : `<button class="btn-primary small" data-action="ls-start" ${sel.item.running ? 'disabled' : ''}>▶ Follow</button>
        <button class="btn-ghost small" data-action="ls-stop" ${sel.item.running ? '' : 'disabled'}>${icon('stop')} Stop</button>`;
