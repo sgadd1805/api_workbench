@@ -217,7 +217,7 @@ function applyDatabases(p, cfg, base, count, warnings) {
 // A pipeline's steps in the file ↔ in the app. Per kind: [the file's key, the step's, what it names by name: a list of the project]
 const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
-  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
+  script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['confirm'], ['realArg'], ['dryArg'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
   logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']], batch: [['queue'], ['jobName']], preflight: [['preflight', 'preflightId', (p) => p.preflights]],
 };

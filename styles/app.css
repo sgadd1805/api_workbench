@@ -595,6 +595,7 @@ body.no-status .status-bar, body.zen :is(.status-bar, .topbar, .activity-bar, #d
 #pl-out { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
 #pl-out pre { white-space: pre-wrap; flex: none; }
 .pl-said { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin-bottom: 8px; overflow-wrap: anywhere; } .pl-said.failed { border-color: var(--error); }
+.pl-ask { border: 1px solid var(--warning); border-radius: var(--r); padding: 8px 12px; margin-bottom: 8px; } .pl-ask p { margin: 0 0 6px; overflow-wrap: anywhere; } .pl-ask .log-view { height: auto; min-height: 0; max-height: 90px; margin-bottom: 6px; white-space: pre-wrap; }
 .pl-table { overflow: auto; }
 .pl-since { flex: none; } .pl-since .task-state { white-space: normal; font-size: inherit; } #pl-compare { width: auto; max-width: 100%; }
 .pl-cmp-all { flex: 1; min-height: 0; overflow: auto; } .pl-cmp { table-layout: fixed; } .pl-cmp td { overflow-wrap: anywhere; } .pl-cmp th:first-child { width: 22%; } .pl-cmp th:nth-child(n+3) { width: 22%; } .pl-cmp-text { margin-top: 2px; }

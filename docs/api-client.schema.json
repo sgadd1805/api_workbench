@@ -1955,6 +1955,18 @@
                   ],
                   "description": "script: it fails unless each of these came in its output, as text or /regex/flags."
                 },
+                "confirm": {
+                  "type": "boolean",
+                  "description": "script: ask before it runs. One that starts or stops work in AWS always asks. Schedules and Claude can't run a script that asks."
+                },
+                "realArg": {
+                  "type": "string",
+                  "description": "script: the argument without which it only says what it would do, e.g. --yes. When it asks, it first runs without it and shows what it said."
+                },
+                "dryArg": {
+                  "type": "string",
+                  "description": "script: the argument with which it only says what it would do, e.g. --dry-run. When it asks, it first runs with it and shows what it said."
+                },
                 "command": {
                   "type": "string",
                   "description": "tests: e.g. ./mvnw test"

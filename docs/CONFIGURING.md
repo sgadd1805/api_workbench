@@ -558,9 +558,11 @@ A `script` step can also have:
 | `warnCodes` | Exit codes besides 0 that pass, with a warning, such as `"1"`. |
 | `failOn`, `mustSay` | Text or `/regex/i`, with commas between. The step fails when a line of its output has one of `failOn`, or when one of `mustSay` never came. |
 | `totals` | Numbers in its output and their limits, as in [`tasks[].totals`](#tasks). |
+| `confirm` | `true` asks before it runs. A script that starts or stops work in AWS, such as with `aws batch submit-job`, always asks. A schedule or Claude can't run a script that asks. |
+| `realArg`, `dryArg` | The argument without which it only says what it would do, such as `--yes`, or the one with which it does, such as `--dry-run`. Leave them out of `args`. When the step asks, that dry run comes first, and its output is shown with the question. Only an argument that the script's own `case` handles counts, and in a script that starts work in AWS only one with such a name; otherwise the command alone is shown. |
 
 Lines of its output such as `PASS: …`, `[WARN] …` and `FAIL: …` are counted for the step's result, or their totals (`WARN: 3 warned`) when it
-prints those. The exit code decides whether it passed; warnings show as *passed with warnings*. Nothing can be typed into a script while it
+prints those. A line that begins with `!!` counts as a warning. The exit code decides whether it passed; warnings show as *passed with warnings*. Nothing can be typed into a script while it
 runs, so one that asks for something gets no answer.
 
 Every step can have `name`, `onFail`, `timeoutSec` (0 for no limit) and `off`. `{{variables}}` in `args` and `command` come from the

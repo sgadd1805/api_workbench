@@ -26,7 +26,7 @@ import { renderPage, renderSideView } from '../views/index.js';
 import { refreshTaskLists } from '../views/tasks.js';
 import { openMenu } from '../views/menu.js';
 import { refreshRun, refreshChips, runShown, takesText } from '../views/pipelines.js';
-import { scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
+import { scriptResult, refusedWrite, scriptGiven, confirmsWhy, argsOf, stepsForScript, askNames, stateWord, KINDS, runs, lastRun, selectedPipeline, newPipeline, newStep, stepName, stepWhat, stepProblem, startRun, testCounts, reportOf, duration, isWatch, runChanged } from '../pipelines.js';
 import { compareRuns, compareReport } from '../pipelinecompare.js';
 import { setPage } from './core.js';
 import { showView } from './panel.js';
@@ -70,8 +70,9 @@ export async function checkedDef(p, t) {
 const linesAfter = (id, n) => logLines(id).filter((l) => l.n > n);
 
 // → exec for startRun(), with prepare() and cleanup() around it. p: the project (or none's); steps: those that will run
-// asked: { NAME: value } typed for this run. before: the last run, which one that begins at a 'batch' step goes on from. tell: says something on screen
-function executor(p, steps, { asked = {}, before = null, tell = () => {} } = {}) {
+// asked: { NAME: value } typed for this run. before: the last run, which one that begins at a 'batch' step goes on from. person: somebody pressed
+// Run on this page and can say yes to a step that asks. tell(text, asks): says something on screen; asks: a step waits for a yes
+function executor(p, steps, { asked = {}, before = null, person = false, tell = () => {} } = {}) {
   const batch = new Map(), firstOne = steps.find((s) => !isWatch(s)); // batch: step id → { queue, name, after }
   const askBatch = (op, args) => askAws(p, awsState(p.id), op, args), awsPage = () => { choosePlace(p); awsActions['open-aws'](); };
   const marks = new Map(), problems = new Map(), missing = new Set(), started = [], toStop = new Set(); // marks: log id → the last line before the run
@@ -80,14 +81,16 @@ function executor(p, steps, { asked = {}, before = null, tell = () => {} } = {})
   const nameOf = (id) => (source(id) || p.tasks.find((t) => t.id === id))?.name || 'the log';
   const markNow = async (id) => (await api().logsLines(id, 0)).at(-1)?.n || 0;
 
-  // Runs a program and waits for its end. onLine gets each of its lines, also those no longer kept. → { info, lines }
-  async function program(def, rec, signal, onLine = () => {}) { // onLine gives true to end it
+  // Runs a program and waits for its end. onLine gets each of its lines, also those no longer kept. earlier: lines to show before its own.
+  // It gives true to end the program. → { info, lines }
+  async function program(def, rec, signal, onLine = () => {}, earlier = []) {
     const id = `step-${uid()}`;
     let over = null, seen = 0;
+    const all = () => [...earlier, ...logLines(id)].slice(-KEPT_LINES);
     const look = () => { for (const l of linesAfter(id, seen)) { seen = l.n; if (onLine(l) === true) halt(); } };
     const ended = new Promise((r) => { over = r; });
     const off = onTasksChanged((what) => {
-      if (what.log === id) { look(); rec.lines = logLines(id).slice(-KEPT_LINES); refreshSoon(); }
+      if (what.log === id) { look(); rec.lines = all(); refreshSoon(); }
       if (what.task === id && taskInfo(id).net) { rec.net = taskInfo(id).net; refreshSoon(); }
       if (what.task === id && ['stopped', 'failed'].includes(taskState(id))) over();
     });
@@ -97,30 +100,59 @@ function executor(p, steps, { asked = {}, before = null, tell = () => {} } = {})
       if (!r.ok) return { error: r.error };
       if (signal.aborted) halt(); else signal.addEventListener('abort', halt);
       await ended; await wait(SETTLE); look();
-      return { info: taskInfo(id), lines: logLines(id).slice(-KEPT_LINES) };
+      return { info: taskInfo(id), lines: all() };
     } finally {
       off(); signal.removeEventListener('abort', halt);
       api().logsClear(id); logLines(id).length = 0;
     }
   }
 
+  const own = (text) => ({ n: 0, at: Date.now(), level: '', text: `■ ${text}` }); // a line of the app's own
+  // Does the script's dry run if it is sure to have one (argsOf), shows what that said, and waits for a yes → { ok, lines, message }
+  async function confirmed(s, scan, why, def, rec, signal, limit) {
+    const { dry, real } = argsOf(s, scan); let lines = [], code = null;
+    if (dry !== null) {
+      rec.now = 'dry run';
+      const r = await program({ ...def, args: dry }, rec, signal);
+      if (r.error) return { ok: false, lines, message: r.error };
+      lines = r.lines; code = r.info.exitCode;
+      if (signal.aborted) return { ok: false, lines, message: 'Its dry run was ended, and nothing was run for real' };
+      if (r.info.problem) return { ok: false, lines, message: r.info.problem };
+    }
+    const was = before?.steps.find((x) => x.id === s.id);
+    limit.off();
+    Object.assign(rec, { now: 'waiting for your yes', ask: { why, command: `${s.file} ${real}`.trim(), dry: dry !== null, code, job: was?.job && was.state !== 'passed' ? was.job : '' } }); refreshSoon();
+    tell(`${rec.name} waits for your yes before it runs`, true);
+    const yes = await new Promise((resolve) => { const no = () => resolve(false); if (signal.aborted) { no(); return; } signal.addEventListener('abort', no, { once: true }); waiting = { ask: rec.ask, yes: () => resolve(true) }; });
+    waiting = null; Object.assign(rec, { ask: null, now: '' }); limit.on(); refreshSoon();
+    return yes ? { ok: true, lines: [...lines, own(`You said yes at ${new Date().toLocaleTimeString()}, so it runs for real`)], message: '' } : { ok: false, lines: [...lines, own('It wasn\'t run for real')], message: 'Stopped' };
+  }
+
   const RUN = {
-    async script(s, rec, signal) {
-      const result = scriptResult(s), names = askNames(s); let refused = '';
+    async script(s, rec, signal, limit) {
+      const result = scriptResult(s), names = askNames(s), scan = await scanOf(p, s.file), why = confirmsWhy(s, scan); let refused = '';
       // Without its change, the rest of the script would work on data that isn't as it expects: it is ended there.
-      const line = (l) => { result.add(l); if (!s.databaseId || refused) return false; refused = refusedWrite(l.text); return !!refused; };
-      const r = await program({ kind: 'script', network: networkFor(p, s), file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
-        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) }, rec, signal, line);
-      if (r.error) return { ok: false, message: r.error };
+      const line = (l) => { result.add(l); rec.job = result.job(); if (!s.databaseId || refused) return false; refused = refusedWrite(l.text); return !!refused; };
+      const def = { kind: 'script', network: networkFor(p, s), file: s.file, args: s.args, cwd: s.cwd, shell: s.shell, env: s.env, connection: s.databaseId ? connectionDef(p, s.databaseId) : null,
+        asked: Object.fromEntries(names.map((n) => [n, asked[n] ?? ''])) };
+      let earlier = [];
+      if (why) {
+        if (!person) return { ok: false, message: onlyByHand(why) };
+        const c = await confirmed(s, scan, why, def, rec, signal, limit); if (!c.ok) return c;
+        earlier = c.lines;
+      }
+      const r = await program({ ...def, args: why ? argsOf(s, scan).real : s.args }, rec, signal, line, earlier);
+      if (r.error) return { ok: false, lines: earlier, message: r.error };
       if (refused) return { ok: false, lines: r.lines, message: `It was ended at its first change to the database (${refused}). A saved connection only reads` };
+      if (signal.aborted && rec.job) r.lines.push(own(`The AWS Batch job ${rec.job} isn't ended with the script: it goes on in AWS`));
       if (r.info.problem) return { ok: false, lines: r.lines, message: r.info.problem };
       const v = { ...result.verdict(r.info.exitCode), ...result.checks() }; if (v.ok || signal.aborted) return { ...v, lines: r.lines };
       const has = (re) => r.lines.some((l) => re.test(l.text));
-      const why = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
+      const hint = r.lines.some((l) => /\\r|\r/.test(l.text) && /command not found|syntax error|invalid option/.test(l.text)) ? 'The script has Windows line endings (CRLF): save it with LF'
         : has(/declare: -A: invalid option/) ? 'It needs bash 4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
           : has(/\[@\]: unbound variable/) ? 'It needs bash 4.4 or newer, and macOS comes with 3.2: install a newer one, for example with "brew install bash"'
-            : r.lines.length < 20 && !/\d (?:passed|warnings?|failed)\b/.test(v.message) && (await scanOf(p, s.file))?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
-      return { ...v, lines: r.lines, message: [v.message, why].filter(Boolean).join('. ') };
+            : r.lines.length < 20 && !/\d (?:passed|warnings?|failed)\b/.test(v.message) && scan?.asks ? 'If it asks for something it wasn\'t given, give it as an argument or a variable: nothing can be typed into a step' : '';
+      return { ...v, lines: r.lines, message: [v.message, hint].filter(Boolean).join('. ') };
     },
     async tests(s, rec, signal) {
       const r = await program({ kind: 'tests', network: networkFor(p, s), command: s.command, cwd: s.cwd, mavenSettings: taskDef(p, { mavenSettings: '', env: [], cwd: '' }).mavenSettings }, rec, signal);
@@ -236,8 +268,10 @@ function executor(p, steps, { asked = {}, before = null, tell = () => {} } = {})
   };
 
   return {
-    // Whether AWS can be asked is known before anything is run, and so is which jobs were there already.
+    // Nothing is run when a script needs a yes and there is nobody to give it, or when AWS can't be asked about the jobs to wait for. Which
+    // jobs were there already is known from here too.
     async ready() {
+      for (const s of person ? [] : steps.filter((x) => x.kind === 'script')) { const why = confirmsWhy(s, await scanOf(p, s.file)); if (why) return { id: s.id, message: `Nothing was run. ${onlyByHand(why)}` }; }
       for (const s of steps.filter((x) => x.kind === 'batch')) {
         const missing = new Set(), of = (v) => resolve(v, activeVars(p), missing).trim(), queue = of(s.queue || p.aws.queue), name = of(s.jobName).replace(/\*$/, '');
         if (missing.size || !queue || !name) return { id: s.id, message: missing.size ? `{{${[...missing][0]}}} has no value in the active environment` : 'The job queue or the job\'s name is empty' };
@@ -272,8 +306,8 @@ function executor(p, steps, { asked = {}, before = null, tell = () => {} } = {})
       for (const id of toStop) await api().taskStop(id);
     },
     settle: () => wait(SETTLE * 2),
-    async run(s, rec, signal) {
-      const r = await RUN[s.kind](s, rec, signal), refused = triedText(rec.net);
+    async run(s, rec, signal, limit) {
+      const r = await RUN[s.kind](s, rec, signal, limit), refused = triedText(rec.net);
       return refused ? { ...r, message: [r.message, refused].filter(Boolean).join('. ') } : r;
     },
     async watch(s, rec, signal) {
@@ -303,7 +337,10 @@ let refreshTimer = 0;
 const refreshSoon = () => { refreshTimer ||= setTimeout(() => { refreshTimer = 0; refreshRun(); }, 200); };
 let clock = 0; // the running step's seconds
 
-const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, check: _check, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
+const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, check: _check, ask: _ask, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
+
+let waiting = null; // the step that waits for a yes: { ask: its record's, yes() }
+const onlyByHand = (why) => `${why}, so it only runs when you press Run on the pipeline's page and say yes there`;
 
 export const pipelineRunning = () => running()?.run || null;
 
@@ -342,7 +379,12 @@ export async function runPipeline(project, pl, { from = 0, envId = '', unattende
     asked = unattended ? given : await askFor(`Run ${pl.name}`, names); if (!asked || signal?.aborted) return { state: 'stopped', message: '' };
     const started = running(); if (started) return refuse(`${started.run.name} is still running. One pipeline runs at a time.`);
   }
-  const exec = executor(p, wanted, { asked, before: lastRun(pl.id), tell: (text) => { if (!quiet) notify(`${pl.name}. ${text}`, 'info', 15000); } });
+  const toRun = () => { choosePlace(p); S.tasks.id = pl.id; Object.assign(P(), { tab: 'run', pick: null, earlier: null, cmp: null }); setPage('tasks'); };
+  const exec = executor(p, wanted, { asked, before: lastRun(pl.id), person: !quiet && !unattended, tell(text, asks = false) {
+    if (quiet) return;
+    if (!asks) notify(`${pl.name}. ${text}`, 'info', 15000);
+    else if (showing('tasks') && S.tasks.id === pl.id && P().tab === 'run') P().pick = null; else notify(`${pl.name}: ${text}`, 'info', 15000, { label: 'Show', run: toRun });
+  } });
   let ready = null;
   const first = (fn) => async (...a) => { await (ready ||= exec.prepare()); return fn(...a); };
   const r = startRun({ pipelineId: pl.id, name: pl.name, steps, from, describe: (s) => ({ name: stepName(p, s), what: stepWhat(p, s) }), exec: { run: first(exec.run), watch: first(exec.watch), settle: exec.settle, ready: exec.ready },
@@ -457,6 +499,7 @@ export const pipelineActions = {
     choosePlace(p); selected(id); if (!showing('tasks')) setPage('tasks');
     return runPipeline(p, p.pipelines.find((x) => x.id === id), { from: +d.from || 0 });
   },
+  'pipeline-yes'() { if (waiting && runShown()?.steps.some((s) => s.ask === waiting.ask)) waiting.yes(); },
   'pipeline-stop'(d) { runs.get(d.id || S.tasks.id)?.stop(); },
   'pipeline-run-from'(_d, el) {
     const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;

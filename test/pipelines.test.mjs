@@ -15,7 +15,7 @@ const noop = () => {};
 globalThis.window = { electronAPI: new Proxy({ storageSet: noop }, { get: (t, k) => t[k] || (() => Promise.resolve({ ok: true })) }) };
 globalThis.navigator ||= { platform: 'MacIntel' };
 const { DB, S, normalizeDB, addProject, addFolder, addRequest, newReq } = await import('../renderer/app/store.js');
-const { scriptResult, refusedWrite, stepsForScript, stateWord, askNames, newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
+const { scriptResult, refusedWrite, stepsForScript, confirmsWhy, argsOf, stateWord, askNames, newPipeline, newStep, startRun, stepWhat, stepName, stepProblem, testCounts, reportOf, duration, runs } = await import('../renderer/app/pipelines.js');
 const { applyConfig, exportConfig, riskyChanges } = await import('../renderer/app/config.js');
 const { buildBackup, restoreBackup } = await import('../renderer/app/backup.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
@@ -142,12 +142,12 @@ done
 if [[ -z "\${DB_PASSWORD:-}" ]]; then read -rsp "Password: " DB_PASSWORD; fi
 echo "\${COUNT:-0} \${BASH_SOURCE[0]}"
 `);
-  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true, long: false, writes: [] });
+  assert.deepEqual(s, { options: [{ name: '--host', value: true }, { name: '--strict', value: false }], choices: ['before', 'after'], env: ['DB_HOST', 'DB_PORT', 'DB_PASSWORD'], secrets: ['DB_PASSWORD'], asks: true, long: false, writes: [], does: [], real: '', dry: '' });
   const p = { databases: [] }, steps = stepsForScript(p, 'checks/check-stock.sh', s);
   assert.deepEqual(steps.map((x) => [x.name, x.args, x.ask, x.databaseId]), [['check-stock.sh before', 'before', 'DB_PASSWORD', ''], ['check-stock.sh after', 'after', 'DB_PASSWORD', '']]);
   assert.deepEqual(stepsForScript({ databases: [{ id: 'd' }] }, 'a.sh', { ...s, choices: [] }).map((x) => [x.name, x.args, x.ask, x.databaseId]), [['', '', '', 'd']]);
   assert.equal(stepsForScript(p, 'a.sh', { ...s, choices: [], asks: false })[0].ask, '', 'one that never asks may well do without');
-  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false, long: false, writes: [] });
+  assert.deepEqual(main.scanScript('echo hi\n'), { options: [], choices: [], env: [], secrets: [], asks: false, long: false, writes: [], does: [], real: '', dry: '' });
   const writes = (t) => main.scanScript(t).writes, long = (t) => main.scanScript(t).long;
   assert.deepEqual(writes('psql -c "UPDATE $SCHEMA.app_setting SET v=1"\npsql -c "DELETE FROM ${SCHEMA}.new_orders\n WHERE id IN ($IDS)"\npsql -c "UPDATE orders o SET x=1"'), ['UPDATE', 'DELETE']);
   assert.deepEqual(writes('# DELETE FROM orders\necho "UPDATE the README and SET it"\npsql -c "SELECT last_update FROM orders FOR UPDATE"\ncreate_table orders'), []);
@@ -170,6 +170,78 @@ test('a script\'s result: counts, totals, its own words, exit codes and lines', 
   assert.equal(of('', null).message, 'It was ended or couldn\'t be started');
 });
 
+const SUBMITS = `#!/usr/bin/env bash
+# aws batch submit-job in a comment doesn't count
+DB_HOST="\${DB_HOST:-}"; SURE=0
+case "$1" in
+  --host|--db|--queue) [[ $# -lt 2 ]] && exit 1 ;;
+esac
+case "$1" in
+  --host) DB_HOST="$2"; shift 2 ;;
+  --i-understand-this-changes-data) SURE=1; shift ;;
+esac
+[[ -z "\${DB_PASSWORD:-}" ]] && read -rsp "Password: " DB_PASSWORD
+psql -c "UPDATE $SCHEMA.orders SET state = 'N'"
+"\${AWS[@]}" batch submit-job --job-name x
+`;
+test('a script that submits jobs or changes data is known, and asks first', () => {
+  const s = main.scanScript(SUBMITS);
+  assert.deepEqual([s.does, s.writes, s.real, s.options], [['jobs'], ['UPDATE'], '--i-understand-this-changes-data', [{ name: '--host', value: true }, { name: '--i-understand-this-changes-data', value: false }]]);
+  assert.deepEqual(main.scanScript('# aws batch submit-job\naws batch list-jobs\npsql -c "SELECT 1"\n').does, []);
+  assert.equal(main.scanScript('case $1 in\n --confirm) A=1; shift ;;\nesac').real, '', 'that could as well mean: ask me');
+  const [step] = stepsForScript({ databases: [{ id: 'd' }] }, 'a.sh', s);
+  assert.deepEqual([step.realArg, step.confirm, step.timeoutSec], ['--i-understand-this-changes-data', true, 0]);
+});
+
+test('when a script asks first, and its arguments with and without the one that makes it real', () => {
+  const s = main.scanScript(SUBMITS), step = (f) => newStep('script', { file: 'a.sh', ...f });
+  assert.match(confirmsWhy(step(), s), /submits AWS Batch jobs/, 'also when the step doesn\'t say so');
+  assert.equal(confirmsWhy(step(), { ...s, does: [] }), ''); assert.match(confirmsWhy(step({ confirm: true }), { ...s, does: [] }), /changes data/);
+  assert.match(confirmsWhy(step({ args: `--host h ${s.real}` }), { ...s, does: [] }), /makes it change/);
+  assert.deepEqual([confirmsWhy(step(), null), confirmsWhy(step({ confirm: true }), null)], ['', 'This step is set to ask first']);
+  const knows = (...names) => ({ ...main.scanScript(''), options: [{ name: '--host', value: true }, ...names.map((name) => ({ name, value: false }))] }), some = knows('--yes', '--dry-run');
+  assert.deepEqual(argsOf(step({ args: '--yes --host h', realArg: '--yes' }), some), { dry: '--host h', real: '--host h --yes' });
+  assert.deepEqual(argsOf(step({ args: '--yes-man --host h', realArg: '--yes' }), some).dry, '--yes-man --host h');
+  assert.deepEqual(argsOf(step({ args: 'x' }), some), { dry: null, real: 'x' });
+  assert.deepEqual(argsOf(step({ args: '--host h', dryArg: '--dry-run' }), some), { dry: '--host h --dry-run', real: '--host h' });
+  const glue = main.scanScript('case $1 in\n --dry-run) DRY=1; shift ;;\nesac\naws glue \\\n  start-job-run --job-name x\n');
+  assert.deepEqual([glue.does, glue.dry, glue.real], [['aws'], '--dry-run', '']); assert.equal(confirmsWhy(step(), glue), 'It starts or stops work in AWS');
+  assert.equal(confirmsWhy(step({ args: '--dry-run' }), glue), '', 'one that is only a dry run doesn\'t ask');
+  assert.equal(stepsForScript({ databases: [] }, 'a.sh', glue)[0].dryArg, '--dry-run');
+  fresh(); const p = addProject('Shop'); assert.match(stepProblem(p, step({ realArg: '--yes; rm x' })), /one argument/); assert.equal(stepProblem(p, step({ realArg: '--yes' })), '');
+});
+
+test('a dry run is only started, or let through, when the script is sure to have one', () => {
+  const step = (f) => newStep('script', { file: 'a.sh', ...f }), deaf = main.scanScript('aws batch submit-job --job-name x\n'), dry = (f, scan) => argsOf(step(f), scan).dry;
+  // One that ignores its arguments would submit the job
+  for (const f of [{ realArg: '--yes' }, { dryArg: '--dry-run' }, { realArg: '--yes', dryArg: '--dry-run' }, { args: '--yes', realArg: '--yes' }]) assert.equal(dry(f, deaf), null, JSON.stringify(f));
+  assert.deepEqual(argsOf(step({ args: '--host h', realArg: '--yes' }), deaf), { dry: null, real: '--host h --yes' });
+  for (const a of ['--preview', '--dry-run']) assert.match(confirmsWhy(step({ args: a, dryArg: a }), deaf), /submits/);
+  assert.equal(dry({ realArg: '--yes' }, null), null, 'a script that couldn\'t be read');
+  const scan = main.scanScript('case "$1" in\n --name) N="$2"; shift 2 ;;\n --verbose) V=1; shift ;;\n --dry-run) D=1; shift ;;\nesac\naws batch submit-job --job-name x\n');
+  assert.equal(dry({ realArg: '--verbose' }, scan), null, 'handled, but not what makes it real'); assert.equal(dry({ dryArg: '--verbose' }, scan), null);
+  assert.match(confirmsWhy(step({ args: '--verbose', dryArg: '--verbose' }), scan), /submits/);
+  assert.equal(dry({ args: '--verbose', dryArg: '--dry-run' }, scan), '--verbose --dry-run'); assert.equal(confirmsWhy(step({ args: '--name {{n}} --dry-run' }), scan), '');
+  // The word has to reach the script as an argument of its own
+  for (const args of ['--name --dry-run', '"a --dry-run b"', '--dry-run; bash a.sh', '-- --dry-run', '# --dry-run', '--dry-run\nbash a.sh']) assert.match(confirmsWhy(step({ args }), scan), /submits/, args);
+  for (const args of ['--name', '#', '--', 'x; bash a.sh', '"x']) assert.equal(dry({ args, dryArg: '--dry-run' }, scan), null, args);
+});
+
+test('a time limit waits while a person is asked, and a step that can\'t work keeps the others from starting', async () => {
+  const run = async (_s, _r, signal, limit) => { limit.off(); await new Promise((x) => { setTimeout(x, 120); }); const late = signal.aborted; limit.on(); await new Promise((x) => { signal.addEventListener('abort', x); }); return { ok: false, message: String(late) }; };
+  const r = await go([script('a', { timeoutSec: 0.05 })], { run }).done; assert.match(r.steps[0].message, /^false\. It took longer/);
+  const steps = [script('a'), script('b')], ran = [];
+  const x = await startRun({ pipelineId: 'p', name: 'P', steps, describe, exec: { run: async (s) => { ran.push(s.name); return { ok: true }; }, ready: async () => ({ id: steps[1].id, message: 'no' }) } }).done;
+  assert.deepEqual([x.state, states(x), x.steps[1].message, ran], ['failed', 'skipped failed', 'no', []]);
+});
+
+test('the id of a submitted job, and "!!" lines', () => {
+  const r = scriptResult(newStep('script')), id = '0a1b2c3d-1111-2222-3333-444455556666';
+  for (const text of ['▶ bash a.sh', '  !! queue not found, skipping', 'WARN: 1 warned', `Submitted jobId=${id} (name=x)`, 'jobId=ffffffff-1111-2222-3333-444455556666']) r.add({ text });
+  assert.equal(r.job(), id); assert.deepEqual(r.verdict(0), { ok: true, warn: true, message: '2 warnings' });
+  const j = scriptResult(newStep('script')); j.add({ text: `  "jobId": "${id}",` }); assert.equal(j.job(), id);
+});
+
 test('a warning is no failure, and shows in the run', async () => {
   const { run: r } = go([script('a'), script('b')], { run: async (s) => ({ ok: true, warn: s.name === 'a', message: '1 warning' }) }); await new Promise((x) => { setTimeout(x, 20); });
   assert.deepEqual([r.state, states(r), r.warnings, stateWord(r), stateWord(r.steps[1])], ['passed', 'passed passed', 1, 'passed with warnings', 'passed']);
@@ -185,7 +257,7 @@ test('a script step\'s fields: what is wrong with them, old steps, and the setup
   p.pipelines.push({ id: 'old', name: 'Old', steps: [{ id: 's', kind: 'script', name: '', file: 'a.sh', args: '', cwd: '', shell: '', onFail: 'stop', off: false, timeoutSec: 1 }] }); normalizeDB(DB);
   assert.equal(DB.projects[0].pipelines[0].steps[0].env, '');
   fresh();
-  const step = { type: 'script', file: 'a.sh', env: ['A=1', 'B={{b}}'], database: 'test db', ask: 'X, Y', warnCodes: '1', failOn: 'boom', mustSay: 'done', totals: [{ find: 'failed', limit: 0 }, { find: '{n} read', op: 'atLeast', limit: 5, take: 'sum', need: false }] }, cfg = { ...FILE, pipelines: [{ name: 'S', steps: [step] }] };
+  const step = { type: 'script', file: 'a.sh', env: ['A=1', 'B={{b}}'], database: 'test db', ask: 'X, Y', warnCodes: '1', failOn: 'boom', mustSay: 'done', confirm: true, realArg: '--yes', dryArg: '--dry-run', totals: [{ find: 'failed', limit: 0 }, { find: '{n} read', op: 'atLeast', limit: 5, take: 'sum', need: false }] }, cfg = { ...FILE, pipelines: [{ name: 'S', steps: [step] }] };
   assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
   const { project: q, warnings } = applyConfig(cfg, { codeFolder: '/w' }), [s] = q.pipelines[0].steps;
   assert.deepEqual([warnings.filter((x) => /ipeline/.test(x)), s.env, s.databaseId], [[], 'A=1\nB={{b}}', q.databases[0].id]);
