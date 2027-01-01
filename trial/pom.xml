@@ -1,0 +1,13 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
+<groupId>trial</groupId><artifactId>trial</artifactId><version>1</version>
+<properties><maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
+<dependencyManagement><dependencies><dependency><groupId>software.amazon.awssdk</groupId><artifactId>bom</artifactId><version>2.31.0</version><type>pom</type><scope>import</scope></dependency></dependencies></dependencyManagement>
+<dependencies>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId></dependency>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>sqs</artifactId></dependency>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>sns</artifactId></dependency>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>dynamodb</artifactId></dependency>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>secretsmanager</artifactId></dependency>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>ssm</artifactId></dependency>
+<dependency><groupId>software.amazon.awssdk</groupId><artifactId>batch</artifactId></dependency>
+</dependencies></project>
