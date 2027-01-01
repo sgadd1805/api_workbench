@@ -2,7 +2,7 @@
 // project's setup out as api-client.json, and importing just the requests of one.
 import { notify } from '../../shared/notify.js';
 import { DB, S, saveDB, currentProject } from '../store.js';
-import { applyConfig, riskyChanges, linkOperations, exportConfig, configRequestPaths, requestsOnly, summaryText, CONFIG_FILE } from '../config.js';
+import { applyConfig, newServers, riskyChanges, linkOperations, exportConfig, configRequestPaths, requestsOnly, summaryText, CONFIG_FILE } from '../config.js';
 import { samePath } from '../../shared/paths.js';
 import { ensureProjectSpecs, specAnalysis } from '../openapi/registry.js';
 import { renderAll } from '../views/index.js';
@@ -10,6 +10,9 @@ import { attachSpec } from './specs.js';
 import { applyAppearance } from './layout.js';
 import { applyAiSetting } from './chat.js';
 import { openModal } from '../modal.js';
+import { gitlabServersChanged } from './gitlab.js';
+import { rallyServerChanged } from './rally.js';
+import { initLocalHistory } from './localhistory.js';
 import { validateSchema } from '../openapi/schema.js';
 import { esc } from '../../shared/html.js';
 
@@ -22,6 +25,20 @@ async function schemaIssues(cfg) {
 }
 
 const api = window.electronAPI;
+// The GitLab and Rally servers there are (main/connections.js): [{ id, kind, url, caFile, proxy }]
+export async function setupServers() { return (await Promise.all(['gitlab', 'rally'].map(async (kind) => { try { return await api[kind]('servers'); } catch { return null; } }))).flatMap((r) => r?.servers || []); }
+// Keeps, changes and removes servers → what takes it back, except for a removed one's token. Nothing is contacted.
+export async function applyServers({ add = [], change = [], remove = [] }) {
+  const before = await setupServers(), undo = [], ask = async (kind, op, args) => { const r = await api[kind](op, args); if (!r.ok) throw new Error(`${args.url || 'The server'}: ${r.error}`); return r; };
+  for (const x of add) if (x.type === 'rally' && before.some((s) => s.kind === 'rally' && !remove.some((y) => y.id === s.id))) throw new Error('There can be one Rally only: take the other one out');
+  for (const s of remove) { await ask(s.kind, 'disconnect', { id: s.id }); undo.push(() => ask(s.kind, 'keep', { url: s.url, caFile: s.caFile, proxy: s.proxy })); }
+  for (const { id, ...x } of change) { const s = before.find((y) => y.id === id); await ask(s.kind, 'keep', { id, ...x }); undo.push(() => ask(s.kind, 'keep', { id, caFile: s.caFile, proxy: s.proxy })); }
+  for (const x of add) { const { server } = await ask(x.type, 'keep', { url: x.url, caFile: x.caFile, proxy: x.proxy }); undo.push(() => ask(x.type, 'disconnect', { id: server.id })); }
+  const told = () => { if (!undo.length) return; gitlabServersChanged(); rallyServerChanged(); };
+  told(); return async () => { for (const fn of [...undo].reverse()) await fn(); told(); };
+}
+// Settings were changed from a text: what has to hear of it does.
+export function settingsApplied() { applyAppearance(); applyAiSetting(); initLocalHistory(); }
 const fileIn = (folder) => `${folder.replace(/[\\/]+$/, '')}/${CONFIG_FILE}`;
 const pathOf = (p) => (p.codeFolder ? fileIn(p.codeFolder) : null);
 const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h >>> 0); };
@@ -45,20 +62,26 @@ async function apply(p, content, codeFolder, { force = false, confirmed = false,
   }
   // Commands and scripts from the file run on this computer, and scripts see secret variables: show what
   // would change before applying it, however the apply was started.
-  const risky = confirmed ? [] : riskyChanges(cfg, { project: p, codeFolder, adoptCodeFolder: !!content });
+  let servers = await setupServers();
+  const risky = confirmed ? [] : riskyChanges(cfg, { project: p, codeFolder, adoptCodeFolder: !!content, servers });
   if (risky.length) {
     return openModal({ title: `Review ${risky.length} change${risky.length === 1 ? '' : 's'} to commands, scripts, databases or TLS settings`, ok: 'Apply', cancel: true, wide: true, fields: [],
       hint: `Applying ${content ? CONFIG_FILE : 'these requests'} would make these changes. Commands run on your computer, scripts can read your variables (secret ones too) and change where a request goes, and the network settings decide which certificates are trusted. Apply only if you trust whoever last changed the file; its git history shows who that was.`,
       html: changesHtml(risky),
       onOk: () => apply(p, content, codeFolder, { force: true, confirmed: true, cfg }) });
   }
-  let res;
-  try { res = applyConfig(cfg, { project: p, codeFolder, adoptCodeFolder: !!content }); } catch (err) { return notify(err.message, 'error'); }
+  let res; const fresh = newServers(cfg, servers);
+  if (fresh.length) { try { await applyServers({ add: fresh }); } catch (err) { return notify(err.message, 'error', 9000); } servers = await setupServers(); } // first, as alerts name them
+  try { res = applyConfig(cfg, { project: p, codeFolder, adoptCodeFolder: !!content, servers }); } catch (err) { return notify(err.message, 'error'); }
   let attached = 0;
   for (const location of res.specs) if (await attachSpec(res.project, { type: /^https?:/i.test(location) ? 'url' : 'file', location })) attached++;
   if (res.links.length) { await ensureProjectSpecs(res.project); res.warnings.push(...linkOperations(res.project, res.links, specAnalysis)); }
   if (res.accounts.length) { const n = await mergeAccounts(res.accounts); if (n) res.summary['test accounts'] = n; }
-  if (res.settings) { applyAppearance(); applyAiSetting(); }
+  if (fresh.length) { res.summary.servers = fresh.length; res.warnings.push(`Enter the token of ${fresh.map((x) => x.url).join(' and ')} on its page`); }
+  if (res.settings) settingsApplied();
+  if (!res.project) { // it was only about the app
+    saveDB(); renderAll(); notify(`Applied ${CONFIG_FILE}: ${summaryText(res.summary)}${res.warnings.length ? ` · ${res.warnings.length} warning(s): ${res.warnings[0]}` : ''}`, res.warnings.length ? 'error' : 'info', 9000); return res;
+  }
   if (content) res.project.configHash = hash(content); // (requests imported on their own have no file to remember)
   S.projectId = res.project.id; S.projectOpen[res.project.id] = true;
   saveDB(); renderAll();
@@ -119,10 +142,10 @@ export const configActions = {
       hint: 'Secret values are never written: secret variables become { "secret": true }, literal tokens and passwords are left out, and so are the cookie jar and certificate passphrases.',
       fields: [{ key: 'extra', label: 'Also include', type: 'checklist', options: [
         { value: 'accounts', label: 'Session test accounts (label, user and environment; no passwords)', checked: true },
-        { value: 'settings', label: 'App settings (theme, layout, OpenTelemetry, proxy, AI prompt sections)' }] }],
+        { value: 'settings', label: 'App settings and to-dos (also folders of this computer, such as vaults)' }] }],
       onOk: async (v) => {
         const accounts = v.extra.includes('accounts') ? await api.accountsList() : [];
-        const { config, warnings } = exportConfig(p, { accounts, settings: v.extra.includes('settings') });
+        const { config, warnings } = exportConfig(p, { accounts, settings: v.extra.includes('settings'), servers: await setupServers() });
         const saved = await api.saveTextFile(p.codeFolder ? `${p.codeFolder.replace(/[\\/]+$/, '')}/${CONFIG_FILE}` : CONFIG_FILE, JSON.stringify(config, null, 2) + '\n');
         if (!saved.ok) { if (!saved.canceled) notify(saved.error, 'error'); return; }
         notify(`Saved ${saved.filePath}${warnings.length ? ` · ${warnings.length} note(s): ${warnings[0]}` : ''}`, 'info', 9000);

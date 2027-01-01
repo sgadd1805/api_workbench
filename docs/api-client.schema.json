@@ -107,6 +107,18 @@
                 "type": "string"
               },
               "description": "Names of the tables kept in the list of the DynamoDB page, e.g. shop-orders."
+            },
+            "caFile": {
+              "type": "string",
+              "description": "An extra trusted CA file (PEM), where your company inspects web traffic. Not written by an export."
+            },
+            "proxy": {
+              "type": "string",
+              "description": "The proxy for AWS calls. Not written by an export."
+            },
+            "filesDir": {
+              "type": "string",
+              "description": "The folder with your AWS config and credentials files, when it isn't the usual one. Not written by an export."
             }
           }
         },
@@ -191,13 +203,34 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["job"],
+            "required": [
+              "job"
+            ],
             "properties": {
-              "job": { "type": "string", "description": "The job's name, without a date or id at its end." },
-              "idPattern": { "type": "string", "description": "Regular expression finding a record's id in the log; its first group is the id. Default: logScan's." },
-              "query": { "type": "string", "description": "Name of a saved query that reads one record as {{recordId}}. Default: logScan's." },
-              "changed": { "type": "string", "description": "The column of that query that says when a row changed." },
-              "findBy": { "enum": ["tag", "id", "time"], "description": "The image's tag is a git tag (default), holds a commit id, or the commits are found by time." }
+              "job": {
+                "type": "string",
+                "description": "The job's name, without a date or id at its end."
+              },
+              "idPattern": {
+                "type": "string",
+                "description": "Regular expression finding a record's id in the log; its first group is the id. Default: logScan's."
+              },
+              "query": {
+                "type": "string",
+                "description": "Name of a saved query that reads one record as {{recordId}}. Default: logScan's."
+              },
+              "changed": {
+                "type": "string",
+                "description": "The column of that query that says when a row changed."
+              },
+              "findBy": {
+                "enum": [
+                  "tag",
+                  "id",
+                  "time"
+                ],
+                "description": "The image's tag is a git tag (default), holds a commit id, or the commits are found by time."
+              }
             }
           }
         },
@@ -268,6 +301,246 @@
               "description": "New tasks and pipeline steps are limited too (default true)."
             }
           }
+        },
+        "codeFolder": {
+          "type": "string",
+          "description": "The folder with the project's code. Only used on the app's Setup as JSON page; a file's own folder is used otherwise."
+        },
+        "docsUrl": {
+          "type": "string",
+          "description": "Address of an API document for the Swagger tab of Project commands."
+        },
+        "gitlab": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The project on GitLab, when it can't be told from the repository.",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The server's address, one of settings.servers."
+            },
+            "project": {
+              "type": "string",
+              "description": "group/project"
+            }
+          },
+          "required": [
+            "server",
+            "project"
+          ]
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the Tests step of a Rally ticket runs: a pipeline or a command.",
+          "properties": {
+            "pipeline": {
+              "type": "string",
+              "description": "Name of one of pipelines[]."
+            },
+            "command": {
+              "type": "string"
+            }
+          }
+        },
+        "springQueries": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Queries in code page: @Query methods of Spring Data.",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "Folder to read, relative to the code folder. Default: the code folder."
+            },
+            "database": {
+              "type": "string",
+              "description": "Name of one of databases[]."
+            }
+          }
+        },
+        "settingsCheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the Settings check page compares.",
+          "properties": {
+            "codeFolder": {
+              "type": "string",
+              "description": "Folder of the program, relative to the code folder. Default: the code folder."
+            },
+            "service": {
+              "type": "string",
+              "description": "Which program of the folder, where there are several."
+            },
+            "environments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "profiles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Spring profiles."
+                  },
+                  "database": {
+                    "type": "string",
+                    "description": "Name of one of databases[], for the settings table."
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "Another settings file."
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "description": "The environments to put side by side."
+            },
+            "table": {
+              "type": "string",
+              "description": "A database table that holds settings."
+            },
+            "nameColumn": {
+              "type": "string",
+              "description": "Its column with the name."
+            },
+            "valueColumn": {
+              "type": "string",
+              "description": "Its column with the value."
+            },
+            "where": {
+              "type": "string",
+              "description": "Only rows that meet this SQL condition."
+            },
+            "order": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "table",
+                  "file",
+                  "profile",
+                  "base",
+                  "code"
+                ]
+              },
+              "description": "Which one wins, strongest first."
+            },
+            "hide": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names whose values are also hidden, with * for anything."
+            },
+            "meantToDiffer": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Settings that may differ between the environments."
+            }
+          }
+        },
+        "dashboard": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "show"
+            ],
+            "properties": {
+              "show": {
+                "enum": [
+                  "schedule",
+                  "pipelines",
+                  "alerts",
+                  "query",
+                  "logs",
+                  "requests",
+                  "task"
+                ],
+                "description": "What the panel shows."
+              },
+              "name": {
+                "type": "string",
+                "description": "Its title."
+              },
+              "width": {
+                "enum": [
+                  3,
+                  4,
+                  6,
+                  8,
+                  12
+                ],
+                "description": "How many of the page's 12 columns it takes (default 6)."
+              },
+              "query": {
+                "type": "string",
+                "description": "With show query: name of one of queries[]."
+              },
+              "as": {
+                "enum": [
+                  "number",
+                  "table",
+                  "bar",
+                  "line"
+                ],
+                "description": "With show query: how its result is drawn."
+              },
+              "x": {
+                "type": "string",
+                "description": "Column along the bottom (default: the first)."
+              },
+              "y": {
+                "type": "string",
+                "description": "Column with the number (default: the last)."
+              },
+              "refreshSec": {
+                "enum": [
+                  0,
+                  30,
+                  60,
+                  300,
+                  3600
+                ],
+                "description": "How often the query runs while the page is shown (default 300; 0: only when asked)."
+              },
+              "limit": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Values past it are marked red.",
+                "properties": {
+                  "above": {
+                    "type": "number"
+                  },
+                  "below": {
+                    "type": "number"
+                  }
+                }
+              },
+              "log": {
+                "type": "string",
+                "description": "With show logs: a task or log source (default: all)."
+              },
+              "folder": {
+                "type": "string",
+                "description": "With show requests: a folder of requests (default: all)."
+              },
+              "task": {
+                "type": "string",
+                "description": "With show task: name of one of tasks[]."
+              }
+            }
+          },
+          "description": "The Dashboard's panels, in order. Replaces the ones there are."
         }
       }
     },
@@ -1677,6 +1950,138 @@
         }
       }
     },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pipeline": {
+            "type": "string",
+            "description": "Name of one of pipelines[]."
+          },
+          "task": {
+            "type": "string",
+            "description": "Name of one of tasks[]."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Default true."
+          },
+          "every": {
+            "enum": [
+              "minutes",
+              "day",
+              "days",
+              "cron"
+            ],
+            "description": "How often (default day)."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "With every minutes."
+          },
+          "from": {
+            "type": "string",
+            "description": "With every minutes: not before this time, such as 08:00."
+          },
+          "to": {
+            "type": "string",
+            "description": "With every minutes: not after this time."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "sun",
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat"
+              ]
+            },
+            "description": "With every days."
+          },
+          "at": {
+            "type": "string",
+            "description": "With every day or days: the time, such as 07:00."
+          },
+          "cron": {
+            "type": "string",
+            "description": "With every cron: minute, hour, day of the month, month, day of the week."
+          },
+          "environment": {
+            "type": "string",
+            "description": "Name of one of environments[] (default: the active one)."
+          },
+          "ifRunning": {
+            "enum": [
+              "skip",
+              "wait"
+            ],
+            "description": "When the last run is still going."
+          },
+          "ifMissed": {
+            "enum": [
+              "run",
+              "skip"
+            ],
+            "description": "When the app was closed at that time."
+          },
+          "tellMe": {
+            "enum": [
+              "fail",
+              "always",
+              "never"
+            ],
+            "description": "When to send a message."
+          }
+        }
+      },
+      "description": "When tasks and pipelines start by themselves, while the app or VS Code is open. Matched by what they run, in order."
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "batch": {
+            "type": "string",
+            "description": "An AWS Batch job queue."
+          },
+          "jobs": {
+            "type": "string",
+            "description": "What the job names begin with (default: every job)."
+          },
+          "gitlab": {
+            "type": "string",
+            "description": "Address of a GitLab server."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project there, as group/project."
+          },
+          "branch": {
+            "type": "string",
+            "description": "Only this branch or tag (default: any)."
+          },
+          "onlyMine": {
+            "type": "boolean",
+            "description": "Only pipelines you started."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Default true."
+          }
+        }
+      },
+      "description": "AWS Batch jobs and GitLab pipelines to be told about when they fail."
+    },
     "notes": {
       "type": "array",
       "description": "Markdown notes (side panel → Notes), matched by title. Project notes unless global.",
@@ -1727,10 +2132,36 @@
         }
       }
     },
+    "todos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Rally IDs."
+          },
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "description": "The to-do list, which is one for the whole app. Matched by text."
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,
-      "description": "App-wide settings. AI assistance and letting other devices use the proxy are switched on in the app only.",
+      "description": "App-wide settings. Claude chat, letting other devices use the proxy, the MCP server and updates by themselves are switched on in the app only.",
       "properties": {
         "theme": {
           "enum": [
@@ -1876,6 +2307,424 @@
             "instructions": {
               "type": "string",
               "description": "Extra instructions added to every prompt."
+            }
+          }
+        },
+        "leftBar": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The pages of the left bar, by id, such as database or pipelines.",
+          "properties": {
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The order of the pages."
+            },
+            "hidden": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Pages that aren't shown."
+            },
+            "pinned": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Pages with an icon of their own."
+            }
+          }
+        },
+        "statusBar": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The bar at the bottom.",
+          "properties": {
+            "performance": {
+              "type": "boolean",
+              "description": "Show processor, memory, disk and network."
+            }
+          }
+        },
+        "mavenSettings": {
+          "type": "string",
+          "description": "The settings.xml Maven runs with where a task names none."
+        },
+        "jdkHome": {
+          "type": "string",
+          "description": "The JDK the Why it hangs page reads Java programs with."
+        },
+        "terminal": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The terminal.",
+          "properties": {
+            "shell": {
+              "type": "string",
+              "description": "Id of the shell a new terminal starts with, such as zsh."
+            }
+          }
+        },
+        "localHistory": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Earlier versions of files.",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "days": {
+              "type": "integer",
+              "description": "How long they are kept."
+            }
+          }
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The file editor.",
+          "properties": {
+            "autoSave": {
+              "type": "boolean",
+              "description": "Save a second after the last edit."
+            },
+            "markdown": {
+              "enum": [
+                "live",
+                "source",
+                "read"
+              ],
+              "description": "How Markdown files open."
+            },
+            "scrollSpeed": {
+              "type": "number",
+              "description": "Speed of scrolling by itself (F8)."
+            }
+          }
+        },
+        "morning": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Morning page.",
+          "properties": {
+            "auto": {
+              "type": "boolean",
+              "description": "Open it at the first start of a day."
+            },
+            "since": {
+              "enum": [
+                "evening",
+                "day",
+                "week"
+              ],
+              "description": "Since the last working day's evening, 24 hours or 7 days."
+            },
+            "every": {
+              "type": "boolean",
+              "description": "Pipelines of everyone on every branch."
+            },
+            "hidden": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "failed",
+                  "reviews",
+                  "stories",
+                  "todos"
+                ]
+              },
+              "description": "Parts that aren't shown."
+            }
+          }
+        },
+        "projectCommands": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Project commands page.",
+          "properties": {
+            "everyProject": {
+              "type": "boolean",
+              "description": "List the commands of every project."
+            }
+          }
+        },
+        "copyFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "More folders to look in for worktrees and clones."
+        },
+        "vaults": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "A vault with a name of its own.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            ]
+          },
+          "description": "Obsidian vaults: their folders."
+        },
+        "rally": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Rally page.",
+          "properties": {
+            "workspace": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "team": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "mine": {
+              "type": "boolean",
+              "description": "Only your own stories."
+            },
+            "ticketPage": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What a ticket's page shows, and where.",
+              "properties": {
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The fields, in order."
+                },
+                "top": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Above the columns."
+                },
+                "left": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The left column."
+                },
+                "right": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The right column."
+                },
+                "hidden": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What isn't shown."
+                },
+                "extra": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ]
+                  },
+                  "description": "More fields of the workspace."
+                }
+              }
+            }
+          }
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "gitlab",
+                  "rally"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "caFile": {
+                "type": "string",
+                "description": "An extra trusted CA file (PEM)."
+              },
+              "proxy": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ]
+          },
+          "description": "GitLab and Rally servers. Each person enters their own token in the app."
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Sound.",
+          "properties": {
+            "device": {
+              "type": "string",
+              "description": "The microphone (default: the system's)."
+            },
+            "baud": {
+              "enum": [
+                50,
+                100,
+                200,
+                400
+              ],
+              "description": "Speed of messages played as sound."
+            },
+            "whisper": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Speech to text on this computer.",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "cpp",
+                    "python",
+                    "server"
+                  ]
+                },
+                "program": {
+                  "type": "string",
+                  "description": "The program, when it isn't on the PATH."
+                },
+                "model": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "With kind server: its address on this computer."
+                },
+                "language": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "localAws": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the programs for Local AWS are.",
+          "properties": {
+            "floci": {
+              "type": "string"
+            },
+            "python": {
+              "type": "string",
+              "description": "A Python that has moto."
+            }
+          }
+        },
+        "chat": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "How Claude chat reaches Amazon Bedrock. A change turns the chat off until you have checked it. It is turned on in the app only.",
+          "properties": {
+            "profile": {
+              "type": "string",
+              "description": "AWS profile."
+            },
+            "region": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string",
+              "description": "A private address of Bedrock."
+            },
+            "model": {
+              "type": "string"
+            },
+            "caFile": {
+              "type": "string",
+              "description": "Your company's certificate file."
+            },
+            "filesDir": {
+              "type": "string",
+              "description": "The folder with your AWS files."
+            }
+          }
+        },
+        "knowledge": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Knowledge page.",
+          "properties": {
+            "leaveOut": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Folders whose Claude Code sessions are left out."
             }
           }
         }

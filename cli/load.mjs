@@ -74,6 +74,7 @@ export async function loadConfigFile(file) {
   const warnings = (await schemaIssues(cfg)).map((i) => `${path.basename(file)}: ${i}`);
   let res;
   try { res = applyConfig(cfg, { codeFolder: path.dirname(path.resolve(file)) }); } catch (err) { throw new SetupError(err.message); }
+  if (!res.project) throw new SetupError(`${file} only has settings of the app, and nothing to run`);
   warnings.push(...res.warnings);
   const api = window.electronAPI;
   for (const location of res.specs) {

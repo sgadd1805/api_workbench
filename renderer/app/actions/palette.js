@@ -90,6 +90,8 @@ export function settingItems(actions, { render = renderAll } = {}) {
   // ---- Pages, panels and tools
   page('Request editor', () => setPage('request'), 'home main');
   page('Settings', act('open-settings'), 'preferences options');
+  page('Setup as JSON: app settings', act('setupjson-app'), 'config edit text preferences api-client.json');
+  page(`Setup as JSON: ${currentPlace().name}`, act('setupjson-project'), 'config edit text project api-client.json');
   page('Maven settings.xml…', act('maven-browse'), 'mvn mvnw repository mirror -s');
   page('Environments', act('open-envs'), 'variables');
   page('Session test accounts', () => openAccounts(), 'creds logins passwords totp');

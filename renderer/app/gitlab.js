@@ -11,6 +11,7 @@ const fresh = () => ({
 });
 export function gitlabState(projectId) { if (!states.has(projectId)) states.set(projectId, fresh()); return states.get(projectId); }
 
+export const forgetServers = () => { for (const st of states.values()) st.servers = null; };
 export const filesOf = (st) => { const q = st.filter.toLowerCase(); return (st.open?.files?.files || []).filter((f) => !q || f.path.toLowerCase().includes(q) || f.from.toLowerCase().includes(q)); };
 export const TOO_LARGE = 'GitLab leaves this file\'s changes out: they are too large. "Open in GitLab" may show them.';
 

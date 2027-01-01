@@ -84,6 +84,7 @@ function createGitlab({ store, remotes = async () => [] }) {
       if (c.token) user = (await one(c, '/user')).username || ''; else await page(c, '/projects', { per_page: 1, simple: true });
       return { server: await store.put({ ...c, id, kind: 'gitlab', user, clearToken }) };
     },
+    async keep({ id, url, caFile, proxy }) { return { server: await store.keep({ id: id || '', kind: 'gitlab', url: url || '', caFile, proxy }) }; }, // from a setup file, without contacting it
     async disconnect({ id }) { await store.remove(id); return {}; },
     // Which project on which server a folder's repository is.
     async find({ folder }) {
@@ -145,7 +146,7 @@ function createGitlab({ store, remotes = async () => [] }) {
     async issues({ c, path, ...q }) { const r = await page(c, `${at(path)}/issues`, { scope: 'all', ...listed(q, c.user), ...(q.mine === 'review' ? { reviewer_username: '' } : {}) }); return { list: r.list.map(issueOf), next: r.next, total: r.total }; },
     async issue({ c, path, iid }) { const i = await one(c, `${at(path)}/issues/${number(iid)}`); return { item: { ...issueOf(i), text: i.description || '', closed: i.closed_at || '' } }; },
   };
-  const FREE = new Set(['servers', 'connect', 'disconnect', 'find']);
+  const FREE = new Set(['servers', 'connect', 'keep', 'disconnect', 'find']);
   return async (op, args = {}) => {
     if (!Object.hasOwn(ops, op)) throw new Error(`Unknown operation ${op}`);
     return ops[op](FREE.has(op) ? args : { ...args, c: await store.find(args.server) });

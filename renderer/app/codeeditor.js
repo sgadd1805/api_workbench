@@ -87,9 +87,10 @@ const wrapping = new Compartment(), language = new Compartment(), look = new Com
 const startOf = (text) => { const plain = text.slice(0, 40000).replace(/\r\n/g, '\n'); return Math.min(propertiesEnd(plain), plain.length); };
 const PROSE = new Set(['Markdown', 'Plain text']);
 
-// on: { change(view), place(view), md: for a Markdown file, mdlive.js's hooks and names() + file() for [[ ]], queries: for a Java file, querymarks.js's hooks }. live: show it as it will look. eol: 'mixed' keeps each line's own end, as a character in the line.
+// on: { change(view), place(view), md: for a Markdown file, mdlive.js's hooks and names() + file() for [[ ]], queries: for a Java file, querymarks.js's hooks, suggest(text, pos): what to offer there, as in jsonat.js, in place of the file's own words }. live: show it as it will look. eol: 'mixed' keeps each line's own end, as a character in the line.
 export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
   const names = on.md && [{ autocomplete: linkNames(on.md) }]; // one and the same each time it's asked for
+  const suggested = on.suggest && [{ autocomplete: suggestedBy(on.suggest) }];
   const view = new EditorView({
     state: EditorState.create({
       doc: text, ...(live && { selection: { anchor: startOf(text) } }),
@@ -99,7 +100,7 @@ export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
         EditorState.allowMultipleSelections.of(true), EditorState.tabSize.of(4), indentUnit.of(indentOf(text)), indentOnInput(),
         syntaxHighlighting(colours), looks, bracketMatching(), closeBrackets(), rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
         search({ top: true }), autocompletion(),
-        PROSE.has(languageName(path)) ? [] : EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
+        PROSE.has(languageName(path)) || on.suggest ? [] : EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
         // The menus' keys come before CodeMirror's own.
         Prec.highest(EditorView.domEventHandlers({ keydown: (e) => on.key?.(e, true) && (e.stopPropagation(), true) })),
         keymap.of([...closeBracketsKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...defaultKeymap, indentWithTab]),
@@ -107,6 +108,7 @@ export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
         EditorView.contentAttributes.of({ 'aria-label': baseName(path), spellcheck: 'false' }),
         wrapping.of(wrap ? EditorView.lineWrapping : []), language.of([]), look.of(live ? liveView(on.md) : []),
         on.md ? EditorState.languageData.of(() => names) : [],
+        on.suggest ? EditorState.languageData.of(() => suggested) : [],
         on.queries && /\.java$/i.test(path) ? queryMarks(on.queries) : [],
         EditorView.updateListener.of((u) => { if (u.docChanged) on.change(u.view); if (u.docChanged || u.selectionSet) on.place(u.view); }),
       ],
@@ -128,6 +130,14 @@ const linkNames = (md) => async (cx) => {
   return { from, validFor: /^[^[\]|#\n]*$/, options: names.filter((n) => (isImage(n) ? pictures : isMarkdown(n) && n !== md.file())).map((n) => ({ label: wikiName(names, md.file(), n), detail: n.includes('/') ? n : '', type: 'text', boost: isMarkdown(n) ? 1 : 0,
     apply(view, c, a, b) { const shut = view.state.sliceDoc(b, b + 2) === ']]'; view.dispatch({ changes: { from: a, to: b, insert: c.label + (shut ? '' : ']]') }, selection: { anchor: a + c.label.length + 2 }, userEvent: 'input.complete' }); } })) };
 };
+// What is offered replaces what is there at that moment, with its quotes.
+const suggestedBy = (ask) => (cx) => {
+  const r = ask(cx.state.doc.toString(), cx.pos); if (!r) return null;
+  const from = cx.state.sliceDoc(r.from, r.from + 1) === '"' && r.from < cx.pos ? r.from + 1 : r.from; if (from === cx.pos && !cx.explicit && from === r.from) return null;
+  const apply = (o) => (view, _c, _from, pos) => { const at = ask(view.state.doc.toString(), pos) || { from: pos, to: pos }; view.dispatch({ changes: { from: at.from, to: at.to, insert: o.insert }, selection: { anchor: at.from + o.insert.length }, userEvent: 'input.complete' }); };
+  return { from, validFor: /^[^"\n]*$/, options: r.options.map((o) => ({ label: o.label, detail: short(o.detail), type: 'property', apply: apply(o) })) };
+};
+const short = (text) => { const one = text.split(/(?<=\.)\s/)[0].replace(/\.$/, ''); return one.length > 90 ? `${one.slice(0, 88)}…` : one; };
 // Colours the code blocks of a rendered page.
 export async function colourCode(root) {
   await Promise.all([...root.querySelectorAll('code[data-lang]')].map(async (el) => {
