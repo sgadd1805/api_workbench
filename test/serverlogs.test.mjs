@@ -85,5 +85,5 @@ test('search: local files (glob, gz, context, max) and kubectl through a stand-i
   assert.deepEqual(r.hits.map((h) => [h.file, h.text]), [['pod/pets-2/app', 'ERROR rid=req-42']]);
   assert.equal(fs.readFileSync(path.join(bin, 'args'), 'utf8').trim(), '-n pets logs --since=1h -l app=pets --prefix --max-log-requests=20 --all-containers');
   r = await sl.search('s6', { type: 'docker', docker: { container: 'pets' } }, { pattern: 'x' });
-  assert.ok(r.error === undefined || /docker/.test(r.error)); // docker may not be installed here
+  assert.ok(r.error === undefined || /docker|no such container/i.test(r.error), r.error); // docker may not be installed here, or has no such container
 });

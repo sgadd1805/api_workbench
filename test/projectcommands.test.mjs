@@ -45,6 +45,7 @@ test('finds every file and service below a folder, also ignored ones, but not in
 test('a change to a file is noticed, one to another file beside it is not', async (t) => {
   const dir = tree(t, { '.vscode/commands.json': '[]' }); let told = 0;
   const follow = createWatch(() => told++); follow([path.join(dir, '.vscode')]); t.after(() => follow([]));
+  await new Promise((r) => setTimeout(r, 500)); told = 0; // macOS still tells of the file made just before
   fs.writeFileSync(path.join(dir, '.vscode/settings.json'), '{}'); await new Promise((r) => setTimeout(r, 350)); assert.equal(told, 0);
   fs.writeFileSync(path.join(dir, '.vscode/commands.json'), '[ ]'); await new Promise((r) => setTimeout(r, 350)); assert.equal(told, 1);
 });
