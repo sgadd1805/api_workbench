@@ -114,6 +114,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitInfo: (folder) => inv('git-info', folder),
   gitRequestHistory: (opts) => inv('git-request-history', opts),
   gitShow: (opts) => inv('git-show', opts),
+  gitBrief: (folder) => inv('git-brief', folder),
   gitStatus: (folder) => inv('git-status', folder),
   gitFileVersions: (file) => inv('git-file-versions', { file }),
   gitFileAt: (file, hash, rel) => inv('git-file-at', { file, hash, rel }),

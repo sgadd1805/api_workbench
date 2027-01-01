@@ -524,6 +524,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Your stories:** what is yours in the current Rally iteration and isn't done, with blocked ones first. **To-do:** tick off, edit and add to-dos.
   - It opens by itself the first time you start the app each day. The menu at its top right turns that off, hides parts, and includes everyone's pipelines.
   - It only reads, and only from the services you have connected, while the page is shown.
+- **Projects** (in the left bar, under *Work*): every project in one list, with its code folder, branch, tasks and latest run.
+  - The branch comes with how many files are changed and how many commits are left to push or pull. Nothing is fetched: what is left to pull is as of your last fetch.
+  - Open a row to start or stop its tasks, see its latest runs (pipelines, tasks that record their runs, and scheduled tasks) and what is scheduled next, or switch to it.
+  - Filter by name, folder or branch, and order by last used, name or when it was added. Tasks, pipelines and logs of no project have a row of their own.
 - **Dashboard** (in the left bar, under *Run*): what runs by itself, your pipelines, and panels of data, for each project and also without one.
   - **Schedule** (*+ Schedule*): run a task or a pipeline every few minutes, every day, on chosen days, or by a cron line, in the environment you
     choose. Each one can be turned off, or run now. Choose what happens when the last run is still going, and when to be told.

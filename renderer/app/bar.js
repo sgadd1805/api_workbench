@@ -7,7 +7,7 @@ export const GROUPS = [
   { id: 'code', title: 'Code', icon: 'code', pages: ['files', 'search', 'git', 'branches', 'stories', 'mdhistory', 'settingscheck', 'vscode'] },
   { id: 'running', title: 'Run', icon: 'run', pages: ['run', 'pipelines', 'commands', 'dashboard', 'localaws', 'hang'] },
   { id: 'data', title: 'Data', icon: 'database', pages: ['database', 'aws', 'cloudwatch', 's3', 'sqs', 'ddb'] },
-  { id: 'work', title: 'Work', icon: 'work', pages: ['morning', 'rally', 'gitlab', 'todos', 'vault', 'notes'] },
+  { id: 'work', title: 'Work', icon: 'work', pages: ['morning', 'projects', 'rally', 'gitlab', 'todos', 'vault', 'notes'] },
   { id: 'claude', title: 'Claude', icon: 'chat', pages: ['claude', 'claudesetup', 'knowledge'] },
   { id: 'more', title: 'More', icon: 'more', pages: ['swagger', 'audio', 'performance', 'tools'] },
 ];
