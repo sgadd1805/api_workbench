@@ -47,6 +47,12 @@ export function usePasswords(p, processEnv, id = null) {
   return warnings;
 }
 
+// How AWS is signed in to. What was pasted into the app stays in the app, so without a profile in the project it is the command's own sign-in.
+export function useAwsSignIn(p, processEnv) {
+  if (p.aws.source === 'profile') return;
+  Object.assign(p.aws, processEnv.AWS_ACCESS_KEY_ID || !processEnv.AWS_PROFILE ? { source: 'env' } : { source: 'profile', profile: processEnv.AWS_PROFILE });
+}
+
 // Queries kept in .sql files, as the files are now. → warnings: one that no step uses may be missing
 export async function readQueryFiles(p) {
   const out = [];
@@ -102,7 +108,7 @@ export async function stopPrograms() {
 
 // Text without secrets, also those that were handed to scripts.
 export function cleaner(processEnv) {
-  const { clean } = require('../main/runs.js'), known = [...knownSecrets(processEnv), ...(main?.pipelines.handedOut() || [])];
+  const { clean } = require('../main/runs.js'), known = [...knownSecrets(processEnv), ...(main?.pipelines.handedOut() || []), ...require('../main/aws.js').heldSecrets()];
   return (text) => clean(text, known);
 }
 

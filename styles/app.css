@@ -1035,6 +1035,8 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-results { margin: 6px 0 10px; }
 .db-result { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
 .db-status { width: 52px; flex-shrink: 0; font-size: 12px; }
+.db-why { display: block; }
+.db-part-title { margin: 14px 0 4px; }
 .db-found { text-align: right; overflow-wrap: anywhere; max-width: 55%; }
 /* Git page (views/gitpage.js): three columns that scroll on their own; the right one drops below when there's no room. */
 .gp-head-bar { flex-wrap: wrap; }
@@ -1585,6 +1587,13 @@ sound-wave { display: block; flex: 1; min-width: 0; max-width: 560px; height: 36
 .sc-value { font-family: ui-monospace, Menlo, Consolas, monospace; } .sc-sub { display: block; } .sc-table .sc-why { min-width: 210px; } .sc-why b { display: block; } .sc-absent { color: var(--error); }
 .sc-layers { max-height: none; } .sc-wins { display: inline-block; border: 1px solid var(--success); border-radius: var(--r-sm); padding: 0 6px; } .sc-tag { color: var(--success); font-size: 12px; }
 @media (max-width: 700px) { .sc-env { grid-template-columns: 1fr 1fr; } .sc-env.hint { display: none; } .sc-label { width: 110px; } }
+/* Automatic cleanup (retention.js) */
+.rt-card { max-width: 900px; margin: 8px 0 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); } .rt-card > .hint { margin-top: 6px; }
+.rt-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .rt-top h4 { font-size: 13px; } .rt-top .task-state { margin: 0; } .rt-top .grow { flex: 1; }
+.rt-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 150px) minmax(110px, 210px); gap: 8px 12px; align-items: center; margin: 10px 0; } .rt-form select { width: 100%; } .rt-limits { margin: 8px 0 0 16px; }
+.rt-row { display: flex; align-items: center; gap: 8px; } .rt-row > .grow { flex: 1; min-width: 0; } .pin-btn.on { color: var(--accent); }
+.rt-list { max-height: 50vh; overflow: auto; } .rt-list summary { cursor: pointer; list-style: none; } .rt-list summary::before { content: '▸'; color: var(--text-muted); } .rt-list details[open] > summary::before { content: '▾'; } .rt-head, .rt-list summary, .rt-item { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; border-bottom: 1px solid var(--border); } .rt-item { padding: 3px 4px 3px 20px; } .rt-list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rt-n { flex: none; width: 76px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .rt-why { flex: none; width: 190px; } .rt-item .rt-n { margin-right: 202px; }
 /* Runs tab: a task repeated with different options (views/repeat.js) */
 .rep-scroll { flex: none; overflow-x: auto; margin: 4px 0 8px; } .rep-set { width: 100%; border-collapse: collapse; } .rep-set th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); } .rep-set :is(th, td) { padding: 3px 8px 3px 0; } .rep-set td input { width: 100%; min-width: 130px; } .rep-set .rep-name { width: 190px; } .rep-set :is(th, td):last-child { width: 30px; padding-right: 0; }
 .rep-vary { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; } .rep-vary input { width: 130px; } .rep-label { width: 110px; flex: none; } .rep-label ~ select { flex: 0 1 auto; } .rep-number { width: 60px; } .rep-head { margin: 14px 0 6px; }

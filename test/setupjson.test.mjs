@@ -8,6 +8,7 @@ globalThis.window = { electronAPI: {} };
 const { DB, GENERAL, normalizeDB, addProject, addEnv, addRequest, addFolder, allRequests, general } = await import('../renderer/app/store.js');
 const { applyConfig, exportApp, exportConfig, isAppOnly, riskyChanges } = await import('../renderer/app/config.js');
 const { APP, setupCfg, planText, makePlan, withFile, textOf } = await import('../renderer/app/setupjson.js');
+const { kept, settleLimits, waiting, wantedLimits, retentionHtml } = await import('../renderer/app/retention.js');
 const { lineOf, readJson, suggestions } = await import('../renderer/app/jsonat.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
 const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
@@ -72,6 +73,28 @@ test('how a job\'s GitLab build is found can be set, and its code folder on this
   assert.deepEqual(validateSchema(schema, setupCfg(p.id, servers), { root: schema }), []); makePlan(p.id, edit(p.id, (x) => { delete x.project.jobCauses.find((j) => j.job === 'nightly').buildNumber; }));
   const now = p.jobCauses.find((x) => x.job === 'nightly'); assert.deepEqual([now.buildKind, now.folder, p.jobCauses.find((x) => x.job === 'only-here').folder], ['iid', '/code/other', '/code/more']);
   makePlan(p.id, edit(p.id, (x) => { x.project.jobCauses = x.project.jobCauses.filter((j) => j.job !== 'nightly'); })); assert.ok(!p.jobCauses.some((x) => x.job === 'nightly'));
+});
+
+test('limits of automatic cleanup wait until their list was seen, and can be taken back', () => {
+  const none = { last: null, days: null }, inForce = { runs: { last: 30, days: 90 }, pipelines: { last: 30, days: 90 }, snapshots: { last: 20, days: null } }; kept.settings = { on: true, seen: true, limits: inForce, lastRun: null };
+  try {
+    assert.deepEqual(setupCfg(APP).settings.cleanup, { runs: { last: 30, days: 90 }, pipelines: { last: 30, days: 90 }, snapshots: { last: 20 } }); assert.deepEqual(validateSchema(schema, setupCfg(APP), { root: schema }), []);
+    const was = JSON.stringify(DB); makePlan(APP, edit(APP, () => {})); assert.equal(JSON.stringify(DB), was); assert.ok(!waiting());
+    const plan = edit(APP, (c) => { c.settings.cleanup.runs.last = 5; delete c.settings.cleanup.runs.days; }); assert.deepEqual([told(plan).length, plan.items[0].fields.map((f) => f.label), plan.warnings], [1, ['Automatic cleanup: recorded runs'], []]); assert.match(plan.items[0].warn, /once you have seen/);
+    const back = makePlan(APP, plan); assert.ok(waiting()); assert.deepEqual(wantedLimits(), { ...inForce, runs: { last: 5, days: null } }); assert.deepEqual(kept.settings.limits, inForce); assert.match(retentionHtml(String), /come from the JSON setup/);
+    makePlan(APP, edit(APP, (c) => { c.settings.cleanup.snapshots = {}; })); assert.deepEqual(wantedLimits(), { ...inForce, runs: { last: 5, days: null }, snapshots: none });
+    makePlan(APP, edit(APP, (c) => { c.settings.cleanup.snapshots = { last: 20 }; })); back(); assert.ok(!waiting()); assert.equal(DB.settings.cleanup, undefined);
+    makePlan(APP, edit(APP, (c) => { delete c.settings.cleanup; })); assert.ok(!waiting(), 'taken out of the text, what counts stays');
+    const r = applyConfig({ version: 1, settings: { cleanup: { runs: { last: 0 }, pipelines: { last: 7, days: 90 } } } }); assert.equal(r.warnings.length, 2); assert.deepEqual(wantedLimits(), { ...inForce, pipelines: { last: 7, days: 90 } });
+    kept.settings.limits = wantedLimits(); settleLimits(DB.settings); assert.equal(DB.settings.cleanup, undefined);
+  } finally { kept.settings = null; }
+});
+
+test('preflight rules about AWS and the step that runs them', () => {
+  const check = { name: 'Safe to export', queue: 'nightly-jobs', jobDefinition: 'orders-export', rules: [{ name: 'On', aws: 'queue' }, { aws: 'compute', some: 'block' }, { aws: 'version', op: 'number', value: '{{v}}' }] };
+  const plan = edit(p.id, (c) => { c.preflights = [...(c.preflights || []), check]; c.pipelines[0].steps.push({ type: 'preflight', preflight: 'Safe to export' }); }); assert.deepEqual(told(plan).sort(), ['Change pipeline: Check', 'New preflight check: Safe to export']); makePlan(p.id, plan);
+  const f = p.preflights.find((x) => x.name === 'Safe to export'), id = f.id; assert.equal(p.pipelines[0].steps.at(-1).preflightId, id); assert.deepEqual(exportConfig(p).config.preflights.find((x) => x.name === f.name), check); assert.deepEqual(validateSchema(schema, setupCfg(p.id, servers), { root: schema }), []);
+  makePlan(p.id, edit(p.id, (c) => { c.preflights.find((x) => x.name === f.name).queue = 'other'; })); assert.deepEqual([p.preflights.find((x) => x.name === f.name).queue, p.preflights.find((x) => x.name === f.name).id, p.pipelines[0].steps.at(-1).preflightId], ['other', id, id]);
 });
 
 test('a file that is only about the app makes no project', () => {

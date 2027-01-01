@@ -36,9 +36,10 @@ Network (override the environment's Network settings):
       --proxy <url>         http://[user:pass@]host:port
       --http2               HTTP/2 for https URLs
 
-Databases (only read, never changed):
+Databases and AWS (only read, never changed):
                             password from AW_DB_PASSWORD, or AW_DB_PASSWORD_<CONNECTION> when there are
                             several connections, or the connection's password command
+                            AWS (preflight checks) from the project's profile, AWS_ACCESS_KEY_ID … or AWS_PROFILE
       --allow-warnings      preflight: a rule that only warns doesn't stop it
   -o, --out <file>          snapshot take: the file to save it in (it holds the rows, unencrypted)
       --label <text>        snapshot take: a note to tell it by
@@ -52,8 +53,8 @@ Output:
   -v, --verbose             also show script logs and warnings, all output of steps, and the rows that differ
       --no-color            plain text (also NO_COLOR=1)
 
-Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup, or a database that couldn't be read
-or compared. For snapshot compare, any difference that isn't allowed is a failure.`;
+Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup, or a database or AWS that couldn't
+be read or compared. For snapshot compare, any difference that isn't allowed is a failure.`;
 
 const OPTIONS = {
   data: { type: 'string' },

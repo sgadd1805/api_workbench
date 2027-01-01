@@ -21,7 +21,7 @@ export const FIELDS = {
   specs: { location: 'text' },
   databases: { name: 'text', host: 'text', port: 'text', database: 'text', schema: 'text', user: 'text', passwordCommand: 'text', tls: TLS_MODES.map(([v]) => v), caFile: 'text' },
   queries: { name: 'text', database: 'text', sql: 'lines', file: 'text' },
-  preflights: { name: 'text', database: 'text', rules: 'list' },
+  preflights: { name: 'text', database: 'text', queue: 'text', jobDefinition: 'text', rules: 'list' },
   dbSnapshots: { name: 'text', database: 'text', queries: 'list' },
   changelogs: { name: 'text', file: 'text', database: 'text', contexts: 'words', labels: 'words', table: 'text' },
   tasks: { name: 'text', label: 'text', tags: 'words', command: 'text', cwd: 'text', env: 'map', javaHome: 'text', profile: 'text', jvmOpts: 'text', mavenSettings: 'text', readyLog: 'text', readyUrl: 'text', waitForReady: 'yes', preflight: 'text', totals: 'list', record: 'yes', snapshots: 'text' },
@@ -30,7 +30,7 @@ export const FIELDS = {
   schedules: { pipeline: 'text', task: 'text', on: 'yes', every: ['minutes', 'day', 'days', 'cron'], minutes: 'number', from: 'text', to: 'text', days: 'words', at: 'text', cron: 'text', environment: 'text', ifRunning: ['skip', 'wait'], ifMissed: ['run', 'skip'], tellMe: ['fail', 'always', 'never'] },
 };
 const NAMES = { environments: 'environment', specs: 'API spec', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule' };
-const LABELS = { table: 'Table, if it isn\'t databasechangelog', cwd: 'Folder', env: 'Variable', variables: 'Variable', loginUrls: 'Login address', sql: 'SQL', tls: 'Encryption', caFile: 'Certificate file', passwordCommand: 'Password command', javaHome: 'JDK folder', profile: 'Spring profile', jvmOpts: 'JVM options', mavenSettings: 'Maven settings file', ask: 'Asks when it runs', warnCodes: 'Exit codes that are warnings', failOn: 'Fails if it says', mustSay: 'Has to say', totals: 'Totals in its log', readyLog: 'Ready when it logs', readyUrl: 'Ready when this answers', waitForReady: 'Others wait until it is ready', preflight: 'Preflight check', record: 'Record its runs', active: 'In use', ssh: 'SSH', every: 'How often', ifRunning: 'If still running', ifMissed: 'If missed', tellMe: 'Tell me' };
+const LABELS = { queue: 'AWS Batch job queue', jobDefinition: 'AWS Batch job definition', table: 'Table, if it isn\'t databasechangelog', cwd: 'Folder', env: 'Variable', variables: 'Variable', loginUrls: 'Login address', sql: 'SQL', tls: 'Encryption', caFile: 'Certificate file', passwordCommand: 'Password command', javaHome: 'JDK folder', profile: 'Spring profile', jvmOpts: 'JVM options', mavenSettings: 'Maven settings file', ask: 'Asks when it runs', warnCodes: 'Exit codes that are warnings', failOn: 'Fails if it says', mustSay: 'Has to say', totals: 'Totals in its log', readyLog: 'Ready when it logs', readyUrl: 'Ready when this answers', waitForReady: 'Others wait until it is ready', preflight: 'Preflight check', record: 'Record its runs', active: 'In use', ssh: 'SSH', every: 'How often', ifRunning: 'If still running', ifMissed: 'If missed', tellMe: 'Tell me' };
 export const labelOf = (k) => LABELS[k] || k[0].toUpperCase() + k.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 export const MONO = new Set(['command', 'cwd', 'file', 'path', 'sql', 'passwordCommand', 'location', 'caFile', 'javaHome', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl', 'cron', 'rules', 'totals', 'queries', 'ssh', 'kubernetes', 'docker']);
 // The step fields with a few possible values
@@ -111,7 +111,7 @@ function make(p, cfg, now) {
 // ---- what a change would do
 const PASSWORD_GONE = /saved password was cleared/;
 // A step, with all that it does
-const SAID = { script: ['file', 'args'], tests: ['command'], requests: ['folder'], db: ['query', 'column', 'op', 'value'], logs: ['log', 'mode', 'levels', 'patterns', 'text'], task: ['task', 'wait'] };
+const SAID = { script: ['file', 'args'], tests: ['command'], requests: ['folder'], db: ['query', 'column', 'op', 'value'], logs: ['log', 'mode', 'levels', 'patterns', 'text'], task: ['task', 'wait'], preflight: ['preflight'] };
 const stepText = (p, s, out) => `${KINDS[s.kind].label}: ${s.kind === 'task' && !s.name ? `${out.task}, ` : ''}${stepWhat(p, s)}${Object.entries(out).filter(([k]) => k !== 'type' && !SAID[s.kind].includes(k)).map(([k, v]) => `, ${labelOf(k).toLowerCase()}: ${k === 'onFail' ? (v === 'go' ? 'go on' : 'stop') : v === true ? 'yes' : v}`).join('')}`;
 export function stepFields(before, after, was, is) {
   const texts = (p, pl, list) => (pl ? pl.steps.map((s, i) => stepText(p, s, list[i])) : []);

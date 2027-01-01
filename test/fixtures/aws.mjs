@@ -9,9 +9,13 @@ export const KEY = 'ASIAMADEUPKEY0000000', SECRET = 'made/up+secret0000000000000
 export const PASTED = `export AWS_ACCESS_KEY_ID="${KEY}"\nexport AWS_SECRET_ACCESS_KEY="${SECRET}"\nexport AWS_SESSION_TOKEN="${TOKEN}"\n`;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex'), mac = (k, s, as) => crypto.createHmac('sha256', k).update(s).digest(as);
 
+const CE = (n) => `arn:aws:batch:eu-west-1:123456789012:compute-environment/${n}`;
 export async function startAws({ now = Date.now() } = {}) {
   const T = (minutesAgo) => now - minutesAgo * 60e3, calls = [];
-  const state = { expired: false, denied: new Set(), throttle: 0, running: true, lines: 60, fresh: [], found: 45, late: [] };
+  const state = { expired: false, denied: new Set(), throttle: 0, running: true, lines: 60, fresh: [], found: 45, late: [],
+    queue: { jobQueueName: 'nightly', state: 'ENABLED', status: 'VALID', computeEnvironmentOrder: [{ order: 2, computeEnvironment: CE('spot') }, { order: 1, computeEnvironment: CE('on-demand') }] },
+    compute: ['on-demand', 'spot'].map((n) => ({ computeEnvironmentName: n, computeEnvironmentArn: CE(n), state: 'ENABLED', status: 'VALID', computeResources: { maxvCpus: 64 } })),
+    versions: [[40, '1.8.1'], [42, '1.9.0'], [41, '1.8.2']].map(([revision, tag]) => ({ jobDefinitionName: 'orders', revision, status: 'ACTIVE', containerProperties: { image: `registry.example.com:5000/shop/orders:${tag}` } })) };
   const conf = { logDriver: 'awslogs', options: { 'awslogs-group': '/jobs/nightly' } };
   const sum = (n, status, x = {}) => ({ jobId: `job-${n}`, jobName: `orders-export-${n}`, status, createdAt: T(n * 10), startedAt: T(n * 10 - 1), ...x });
   const all = () => [sum(1, state.running ? 'RUNNING' : 'SUCCEEDED', state.running ? {} : { stoppedAt: T(0), container: { exitCode: 0 } }), sum(2, 'FAILED', { stoppedAt: T(15), statusReason: 'Essential container in task exited', container: { exitCode: 3 } }), sum(3, 'PENDING', { jobName: 'invoices', arrayProperties: { size: 3 }, startedAt: undefined }), sum(400, 'SUCCEEDED', { jobName: 'invoices-old', stoppedAt: T(3990) })];
@@ -24,7 +28,10 @@ export async function startAws({ now = Date.now() } = {}) {
     return [{ ...base, container: { ...base.container }, attempts: [] }];
   };
   const answers = {
-    '/v1/describejobqueues': (a) => (a.nextToken ? { jobQueues: [{ jobQueueName: 'adhoc', state: 'DISABLED', status: 'VALID' }] } : { jobQueues: [{ jobQueueName: 'nightly', state: 'ENABLED', status: 'VALID' }], nextToken: 'q2' }),
+    '/v1/describecomputeenvironments': (a) => ({ computeEnvironments: state.compute.filter((c) => a.computeEnvironments.includes(c.computeEnvironmentArn)) }),
+    // Pages of two, in no order
+    '/v1/describejobdefinitions': (a) => { const all = a.status === 'ACTIVE' ? state.versions.filter((v) => v.jobDefinitionName === a.jobDefinitionName) : [], n = +a.nextToken || 0; return { jobDefinitions: all.slice(n, n + 2), ...(all.length > n + 2 && { nextToken: String(n + 2) }) }; },
+    '/v1/describejobqueues': (a) => (a.jobQueues ? { jobQueues: [state.queue].filter((q) => a.jobQueues.includes(q.jobQueueName)) } : a.nextToken ? { jobQueues: [{ jobQueueName: 'adhoc', state: 'DISABLED', status: 'VALID' }] } : { jobQueues: [{ jobQueueName: 'nightly', state: 'ENABLED', status: 'VALID' }], nextToken: 'q2' }),
     '/v1/listjobs': (a) => {
       if (a.arrayJobId) return { jobSummaryList: a.jobStatus === 'SUCCEEDED' ? [sum(31, 'SUCCEEDED', { arrayProperties: { index: 1 } }), sum(30, 'SUCCEEDED', { arrayProperties: { index: 0 } })] : a.jobStatus === 'RUNNING' ? [sum(32, 'RUNNING', { arrayProperties: { index: 2 } })] : [] };
       const [f] = a.filters || [];

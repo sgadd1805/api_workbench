@@ -5,9 +5,10 @@
 // empty project, and what differs between the two results is then made in the real one (shared/merge.js). So what a text can't say, such as a
 // password, the value of a secret variable or a request's history, stays as it is.
 import { applyConfig, exportApp, exportConfig, linkOperations } from './config.js';
-import { CHAT_KEYS, scheduleOut, targetName, withoutLogin } from './configparts.js';
+import { CHAT_KEYS, CLEANUP_WAITS, scheduleOut, targetName, withoutLogin } from './configparts.js';
 import { stepFields, labelOf as known, showValue, mapText, MONO, RUNS_TEXT } from './setup.js';
 import { DB, GENERAL, normalizeDB, normalizeProject, allRequests, general, project } from './store.js';
+import { settleLimits, wantedLimits } from './retention.js';
 import { nextTimes, scheduleProblem, timeText } from './schedules.js';
 import { mergeDB, updateInPlace, same } from '../shared/merge.js';
 import { joinPath, relPath, samePath } from '../shared/paths.js';
@@ -19,7 +20,7 @@ export const scopeName = (id) => (id === APP ? 'the app\'s settings' : id === GE
 
 // ---- the data a text is about: { project, features, notes } or { settings, notes, todos }, and the token sources
 function stateOf(id) {
-  if (id === APP) return clone({ settings: DB.settings, tokenSources: DB.tokenSources, notes: DB.notes.filter((n) => !n.projectId), todos: DB.todos });
+  if (id === APP) return clone({ settings: { ...DB.settings, ...(Object.keys(wantedLimits()).length && { cleanup: wantedLimits() }) }, tokenSources: DB.tokenSources, notes: DB.notes.filter((n) => !n.projectId), todos: DB.todos });
   const p = placeOf(id), ids = new Set(allRequests(p).map((r) => r.id));
   return clone({ project: p, tokenSources: DB.tokenSources, notes: id === GENERAL ? [] : DB.notes.filter((n) => n.projectId === id), features: DB.features.filter((f) => f.requestIds.some((x) => ids.has(x))) });
 }
@@ -153,7 +154,7 @@ function fromEntries(entries) {
 
 // ---- what differs, in words
 const MAPS = ['variables', 'loginUrls', 'headers', 'env', 'extract'];
-const OWN_LABELS = { url: 'Address', gitlab: 'GitLab server', batch: 'AWS Batch queue', jdkHome: 'JDK folder', docsUrl: 'Docs address', aws: 'AWS', otel: 'OpenTelemetry', localAws: 'Local AWS', aiPrompt: 'What Claude is sent', on: 'On' }, IN_APP = { profile: 'AWS profile' };
+const OWN_LABELS = { url: 'Address', gitlab: 'GitLab server', batch: 'AWS Batch queue', jdkHome: 'JDK folder', docsUrl: 'Docs address', cleanup: 'Automatic cleanup', runs: 'Recorded runs', pipelines: 'Pipeline runs', snapshots: 'Database snapshots', aws: 'AWS', otel: 'OpenTelemetry', localAws: 'Local AWS', aiPrompt: 'What Claude is sent', on: 'On' }, IN_APP = { profile: 'AWS profile' };
 function fieldsOf(section, a, b, states) {
   const whole = section === 'settings' || section === 'project', labelOf = (k) => (whole && IN_APP[k]) || OWN_LABELS[k] || known(k), part = (k) => (/^[A-Z]{2}/.test(labelOf(k)) ? labelOf(k) : labelOf(k).toLowerCase());
   const out = [], put = (label, x, y, mono) => { if (x !== y) out.push({ label, before: x, after: y, mono }); };
@@ -176,6 +177,7 @@ function warnOf(section, a, b, gone) {
   if (['requests', 'project'].includes(section) && b.scripts && SCRIPTS(a) !== SCRIPTS(b)) out.push('Its scripts run on your computer with each send, and can read your variables.');
   if (section === 'schedules' && b.on !== false) out.push('Starts by itself while the app or VS Code is open.');
   if (section === 'environments' && CERTS(b) && !CERTS(a)) out.push('Certificates aren\'t checked any more, so someone on the way could read what is sent.');
+  if (section === 'settings' && changed('cleanup')) out.push(`${CLEANUP_WAITS}.`);
   if (section === 'servers' && !a) out.push('Enter its token on its page in the app.');
   if (gone) out.push('It points somewhere else, so its saved password is forgotten and you enter it again.');
   return out.join(' ');
@@ -200,7 +202,7 @@ export function planText(id, shown, edited, { servers = [], off = [], analysisOf
     for (const [fid, f] of shared) { const rest = f.requestIds.filter((x) => !ours.has(x)); if (rest.length && !state.features.some((x) => x.id === fid)) state.features.push({ ...f, requestIds: rest }); } // it groups other projects' requests too
     // What is set per job has no ids, and its code folder isn't in the text.
     if (state.project) { const list = state.project.jobCauses, told = new Set(before.project.jobCauses.map((x) => x.job)); for (const j of now.project.jobCauses) { const x = list.find((y) => y.job === j.job); if (x) x.folder ||= j.folder || ''; else if (!told.has(j.job)) list.push(clone(j)); } }
-    const old = a.warnings, warnings = b.warnings.filter((w) => !old.includes(w)), lost = settle(now, state, at, warnings);
+    const old = a.warnings, warnings = b.warnings.filter((w) => !old.includes(w) && w !== CLEANUP_WAITS), lost = settle(now, state, at, warnings);
     return { state, warnings, specs: b.specs, lost };
   };
   let r = make(edited);
@@ -256,7 +258,7 @@ function settle(now, state, at, warnings) {
 export function makePlan(id, plan) {
   const put = (state) => {
     if (state.project) updateInPlace(placeOf(id), state.project);
-    if (state.settings) updateInPlace(DB.settings, state.settings);
+    if (state.settings) { settleLimits(state.settings); updateInPlace(DB.settings, state.settings); }
     if (state.todos) updateInPlace(DB.todos, state.todos);
     updateInPlace(DB.tokenSources, state.tokenSources);
     const mine = id === APP ? (n) => !n.projectId : (n) => n.projectId === id; if (id !== GENERAL) replace(DB.notes, mine, state.notes);

@@ -1,11 +1,12 @@
 // Pipelines on the Tasks page (pipelines.js has their shape and runs the steps in order; views/pipelines.js draws them): editing them, and
 // what each kind of step does. Scripts and tests run as a task does (main/pipelines.js, main/tasks.js), so Stop ends all they started.
+import { loadKept } from '../retention.js';
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
 import { endedWhy as exited, taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
-import { connectionDef, preflightDef, needsValue } from '../database.js';
+import { connectionDef, preflightDef, needsValue, ruleLines, awsPlace } from '../database.js';
 import { activeVars } from '../vars.js';
 import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
@@ -27,7 +28,7 @@ import { scriptResult, refusedWrite, scriptGiven, stepsForScript, askNames, stat
 import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
-import { currentSql } from './queryfiles.js';
+import { currentSql, readFilesOf } from './queryfiles.js';
 
 const api = () => window.electronAPI;
 const P = () => S.pipelines;
@@ -174,6 +175,19 @@ function executor(p, steps, asked = {}) {
       if (found?.ended) return { ok: false, lines, message: src ? `${src.name} is no longer followed, and the line hadn't come` : `${nameOf(s.sourceId)} isn't running, and the line hadn't come` };
       return { ok: false, lines, message: missing.has(s.sourceId) && !lines.length ? `File not found: ${src?.path}` : signal.reason === 'time' ? 'The line didn\'t come' : 'Stopped' };
     },
+    // The rules are judged by main/preflight.js. Nobody is asked to override here: what blocks ends the step.
+    async preflight(s, _rec, signal) {
+      const f = p.preflights.find((x) => x.id === s.preflightId); if (!f) return { ok: false, message: 'Its preflight check was deleted' };
+      const id = uid(), gone = new Promise((r) => { signal.addEventListener('abort', () => { api().dbCancel(id); r(null); }, { once: true }); });
+      const r = await Promise.race([(async () => { await readFilesOf(p, f.rules.map((x) => x.queryId)); return api().preflightRun({ id, connection: connectionDef(p, f.databaseId), preflight: preflightDef(p, f.id), vars: activeVars(p) }); })(), gone]);
+      if (!r) return { ok: false, message: 'Stopped' };
+      if (r.error) return { ok: false, message: r.error };
+      const at = (...states) => r.rules.filter((x) => states.includes(x.status)), bad = at('block', 'error'), warned = at('warn');
+      const places = [r.identity && `${r.identity.database} · ${r.identity.schema} · user ${r.identity.user}`, r.aws?.identity && awsPlace(r.aws.identity)].filter(Boolean);
+      const lines = [...places.map((text) => ({ text, level: '' })), ...ruleLines(r.rules)].map((l, i) => ({ n: i + 1, at: Date.now(), cont: false, ...l }));
+      const said = (bad.length ? bad : warned).map((x) => `${x.name}: ${x.found}`).join('; ');
+      return { ok: !bad.length, warn: !!warned.length, lines, check: r, message: bad.length ? `Blocked. ${said}` : said || 'All rules passed' };
+    },
     async task(s, rec, signal) {
       const t = p.tasks.find((x) => x.id === s.taskId); if (!t) return { ok: false, message: 'Its task was deleted' };
       const up = ['starting', 'ready'].includes(taskState(t.id));
@@ -260,7 +274,7 @@ let refreshTimer = 0;
 const refreshSoon = () => { refreshTimer ||= setTimeout(() => { refreshTimer = 0; refreshRun(); }, 200); };
 let clock = 0; // the running step's seconds
 
-const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
+const saved = (r) => api().pipelineRunSave({ ...r, steps: r.steps.map(({ table: _table, check: _check, ...s }) => s) }).then((x) => { if (!x.ok) notify(`This run of ${r.name} isn't kept: ${x.error}`, 'error', 8000); });
 
 export const pipelineRunning = () => running()?.run || null;
 
@@ -352,7 +366,7 @@ export async function initPipelines() {
 }
 
 async function loadEarlier(id) {
-  const r = await api().pipelineRunList({ pipelineId: id });
+  const [r] = await Promise.all([api().pipelineRunList({ pipelineId: id }), loadKept()]);
   if (!r.ok) return notify(r.error, 'error');
   const now = lastRun(id);
   P().list = { for: id, runs: r.runs.map((x) => (x.state === 'running' && !(now?.id === x.id && now.state === 'running') ? { ...x, state: 'interrupted' } : x)) };
@@ -436,7 +450,7 @@ export const pipelineActions = {
     const pl = selectedPipeline(), p = currentPlace(); if (!pl) return;
     const only = (list) => (list.length === 1 ? list[0].id : '');
     openMenu(Object.entries(KINDS).filter(([k]) => k !== 'requests' || p.id !== GENERAL).map(([kind, k]) => ({ label: k.label, hint: k.hint, run: () => {
-      const s = limitNew(p, newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) }));
+      const s = limitNew(p, newStep(kind, { ...(kind === 'db' && { queryId: only(p.queries) }), ...(kind === 'task' && { taskId: only(p.tasks) }), ...(kind === 'preflight' && { preflightId: only(p.preflights) }), ...(kind === 'logs' && { sourceId: only([...p.tasks, ...p.logSources]) }) }));
       pl.steps.push(s); P().open.add(s.id); changed(); document.querySelector(`[data-step="${s.id}"]`)?.scrollIntoView({ block: 'nearest' });
     } })), el);
   },

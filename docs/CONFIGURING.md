@@ -101,6 +101,7 @@ to no project.
     that turns the chat off until you have checked it;
   - **letting other devices use the proxy**, which opens a port to your network;
   - the **MCP server**, **keeping past Claude Code sessions** for the Knowledge page, **updates by themselves**, and the **VS Code page**;
+  - **automatic cleanup**, which deletes runs and snapshots. A file can set its limits; new ones count once you have seen what they would delete;
   - storing secrets **without encryption**.
 
 ## 2. Feature map: where each feature is configured
@@ -451,9 +452,27 @@ Instead of `sql`, a query can have a `file`: a `.sql` file that is read again be
 | `query`, `column` | The saved query, and the column to test (default: the first). |
 | `op`, `value` | `equals` / `oneOf` (comma separated): every row must match. `atMost` / `atLeast`: one row, a number. `noRows`: finds nothing. `show`: only lists what it finds. |
 | `level` | `block` (default) or `warn`. |
-| `allowOverride` | A blocked rule can be overridden by typing the connection's name. |
+| `allowOverride` | A blocked rule can be overridden by typing the connection's name, or the job queue's for a rule about AWS. |
 
-A rule that can't be judged (SQL error, no rows, `NULL`, not a number) always blocks. A passed check is good for one
+A rule with `aws` instead of `query` is about AWS Batch. It signs in as `project.aws` says, or as each person does on the AWS Batch page, and only reads:
+
+```json
+{ "name": "Safe to export", "queue": "nightly-jobs", "jobDefinition": "orders-export", "rules": [
+  { "name": "The queue is on", "aws": "queue" },
+  { "name": "Its compute is healthy", "aws": "compute", "some": "warn" },
+  { "name": "The job version is in place", "aws": "version", "op": "number", "value": "{{jobVersion}}" }
+] }
+```
+
+| `aws` | Passes when |
+|---|---|
+| `queue` | The check's `queue` is on and valid. |
+| `compute` | All of the queue's compute environments are on, valid and allowed more than 0 vCPUs; one that is being updated doesn't count. When only some are, `some` says what happens: `warn` (default), `block` or `pass`. It can't be overridden. |
+| `version` | The newest active version of the check's `jobDefinition`, which a job gets when it names no version, has the number in `value` (`op` `number`, the default) or an image with that tag (`image`). |
+
+`queue`, `jobDefinition` and `value` may use `{{variables}}`. A check can have rules of both kinds, and needs `database` only for those with a `query`.
+
+A rule that can't be judged (SQL error, no rows, `NULL`, not a number, AWS that doesn't answer or refuses, a sign-in that has expired) always blocks. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
 or a task's `preflight`, `localAws`, `totals`, `onlyListed`, `record` or `snapshots`, or `project.reach`, lists it for review first.
 
@@ -524,6 +543,7 @@ A pipeline can have a `label` and `tags`, as a task can.
 | `db` | `query`, `column`, `op` and `value`, as in a preflight rule; `database` when it isn't the query's own. The database is only read. |
 | `logs` | `log`: a task or a log source. `mode` `watch` (default) fails when an ERROR or FATAL line (`levels`) or one with `patterns` comes while later steps run, up to the step `until`. `wait` goes on when a line with `text` came, counting lines `since` the `run` began (default) or this `step`. |
 | `task` | `task`, and `wait`: `ready` (default) or `end`. `stopAfter` stops it when the pipeline ends. A task with a preflight check starts only when the check passes. |
+| `preflight` | `preflight`: a check in `preflights[]`. The step fails when it blocks, also where a person could override it, and passes with a warning when it only warns. |
 
 `script` and `tests` steps can have `onlyListed`: they can connect only to the addresses in `project.reach`. A step that doesn't say keeps what it had.
 
@@ -598,6 +618,7 @@ These are app-wide and apply to every project.
 | `jdkHome` | The folder of a JDK, for the thread dumps of the *Why it hangs* page. |
 | `terminal` | `{ "shell": "pwsh" }`. |
 | `localHistory` | `{ "on": true, "days": 30 }`: older versions of files you edit. |
+| `cleanup` | `{ "runs": { "last": 30, "days": 90 }, "pipelines": { "last": 30 }, "snapshots": {} }`: how many recorded runs of each task, runs of each pipeline and snapshots of each set automatic cleanup keeps, and for how many days. Without `last` all stay, without `days` at any age. New limits wait on the *Stored data* page until you have seen what they would delete; it is also turned on and off there. |
 | `files` | `{ "autoSave": true, "markdown": "live", "scrollSpeed": 2 }`. `markdown` is `live`, `source` or `read`. |
 | `morning` | `{ "auto": true, "since": "evening", "every": false, "hidden": [] }`: the Morning page. |
 | `projectCommands` | `{ "everyProject": true }`: show the commands of every project. |
@@ -822,7 +843,8 @@ AW_DB_PASSWORD=… node bin/api-workbench.js preflight "Safe to run" --config ap
 ```
 
 Exit code: 0 may start; 1 a rule failed, or warned without `--allow-warnings`; 2 the check couldn't be completed. It
-can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`.
+can't be overridden here. `AW_DB_PASSWORD` isn't needed when the connection has a `passwordCommand`. Rules about AWS use the profile
+in `project.aws`, or else the script's own `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, or `AWS_PROFILE`.
 
 A script can also run a pipeline or a task of the file, and compare the rows of a snapshot set before and after a job:
 

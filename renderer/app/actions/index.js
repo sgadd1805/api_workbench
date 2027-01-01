@@ -14,6 +14,7 @@ import { searchActions, bindSearchActions } from './search.js';
 import { gitActions } from './git.js';
 import { gitPageActions } from './gitpage.js';
 import { spaceActions } from './space.js';
+import { retentionActions } from './retention.js';
 import { perfActions } from './perf.js';
 import { vscodeActions } from './vscode.js';
 import { gitlabActions } from './gitlab.js';
@@ -106,7 +107,7 @@ export const ACTIONS = {
   ...jobBuildActions,
   ...menuActions, ...barActions, ...swaggerActions, ...setupActions, ...setupJsonActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
-  ...localHistoryActions, ...mdHistoryActions, ...knowledgeActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
+  ...localHistoryActions, ...mdHistoryActions, ...knowledgeActions, ...spaceActions, ...retentionActions, ...perfActions, ...gitlabActions, ...rallyActions,
   ...vscodeActions, ...pipelineActions, ...reachActions, ...dashboardActions, ...morningActions, ...projectsActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...dynamoActions, ...jobCauseActions, ...hangActions, ...settingsCheckActions, ...localAwsActions, ...codeQueryActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },

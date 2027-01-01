@@ -7,14 +7,15 @@ import { clearAllTimings } from '../timings.js';
 import { forgetLines } from '../tasks.js';
 import { renderAll, renderPage, renderHistoryViews } from '../views/index.js';
 import { space, CACHES, KEPT, sizeText, sumOf } from '../views/space.js';
+import { loadKept } from '../retention.js';
 import { setPage } from './core.js';
 import { loadMeetings } from './meetings.js';
 import { loadRuns } from './runs.js';
 import { knowledgeCleared } from './knowledge.js';
 
 const api = () => window.electronAPI;
-async function measure() {
-  const r = await api().cleanupSizes();
+export async function measure() {
+  const [r] = await Promise.all([api().cleanupSizes(), loadKept()]);
   Object.assign(space, r.ok ? { sizes: r.kinds, error: '' } : { error: r.error });
   renderPage('space');
 }

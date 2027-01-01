@@ -1,22 +1,24 @@
 // Database page (S.page === 'database'; actions/database.js): connections, Liquibase changelogs (views/changelog.js), saved read-only queries, snapshots of
 // their rows to compare, and the preflight checks that guard tasks. main/db.js runs the queries, main/dbsnapshots.js
 // keeps and compares snapshots, main/preflight.js judges the checks.
+import { pinButton, limitsHint } from '../retention.js';
 import { esc } from '../../shared/html.js';
 import { S, currentPlace, viewOpen } from '../store.js';
-import { TLS_MODES, OPS, needsValue, hasPairs, otherSchemas } from '../database.js';
+import { TLS_MODES, hasPairs, otherSchemas } from '../database.js';
 import { asReport } from '../dbreport.js';
 import { icon } from '../../shared/icons.js';
 import { changelogHtml } from './changelog.js';
 import { askDbHtml } from './askdb.js';
 import { planHtml } from './queryplan.js';
+import { preflightHtml } from './preflight.js';
 import { codeState } from '../codequery.js';
 import { codeQueryHtml, codeSectionHtml } from './codequery.js';
 
 const LISTS = [['database', 'databases', 'Connections'], ['changelog', 'changelogs', 'Liquibase'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
-const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
-const pick = (list, value, none) => options([['', none], ...list.map((x) => [x.id, x.name])], value);
-const row = (label, id, control) => `<div class="spec-row"><label class="hint net-label" for="${id}">${label}</label>${control}</div>`;
-const text = (key, label, value, ph = '', type = 'text') => row(label, `db-${key}`, `<input type="${type}" id="db-${key}" value="${esc(value || '')}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off" class="grow"/>`);
+export const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+export const pick = (list, value, none) => options([['', none], ...list.map((x) => [x.id, x.name])], value);
+export const row = (label, id, control) => `<div class="spec-row"><label class="hint net-label" for="${id}">${label}</label>${control}</div>`;
+export const text = (key, label, value, ph = '', type = 'text') => row(label, `db-${key}`, `<input type="${type}" id="db-${key}" value="${esc(value || '')}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off" class="grow"/>`);
 
 // The selected item, or the first there is. → { kind, item } | null
 export function selectedDb(p = currentPlace()) {
@@ -35,11 +37,11 @@ export function rowsTable({ columns = [], rows = [], marked = [] }) {
 }
 
 // Where a result came from, as the server itself said.
-const identityLine = (i) => `<p class="db-identity"><b>${esc(i.database)}</b> · ${esc(i.schema)} · user ${esc(i.user)}${i.server ? ` · ${esc(i.server)}` : ''} · Postgres ${esc(i.version)}</p>
+export const identityLine = (i) => `<p class="db-identity"><b>${esc(i.database)}</b> · ${esc(i.schema)} · user ${esc(i.user)}${i.server ? ` · ${esc(i.server)}` : ''} · Postgres ${esc(i.version)}</p>
   ${i.canWrite ? '<p class="hint">Queries run read-only, but this login could change data elsewhere. A read-only login is safer.</p>' : ''}
   ${!i.encrypted && !i.local ? '<p class="warn-text">⚠ This connection isn\'t encrypted.</p>' : ''}`;
-const errorLine = (error) => `<p class="assert-fail">${esc(error)}</p>`;
-const busy = (label) => `<button class="btn-ghost small" data-action="db-cancel">${icon('stop')} Cancel</button><span class="hint">${label}</span>`;
+export const errorLine = (error) => `<p class="assert-fail">${esc(error)}</p>`;
+export const busy = (label) => `<button class="btn-ghost small" data-action="db-cancel">${icon('stop')} Cancel</button><span class="hint">${label}</span>`;
 
 function connectionHtml(d) {
   const st = S.database, r = st.result;
@@ -114,55 +116,6 @@ function queryHtml(p, q) {
     ${r?.for === q.id ? (r.plan ? planHtml(r, { action: 'db-explain', identityLine, busy: !!st.runId }) : r.ok ? queryResultHtml(q, r) : errorLine(r.error)) : ''}`;
 }
 
-function ruleHtml(p, r, i) {
-  const id = (k) => `dbr-${i}-${k}`;
-  return `<div class="db-rule"><div class="spec-row"><input type="text" id="${id('name')}" aria-label="Rule name" value="${esc(r.name)}" placeholder="What this checks" class="grow"/>
-      <button class="btn-ghost small" data-action="db-rule-delete" data-index="${i}" title="Delete rule" aria-label="Delete rule">✕</button></div>
-    <div class="spec-row wrap"><select id="${id('queryId')}" aria-label="Query">${pick(p.queries, r.queryId, 'Choose a query…')}</select>
-      <input type="text" id="${id('column')}" aria-label="Column" value="${esc(r.column)}" placeholder="column (empty = first)" class="db-column"/>
-      <select id="${id('op')}" aria-label="Test" class="db-short">${options(OPS, r.op)}</select>
-      ${needsValue(r.op) ? `<input type="text" id="${id('value')}" aria-label="Value" value="${esc(r.value)}" placeholder="value or {{variable}}" class="db-column"/>` : ''}</div>
-    ${r.op === 'show' ? '' : `<div class="spec-row"><label class="hint" for="${id('level')}">If not</label><select id="${id('level')}" class="db-short">${options([['block', 'block the start'], ['warn', 'warn']], r.level)}</select>
-      ${r.level === 'block' ? `<label class="hint"><input type="checkbox" id="${id('allowOverride')}" ${r.allowOverride ? 'checked' : ''}/> can be overridden by typing the connection's name</label>` : ''}</div>`}</div>`;
-}
-
-const STATUS = { pass: ['PASS', 'assert-pass'], show: ['SHOW', 'hint'], warn: ['WARN', 'warn-text'], block: ['BLOCK', 'assert-fail'], error: ['ERROR', 'assert-fail'] };
-const HEAD = { pass: ['assert-pass', '✓ All rules passed'], confirm: ['warn-text', '⚠ Not all rules passed'], refused: ['assert-fail', '✕ Blocked'] };
-
-function resultHtml(r, task) {
-  const [cls, head] = HEAD[r.outcome];
-  let start = '';
-  if (task) {
-    const label = S.database.restart ? 'Restart' : 'Start', name = esc(task.name);
-    if (r.used) start = '<p class="hint">Started. Run the check again for another start.</p>';
-    else if (r.expired) start = '<p class="hint">This check is more than two minutes old: run it again to start.</p>';
-    else if (r.outcome === 'pass') start = `<div class="spec-row"><button class="btn-primary small" data-action="db-start">${icon('play')} ${label} ${name}</button></div>`;
-    else if (r.outcome === 'confirm') start = `<div class="spec-row wrap"><label class="hint" for="db-confirm">To ${label.toLowerCase()} ${name} anyway, type <b>${esc(r.connection)}</b></label>
-      <input type="text" id="db-confirm" value="${esc(S.database.confirm)}" autocomplete="off" spellcheck="false" class="db-column"/>
-      <button class="btn-primary danger small" data-action="db-start" ${S.database.confirm.trim() === r.connection ? '' : 'disabled'}>${label} anyway</button></div>`;
-    else start = `<p class="hint">${name} can't start until this passes.</p>`;
-  }
-  return `<div class="db-checked"><h4 class="${cls}">${head}</h4>${r.identity ? identityLine(r.identity) : ''}${r.error ? errorLine(r.error) : ''}
-    <div class="db-results">${r.rules.map((x) => `<div class="db-result"><b class="db-status ${STATUS[x.status][1]}">${STATUS[x.status][0]}</b><span class="grow">${esc(x.name)}</span><span class="mono db-found">${esc(x.found)}</span></div>
-      ${x.rows ? `<details ${x.status === 'pass' ? '' : 'open'}><summary class="hint">Rows${x.more ? ` (first ${x.rows.length})` : ''}</summary>${rowsTable(x)}</details>` : ''}`).join('')}</div>${start}</div>`;
-}
-
-function preflightHtml(p, f) {
-  const st = S.database, r = st.result;
-  const guarded = p.tasks.filter((t) => t.preflight === f.id);
-  const task = guarded.find((t) => t.id === st.taskId) || null;
-  const chooser = guarded.length ? `<label class="hint" for="db-taskId">for</label><select id="db-taskId">${pick(guarded, task?.id || '', 'no task: only check')}</select>`
-    : '<span class="hint">No task uses this check yet: choose it under Preflight in a task\'s settings.</span>';
-  return `<div class="spec-row wrap">${st.runId ? busy('Checking…') : `<button class="btn-primary small" data-action="db-check" ${f.rules.length && f.databaseId ? '' : 'disabled'}>${icon('play')} Run check</button>${chooser}`}</div>
-    ${r?.for === f.id ? resultHtml(r, task) : ''}
-    <details class="task-editor" ${r?.for === f.id || st.taskId ? '' : 'open'}><summary class="section-title" style="cursor:pointer">Rules (${f.rules.length})</summary>
-      ${text('name', 'Name', f.name)}
-      ${row('Connection', 'db-databaseId', `<select id="db-databaseId">${pick(p.databases, f.databaseId, 'Choose…')}</select>`)}
-      ${f.rules.map((x, i) => ruleHtml(p, x, i)).join('')}
-      <div class="spec-row"><button class="btn-ghost small" data-action="db-rule-add">+ Rule</button><span class="grow"></span><button class="btn-ghost small" data-action="db-delete">Delete check</button></div>
-      <p class="hint">A query that fails, or finds nothing where a value is expected, always blocks. The check uses its own connection: make sure it is the database the task uses.</p></details>`;
-}
-
 // ---- snapshots
 const rowCount = (n) => `${n} row${n === 1 ? '' : 's'}`;
 const when = (at) => new Date(at).toLocaleString();
@@ -213,7 +166,7 @@ function snapshotHtml(p, s) {
     ${r && !r.ok ? errorLine(r.error) : ''}
     ${!taken ? '<p><button class="btn-ghost small" data-action="db-snap-list">Show saved snapshots</button></p>' : !taken.length ? '<p class="hint">None taken yet. Take one before the job and one after it, then compare them.</p>' : `
       <div class="db-taken">${taken.slice().reverse().map((x) => `<div class="db-result"><span class="grow">${esc(x.label || 'Snapshot')} <span class="hint">${esc(when(x.at))} · ${esc(x.connection)} · ${esc(x.counts.map((c) => `${c.name}: ${c.rows}`).join(', '))}</span></span>
-        <button class="btn-ghost small" data-action="db-snap-delete" data-id="${esc(x.id)}" title="Delete snapshot" aria-label="Delete snapshot">✕</button></div>`).join('')}</div>`}
+        ${pinButton('snapshots', x.id)}<button class="btn-ghost small" data-action="db-snap-delete" data-id="${esc(x.id)}" title="Delete snapshot" aria-label="Delete snapshot">✕</button></div>`).join('')}</div>${limitsHint('snapshots')}`}
     ${taken?.length > (paired ? 0 : 1) ? `<div class="spec-row wrap">${paired ? `<label class="hint" for="db-pairs">Compare</label><select id="db-pairs">${options([['1', 'the first query against the second'], ['', 'each query with itself']], pairs ? '1' : '')}</select><label class="hint" for="db-before">${pairs ? 'first query from' : 'from'}</label>` : '<label class="hint" for="db-before">Compare</label>'}<select id="db-before">${choices(st.before)}</select><label class="hint" for="db-after">${pairs ? 'second query from' : paired ? 'to' : 'with'}</label><select id="db-after">${choices(st.after)}</select>
       <button class="btn-primary small" data-action="db-snap-compare" ${st.before && st.after && (pairs || st.before !== st.after) ? '' : 'disabled'}>Compare</button></div>` : ''}
     ${compared}

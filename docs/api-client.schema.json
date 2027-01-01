@@ -1197,7 +1197,6 @@
         "type": "object",
         "required": [
           "name",
-          "database",
           "rules"
         ],
         "additionalProperties": false,
@@ -1207,16 +1206,20 @@
           },
           "database": {
             "type": "string",
-            "description": "Name of the connection to check."
+            "description": "Name of the connection to check. Needed for rules with a query."
+          },
+          "queue": {
+            "type": "string",
+            "description": "AWS Batch job queue, for rules with aws. {{variables}} work."
+          },
+          "jobDefinition": {
+            "type": "string",
+            "description": "AWS Batch job definition, its name without a version, for the aws rule version. {{variables}} work."
           },
           "rules": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": [
-                "query",
-                "op"
-              ],
               "additionalProperties": false,
               "properties": {
                 "name": {
@@ -1237,9 +1240,11 @@
                     "atMost",
                     "atLeast",
                     "noRows",
-                    "show"
+                    "show",
+                    "number",
+                    "image"
                   ],
-                  "description": "equals / oneOf (comma separated): every row must match. atMost / atLeast: one row, a number. noRows. show: only list what it finds."
+                  "description": "equals / oneOf (comma separated): every row must match. atMost / atLeast: one row, a number. noRows. show: only list what it finds. With aws version: number (default) or image, its tag."
                 },
                 "value": {
                   "type": [
@@ -1258,8 +1263,37 @@
                 "allowOverride": {
                   "type": "boolean",
                   "description": "A blocked rule can be overridden by typing the connection's name."
+                },
+                "aws": {
+                  "enum": [
+                    "queue",
+                    "compute",
+                    "version"
+                  ],
+                  "description": "A rule about AWS Batch instead of a query. queue: the job queue is on. compute: its compute environments can take jobs. version: the newest active version of the job definition is the one in value."
+                },
+                "some": {
+                  "enum": [
+                    "warn",
+                    "block",
+                    "pass"
+                  ],
+                  "description": "aws compute: what to do when only some compute environments can take jobs. Default: warn."
                 }
-              }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "query",
+                    "op"
+                  ]
+                },
+                {
+                  "required": [
+                    "aws"
+                  ]
+                }
+              ]
             }
           }
         }
@@ -1784,9 +1818,10 @@
                     "requests",
                     "db",
                     "logs",
-                    "task"
+                    "task",
+                    "preflight"
                   ],
-                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. logs: watch a log, or wait for a line. task: start a task."
+                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. logs: watch a log, or wait for a line. task: start a task. preflight: go on only if a preflight check lets you."
                 },
                 "name": {
                   "type": "string"
@@ -1801,7 +1836,7 @@
                 "timeoutSec": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, waiting for a log line 120, task 180."
+                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, waiting for a log line 120, task 180, preflight 120."
                 },
                 "off": {
                   "type": "boolean",
@@ -2023,6 +2058,10 @@
                 "stopAfter": {
                   "type": "boolean",
                   "description": "task: stop it when the pipeline ends, if this step started it."
+                },
+                "preflight": {
+                  "type": "string",
+                  "description": "preflight: name of a check in preflights[]."
                 },
                 "onlyListed": {
                   "type": "boolean",
@@ -2463,6 +2502,70 @@
             "days": {
               "type": "integer",
               "description": "How long they are kept."
+            }
+          }
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Limits of automatic cleanup. They count once you have seen what they would delete, on the Stored data page; it is also turned on and off there.",
+          "properties": {
+            "runs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How many of the newest stay. Left out: all."
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How old they may get, in days. Left out: any age."
+                }
+              },
+              "description": "Recorded runs of each task."
+            },
+            "pipelines": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How many of the newest stay. Left out: all."
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How old they may get, in days. Left out: any age."
+                }
+              },
+              "description": "Pipeline runs of each pipeline."
+            },
+            "snapshots": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How many of the newest stay. Left out: all."
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How old they may get, in days. Left out: any age."
+                }
+              },
+              "description": "Database snapshots of each set."
             }
           }
         },

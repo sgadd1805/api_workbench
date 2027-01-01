@@ -25,7 +25,7 @@ const KEEP = 30, LINES = 1000, TEXT = 4000;
 const WINDOWS_SHELLS = ['cmd', 'powershell', 'pwsh'];
 const HARMLESS = /^[\w .:/\\@,+=-]*$/;
 const given = new Set(); // passwords handed to steps since the app started, in memory only: save() removes them
-let store = null; // { dir, vault, secrets() → [known secret values] }, set by register()
+let store = null; // { dir, vault, secrets() → [known secret values], excess?(runs, KEEP) → [ids to delete], ended?() after each save }, set by register()
 
 // ---- command lines
 
@@ -176,7 +176,9 @@ async function save({ id, pipelineId, name, startedAt, endedAt = null, state, wa
   const sealed = store.vault.active() ? { $secret: await store.vault.encrypt(JSON.stringify(body)) } : body;
   fs.mkdirSync(dirOf(pipelineId), { recursive: true, mode: 0o700 });
   replaceFile(fileOf(pipelineId, id), JSON.stringify({ version: 1, id, pipelineId, startedAt, endedAt, state, ...(warnings && { warnings }), failed: failed ? steps.indexOf(failed) + 1 : 0, count: steps.length, body: sealed }), { mode: 0o600 });
-  for (const old of list(pipelineId).slice(KEEP)) fs.rmSync(fileOf(pipelineId, old.id), { force: true });
+  const all = list(pipelineId), old = store.excess ? store.excess(all, KEEP) : all.slice(KEEP).map((x) => x.id); // main/retention.js: pinned ones and other limits
+  for (const x of old) removeRun(pipelineId, x);
+  store.ended?.();
 }
 
 async function open(pipelineId, id) {
@@ -186,13 +188,15 @@ async function open(pipelineId, id) {
   try { return { ...summary(file), ...(file.body?.$secret ? JSON.parse(await store.vault.decrypt(file.body.$secret)) : file.body) }; } catch { throw new Error('That run can\'t be decrypted here: it was saved on another computer or user account'); }
 }
 
+const removeRun = (pipelineId, id) => fs.rmSync(fileOf(pipelineId, id), { force: true });
 const remove = (pipelineId) => fs.rmSync(dirOf(pipelineId), { recursive: true, force: true });
 const clearAll = () => { if (store) fs.rmSync(store.dir, { recursive: true, force: true }); };
 
 const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
 
 function register(ipcMain) {
-  store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets };
+  store = { dir: path.join(require('electron').app.getPath('userData'), 'pipeline-runs'), vault: require('./vault'), secrets: require('./claude').knownSecrets,
+    excess: (runs, keep) => require('./retention').excess(runs, keep), ended: () => require('./retention').soon() };
   ipcMain.handle('pipeline-shells', guard(() => ({ shells: scriptShells() })));
   ipcMain.handle('pipeline-script-scan', guard((opts) => ({ scan: scan(opts) })));
   ipcMain.handle('pipeline-step-start', guard((def) => start(def)));
@@ -202,4 +206,4 @@ function register(ipcMain) {
   ipcMain.handle('pipeline-run-delete', guard(({ pipelineId }) => { remove(pipelineId); }));
 }
 
-module.exports = { handedOut, scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, clearAll, KEEP, setStore: (s) => { store = s; }, register };
+module.exports = { handedOut, scriptShells, fillIn, commandOf, envRows, connectionEnv, scanScript, scan, start, save, list, open, remove, removeRun, clearAll, KEEP, setStore: (s) => { store = s; }, register };

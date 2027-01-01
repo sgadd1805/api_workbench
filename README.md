@@ -480,6 +480,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
+  - A check can look at **AWS Batch** too, with the sign-in of the AWS Batch page: the job queue is on, its compute environments can take jobs, and the newest
+    version of the job has the number or the image tag you expect. AWS is only read. Your role needs `batch:DescribeJobQueues`, `batch:DescribeComputeEnvironments`
+    and `batch:DescribeJobDefinitions`. When AWS can't be asked, the start is blocked. Each rule blocks or warns.
+  - A **Preflight** step in a pipeline goes on only if the check isn't blocked; warnings are shown. Nobody can override it there.
 - **Ask the database** (Database page, choose a connection; needs [Claude chat](#claude-chat) set up): write a question, and Claude writes the
   query. You see the SQL first and press **Run**, edit it, or save it with your other queries. It runs like any other query
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can
@@ -596,7 +600,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     - **Database query:** a saved query, and what its result should be. The database is only read.
     - **Watch logs:** fail when an error is logged while other steps run, or wait until a line appears.
     - **Start a task:** a service, until it is ready, or a job, until it has ended.
-    - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs.
+    - A run shows each step's result, time and output. Start again from the step that failed, save a report, or look at the last 30 runs. *Pin* keeps one for good.
   - **Log sources**, to follow live and search where the logs live:
     - **Server (SSH):** files on a server, using your ssh keys, agent and `~/.ssh/config`, never a
       password. Follow runs `tail -F`. Search runs `grep` on the server, including rotated `.gz` files.
@@ -1276,7 +1280,8 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 | `md-history.jsonl` | Markdown history: the path of each Markdown file you opened and when, not encrypted (readable by your user only). |
 | `drafts/` | Unsaved text of files open in the editor, until it's saved or thrown away (readable by your user only). |
 | `job-runs/`, `db-snapshots/` | Recorded runs of tasks and database snapshots, encrypted with the OS's protection where there is one. |
-| `pipeline-runs/` | The last 30 runs of each pipeline: results and output without known secrets, encrypted like recorded runs. |
+| `retention.json`, `pins/` | Automatic cleanup: its limits, and the ids of pinned runs and snapshots. |
+| `pipeline-runs/` | The last 30 runs of each pipeline, or as many as automatic cleanup is set to: results and output without known secrets, encrypted like recorded runs. |
 | `schedule-runs/` | When each schedule last ran and how it went (the last 20 runs, with the message of a failed one), not encrypted (readable by your user only). |
 | `alerts/` | What each alert last found: ids of failed jobs and pipelines, and the last 50 failures with their names and reasons, not encrypted (readable by your user only). |
 | `specs/` | Attached spec documents. |
@@ -1288,6 +1293,10 @@ The app's data lives in its user-data folder (macOS: `~/Library/Application Supp
 **Stored data** (⌘K → *Stored data*, or Settings → Files) shows what each kind takes. *Clear caches and logs* clears the page cache, the file index, live
 log lines and received traces at once; history, response times, recorded runs, snapshots, local history, Claude chats, Knowledge and meeting recordings are deleted one
 kind at a time, each after a question. Projects, notes, accounts, specs and unsaved text are never touched by it.
+
+**Automatic cleanup,** on the same page, is off until you turn it on. Choose how many recorded runs, pipeline runs and snapshots to keep and for how long. *See
+what would be deleted…* lists every one before you agree. After that it runs when the app or the VS Code extension opens, and after each run. It never deletes
+what you pinned, the latest run of a task or pipeline, its latest run that worked, or a run that is still going. A run's snapshots stay and go with it.
 
 **One window, shared data.** Starting the app while it's open brings its window to the front. When the VS Code extension
 uses the same folder, what it saves shows up in the app within a second, and changes made in both are merged: different
@@ -1343,6 +1352,7 @@ main/
   timings.js            timings.json: response times per request (trends)
   files.js, folders.js  Save / open dialogs, open in default app, folder compare
   cleanup.js            Stored data: sizes by kind, clearing caches and logs, deleting one kind
+  retention.js          Automatic cleanup: limits, pins, and deleting runs and snapshots past them
   localhistory.js       Local history: versions of files on each save or change on disk
   mdhistory.js          Markdown history: every Markdown file that was opened, and when
   stories.js            Story changes: each branch's changed files, and what was read of them; claudeedits.js: what Claude Code edited

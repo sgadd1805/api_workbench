@@ -10,7 +10,7 @@ import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
-import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
 import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
@@ -133,13 +133,16 @@ function applyTokenSource(c, count) {
 
 // { sql: string or a list of lines }
 const sqlText = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
-const ruleFrom = (p, c) => newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
-  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride });
-const ruleOut = (p, r) => ({ ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
+// A rule about AWS: { name, aws: queue | compute | version, op and value (version), some (compute), level, allowOverride }
+const awsRuleOut = (r) => ({ ...(r.name && { name: r.name }), aws: r.aws, ...(r.aws === 'version' && { op: r.op || 'number', value: String(r.value ?? '') }), ...(r.aws === 'compute' && r.some && r.some !== 'warn' && { some: r.some }),
+  ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && r.aws !== 'compute' && { allowOverride: true }) });
+const ruleFrom = (p, c) => (c.aws ? newAwsRule(c.aws, { name: '', ...awsRuleOut(c) }) : newRule({ name: c.name || '', queryId: p.queries.find((q) => q.name === c.query)?.id || '', column: c.column || '',
+  op: c.op || 'atMost', value: c.value === undefined ? '' : String(c.value), level: c.level === 'warn' ? 'warn' : 'block', allowOverride: !!c.allowOverride }));
+const ruleOut = (p, r) => (r.aws ? awsRuleOut(r) : { ...(r.name && { name: r.name }), query: p.queries.find((q) => q.id === r.queryId)?.name || '', ...(r.column && { column: r.column }), op: r.op,
   ...(needsValue(r.op) && { value: r.value }), ...(r.level === 'warn' && { level: 'warn' }), ...(r.allowOverride && { allowOverride: true }) });
 
 // A rule as written in a file, in ruleOut's form, so an unchanged one compares equal.
-const normalRule = (c) => ({ ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
+const normalRule = (c) => (c.aws ? awsRuleOut(c) : { ...(c.name && { name: c.name }), query: c.query || '', ...(c.column && { column: c.column }), op: c.op || 'atMost',
   ...(needsValue(c.op || 'atMost') && { value: c.value === undefined ? '' : String(c.value) }), ...(c.level === 'warn' && { level: 'warn' }), ...(c.allowOverride && { allowOverride: true }) });
 
 // { query, keys: [column], ignore: [column] } ↔ a set's query
@@ -177,8 +180,15 @@ function applyDatabases(p, cfg, base, count, warnings) {
     if (!c.name) { warnings.push('A preflight check without a name was skipped'); continue; }
     const f = upsert(p.preflights, c.name, newPreflight, 'preflight checks');
     linkDatabase(f, c, 'Preflight check');
+    if (c.queue !== undefined) f.queue = String(c.queue);
+    if (c.jobDefinition !== undefined) f.definition = String(c.jobDefinition);
     if (c.rules) f.rules = c.rules.map((r) => {
       const rule = ruleFrom(p, r);
+      if (rule.aws) { // one that isn't known stays, and blocks
+        if (!AWS_RULES.some(([v]) => v === rule.aws)) warnings.push(`Preflight check "${c.name}": unknown AWS rule "${rule.aws}"`);
+        if (rule.aws === 'version' && !VERSION_OPS.some(([v]) => v === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
+        return rule;
+      }
       if (!rule.queryId) warnings.push(`Preflight check "${c.name}": no query "${r.query}"`);
       if (!OPS.some(([op]) => op === rule.op)) warnings.push(`Preflight check "${c.name}": unknown op "${rule.op}"`);
       return rule;
@@ -209,7 +219,7 @@ const inLogs = (p) => [...p.tasks, ...p.logSources];
 const STEP_FIELDS = {
   script: [['file'], ['args'], ['cwd'], ['shell'], ['env'], ['database', 'databaseId', (p) => p.databases], ['ask'], ['warnCodes'], ['failOn'], ['mustSay'], ['totals'], ['onlyListed']], tests: [['command'], ['cwd'], ['onlyListed']], requests: [['folder', 'folder', (p) => p.folders]],
   db: [['query', 'queryId', (p) => p.queries], ['database', 'databaseId', (p) => p.databases], ['column'], ['op'], ['value']],
-  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']],
+  logs: [['log', 'sourceId', inLogs], ['mode'], ['levels'], ['patterns'], ['until'], ['text'], ['since']], task: [['task', 'taskId', (p) => p.tasks], ['wait'], ['stopAfter']], preflight: [['preflight', 'preflightId', (p) => p.preflights]],
 };
 const COMMON_STEP = [['name'], ['onFail'], ['timeoutSec'], ['off']];
 const stepFields = (type) => [...STEP_FIELDS[type], ...COMMON_STEP].map(([key, own = key, list]) => ({ key, own, list }));
@@ -609,6 +619,8 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     if (!c.name) continue;
     const f = p?.preflights.find((x) => x.name === c.name);
     if (c.database !== undefined) diff('Preflight check', c.name, 'database', p?.databases.find((x) => x.id === f?.databaseId)?.name, c.database);
+    if (c.queue !== undefined) diff('Preflight check', c.name, 'job queue', f?.queue, String(c.queue));
+    if (c.jobDefinition !== undefined) diff('Preflight check', c.name, 'job definition', f?.definition, String(c.jobDefinition));
     if (c.rules) diff('Preflight check', c.name, 'rules', f ? JSON.stringify(f.rules.map((r) => ruleOut(p, r)), null, 1) : '', JSON.stringify(c.rules.map((r) => normalRule(r)), null, 1));
   }
   // An added ignored column would hide a change.
@@ -839,7 +851,7 @@ export function exportConfig(p, { accounts = [], settings = false, servers = [],
   });
   if (p.queries.length) cfg.queries = p.queries.map((q) => ({ name: q.name, ...dbName(q.databaseId), ...(q.file ? { file: rel(base, q.file) } : { sql: q.sql.includes('\n') ? q.sql.split('\n') : q.sql }),
     ...(Object.keys(q.schemas || {}).length && { schemas: { ...q.schemas } }), ...((q.sec ?? 30) !== 30 && { timeoutSec: q.sec }), ...(q.mark?.rows && { check: { ...q.mark } }) }));
-  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), rules: f.rules.map((r) => ruleOut(p, r)) }));
+  if (p.preflights.length) cfg.preflights = p.preflights.map((f) => ({ name: f.name, ...dbName(f.databaseId), ...(f.queue && { queue: f.queue }), ...(f.definition && { jobDefinition: f.definition }), rules: f.rules.map((r) => ruleOut(p, r)) }));
   if (p.dbSnapshots.length) cfg.dbSnapshots = p.dbSnapshots.map((s) => ({ name: s.name, ...dbName(s.databaseId), queries: s.queries.map((x) => snapshotQueryOut(p, x)) }));
   if (p.changelogs.length) cfg.changelogs = p.changelogs.map((c) => ({ name: c.name, ...dbName(c.databaseId), ...Object.fromEntries(CHANGELOG_FIELDS.filter((k) => c[k]).map((k) => [k, k === 'file' ? rel(base, c[k]) : c[k]])) }));
   Object.assign(cfg, fakesOut(p, base));

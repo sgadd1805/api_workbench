@@ -68,6 +68,7 @@ for (const mod of [
   require('./main/netguard'),
   require('./main/tasks'),
   require('./main/pipelines'),
+  require('./main/retention'),
   require('./main/schedules'),
   require('./main/load'),
   require('./main/mock'),

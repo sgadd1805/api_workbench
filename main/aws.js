@@ -30,6 +30,8 @@ const sqs = (op) => ({ service: 'sqs', path: '/', headers: { ...JSON10, 'x-amz-t
 const CALLS = {
   GetCallerIdentity: { service: 'sts', path: '/', xml: true, headers: FORM, body: () => 'Action=GetCallerIdentity&Version=2011-06-15' },
   DescribeJobQueues: { service: 'batch', path: '/v1/describejobqueues', headers: { 'content-type': 'application/json' } },
+  DescribeComputeEnvironments: { service: 'batch', path: '/v1/describecomputeenvironments', headers: { 'content-type': 'application/json' } },
+  DescribeJobDefinitions: { service: 'batch', path: '/v1/describejobdefinitions', headers: { 'content-type': 'application/json' } },
   ListJobs: { service: 'batch', path: '/v1/listjobs', headers: { 'content-type': 'application/json' } },
   DescribeJobs: { service: 'batch', path: '/v1/describejobs', headers: { 'content-type': 'application/json' } },
   GetLogEvents: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.GetLogEvents' } },
@@ -176,6 +178,10 @@ function detailOf(j) {
     parameters: Object.entries(j.parameters || {}).map(([k, v]) => [k, hidden(k, v)]), environment: parts.flatMap((c) => (c.environment || c.env || []).map((e) => [e.name, hidden(e.name, e.value)])) };
 }
 
+// The images a job definition names, in whichever of the four forms it has
+const imagesOf = (d) => [...new Set([d.containerProperties, ...(d.ecsProperties?.taskProperties || []).flatMap((t) => t.containers || []), ...(d.nodeProperties?.nodeRangeProperties || []).flatMap((n) => [n.container, ...(n.ecsProperties?.taskProperties || []).flatMap((t) => t.containers || []), ...(n.eksProperties?.podProperties?.containers || [])]),
+  ...(d.eksProperties?.podProperties?.containers || [])].map((c) => c?.image).filter(Boolean))];
+
 // What is typed to filter by. Words with a dash, dot or slash in them have to be in quotes for CloudWatch; a pattern in its own language stays as it is.
 function filterPattern(typed) {
   if (/["{}[\]?%]|(^|\s)-/.test(typed)) return typed;
@@ -275,6 +281,34 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       for (let i = 0; i < 10; i++) { const r = await call(at, 'DescribeJobQueues', nextToken ? { nextToken } : {}); out.push(...(r.jobQueues || []).map((q) => ({ name: q.jobQueueName, enabled: q.state !== 'DISABLED', status: q.status || '' }))); nextToken = r.nextToken; if (!nextToken) break; }
       return { queues: out.sort((a, b) => a.name.localeCompare(b.name)) };
     },
+    // ---- for the AWS rules of a preflight check (main/awscheck.js)
+    // Whose sign-in this is; nothing that is kept changes.
+    async who(at) { const creds = await credentials(at); return { who: await whoIs(at, creds), region: regionOf(homeRegion(at)) }; },
+    async queue({ queue, ...at }) {
+      const wanted = text(queue), [q] = (await call(at, 'DescribeJobQueues', { jobQueues: [wanted] })).jobQueues || [];
+      if (!q) throw fail(`There is no job queue ${wanted} in ${homeRegion(at)}`, { missing: true });
+      return { queue: { name: q.jobQueueName, enabled: q.state !== 'DISABLED', status: q.status || '', why: q.statusReason || '', compute: [...(q.computeEnvironmentOrder || [])].sort((a, b) => a.order - b.order).map((x) => x.computeEnvironment) } };
+    },
+    // names: as the queue gives them, which is by ARN. One that AWS doesn't know any more is among them too.
+    async compute({ names, ...at }) {
+      const found = (await call(at, 'DescribeComputeEnvironments', { computeEnvironments: names })).computeEnvironments || [];
+      return { environments: names.map((n) => {
+        const c = found.find((x) => x.computeEnvironmentArn === n || x.computeEnvironmentName === n); if (!c) return { name: n.split('/').at(-1), enabled: true, status: 'DELETED', why: '', most: null };
+        return { name: c.computeEnvironmentName, enabled: c.state !== 'DISABLED', status: c.status || '', why: c.status === 'VALID' ? '' : c.statusReason || '', most: c.computeResources?.maxvCpus ?? null };
+      }) };
+    },
+    // The active versions of a job definition, the newest first. AWS doesn't say in which order it gives them, so all are read.
+    async versions({ definition, ...at }) {
+      const jobDefinitionName = text(definition).split('/').at(-1), versions = []; let nextToken;
+      if (/:\d+$/.test(jobDefinitionName)) throw fail('Write the job definition without its version');
+      for (let i = 0; i < 50 && (!i || nextToken); i++) {
+        const r = await call(at, 'DescribeJobDefinitions', { jobDefinitionName, status: 'ACTIVE', ...(nextToken && { nextToken }) }); nextToken = r.nextToken;
+        versions.push(...(r.jobDefinitions || []).map((d) => ({ number: d.revision, images: imagesOf(d) })));
+      }
+      if (nextToken) throw fail(`${jobDefinitionName} has too many active versions to read`);
+      return { versions: versions.sort((a, b) => b.number - a.number) };
+    },
+
     // show: 'day' | 'week' | a status. AWS takes one condition at a time, so with a name the rest is done here, reading on while nothing fits.
     async jobs({ queue, name, show = 'day', next = '', ...at }) {
       const jobQueue = text(queue), wanted = text(name, 128), status = STATUSES.includes(show) ? show : '', since = now() - (SINCE[show] || SINCE.day);

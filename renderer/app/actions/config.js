@@ -12,6 +12,7 @@ import { applyAiSetting } from './chat.js';
 import { openModal } from '../modal.js';
 import { gitlabServersChanged } from './gitlab.js';
 import { rallyServerChanged } from './rally.js';
+import { loadKept } from '../retention.js';
 import { initLocalHistory } from './localhistory.js';
 import { validateSchema } from '../openapi/schema.js';
 import { esc } from '../../shared/html.js';
@@ -26,7 +27,8 @@ async function schemaIssues(cfg) {
 
 const api = window.electronAPI;
 // The GitLab and Rally servers there are (main/connections.js): [{ id, kind, url, caFile, proxy }]
-export async function setupServers() { return (await Promise.all(['gitlab', 'rally'].map(async (kind) => { try { return await api[kind]('servers'); } catch { return null; } }))).flatMap((r) => r?.servers || []); }
+// Also reads the limits of automatic cleanup, which the setup has too.
+export async function setupServers() { await loadKept().catch(() => {}); return (await Promise.all(['gitlab', 'rally'].map(async (kind) => { try { return await api[kind]('servers'); } catch { return null; } }))).flatMap((r) => r?.servers || []); }
 // Keeps, changes and removes servers → what takes it back, except for a removed one's token. Nothing is contacted.
 export async function applyServers({ add = [], change = [], remove = [] }) {
   const before = await setupServers(), undo = [], ask = async (kind, op, args) => { const r = await api[kind](op, args); if (!r.ok) throw new Error(`${args.url || 'The server'}: ${r.error}`); return r; };

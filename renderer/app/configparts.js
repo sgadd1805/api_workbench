@@ -8,6 +8,7 @@ import { AS_SHAPES, BUILT_IN, PANEL_DEFAULTS, SOURCES as PANEL_SOURCES, firstPan
 import { MORNING_DEFAULTS, PARTS as MORNING_PARTS } from './morning.js';
 import { HISTORY_DEFAULTS } from './localhistory.js';
 import { SETTINGS_CHECK_DEFAULTS, SOURCES as SETTING_SOURCES, newEnvironment, settingsSetup, wordsOf } from './settingscheck.js';
+import { KINDS as CLEANED, wantedLimits } from './retention.js';
 import { newOption, newRepeat } from './repeat.js';
 import { baseName } from './files.js';
 import { isCredentialName } from '../shared/redact.js';
@@ -177,6 +178,21 @@ export function applyTodos(list, { count = () => {}, warnings = [] } = {}) {
 // using the proxy, the MCP server, updates by itself, the VS Code page, and storing secrets without encryption.
 const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'], PROXY_DEFAULTS = { port: 8899, decryptHttps: false, insecureUpstream: false, toHistory: true, breakpoints: '' };
 const OTEL_DEFAULTS = { autoStart: false, httpPort: 4318, grpcPort: 4317 };
+// Automatic cleanup: what stays of each kind. A limit that isn't there is none. They wait on the Stored data page (retention.js), since nothing is deleted before its list was seen.
+const isLimit = (v) => Number.isInteger(v) && v >= 1 && v <= 100000, LIMITS = ['last', 'days'];
+const cleanupOut = (s) => { const l = wantedLimits(s); return Object.fromEntries(CLEANED.filter(([k]) => l[k]).map(([k]) => [k, Object.fromEntries(LIMITS.filter((x) => l[k][x]).map((x) => [x, l[k][x]]))])); };
+function applyCleanup(s, c, warnings) {
+  const was = wantedLimits(s), next = {};
+  for (const [k] of CLEANED) {
+    if (!isObject(c[k])) continue;
+    const bad = LIMITS.filter((x) => (c[k][x] ?? null) !== null && !isLimit(c[k][x])); // a limit that can't be read isn't "no limit", nor the other way round
+    if (bad.length) { warnings.push(`settings.cleanup.${k}: ${bad.join(' and ')} must be a whole number from 1`); continue; }
+    next[k] = Object.fromEntries(LIMITS.map((x) => [x, c[k][x] ?? null]));
+  }
+  if (Object.keys(next).some((k) => !same(was[k], next[k]))) { s.cleanup = { ...s.cleanup, ...next }; warnings.push(CLEANUP_WAITS); }
+}
+export const CLEANUP_WAITS = 'The limits of automatic cleanup count once you have seen what they would delete, under Settings → Stored data';
+
 const LAYOUT_KEYS = ['split', 'sideOpen', 'session'], BAR = { order: 'barOrder', hidden: 'barHidden', pinned: 'barPins' };
 export const CHAT_KEYS = ['profile', 'region', 'address', 'model', 'caFile', 'filesDir'];
 const WHISPER_KEYS = ['kind', 'program', 'model', 'url', 'language'], RALLY_PAGE = ['fields', 'top', 'left', 'right', 'hidden', 'extra'];
@@ -194,6 +210,7 @@ export function settingsOut(s = DB.settings, servers = []) {
     theme: s.theme, zoom: s.zoom, editorWrap: !!s.editorWrap, layout: pick(l, LAYOUT_KEYS), leftBar: some(bar), statusBar: { performance: s.perf?.bar !== false },
     mavenSettings: s.mavenSettings || undefined, jdkHome: s.jdkHome || undefined, terminal: s.termShell ? { shell: s.termShell } : undefined,
     localHistory: pick({ ...HISTORY_DEFAULTS, ...s.localHistory }, ['on', 'days']), files: single(FILES),
+    cleanup: some(cleanupOut(s)),
     morning: pick({ ...MORNING_DEFAULTS, ...s.morning }, ['auto', 'since', 'every', 'hidden']),
     projectCommands: s.commandsAll ? { everyProject: true } : undefined, copyFolders: s.copyFolders?.length ? [...s.copyFolders] : undefined,
     vaults: s.vaults?.length ? s.vaults.map((v) => (v.name === baseName(v.path) ? v.path : { path: v.path, name: v.name })) : undefined,
@@ -219,6 +236,7 @@ export function applySettings(c, { warnings = [] } = {}) {
   for (const k of ['mavenSettings', 'jdkHome']) if (c[k] !== undefined) s[k] = text(c[k]);
   if (c.terminal?.shell !== undefined) s.termShell = text(c.terminal.shell);
   if (part(c.localHistory)) s.localHistory = { ...HISTORY_DEFAULTS, ...s.localHistory, ...(c.localHistory.on !== undefined && { on: !!c.localHistory.on }), ...(Number(c.localHistory.days) > 0 && { days: Number(c.localHistory.days) }) };
+  if (part(c.cleanup)) applyCleanup(s, c.cleanup, warnings);
   if (part(c.files)) for (const [k, [own, , read]] of Object.entries(FILES)) if (c.files[k] !== undefined) s[own] = read(c.files[k]);
   if (part(c.morning)) s.morning = { ...MORNING_DEFAULTS, ...s.morning, ...pick(c.morning, ['auto', 'since', 'every']), ...(Array.isArray(c.morning.hidden) && { hidden: c.morning.hidden.filter((x) => MORNING_PARTS.some(([id]) => id === x)) }) };
   if (c.projectCommands?.everyProject !== undefined) s.commandsAll = !!c.projectCommands.everyProject;

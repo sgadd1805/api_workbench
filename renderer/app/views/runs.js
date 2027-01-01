@@ -2,6 +2,7 @@
 // with another run (actions/runs.js; main/runs.js keeps them).
 import { esc } from '../../shared/html.js';
 import { S } from '../store.js';
+import { pinButton, limitsHint } from '../retention.js';
 import { repeatHtml, repeatRowsHtml } from './repeat.js';
 import { foundText } from '../../shared/jobtotals.js';
 import { totalsFoundHtml } from './totals.js';
@@ -30,7 +31,7 @@ function facts(run) {
   return [duration(run), ...(run.totals || []).map(foundText), run.errors ? plural(run.errors, 'error line') : '', run.setId ? (run.pending ? (run.state === 'running' ? 'snapshot before it saved' : 'saving the snapshot after it…') : run.afterFailed ? '⚠ no snapshot after it' : 'snapshots') : '', run.logFailed ? '⚠ log incomplete' : ''].filter(Boolean).join(' · ');
 }
 
-const runRow = (run) => `<div class="db-result run-row" data-action="job-run-open" data-id="${esc(run.id)}" data-task="${esc(run.taskId)}" role="button" tabindex="0"><span class="grow">${esc(runWhen(run.startedAt))} <span class="hint">${esc(facts(run))}</span></span>${runStateHtml(run)}</div>`;
+const runRow = (run) => `<div class="rt-row"><div class="db-result run-row grow" data-action="job-run-open" data-id="${esc(run.id)}" data-task="${esc(run.taskId)}" role="button" tabindex="0"><span class="grow">${esc(runWhen(run.startedAt))} <span class="hint">${esc(facts(run))}</span></span>${runStateHtml(run)}</div>${pinButton('runs', run.id)}</div>`;
 
 function settingsHtml(run) {
   const s = run.settings, g = s.git;
@@ -71,7 +72,7 @@ function runHtml(p, run) {
   const others = (st.list || []).filter((x) => x.id !== run.id && x.state !== 'running');
   const done = sum.state !== 'running' && !sum.pending;
   return `<div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} ${st.repeat ? 'All options' : 'All runs'}</button><b>${esc(runWhen(run.startedAt))}</b> ${runStateHtml(sum)} <span class="hint">${esc(facts(sum))}</span><span class="grow"></span>
-      <button class="btn-ghost small" data-action="job-run-delete" ${done ? '' : 'disabled'}>Delete</button></div>
+      ${pinButton('runs', run.id)}<button class="btn-ghost small" data-action="job-run-delete" ${done ? '' : 'disabled'}>Delete</button></div>
     ${run.notes.map((n) => `<p class="warn-text">⚠ ${esc(n)}</p>`).join('')}
     ${run.problem ? `<p class="assert-fail">✗ It ended with exit code 0, but ${esc(run.problem)}.</p>` : ''}${totalsFoundHtml(run.totals)}
     ${settingsHtml(run)}
@@ -97,5 +98,6 @@ export function runsHtml(p, task) {
   const mine = st.list.filter((x) => x.taskId === task.id && !task.repeats.some((r) => r.id === x.repeat?.id)), repeats = repeatRowsHtml(task);
   return `<div class="spec-row"><button class="btn-ghost small" data-action="repeat-open" ${task.command ? '' : 'disabled'}>Repeat with different options…</button><span class="hint">Runs this task several times and compares the times, errors and totals.</span></div>
     ${repeats}${mine.length ? `<div class="db-results">${mine.map(runRow).join('')}</div>` : repeats ? '' : `<p class="hint">No recorded runs yet. ${task.record ? 'The next start is recorded.' : 'Turn on <b>Record each run</b> in Settings above, then start the task.'}</p>`}
+    ${mine.length || repeats ? limitsHint('runs') : ''}
     <p class="hint">Runs stay on this computer and are left out of exports and backups. Known secrets are removed, but a log can still hold personal data.</p>`;
 }
