@@ -114,6 +114,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('SQS queues: waiting messages and dead-letter queues', act('open-sqs'), 'amazon aws message queue dlq redrive backlog');
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
   page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
+  page('Claude Code setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins', act('open-claudesetup'), 'claude code settings permissions rules agents memory manage');
   page('Claude Code sessions saved on this computer', act('open-claude'), 'history previous conversations resume transcript');
   page('Set up Claude chat (Amazon Bedrock)', act('chat-setup'), 'ai assistance claude anthropic aws vpn privatelink turn on off why did this fail', 'Privacy');
   page('Record timeline', act('open-timeline'), 'one record id rows log lines time order history events');
@@ -149,6 +150,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('New pipeline', act('pipeline-new'), 'task steps run scripts sh tests query database watch logs');
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
+  page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
   page('Compare', act('toggle-compare'), 'diff a/b environments');
   page('Recent messages (notifications)', act('notifications'), 'errors alerts');

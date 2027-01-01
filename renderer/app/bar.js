@@ -5,10 +5,10 @@
 export const GROUPS = [
   { id: 'requests', title: 'Requests', icon: 'requests', pages: ['requests'] },
   { id: 'code', title: 'Code', icon: 'code', pages: ['files', 'search', 'git', 'branches', 'stories', 'mdhistory', 'vscode'] },
-  { id: 'running', title: 'Run', icon: 'run', pages: ['run', 'pipelines', 'commands', 'dashboard'] },
+  { id: 'running', title: 'Run', icon: 'run', pages: ['run', 'pipelines', 'commands', 'dashboard', 'hang'] },
   { id: 'data', title: 'Data', icon: 'database', pages: ['database', 'aws', 'cloudwatch', 's3', 'sqs'] },
   { id: 'work', title: 'Work', icon: 'work', pages: ['morning', 'rally', 'gitlab', 'todos', 'vault', 'notes'] },
-  { id: 'claude', title: 'Claude', icon: 'chat', pages: ['claude'] },
+  { id: 'claude', title: 'Claude', icon: 'chat', pages: ['claude', 'claudesetup'] },
   { id: 'more', title: 'More', icon: 'more', pages: ['swagger', 'audio', 'performance', 'tools'] },
 ];
 export const groupOf = (id) => GROUPS.find((g) => g.pages.includes(id)) || GROUPS.at(-1);

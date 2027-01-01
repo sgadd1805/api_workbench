@@ -4,6 +4,7 @@ import { $, esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { DB, S, findReq, tabFor, methodLabel, currentPlace } from '../store.js';
 import { causeTitle } from '../jobcause.js';
+import { hangTitle } from '../hang.js';
 import { isReq, isFile, isChat, isOpen, idOf, liveGroup, reqKey, sides } from '../groups.js';
 import { chatTitle, spotOfTab } from '../chats.js';
 import { waiting } from '../chat.js';
@@ -19,7 +20,7 @@ import { syncWindows, closeWindows, windowOf, raise } from '../tabwindows.js';
 // Every page a tab can show: its tab's title and icon.
 export const PAGE_INFO = { morning: ['Morning', 'morning'], dashboard: ['Dashboard', 'dashboard'], compare: ['Compare', 'compare'], envs: ['Environments', 'globe'], accounts: ['Test accounts', 'key'], history: ['History entry', 'history'], specs: ['API specs', 'file'], swagger: ['Swagger viewer', 'book'],
   settings: ['Settings', 'gear'], tokens: ['Token sources', 'key'], tasks: ['Tasks & logs', 'run'], runner: ['Collection runner', 'run'], load: ['Load test', 'gauge'], fuzz: ['Fuzz from spec', 'warning'],
-  audio: ['Audio', 'audio'], database: ['Database', 'database'], timeline: ['Record timeline', 'timeline'], fakes: ['Fake services', 'fakes'], aws: ['AWS Batch', 'cloud'], cloudwatch: ['CloudWatch logs', 'cloudlogs'], s3: ['S3 files', 'bucket'], sqs: ['SQS queues', 'queue'], cause: ['Why a job failed', 'search'], claude: ['Claude', 'chat'], compose: ['Describe a request', 'chat'], git: ['Git graph', 'git'], branches: ['Compare branches', 'branches'], stories: ['Story changes', 'layers'], versions: ['Local history', 'history'], mdhistory: ['Markdown history', 'history'], space: ['Stored data', 'database'], performance: ['Performance', 'pulse'], vscode: ['VS Code', 'plugins'], gitlab: ['GitLab', 'gitlab'], rally: ['Rally', 'rally'], vault: ['Obsidian vault', 'vault'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
+  audio: ['Audio', 'audio'], database: ['Database', 'database'], timeline: ['Record timeline', 'timeline'], fakes: ['Fake services', 'fakes'], aws: ['AWS Batch', 'cloud'], cloudwatch: ['CloudWatch logs', 'cloudlogs'], s3: ['S3 files', 'bucket'], sqs: ['SQS queues', 'queue'], cause: ['Why a job failed', 'search'], hang: ['Why a service hangs', 'threads'], claude: ['Claude', 'chat'], claudesetup: ['Claude Code setup', 'gear'], compose: ['Describe a request', 'chat'], git: ['Git graph', 'git'], branches: ['Compare branches', 'branches'], stories: ['Story changes', 'layers'], versions: ['Local history', 'history'], mdhistory: ['Markdown history', 'history'], space: ['Stored data', 'database'], performance: ['Performance', 'pulse'], vscode: ['VS Code', 'plugins'], gitlab: ['GitLab', 'gitlab'], rally: ['Rally', 'rally'], vault: ['Obsidian vault', 'vault'], proxy: ['Proxy', 'compare'], actuator: ['Actuator', 'gauge'] };
 
 // ---- tab strips
 const mac = globalThis.navigator?.platform?.startsWith('Mac');
@@ -47,7 +48,7 @@ function tabHtml(key, active, differ) {
     return `<div class="${cls} file-tab${isDirty(path) ? ' dirty' : ''}${preview.path === path ? ' once' : ''}${outside === 'gone' ? ' gone' : ''}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(path)}${isDirty(path) ? '\nNot saved' : ''}">${icon('file', { size: 13 })}<span class="req-tab-name">${esc(name)}${twin ? ` <span class="hint">${esc(baseName(dirName(path)))}</span>` : ''}</span>${differ && copy ? `<span class="req-tab-copy">${esc(copy.name)}</span>` : ''}${closeBtn(key)}</div>`;
   }
   if (!isReq(key)) {
-    const s = spotOfTab(key), [name, ico] = isChat(key) ? [chatTitle(idOf(key)), 'chat'] : PAGE_INFO[idOf(key)] || [idOf(key), 'file'], title = s?.talk.chat.title || (key === 'p:cause' ? causeTitle(currentPlace().id) : name);
+    const s = spotOfTab(key), [name, ico] = isChat(key) ? [chatTitle(idOf(key)), 'chat'] : PAGE_INFO[idOf(key)] || [idOf(key), 'file'], title = s?.talk.chat.title || (key === 'p:cause' ? causeTitle(currentPlace().id) : key === 'p:hang' ? hangTitle(currentPlace().id) : name);
     return `<div class="${cls}" role="tab" aria-selected="${active}" tabindex="0" data-action="switch-tab" data-key="${esc(key)}" draggable="true" title="${esc(ico === 'chat' && title !== name ? `Claude: ${title}` : title)}">${icon(ico, { size: 13 })}<span class="req-tab-name">${esc(title)}</span>${chatStatus(s, active)}${closeBtn(key)}</div>`;
   }
   const loc = findReq(idOf(key)), t = tabFor(idOf(key)); if (!loc || !t) return '';

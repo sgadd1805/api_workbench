@@ -62,6 +62,7 @@ import { cloudwatchActions } from './cloudwatch.js';
 import { s3Actions } from './s3.js';
 import { sqsActions } from './sqs.js';
 import { jobCauseActions } from './jobcause.js';
+import { hangActions } from './hang.js';
 import { chatActions } from './chat.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
@@ -90,12 +91,13 @@ import { meetingActions } from './meetings.js';
 import { commandActions } from './commands.js';
 import { cookieActions } from './cookies.js';
 import { swaggerActions } from './swagger.js';
+import { setupActions } from './claudesetup.js';
 
 export const ACTIONS = {
-  ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
+  ...menuActions, ...barActions, ...swaggerActions, ...setupActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
   ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
   ...localHistoryActions, ...mdHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...jobCauseActions, ...chatActions, ...cookieActions,
+  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...jobCauseActions, ...hangActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -123,6 +125,7 @@ export { initTranscripts } from './transcripts.js';
 export { initVoice } from './voice.js';
 export { initMeetings } from './meetings.js';
 export { onSwaggerInput, onSwaggerChange } from './swagger.js';
+export { onSetupInput, onSetupChange, initSetup, followSetup } from './claudesetup.js';
 export { onTodoInput, submitTodo } from './todos.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
 export { initFiles, followFolder, saveFile, onFileTreeKey } from './files.js';
@@ -146,6 +149,7 @@ export { onCloudwatchInput, onCloudwatchChange } from './cloudwatch.js';
 export { onS3Input, onS3Change } from './s3.js';
 export { onSqsInput, onSqsChange } from './sqs.js';
 export { onJobCauseInput, onJobCauseChange } from './jobcause.js';
+export { onHangInput, onHangChange } from './hang.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';
