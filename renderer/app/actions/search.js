@@ -29,6 +29,7 @@ function commandItems() {
     ['Import cURL…', 'import-curl', '', ''],
     ['Import a HAR file into the Network list…', 'import-har', '', 'har devtools chrome firefox network capture'],
     ['Copy request as code…', 'copy-code', '', 'snippet fetch axios python java csharp c# restclient httpclient curl'],
+    ['Turn this request into a Java test…', 'java-test', '', 'junit jupiter code generate assertions'],
     ['Import collection or environment file…', 'import-collection', '', 'postman insomnia bruno opencollection yaml'],
     ['Import a Bruno collection folder…', 'import-bruno', '', 'bru opencollection'],
     ['Export project…', 'export-collection', '', 'postman'],

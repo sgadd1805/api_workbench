@@ -18,16 +18,24 @@ import { timelinePageHtml } from './timeline.js';
 import { composePageHtml } from './compose.js';
 import { dashboardPageHtml } from './dashboard.js';
 import { morningPageHtml } from './morning.js';
+import { projectsPageHtml } from './projects.js';
 import { fakesPageHtml } from './fakes.js';
 import { awsPageHtml } from './aws.js';
 import { cloudwatchPageHtml } from './cloudwatch.js';
+import { s3PageHtml } from './s3.js';
+import { sqsPageHtml } from './sqs.js';
+import { dynamoPageHtml } from './dynamo.js';
 import { jobCausePageHtml } from './jobcause.js';
+import { hangPageHtml } from './hang.js';
+import { settingsCheckPageHtml } from './settingscheck.js';
+import { localAwsPageHtml } from './localaws.js';
 import { claudePageHtml, topicTabHtml } from './chat.js';
 import { gitPageHtml } from './gitpage.js';
 import { branchesPageHtml } from './branches.js';
 import { storiesPageHtml } from './stories.js';
 import { versionsPageHtml } from './localhistory.js';
 import { mdHistoryPageHtml } from './mdhistory.js';
+import { knowledgePageHtml } from './knowledge.js';
 import { spacePageHtml } from './space.js';
 import { perfPageHtml } from './perf.js';
 import { vscodePageHtml } from './vscode.js';
@@ -49,14 +57,17 @@ import { specsPageHtml } from './specs.js';
 import { proxyPageHtml } from './proxy.js';
 import { actuatorPageHtml } from './actuator.js';
 import { swaggerPageHtml } from './swagger.js';
+import { setupPageHtml } from './claudesetup.js';
+import { setupJsonPageHtml, placeJsonEditor, leaveJsonEditor } from './setupjson.js';
 import { icon } from '../../shared/icons.js';
 
 export { renderSidebar, renderRequestRows, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
-export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWindow, forgetBranch } from './layout.js';
+export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWindow } from './layout.js';
+export { forgetBranch } from '../repoat.js';
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
-const PAGES = { cause: jobCausePageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, claude: claudePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml };
+const PAGES = { projects: projectsPageHtml, cause: jobCausePageHtml, hang: hangPageHtml, settingscheck: settingsCheckPageHtml, localaws: localAwsPageHtml, morning: morningPageHtml, dashboard: dashboardPageHtml, swagger: swaggerPageHtml, envs: envsPageHtml, accounts: accountsPageHtml, history: historyPageHtml, specs: specsPageHtml, settings: settingsPageHtml, tokens: tokensPageHtml, tasks: tasksPageHtml, runner: runnerPageHtml, load: loadPageHtml, fuzz: fuzzPageHtml, audio: audioPageHtml, database: databasePageHtml, timeline: timelinePageHtml, fakes: fakesPageHtml, aws: awsPageHtml, cloudwatch: cloudwatchPageHtml, s3: s3PageHtml, sqs: sqsPageHtml, ddb: dynamoPageHtml, claude: claudePageHtml, claudesetup: setupPageHtml, knowledge: knowledgePageHtml, compose: composePageHtml, git: gitPageHtml, branches: branchesPageHtml, stories: storiesPageHtml, versions: versionsPageHtml, mdhistory: mdHistoryPageHtml, space: spacePageHtml, performance: perfPageHtml, vscode: vscodePageHtml, gitlab: gitlabPageHtml, rally: rallyPageHtml, vault: vaultPageHtml, proxy: proxyPageHtml, actuator: actuatorPageHtml, setupjson: setupJsonPageHtml };
 
 export const PAGE_NAMES = [...Object.keys(PAGES), 'compare'];
 
@@ -85,7 +96,7 @@ export function renderTopbar() {
 export function renderPage(name) {
   for (const page of visiblePages()) {
     const el = pageEl(page), html = isChat(page) ? () => topicTabHtml(idOf(page)) : PAGES[page];
-    if (el && html && (!name || name === page)) { keepLogs(el); el.innerHTML = html(); restoreScroll(page); placeLogs(el); }
+    if (el && html && (!name || name === page)) { const json = page === 'setupjson'; keepLogs(el); if (json) leaveJsonEditor(el); el.innerHTML = html(); restoreScroll(page); placeLogs(el); if (json) placeJsonEditor(el); }
   }
   // The sidebar's view of the same thing (branches, queries, tasks) follows.
   if (!name || [].concat(VIEW_OF_PAGE[name]).includes(DB.settings.layout.view)) renderSideView();

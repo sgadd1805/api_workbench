@@ -57,7 +57,8 @@ test('a wrong schema or database, or a missing schema, runs nothing', async () =
 });
 
 // PGlite takes any password, so a stand-in asks for one here.
-test('a server that asks for a password, when there is none, is an error and not a wait', async () => {
+test('a server that asks for a password, when there is none, is an error and not a wait', async (t) => {
+  const was = process.env.PGPASSWORD; delete process.env.PGPASSWORD; t.after(() => { if (was !== undefined) process.env.PGPASSWORD = was; }); // used when a connection has none
   const msg = (type, body) => { const b = Buffer.alloc(5); b.write(type); b.writeInt32BE(body.length + 4, 1); return Buffer.concat([b, body]); }, auth = (n, rest) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return msg('R', Buffer.concat([b, Buffer.from(rest)])); };
   const server = net.createServer((s) => { let n = 0; s.on('error', () => {}); s.on('data', () => { if (++n === 1) s.write(auth(10, 'SCRAM-SHA-256\0\0')); else if (n === 2) s.write(auth(11, 'r=x,s=c2FsdA==,i=4096')); }); });
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });

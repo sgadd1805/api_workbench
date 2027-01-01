@@ -1,11 +1,12 @@
-// The frame around the editors: which sidebar view is open, the bottom panel and its tabs, and moving tabs between the
-// two sides (views/activity.js, views/panel.js, groups.js).
+// The frame around the editors: which sidebar view is open, the bottom panel and its tabs, and moving tabs between
+// the sides (views/activity.js, views/panel.js, groups.js).
 import { $ } from '../../shared/html.js';
 import { markAllSeen, clearNotifications } from '../../shared/notify.js';
 import { DB, S, saveDB, project, currentProject, viewOpen } from '../store.js';
-import { isReq, moveKey, otherGroup, focusGroup, liveGroup, sides, mainSide, bringHome } from '../groups.js';
+import { isReq, moveKey, newSide, focusGroup, liveGroup, sides, mainSide, bringHome } from '../groups.js';
 import { canPopOut, newWindowId, onTabWindow, onFront, outside, raise } from '../tabwindows.js';
 import { renderAll, renderTopbar, renderSidebar, renderPage, renderStatusBar, renderPanel, renderSideView, swappingFocus } from '../views/index.js';
+import { nameOf, pressedSide } from '../views/editors.js';
 import { renderActivityBar } from '../views/activity.js';
 import { refreshPanelLog, panelShows } from '../views/panel.js';
 import { openMenu, closeMenu } from '../views/menu.js';
@@ -74,15 +75,15 @@ export const panelActions = {
   'notifications-clear'() { clearNotifications(); renderPanel(); },
   'panel-log'(d) { S.panel.logId = d.id; renderPanel(); },
   async 'panel-run'(d) {
-    Object.assign(S.tasks, { id: d.task, view: 'runs' });
+    Object.assign(S.tasks, { id: d.task, view: 'runs' }); S.runs.repeat = null;
     setPage('tasks');
     await loadRuns(); return runActions['job-run-open']({ id: d.id });
   },
 
-  // ---- tabs and the two sides
-  'tab-other-side'(d) {
-    const from = +d.group, key = S.groups[from]?.active;
-    if (key && moveKey(key, sides().length > 1 ? otherGroup(from) : 'side')) renderAll();
+  // ---- tabs and the sides
+  'tab-other-side'(d, el) {
+    const key = S.groups[+d.group]?.active; if (!key) return;
+    if (sides().length > 1) openMenu(sideItems(key), el); else if (moveKey(key, 'side')) renderAll();
   },
   // The tab in front, or all the tabs that are in windows of their own
   'tab-window'() { const key = S.groups[S.focus]?.active; if (key) popOut(key); },
@@ -115,15 +116,21 @@ function popOut(key, at = null) {
   if (moveKey(key, { win: newWindowId(), at: { ...place, width, height } })) renderAll();
 }
 
+// Where in the main window a tab of it can go
+function sideItems(key) {
+  const all = sides(), to = (place) => () => { if (moveKey(key, place)) renderAll(); };
+  return [{ label: 'Move to a new side', disabled: newSide(key) < 0, run: to('side') },
+    ...all.flatMap((g, i) => (g.tabs.includes(key) ? [] : [{ label: all.length > 2 ? `Move to side ${i + 1}` : 'Move to the other side', hint: all.length > 2 ? nameOf(g.active) : '', run: to(i) }]))];
+}
 function tabMenu(key, at) {
   const i = S.groups.findIndex((g) => g.tabs.includes(key)), g = S.groups[i]; if (!g) return;
-  const right = g.tabs.slice(g.tabs.indexOf(key) + 1), two = sides().length > 1;
+  const right = g.tabs.slice(g.tabs.indexOf(key) + 1);
   openMenu([{ label: 'Close', run: () => closeTabs([key]) },
     { label: 'Close the others', disabled: g.tabs.length < 2, run: () => closeTabs(g.tabs.filter((k) => k !== key)) },
     { label: 'Close those to the right', disabled: !right.length, run: () => closeTabs(right) },
     { sep: true },
     ...(g.win ? [{ label: 'Move back to the main window', run: () => { if (moveKey(key, mainSide())) renderAll(); } }]
-      : [{ label: two ? 'Move to the other side' : 'Move to a new side', disabled: !two && g.tabs.length < 2, run: () => { if (moveKey(key, two ? otherGroup(i) : 'side')) renderAll(); } }]),
+      : sideItems(key)),
     ...(canPopOut() ? [{ label: 'Move to its own window', disabled: !!g.win && g.tabs.length < 2, run: () => popOut(key) }] : [])], at);
 }
 
@@ -138,6 +145,7 @@ export function focusSide(i, at = null) {
     if (viewOpen('claude')) renderSideView(); // it marks the topic in front
     raise(); return;
   }
+  if (at) pressedSide(i);
   swappingFocus(key, () => { focusGroup(i); renderAll(); });
   if (!at) return;
   addEventListener('mouseup', (e) => {
@@ -147,7 +155,7 @@ export function focusSide(i, at = null) {
   }, { once: true });
 }
 
-// Middle-click closes a tab, right-click opens its menu; tabs drag along a strip, to the other one, onto a side,
+// Middle-click closes a tab, right-click opens its menu; tabs drag along a strip, to another one, onto a side,
 // into another window, or out of all of them into a new one.
 export function wireEditorTabs() {
   wireStrips($('editors'));
@@ -181,13 +189,14 @@ function wireStrips(root) {
     const tab = e.target.closest('.req-tab'); if (!tab) return;
     e.preventDefault(); tabMenu(tab.dataset.key, { x: e.clientX, y: e.clientY });
   });
-  // With one group, dropping on its right third opens the second.
+  // Dropping on the right part of a side opens a new one after it.
   const target = (e) => {
     const i = groupAt(e); if (i < 0) return null;
     if (e.target.closest('.tab-bar')) return { to: i, over: e.target.closest('.req-tab')?.dataset.key };
     const box = e.target.closest('.editor-group').getBoundingClientRect();
     const here = S.groups[i].tabs.includes(dragged);
-    if (!S.groups[i].win && sides().length === 1 && S.groups[0].tabs.length > (here ? 1 : 0) && e.clientX > box.left + box.width * 0.6) return { to: 'side', half: true };
+    const one = sides().length === 1;
+    if (!S.groups[i].win && S.groups[i].tabs.length && newSide(dragged, { side: i + 1 }) >= 0 && e.clientX > box.left + box.width * (one ? 0.6 : 0.7)) return { to: { side: i + 1 }, half: true };
     return here ? null : { to: i };
   };
   root.addEventListener('dragstart', (e) => { dragged = e.target.closest?.('.req-tab')?.dataset.key || null; if (dragged) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); } });

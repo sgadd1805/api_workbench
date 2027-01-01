@@ -5,11 +5,13 @@ import { StateField, StateEffect, Prec } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { undo, redo } from '@codemirror/commands';
 import { propertiesEnd, propertiesHtml, calloutKind, CALLOUT, renderCell } from './mdrender.js';
-import { sqlBlocks } from './notequeries.js';
+import { sqlBlocks, codeBlocks } from './notequeries.js';
+import { isDataview, inlineQuery } from './dataview.js';
 import { readWiki, isImage } from './mdlinks.js';
 import { parseTable, isTable, cellChange, changeTable } from './mdtable.js';
 
-// hooks: { follow(link, wiki), image(src, wiki) → Promise<data URL or ''>, menu(items, { x, y }), missing(target), query(sql) → { above, below } HTML around a SQL block, or null for none }
+// hooks: { follow(link, wiki), image(src, wiki) → Promise<data URL or ''>, menu(items, { x, y }), missing(target), query(sql) → { above, below } HTML around a SQL block, or null for none,
+// dataview(text, inline) → HTML in place of a Dataview query, or '' to leave it as it's written }
 
 class Box extends WidgetType { // a task's checkbox
   constructor(on) { super(); this.on = on; }
@@ -212,6 +214,39 @@ const queriesField = (hooks) => {
   return StateField.define({ create: make, update: (old, tr) => (tr.docChanged || tr.effects.some((e) => e.is(again)) ? make(tr.state) : old), provide: (f) => EditorView.decorations.from(f) });
 };
 
+// ---- Dataview queries: their results in place of the block, until the caret goes into it
+class Results extends Html {
+  constructor(html, hooks) { super('dv dv-live', html); this.hooks = hooks; }
+  get estimatedHeight() { return 28 * Math.min(40, 1 + this.html.split(/<tr|<li/).length); }
+  toDOM(view) { const el = super.toDOM(view); loadPictures(el, this.hooks, view); return el; }
+}
+class Value extends WidgetType {
+  constructor(html, hooks) { super(); this.html = html; this.hooks = hooks; }
+  eq(o) { return o.html === this.html; }
+  toDOM(view) { const el = document.createElement('span'); el.className = 'dv-value'; el.innerHTML = this.html; loadPictures(el, this.hooks, view); return el; }
+  ignoreEvent() { return true; }
+}
+function loadPictures(el, hooks, view) { for (const i of el.querySelectorAll('img[data-src]')) hooks.image(i.dataset.src, !!i.dataset.wiki).then((url) => { if (!url) { i.replaceWith(i.alt); return; } i.onload = () => view.requestMeasure(); i.src = url; }); }
+const dataviewField = (hooks) => {
+  const make = (state, isOpen) => {
+    const open = [], out = [];
+    for (const b of codeBlocks(state.doc.toString(), isDataview)) {
+      if (isOpen(b)) { open.push(b.from); continue; }
+      const html = hooks.dataview(b.code); if (html) out.push(Decoration.replace({ widget: new Results(html, hooks), block: true }).range(b.from, b.to));
+    }
+    return { open, shown: Decoration.set(out) };
+  };
+  return StateField.define({
+    create: (state) => make(state, () => false),
+    update(old, tr) {
+      if (!tr.docChanged && !tr.selection && !tr.effects.some((e) => e.is(again))) return old;
+      const { ranges } = tr.state.selection, was = old.open.map((p) => tr.changes.mapPos(p));
+      return make(tr.state, (b) => (tr.docChanged || was.includes(b.from) ? ranges.some((r) => r.from <= b.to && r.to >= b.from) : ranges.some((r) => (r.empty ? r.from > b.from && r.from < b.to : r.from < b.to && r.to > b.from))) && (tr.docChanged || !!tr.selection || was.includes(b.from)));
+    },
+    provide: (f) => [EditorView.decorations.from(f, (v) => v.shown), EditorView.atomicRanges.of((v) => v.state.field(f).shown)],
+  });
+};
+
 const tableField = (hooks) => StateField.define({
   create: (state) => findTables(state, hooks),
   update(old, tr) {
@@ -264,6 +299,7 @@ function draw(view, hooks) {
     if (n.from < front) return n.to > front;
     const h = /^(ATX|Setext)Heading(\d)$/.exec(n.name);
     if (h) { lines(n.from, n.to, `md-h md-h${h[2]}`); return true; }
+    if (n.name === 'InlineCode' && hooks.dataview && !near(n.from, n.to)) { const m = /^(`+)([\s\S]*)\1$/.exec(doc.sliceString(n.from, n.to)), q = m && inlineQuery(m[2]), html = q && hooks.dataview(q, true); if (html) { swap(n.from, n.to, new Value(html, hooks)); return false; } }
     if (STYLED[n.name]) out.push(styled(STYLED[n.name]).range(n.from, n.to));
     if (HIDE.has(n.name) || (n.name === 'CodeMark' && n.node.parent.name === 'InlineCode')) { const p = n.node.parent; if (!near(p.from, p.to)) hide(n.from, n.to); return false; }
     switch (n.name) {
@@ -327,7 +363,7 @@ export function liveView(hooks) {
     update(u) { if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(again))) || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = draw(u.view, hooks); }
   }, { decorations: (p) => p.decorations });
   return [
-    tables, propertiesField(hooks), hooks.query ? queriesField(hooks) : [], rest, EditorView.lineWrapping, EditorView.editorAttributes.of({ class: 'md-live' }),
+    tables, propertiesField(hooks), hooks.query ? queriesField(hooks) : [], hooks.dataview ? dataviewField(hooks) : [], rest, EditorView.lineWrapping, EditorView.editorAttributes.of({ class: 'md-live' }),
     Prec.high(keymap.of([{ key: 'ArrowDown', run: intoTable(tables, true) }, { key: 'ArrowUp', run: intoTable(tables, false) }])),
     EditorView.domEventHandlers({ mousedown(e, view) {
       const el = e.target.closest?.('.cm-line [data-link]'); if (!el || e.button || e.shiftKey || e.altKey) return false;

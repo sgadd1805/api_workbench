@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onClaudeChat: (cb) => { ipcRenderer.on('claude-chat-event', (_e, x) => cb(x)); },
   // main/sessions.js
   claudeSessions: (op, args) => inv('claude-sessions', { ...args, op }),
+  // main/knowledge.js: the kept, searchable copy of those sessions; op: 'state' | 'update' | 'search' | 'open' | 'remove' | 'clear'
+  knowledge: (op, args) => inv('knowledge', { ...args, op }),
+  onKnowledge: (cb) => { ipcRenderer.on('knowledge', (_e, m) => cb(m)); },
+  // main/claudesetup.js
+  claudeSetup: (op, args) => inv('claude-setup', { ...args, op }),
   // main/har.js
   harCount: () => inv('har-count'),
   harEntries: () => inv('har-entries'),
@@ -109,6 +114,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitInfo: (folder) => inv('git-info', folder),
   gitRequestHistory: (opts) => inv('git-request-history', opts),
   gitShow: (opts) => inv('git-show', opts),
+  gitBrief: (folder) => inv('git-brief', folder),
   gitStatus: (folder) => inv('git-status', folder),
   gitFileVersions: (file) => inv('git-file-versions', { file }),
   gitFileAt: (file, hash, rel) => inv('git-file-at', { file, hash, rel }),
@@ -153,6 +159,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitFetch: (folder) => inv('git-fetch', folder),
   // main/aws.js
   aws: (op, args) => inv('aws', { ...args, op }),
+  s3Download: (args) => inv('s3-download', args),
   jobLogScan: (opts) => inv('job-log-scan', opts), // main/joblog.js
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),
@@ -162,6 +169,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stories: (op, args) => inv('stories', { ...args, op }),
   // main/perf.js. level: 0 off, 1 for the status bar, 2 with processes
   perfWatch: (level, folder) => inv('perf-watch', { level, folder }),
+  // main/threaddump.js; op: 'list' | 'dump' | 'open'
+  threadDump: (op, opts) => inv('thread-dump', { ...opts, op }),
+  // main/settingscheck.js; op: 'look' | 'check' | 'cancel'
+  settingsCheck: (op, opts) => inv('settings-check', { ...opts, op }),
+  // main/localaws.js; op: 'start' | 'renew' | 'stop' | 'add' | 'check' | 'states' | 'log' | 'look'
+  localAws: (op, opts) => inv('local-aws', { ...opts, op }),
+  onLocalAwsState: (cb) => { ipcRenderer.on('local-aws-state', (_e, msg) => cb(msg)); },
   onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },
   // main/terminal.js
   termShells: () => inv('term-shells'),
@@ -178,6 +192,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/tasks.js + main/logs.js
   taskDetect: (folder) => inv('task-detect', folder),
   taskStart: (def) => inv('task-start', def),
+  netPlaces: (args) => inv('net-places', args),
   taskStop: (id) => inv('task-stop', id),
   taskRestart: (def) => inv('task-restart', def),
   mavenCommand: (opts) => inv('maven-command', opts),
@@ -244,6 +259,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // main/cleanup.js: what the app's own data takes, by kind, and deleting it
   cleanupSizes: () => inv('cleanup-sizes'),
   cleanupClear: (kinds) => inv('cleanup-clear', { kinds }),
+  // main/retention.js: automatic cleanup of runs and snapshots; op: 'state' | 'plan' | 'on' | 'off' | 'pin'
+  retention: (op, args) => inv('retention', { ...args, op }),
   // main/localhistory.js: earlier versions of files; op: 'set' | 'list' | 'get' | 'recent' | 'restore' | 'remove'
   localHistory: (op, opts) => inv('local-history', { ...opts, op }),
   // main/mdhistory.js: the Markdown files that were opened; op: 'note' | 'before' | 'list' | 'open' | 'moved' | 'forget' | 'clear'
@@ -254,8 +271,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projectFile: (op, opts) => inv('project-file', { ...opts, op }),
   // main/obsidian.js: vaults on this computer and their settings; op: 'known' | 'settings' | 'open'
   obsidian: (op, opts) => inv('obsidian', { ...opts, op }),
+  // main/springquery.js; op: 'find' | 'at' | 'again' | 'marks' | 'sql' | 'cancel'
+  springQuery: (op, opts) => inv('spring-query', { ...opts, op }),
   // main/db.js, main/preflight.js, main/dbsnapshots.js, main/liquibase.js
   dbRun: (opts) => inv('db-run', opts),
+  dbRunAll: (opts) => inv('db-run-all', opts),
+  dbFile: (opts) => inv('db-file', opts),
   dbEach: (opts) => inv('db-each', opts),
   dbTest: (opts) => inv('db-test', opts),
   dbSchema: (opts) => inv('db-schema', opts),

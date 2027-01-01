@@ -3,6 +3,7 @@
 // DB shape:
 //   { settings: { sidebarWidth, openTabs: [requestId], activeTab: requestId | null, tabHistory: [{ key, at, closed? }] (tabhistory.js),
 //                 theme: 'dark' | 'light' | 'system', zoom, morning: MORNING_DEFAULTS (morning.js), layout: LAYOUT_DEFAULTS (below),
+//                 knowledge: KNOWLEDGE_DEFAULTS (keeping what was said in Claude Code's sessions, and the folders it leaves out; main/knowledge.js),
 //                 chat: CHAT_DEFAULTS (Claude chat on, and its connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
 //                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
@@ -24,7 +25,7 @@
 //            specs: [{ id, title, version, specVersion, operationCount, source: { type: 'file' | 'url', location }, importedAt }],
 //            docsUrl?: address of an API document for Project Commands' Swagger tab, when no service was found to ask,
 //            codeFolder: the project's source checkout (git history, terminal working folder) | '',
-//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), correlation: stamp X-Request-Id / traceparent on sends,
+//            tasks: [Task], logSources: [LogSource] (tasks.js), pipelines: [Pipeline] (pipelines.js), schedules: [Schedule] (schedules.js), watches: [Watch] (watches.js), dashboard: [Panel] (dashboard.js), databases, queries, preflights, dbSnapshots, changelogs (database.js), codeQueries: the queries in code page (codequery.js) | null, reach: what runs may connect to (reach.js), settingsCheck: what the Settings check page compares (settingscheck.js) | null, localAws: the stand-in for AWS and what is created in it (localaws.js) | null, correlation: stamp X-Request-Id / traceparent on sends,
 //            traceUrl: link template for a trace viewer, e.g. http://localhost:16686/trace/{traceId} }
 //            (spec documents themselves are stored by main/specs.js; see openapi/registry.js)
 // Request: { id, name, method, url, headers: [Row],
@@ -45,10 +46,12 @@
 
 import { recordVar } from './varlog.js';
 import { AWS_DEFAULTS } from './aws.js';
+import { normalLocalAws } from './localaws.js';
 import { SCHEDULE_DEFAULTS } from './schedules.js';
 import { SCRIPT_DEFAULTS } from './pipelines.js';
 import { WATCH_DEFAULTS } from './watches.js';
 import { firstPanels } from './dashboard.js';
+import { QUERY_DEFAULTS } from './database.js';
 import { MORNING_DEFAULTS } from './morning.js';
 import { mergeDB, updateInPlace, same } from '../shared/merge.js';
 
@@ -63,13 +66,15 @@ export const OAUTH_DEFAULTS = { authUrl: '', clientId: '', clientSecret: '', sco
 export const oauthFields = (o) => ({ ...structuredClone(OAUTH_DEFAULTS), ...o });
 // barOpen, view: the left sidebar and which icon's view it shows (views/activity.js); sections: the Requests view's open lists; recentOpen: the Files view's recent files; vaultTags: the vault view's tags;
 // projectId: the project in front, null = none (rememberPlace);
-// panel*: the bottom panel (actions/panel.js); groups, focus, groupRatio: the editor area's open tabs and split (groups.js).
+// panel*: the bottom panel (actions/panel.js); groups, focus: the editor area's open tabs and split (groups.js).
 // Claude chat (actions/chat.js, main/chat.js): the AWS profile and region it signs in with (filesDir: their folder, '' = ~/.aws), the private
 // Bedrock address ('' = Amazon's public one), the model, and a company's own certificate file where it inspects web traffic. on: only once a check of all that has passed.
 export const CHAT_DEFAULTS = { on: false, profile: '', region: '', address: '', model: 'claude-opus-4-8', filesDir: '', caFile: '' };
+export const KNOWLEDGE_DEFAULTS = { on: false, leaveOut: [] };
 export const LAYOUT_DEFAULTS = { split: 'row', ratio: 0.45, sideOpen: false, sideTab: 'spec', sideWidth: 400, session: false,
-  barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, vaultTags: false, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0, groupRatio: 0.5,
+  barOpen: true, view: 'requests', sections: ['projects'], recentOpen: true, vaultTags: false, panelOpen: false, panelTab: 'terminal', panelHeight: 280, groups: null, focus: 0,
   barOrder: null, barHidden: [], barPins: [], barLast: {}, projectId: undefined, // the left bar's pages (bar.js); barLast: group → its page opened last
+  projectUsed: {}, projectOrder: 'used', // project id → when it was last put in front; the Projects page's order
   chatFolded: [] }; // the projects whose Claude topics are hidden (id, or '' for no project)
 // What Claude is told about a response or the login page (false leaves one out), and extra instructions for Claude.
 export const AI_PROMPT_DEFAULTS = {
@@ -85,7 +90,8 @@ export const DB = { projects: [], features: [], notes: [], todos: [], epics: [],
 export const S = {
   commands: { tab: 'commands', filter: '', open: new Map(), shut: new Set(), unfolded: new Set(), key: null, loaded: false, error: '', files: [], services: [], problems: [], here: [], more: false, reading: false, unread: new Map() }, // Project Commands (projectcommands.js). open: entry → its name; here: the folders open in VS Code (what no project shows until it has a folder); shut: projects; unfolded: groups; unread: address → why its API document couldn't be read
   swagger: { id: null, at: null, filter: '', open: new Set() }, // the Swagger viewer (apidocs.js): document, item picked last, open items
-  page: 'request', // what the front group shows: 'request' | 'morning' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 'cause' | 'claude'
+  claudeSetup: { kind: 'skills', filter: 'all', find: '', picked: null, here: [], at: '', draft: null, form: null, data: null, asked: null, error: '', extras: {} }, // the Claude Code setup page (claudesetup.js)
+  page: 'request', // what the front group shows: 'request' | 'morning' | 'projects' | 'compare' | 'envs' | 'accounts' | 'history' | 'specs' | 'settings' | 'tokens' | 'tasks' | 'runner' | 'load' | 'proxy' | 'actuator' | 'fuzz' | 'audio' | 'database' | 'vscode' | 'claudesetup' | 'knowledge' | 'compose' | 'git' | 'branches' | 'stories' | 'versions' | 'mdhistory' | 'space' | 'performance' | 'gitlab' | 'rally' | 'vault' | 'swagger' | 'timeline' | 'fakes' | 'aws' | 'cloudwatch' | 's3' | 'sqs' | 'ddb' | 'cause' | 'claude'
   file: '',        // the path of the file in front, while page is 'file' (files.js)
   projectId: null, folderOpen: {}, projectOpen: {},
   groups: [], focus: 0, // the editor area's groups: [{ tabs: [key], active: key }], and the one in front (groups.js)
@@ -97,9 +103,9 @@ export const S = {
   notes: { id: null, preview: false, scope: 'project', filter: '', tag: '', popped: false }, // popped: shown in its own window (actions/notes.js)
   todos: { filter: '', ticket: '', showDone: false }, // the sidebar's To-do list; ticket: only the to-dos tagged with it
   tokens: { id: null, test: null },
-  tasks: { id: null, tag: '', filter: '', level: 'all', follow: true, editing: false, view: 'live',
+  tasks: { id: null, tag: '', filter: '', level: 'all', follow: true, editing: false, view: 'live', reach: null, // reach: the list of what runs may reach while it is edited (actions/reach.js): { p: project id, at: what was selected, hosts, stop, newOn, use: ids }
     search: { pattern: '', regex: false, ignoreCase: true, context: 2, since: '1h', max: 200, scope: 'source', running: false, results: [] } },
-  runs: { for: null, list: null, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
+  runs: { for: null, list: null, repeat: null /* 'setup', or the id of one of Task.repeats */, id: null, run: null, log: null, filter: '', level: 'all', changes: null, other: '', compared: null, busy: '' }, // Tasks page, Runs tab (actions/runs.js): the project's recorded runs, the one open with its log, its row changes, and a comparison with another
   pipelines: { tab: 'steps', open: new Set(), more: new Set(), scans: new Map(), pick: null, shells: null, list: null, earlier: null }, // Tasks page, a pipeline (actions/pipelines.js): open: the steps whose settings show; more: the script steps whose checks show; scans: what scripts take, by 'code folder|file'; pick: the step of a run whose output shows; list: its earlier runs ({ for, runs }); earlier: the one opened
   dashboard: { arrange: false, rows: new Set(), data: new Map(), runs: new Map(), ran: {}, alerts: {} }, // Dashboard page (actions/dashboard.js): rows: charts shown as a table; data: panel id → its result; runs: pipeline id → its earlier runs; ran: schedule id → its last run (actions/schedules.js); alerts: watch id → what main/alerts.js knows of it
   scan: { for: '', busy: false, error: '', result: null, open: [], rows: null, editing: false }, // Tasks page: the errors in a live log or a recorded run by cause, and the rows of a record they name (actions/logscan.js)
@@ -115,7 +121,7 @@ export const S = {
   meetings: { list: null, mics: [], now: null, starting: false, open: null, track: 'mix', convert: false, platform: '' }, // Audio page: meeting recordings (actions/meetings.js); now: the one under way
   transcripts: { setup: false, finding: null, found: null, testing: false, tested: null, job: null, open: null }, // Audio page: speech to text (actions/transcripts.js); job: { id, done, step }, open: the transcript shown; finding: { step }, found: { using, others, steps, platform, failed }
   audio: { status: null, recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '', install: '' }, // Audio page (actions/audio.js): main/audio.js's status, the recording under way / last saved, the decode result
-  database: { kind: 'database', id: null, limit: 200, runId: null, doing: '', result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, settings: false }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show; settings: a connection's settings show below its questions (askdb.js)
+  database: { kind: 'database', id: null, limit: 200, runId: null, doing: '', result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, settings: false, part: 0, fileError: '', alone: false }, // Database page (actions/database.js): what's selected, the run under way, its result, the task a preflight check is for, and a set's snapshots ({ for, list }) with the two to compare, and whether paired queries are compared with each other; for a changelog: the status and text its changesets are filtered by, the one that's open (its place in the result) with its text, and whether its settings show; settings: a connection's settings show below its questions (askdb.js)
   fuzz: { scopeKey: '', envId: null, oversized: true, includeDelete: false, maxPerOp: 60, delayMs: 0, running: false, stop: false,
     results: [], skipped: [], selected: null, open: {}, onlyProblems: true, progress: { done: 0, total: 0 } }, // Fuzz page (actions/fuzz.js)
   history: { id: null, filter: '', resTab: 'body', // History panel: entry open on the 'history' page, search text
@@ -168,6 +174,7 @@ export function normalizeDB(db) {
   // Up to version 1 the sidebar showed one of its three lists at a time (sidebarMode); now each opens and closes.
   db.settings.layout = { ...LAYOUT_DEFAULTS, ...(db.settings.sidebarMode && { sections: [db.settings.sidebarMode] }), ...db.settings.layout };
   delete db.settings.sidebarMode;
+  db.settings.knowledge = { ...KNOWLEDGE_DEFAULTS, ...db.settings.knowledge };
   db.settings.chat = { ...CHAT_DEFAULTS, ...db.settings.chat };
   delete db.settings.ai; // sent to Anthropic over the internet, up to version 1
   db.settings.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...db.settings.aiPrompt };
@@ -195,18 +202,21 @@ export function normalizeDB(db) {
   return db;
 }
 export function normalizeProject(p) {
-  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
+  p.folders ||= []; p.requests ||= []; p.envs ||= []; p.activeEnv ??= null; p.cookies ??= ''; p.cookieJar ||= []; p.specs ||= []; p.codeFolder ??= ''; p.tasks ||= []; p.logSources ||= []; p.pipelines ||= []; for (const x of p.pipelines) { x.label ??= ''; x.tags ||= []; } for (const x of p.pipelines) x.steps = (x.steps || []).map((s) => (s.kind === 'script' ? { ...SCRIPT_DEFAULTS, ...s } : s.kind === 'tests' ? { onlyListed: false, ...s } : s)); p.schedules = (p.schedules || []).map((x) => ({ ...SCHEDULE_DEFAULTS, ...x })); p.watches = (p.watches || []).map((x) => ({ ...WATCH_DEFAULTS, ...x })); p.dashboard ??= firstPanels(); p.databases ||= []; p.queries ||= []; p.preflights ||= []; p.dbSnapshots ||= []; p.changelogs ||= []; p.correlation ??= true; p.traceUrl ??= ''; p.scripts = { pre: '', post: '', ...p.scripts };
   p.storyPath = { tests: null, branches: {}, ...p.storyPath };
-  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; }
-  for (const f of p.preflights) f.rules ||= [];
+  for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; t.totals ||= []; t.localAws ??= false; t.onlyListed ??= false; t.repeat ??= null; t.repeats ||= []; }
+  for (const q of p.queries) for (const [k, v] of Object.entries(QUERY_DEFAULTS())) q[k] ??= v;
+  for (const f of p.preflights) { f.rules ||= []; f.queue ??= ''; f.definition ??= ''; }
   for (const s of p.dbSnapshots) s.queries ||= [];
   for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };
   p.jobCauses ||= [];
+  p.reach ??= null; p.codeQueries ??= null; p.settingsCheck ??= null; if (p.settingsCheck) { p.settingsCheck.environments ||= []; p.settingsCheck.expected ||= []; }
+  p.localAws = normalLocalAws(p.localAws);
   p.fakes = { services: [], scenarios: [], active: '', ...p.fakes };
   for (const s of p.fakes.services) s.routes ||= [];
   for (const s of p.fakes.scenarios) s.rules ||= [];
-  p.aws = { ...AWS_DEFAULTS, ...p.aws }; p.aws.logGroups = [...new Set(p.aws.logGroups)];
+  p.aws = { ...AWS_DEFAULTS, ...p.aws }; for (const k of ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables']) p.aws[k] = [...new Set(p.aws[k])];
   p.auth ||= { type: 'none' };
   for (const f of p.folders) { f.requests ||= []; f.auth ||= { type: 'inherit' }; }
   for (const e of p.envs) { e.vars ||= []; e.loginUrls ||= []; e.network = { ...NETWORK_DEFAULTS, ...e.network }; }
@@ -424,7 +434,9 @@ export function restoreTabs() {
 // The project in front, or none, is chosen again on the next start. (Its tabs alone don't say: none may be open.)
 export function rememberPlace() {
   const id = currentProject()?.id ?? null, l = DB.settings.layout;
-  if (l.projectId !== id) { l.projectId = id; saveDB(); }
+  if (l.projectId === id) return;
+  l.projectId = id; if (id) l.projectUsed = { ...Object.fromEntries(Object.entries(l.projectUsed).filter(([x]) => project(x))), [id]: Date.now() };
+  saveDB();
 }
 export function restorePlace() {
   const { projectId: id } = DB.settings.layout;

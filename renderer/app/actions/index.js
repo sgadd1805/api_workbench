@@ -14,12 +14,14 @@ import { searchActions, bindSearchActions } from './search.js';
 import { gitActions } from './git.js';
 import { gitPageActions } from './gitpage.js';
 import { spaceActions } from './space.js';
+import { retentionActions } from './retention.js';
 import { perfActions } from './perf.js';
 import { vscodeActions } from './vscode.js';
 import { gitlabActions } from './gitlab.js';
 import { rallyActions } from './rally.js';
 import { localHistoryActions } from './localhistory.js';
 import { mdHistoryActions } from './mdhistory.js';
+import { knowledgeActions } from './knowledge.js';
 import { branchActions } from './branches.js';
 import { storyActions } from './stories.js';
 import { reviewActions } from './review.js';
@@ -33,6 +35,7 @@ import { fileActions } from './files.js';
 import { markdownActions } from './markdown.js';
 import { vaultActions } from './vault.js';
 import { noteQueryActions } from './notequeries.js';
+import { dataviewActions } from './dataview.js';
 import { fileSearchActions } from './filesearch.js';
 import { tabHistoryActions } from './tabhistory.js';
 import { terminalActions } from '../terminal.js';
@@ -46,6 +49,7 @@ import { taskActions } from './tasks.js';
 import { pipelineActions } from './pipelines.js';
 import { dashboardActions } from './dashboard.js';
 import { morningActions } from './morning.js';
+import { projectsActions } from './projects.js';
 import { scheduleActions } from './schedules.js';
 import { watchActions } from './watches.js';
 import { mavenActions } from './maven.js';
@@ -54,11 +58,20 @@ import { loadActions } from './load.js';
 import { fuzzActions } from './fuzz.js';
 import { audioActions } from './audio.js';
 import { databaseActions } from './database.js';
+import { codeQueryActions } from './codequery.js';
 import { timelineActions } from './timeline.js';
 import { fakesActions } from './fakes.js';
 import { awsActions } from './aws.js';
 import { cloudwatchActions } from './cloudwatch.js';
+import { s3Actions } from './s3.js';
+import { sqsActions } from './sqs.js';
+import { dynamoActions } from './dynamo.js';
 import { jobCauseActions } from './jobcause.js';
+import { jobBuildActions } from './jobbuild.js';
+import { hangActions } from './hang.js';
+import { reachActions } from './reach.js';
+import { settingsCheckActions } from './settingscheck.js';
+import { localAwsActions } from './localaws.js';
 import { chatActions } from './chat.js';
 import { editorActions } from '../editor.js';
 import { specToolActions } from './spectools.js';
@@ -87,12 +100,15 @@ import { meetingActions } from './meetings.js';
 import { commandActions } from './commands.js';
 import { cookieActions } from './cookies.js';
 import { swaggerActions } from './swagger.js';
+import { setupActions } from './claudesetup.js';
+import { setupJsonActions } from './setupjson.js';
 
 export const ACTIONS = {
-  ...menuActions, ...barActions, ...swaggerActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
-  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
-  ...localHistoryActions, ...mdHistoryActions, ...spaceActions, ...perfActions, ...gitlabActions, ...rallyActions,
-  ...vscodeActions, ...pipelineActions, ...dashboardActions, ...morningActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...jobCauseActions, ...chatActions, ...cookieActions,
+  ...jobBuildActions,
+  ...menuActions, ...barActions, ...swaggerActions, ...setupActions, ...setupJsonActions, ...commandActions, ...meetingActions, ...transcriptActions, ...voiceActions, ...rowActions, ...sidebarActions, ...requestActions, ...responseActions, ...compareActions,
+  ...envActions, ...accountActions, ...ioActions, ...historyActions, ...specActions, ...searchActions, ...gitActions, ...gitPageActions, ...branchActions, ...storyActions, ...reviewActions, ...buildFixActions, ...askDbActions, ...composeActions, ...suggestActions, ...storyCheckActions, ...storyPathActions, ...fileActions, ...markdownActions, ...vaultActions, ...noteQueryActions, ...dataviewActions, ...fileSearchActions, ...tabHistoryActions, ...terminalActions, ...currentActions, ...layoutActions, ...noteActions, ...todoActions, ...tokenActions, ...networkActions, ...taskActions, ...mavenActions, ...runnerActions, ...loadActions, ...fuzzActions, ...audioActions, ...databaseActions, ...editorActions, ...specToolActions, ...proxyActions, ...protocolActions, ...repoActions, ...configActions, ...backupActions, ...mcpActions, ...updateActions, ...logWindowActions, ...actuatorActions, ...logWatchActions, ...otelActions, ...panelActions,
+  ...localHistoryActions, ...mdHistoryActions, ...knowledgeActions, ...spaceActions, ...retentionActions, ...perfActions, ...gitlabActions, ...rallyActions,
+  ...vscodeActions, ...pipelineActions, ...reachActions, ...dashboardActions, ...morningActions, ...projectsActions, ...scheduleActions, ...watchActions, ...timelineActions, ...fakesActions, ...awsActions, ...cloudwatchActions, ...s3Actions, ...sqsActions, ...dynamoActions, ...jobCauseActions, ...hangActions, ...settingsCheckActions, ...localAwsActions, ...codeQueryActions, ...chatActions, ...cookieActions,
   // ---- the tab strips (views/editors.js)
   'switch-tab'(d) { return showTab(d.key); },
   'close-tab'(d) { closeTabs([d.key]); },
@@ -120,6 +136,8 @@ export { initTranscripts } from './transcripts.js';
 export { initVoice } from './voice.js';
 export { initMeetings } from './meetings.js';
 export { onSwaggerInput, onSwaggerChange } from './swagger.js';
+export { onSetupInput, onSetupChange, initSetup, followSetup } from './claudesetup.js';
+export { onSetupJsonChange, followSetupJson } from './setupjson.js';
 export { onTodoInput, submitTodo } from './todos.js';
 export { onTokenSourceInput, onTokenSourceChange } from './tokens.js';
 export { initFiles, followFolder, saveFile, onFileTreeKey } from './files.js';
@@ -130,6 +148,7 @@ export { initRuns } from './runs.js';
 export { onTaskInput, onTaskChange, waitForTasks } from './tasks.js';
 export { initSchedules, scheduleStatusItem } from './schedules.js';
 export { initWatches, watchStatusItem } from './watches.js';
+export { initProjects, onProjectsInput, onProjectsChange } from './projects.js';
 export { morningFirst, initMorning, onMorningInput, onMorningChange, onMorningKey } from './morning.js';
 export { initDashboard, followDashboard, wireDashboard } from './dashboard.js';
 export { onPipelineInput, onPipelineChange, initPipelines, wirePipelines } from './pipelines.js';
@@ -140,8 +159,16 @@ export { onAudioInput, onAudioChange } from './audio.js';
 export { onTimelineInput, onTimelineChange } from './timeline.js';
 export { onAwsInput, onAwsChange } from './aws.js';
 export { onCloudwatchInput, onCloudwatchChange } from './cloudwatch.js';
+export { onS3Input, onS3Change } from './s3.js';
+export { onSqsInput, onSqsChange } from './sqs.js';
+export { onDdbInput, onDdbChange } from './dynamo.js';
 export { onJobCauseInput, onJobCauseChange } from './jobcause.js';
+export { onHangInput, onHangChange } from './hang.js';
+export { onReachField } from './reach.js';
+export { onSettingsCheckInput, onSettingsCheckChange } from './settingscheck.js';
+export { onLocalAwsInput, onLocalAwsChange, localAwsStatusItem, initLocalAws } from './localaws.js';
 export { onFakesInput, onFakesChange, fakesStatusItem } from './fakes.js';
+export { onCodeQueryInput, onCodeQueryChange, openCodeQuery } from './codequery.js';
 export { onDatabaseInput, onDatabaseChange } from './database.js';
 export { onRallyInput, onRallyChange, onRallyKey, rallyStatusItem } from './rally.js';
 export { wireRallyCustomize } from './rallycustomize.js';
@@ -156,6 +183,7 @@ export { onStoryCheckChange } from './storycheck.js';
 export { onStoryPathInput, onStoryPathChange } from './storypath.js';
 export { onBuildFixChange } from './buildfix.js';
 export { initMdHistory, onMdHistoryInput } from './mdhistory.js';
+export { initKnowledge, onKnowledgeInput, onKnowledgeChange } from './knowledge.js';
 export { onVersionsInput, onVersionsChange } from './localhistory.js';
 export { onGitPageInput, onGitPageChange, onGitPageKey, onDiffKey, wireGitPage, refreshGit } from './gitpage.js';
 export { setEncryption, loadSecretsStatus } from './layout.js';

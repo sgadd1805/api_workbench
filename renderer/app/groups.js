@@ -1,10 +1,10 @@
-// The editor area's layout: one or two groups side by side, then one for each window of tabs (win: its id, at: where it is on the
+// The editor area's layout: up to six groups (sides) side by side, then one for each window of tabs (win: its id, at: where it is on the
 // screen; tabwindows.js), each with its own strip of tabs. A tab is a request, a page,
 // a file or a Claude topic; every tab is open once, in one group. S.page, S.req, S.file (with S.page 'file') and S.chat (with 'chat') stay the source of truth for what the focused group shows:
 // the rest of the app sets those, and syncGroups() (called by renderAll) finds or adds the tab and brings its group forward.
 import { DB, S, saveDB, tabFor, activateTab, closeTab } from './store.js';
 
-export const MAX_GROUPS = 2;
+export const MAX_GROUPS = 6;
 export const reqKey = (id) => 'r:' + id;
 export const pageKey = (name) => 'p:' + name;
 export const fileKey = (path) => 'f:' + path;
@@ -14,7 +14,9 @@ export const isChat = (key) => !!key?.startsWith('c:');
 export const isReq = (key) => !!key?.startsWith('r:');
 export const idOf = (key) => key.slice(2);
 
+// size: how wide a side is beside the others, once one was resized
 const group = (more) => ({ tabs: [], active: null, ...more });
+export const sizeOf = (g) => (g?.size > 0 ? g.size : 1);
 // The groups in the main window. They come first in S.groups.
 export const sides = () => S.groups.filter((g) => !g.win);
 let lastSide = 0; // the side of the main window that was in front last
@@ -23,9 +25,9 @@ function front(i) { S.focus = i; if (!S.groups[i]?.win) lastSide = i; }
 export const currentKey = () => (S.page === 'file' ? fileKey(S.file) : S.page === 'chat' ? chatKey(S.chat) : S.page !== 'request' ? pageKey(S.page) : S.req ? reqKey(S.req.id) : null);
 const groupWith = (key) => S.groups.findIndex((g) => g.tabs.includes(key));
 
-// Is this page ('request' = any request, 'file' = any file, 'chat' = any topic in a tab of its own) on screen, in either group?
+// Is this page ('request' = any request, 'file' = any file, 'chat' = any topic in a tab of its own) on screen, in any group?
 export const showing = (page) => (S.groups.length ? S.groups.some((g) => (page === 'request' ? isReq(g.active) : page === 'file' ? isFile(g.active) : page === 'chat' ? isChat(g.active) : g.active === pageKey(page))) : S.page === page);
-// The group the live request editor is in (S.req's), or -1. The other group shows a still copy if it's on a request too.
+// The group the live request editor is in (S.req's), or -1. The others show a still copy if they're on a request too.
 export const liveGroup = () => (S.req ? S.groups.findIndex((g) => g.active === reqKey(S.req.id)) : -1);
 
 function insert(g, key, at = g.active ? g.tabs.indexOf(g.active) + 1 : g.tabs.length) { g.tabs.splice(Math.max(0, Math.min(at, g.tabs.length)), 0, key); }
@@ -49,9 +51,10 @@ export function syncGroups() {
   }
   for (const g of S.groups) if (!g.tabs.includes(g.active)) g.active = g.tabs.at(-1) || null;
   // A group without tabs closes, unless it's the main window's only one.
-  const main = sides(), kept = main.filter((g) => g.tabs.length);
+  const main = sides(), last = main[mainSide()], kept = main.filter((g) => g.tabs.length);
   S.groups = [...(kept.length ? kept : [main.includes(focused) ? focused : main[0] || group()]), ...S.groups.filter((g) => g.win && g.tabs.length)];
   if (!S.groups.includes(focused)) focused = S.groups[0];
+  if (S.groups.includes(last)) lastSide = S.groups.indexOf(last); // one before it closed
   front(S.groups.indexOf(focused));
   // The last request closed or was deleted, but other tabs are open.
   if (currentKey() !== focused.active) adopt(focused.active);
@@ -78,7 +81,8 @@ export function closeKey(key) {
   g.tabs.splice(at, 1);
   if (g.active === key) g.active = g.tabs[Math.min(at, g.tabs.length - 1)] || null;
   const tab = isReq(key) ? closeTab(idOf(key)) : null;
-  if (i === S.focus) adopt(g.active || sides().find((x) => x !== g)?.active || null);
+  const near = sides(); // a side that closes leaves the one beside it in front
+  if (i === S.focus) adopt(g.active || (g.win ? near[mainSide()] : near[i - 1] || near[i + 1])?.active || null);
   if (!S.tabs.length) S.req = null;
   return tab;
 }
@@ -94,16 +98,27 @@ export const chatTabs = () => S.groups.flatMap((g) => g.tabs).filter(isChat).map
 export const fileTabs = () => S.groups.flatMap((g) => g.tabs).filter(isFile).map(idOf);
 export function closePage(name) { closeKey(pageKey(name)); if (S.page === name) S.page = 'request'; }
 
-// Moves a tab within its strip or to another group: `to` is its place in S.groups, 'side' for a new second side, or
-// { win, at } for a window of its own.
+// Where a new side for this tab would go (`to` as in moveKey), or -1 if it can't have one: there are six, or it would only
+// take the place of the side it has to itself.
+export function newSide(key, to = 'side') {
+  const i = groupWith(key), from = S.groups[i], n = sides().length; if (!from) return -1;
+  const place = Math.min(n, to?.side ?? (from.win ? n : i + 1)), closes = !from.win && from.tabs.length < 2;
+  return n - closes >= MAX_GROUPS || (closes && (place === i || place === i + 1)) ? -1 : place;
+}
+// Moves a tab within its strip or to another group: `to` is its place in S.groups, 'side' for a new side after the
+// tab's own, { side } for a new one at that place, or { win, at } for a window of its own.
 export function moveKey(key, to, index) {
   const from = S.groups[groupWith(key)]; if (!from) return false;
   let target = S.groups[to];
   if (!target) {
-    const own = typeof to === 'object', alone = from.tabs.length < 2;
-    if (own ? from.win && alone : sides().length >= MAX_GROUPS || (!from.win && alone)) return false;
-    target = group(own ? { win: to.win, at: to.at } : {});
-    S.groups.splice(own ? S.groups.length : sides().length, 0, target);
+    if (to?.win) {
+      if (from.win && from.tabs.length < 2) return false;
+      S.groups.push(target = group({ win: to.win, at: to.at }));
+    } else {
+      const place = newSide(key, to); if (place < 0) return false;
+      const sizes = sides().map((g) => g.size).filter(Boolean);
+      S.groups.splice(place, 0, target = group(sizes.length ? { size: sizes.reduce((a, b) => a + b) / sizes.length } : {}));
+    }
   }
   const at = from.tabs.indexOf(key);
   from.tabs.splice(at, 1);
@@ -122,7 +137,7 @@ export function bringHome(win) {
   to.active = g.active;
   front(S.groups.indexOf(to)); adopt(to.active);
 }
-export const otherGroup = (i) => (i === 0 ? 1 : 0);
+export const nextSide = (i) => (i + 1) % sides().length;
 
 // Open tabs survive restarts. A history entry's page and why a job failed don't: which one they showed isn't kept.
 export function remember() {
@@ -137,7 +152,10 @@ export function restoreGroups(pages, { windows = false } = {}) {
   const seen = new Set(), saved = (Array.isArray(DB.settings.layout.groups) ? DB.settings.layout.groups : []).filter((g) => Array.isArray(g?.tabs));
   const known = (k) => typeof k === 'string' && !seen.has(k) && (isReq(k) ? !!tabFor(idOf(k)) : isFile(k) || isChat(k) ? k.length > 2 : pages.includes(idOf(k))) && !!seen.add(k);
   const side = (list, more) => list.map((g) => ({ tabs: g.tabs.filter(known), active: g.active, ...more?.(g) })).filter((g) => g.tabs.length);
-  const main = side(saved.filter((g) => !g.win).slice(0, MAX_GROUPS)), own = side(saved.filter((g) => g.win), (g) => ({ win: String(g.win), at: g.at }));
+  const main = side(saved.filter((g) => !g.win).slice(0, MAX_GROUPS), (g) => (g.size > 0 ? { size: +g.size } : {})), own = side(saved.filter((g) => g.win), (g) => ({ win: String(g.win), at: g.at }));
+  // How wide the two sides were, as it was kept before there could be more
+  const old = DB.settings.layout.groupRatio; delete DB.settings.layout.groupRatio;
+  if (main.length === 2 && old > 0 && old < 1 && old !== 0.5 && !main.some((g) => g.size)) { main[0].size = old; main[1].size = 1 - old; }
   if (!windows && own.length) { main[0] ||= group(); main[0].tabs.push(...own.splice(0).flatMap((g) => g.tabs)); }
   if (own.length && !main.length) main.push(group());
   S.groups = [...main, ...own];

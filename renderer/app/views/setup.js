@@ -16,7 +16,7 @@ export const samePlan = (a, b) => { const of = (x) => JSON.stringify([x.items.ma
 export const undos = new Map(); // tool call id → what takes it back, since the app started
 
 const valueHtml = (f) => { const tag = (name, v) => (v ? `<${name}${f.mono ? ' class="mono"' : ''}>${esc(v)}</${name}>` : ''); return tag('s', f.before) + (f.after ? tag('span', f.after) : f.before ? '<span class="hint">removed</span>' : ''); };
-const itemHtml = (x) => `<div class="su-head"><span class="su-kind">${esc(x.what)}</span><b>${esc(x.name)}</b></div>
+export const setupItemHtml = (x) => `<div class="su-head"><span class="su-kind">${esc(x.what)}</span><b>${esc(x.name)}</b></div>
   <dl class="su-fields">${x.fields.map((f) => `<dt>${esc(f.label)}</dt><dd>${valueHtml(f)}</dd>`).join('')}</dl>${x.warn ? `<div class="warn-text su-note">${esc(x.warn)}</div>` : ''}${x.hint ? `<div class="hint su-note">${esc(x.hint)}</div>` : ''}`;
 
 export function setupAskHtml(t, chat, p) {
@@ -24,7 +24,7 @@ export function setupAskHtml(t, chat, p) {
   const where = p.id === GENERAL ? 'what belongs to no project' : p.name, refuse = (label) => btn('chat-refuse', label, '', { data });
   if (problems.length) return `<section class="ai-ask" aria-label="A change that can't be made"><b>This can't be done any more</b><div>${esc(problems[0])}</div><div class="ai-row">${refuse('Tell Claude')}</div></section>`;
   const isNew = one && items[0].isNew, title = isNew ? `Add this to ${where}?` : one ? `Make this change to ${where}?` : `Make these ${items.length} changes to ${where}?`;
-  return `<section class="ai-ask su-ask" aria-label="${esc(title)}"><b>${esc(title)}</b>${items.map((x) => (one ? `<div>${itemHtml(x)}</div>` : `<div class="su-item${off.includes(x.key) ? ' su-off' : ''}"><input type="checkbox" data-setup-item="${esc(x.key)}" ${data} aria-label="${esc(`${x.what} ${x.name}`)}" ${off.includes(x.key) ? '' : 'checked'}/><div>${itemHtml(x)}</div></div>`)).join('')}
+  return `<section class="ai-ask su-ask" aria-label="${esc(title)}"><b>${esc(title)}</b>${items.map((x) => (one ? `<div>${setupItemHtml(x)}</div>` : `<div class="su-item${off.includes(x.key) ? ' su-off' : ''}"><input type="checkbox" data-setup-item="${esc(x.key)}" ${data} aria-label="${esc(`${x.what} ${x.name}`)}" ${off.includes(x.key) ? '' : 'checked'}/><div>${setupItemHtml(x)}</div></div>`)).join('')}
     <div class="ai-row">${btn('chat-allow', isNew ? 'Add it' : one ? 'Change it' : `Make ${n} change${n === 1 ? '' : 's'}`, '', { cls: 'btn-primary', data, off: !n })}${one ? btn('setup-edit', 'Edit first…', '', { data }) : ''}${refuse(isNew ? 'Don\'t add' : one ? 'Don\'t change' : 'Don\'t change anything')}</div></section>`;
 }
 export function setupDidHtml(t, chat) {

@@ -127,7 +127,8 @@ async function stateOf({ id }) {
   const s = open.get(id); if (!s) return { gone: true };
   const cwd = await folderOf(s.pty.pid); if (WIN) return { cwd, program: null };
   const name = path.basename(String(s.pty.process || '')).replace(/^-/, '');
-  return { cwd, program: name === s.shell ? '' : name };
+  const itself = name === s.shell || (process.platform === 'darwin' && s.shell === 'sh' && name === 'bash'); // macOS runs its sh as bash
+  return { cwd, program: itself ? '' : name };
 }
 
 function stop(id) {

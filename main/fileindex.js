@@ -4,7 +4,7 @@
 const path = require('path');
 const { Worker } = require('worker_threads');
 
-const TOO_LONG = 20000; // a search: an expression can take practically forever on some text
+const TOO_LONG = 20000; // a search or a query: an expression can take practically forever on some text
 
 function createIndex(dir, onEvent = () => {}) {
   let worker = null, last = 0;
@@ -27,7 +27,7 @@ function createIndex(dir, onEvent = () => {}) {
   }
   function stop(error) {
     const w = worker; worker = null;
-    for (const q of waiting.values()) { clearTimeout(q.timer); q.resolve({ ok: false, error }); }
+    for (const q of waiting.values()) { clearTimeout(q.timer); q.resolve({ ok: false, error, stopped: true }); }
     waiting.clear();
     return w?.terminate();
   }
@@ -35,8 +35,8 @@ function createIndex(dir, onEvent = () => {}) {
     if (!worker) start();
     const id = ++last, w = worker;
     return new Promise((resolve) => {
-      const timer = op === 'search' ? setTimeout(() => {
-        stop('This search took too long. Try a simpler expression, or fewer files.');
+      const timer = op === 'search' || op === 'dataview' ? setTimeout(() => {
+        stop(op === 'search' ? 'This search took too long. Try a simpler expression, or fewer files.' : 'The queries in this note took too long, so they were stopped.');
         for (const args of folders.values()) ask('open', args);
       }, TOO_LONG) : null;
       waiting.set(id, { resolve, timer });
@@ -45,6 +45,7 @@ function createIndex(dir, onEvent = () => {}) {
   }
   return {
     async ask(op, args) {
+      if (op === 'dataview') { const read = await ask('notes', args); if (!read.ok) return read; }
       const r = await ask(op, args);
       if (op === 'open' && r.ok) folders.set(JSON.stringify([args.folder, !!args.vault]), args);
       return r;
@@ -53,7 +54,7 @@ function createIndex(dir, onEvent = () => {}) {
   };
 }
 
-const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking', 'tags', 'tagged']);
+const OPS = new Set(['open', 'find', 'search', 'children', 'names', 'linking', 'tags', 'tagged', 'dataview']);
 function register(ipcMain) {
   const { app } = require('electron');
   const { windows, alive } = require('./windows');
