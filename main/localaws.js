@@ -237,7 +237,7 @@ async function launch(def, r) {
   if (proc.pid) try { fs.mkdirSync(dataDir(def.id), { recursive: true }); fs.writeFileSync(noteOf(def.id), JSON.stringify({ app: process.pid, pid: proc.pid, port: def.port, kind: def.kind, file: path.basename(exe) })); } catch { /* only for the next start */ }
   let over = ''; proc.stdout.on('data', add); proc.stderr.on('data', add);
   proc.on('error', (err) => { over = err.code === 'ENOENT' ? `${exe} was not found` : err.message; });
-  proc.on('exit', (code, signal) => { fs.rm(noteOf(def.id), { force: true }, () => {}); over ||= `it ended ${signal ? `(${signal})` : `with code ${code}`}`; r.ended?.(over); });
+  proc.on('exit', (code, signal) => { try { fs.rmSync(noteOf(def.id), { force: true }); } catch { /* only for the next start */ } over ||= `it ended ${signal ? `(${signal})` : `with code ${code}`}`; r.ended?.(over); });
   const end = Date.now() + LIMITS.start;
   while (!(await answers(def.port))) {
     if (over) throw fail(/No module named .?moto/.test(r.log.join('\n')) ? 'This Python has no moto. Install it with: pip install "moto[server]"' : /No module named .?(flask|werkzeug)/i.test(r.log.join('\n')) ? 'This Python has moto without its server. Install it with: pip install "moto[server]"' : `${name} didn't start: ${over}`, { log: true });
