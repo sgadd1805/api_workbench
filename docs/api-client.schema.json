@@ -86,6 +86,39 @@
                 "type": "string"
               },
               "description": "Names of the CloudWatch log groups kept in the list, e.g. /ecs/orders."
+            },
+            "s3Places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Buckets and folders kept in the list of the S3 files page, e.g. shop-exports/orders/."
+            },
+            "sqsQueues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the queues kept in the list of the SQS queues page, e.g. orders-export."
+            },
+            "dynamoTables": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the tables kept in the list of the DynamoDB page, e.g. shop-orders."
+            },
+            "caFile": {
+              "type": "string",
+              "description": "An extra trusted CA file (PEM), where your company inspects web traffic. Not written by an export."
+            },
+            "proxy": {
+              "type": "string",
+              "description": "The proxy for AWS calls. Not written by an export."
+            },
+            "filesDir": {
+              "type": "string",
+              "description": "The folder with your AWS config and credentials files, when it isn't the usual one. Not written by an export."
             }
           }
         },
@@ -170,13 +203,47 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["job"],
+            "required": [
+              "job"
+            ],
             "properties": {
-              "job": { "type": "string", "description": "The job's name, without a date or id at its end." },
-              "idPattern": { "type": "string", "description": "Regular expression finding a record's id in the log; its first group is the id. Default: logScan's." },
-              "query": { "type": "string", "description": "Name of a saved query that reads one record as {{recordId}}. Default: logScan's." },
-              "changed": { "type": "string", "description": "The column of that query that says when a row changed." },
-              "findBy": { "enum": ["tag", "id", "time"], "description": "The image's tag is a git tag (default), holds a commit id, or the commits are found by time." }
+              "job": {
+                "type": "string",
+                "description": "The job's name, without a date or id at its end."
+              },
+              "idPattern": {
+                "type": "string",
+                "description": "Regular expression finding a record's id in the log; its first group is the id. Default: logScan's."
+              },
+              "query": {
+                "type": "string",
+                "description": "Name of a saved query that reads one record as {{recordId}}. Default: logScan's."
+              },
+              "changed": {
+                "type": "string",
+                "description": "The column of that query that says when a row changed."
+              },
+              "findBy": {
+                "enum": [
+                  "tag",
+                  "id",
+                  "build",
+                  "time"
+                ],
+                "description": "The image's tag is a git tag (default), holds a commit id or a GitLab build number, or the commits are found by time."
+              },
+              "buildNumber": {
+                "enum": [
+                  "iid",
+                  "id",
+                  "job"
+                ],
+                "description": "With findBy build: the number is the pipeline's in its project (CI_PIPELINE_IID, default), the pipeline's ID (CI_PIPELINE_ID) or the ID of the job that built the image (CI_JOB_ID)."
+              },
+              "buildPattern": {
+                "type": "string",
+                "description": "With findBy build: regular expression finding the number in the image's tag; its first group is the number. Default: the last number in the tag."
+              }
             }
           }
         },
@@ -201,6 +268,292 @@
               "description": "Name of the query in queries[] run for an id, which it receives as {{recordId}}."
             }
           }
+        },
+        "reach": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The addresses that limited tasks and pipeline steps (onlyListed) can connect to. Anything else is refused and listed.",
+          "properties": {
+            "addresses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "host"
+                ],
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "A name, *.example.com for all names below one, an IP address, or \"local\" for this computer."
+                  },
+                  "port": {
+                    "type": [
+                      "integer",
+                      "string"
+                    ],
+                    "description": "Default: any port."
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "What it is."
+                  }
+                }
+              },
+              "description": "They replace the ones it has."
+            },
+            "gotPast": {
+              "enum": [
+                "stop",
+                "report"
+              ],
+              "description": "What happens when a program that couldn't be blocked connects to another address: the run is stopped (default), or goes on and it is reported."
+            },
+            "newRuns": {
+              "type": "boolean",
+              "description": "New tasks and pipeline steps are limited too (default true)."
+            }
+          }
+        },
+        "codeFolder": {
+          "type": "string",
+          "description": "The folder with the project's code. Only used on the app's Setup as JSON page; a file's own folder is used otherwise."
+        },
+        "docsUrl": {
+          "type": "string",
+          "description": "Address of an API document for the Swagger tab of Project commands."
+        },
+        "gitlab": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The project on GitLab, when it can't be told from the repository.",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The server's address, one of settings.servers."
+            },
+            "project": {
+              "type": "string",
+              "description": "group/project"
+            }
+          },
+          "required": [
+            "server",
+            "project"
+          ]
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the Tests step of a Rally ticket runs: a pipeline or a command.",
+          "properties": {
+            "pipeline": {
+              "type": "string",
+              "description": "Name of one of pipelines[]."
+            },
+            "command": {
+              "type": "string"
+            }
+          }
+        },
+        "springQueries": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Queries in code page: @Query methods of Spring Data.",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "Folder to read, relative to the code folder. Default: the code folder."
+            },
+            "database": {
+              "type": "string",
+              "description": "Name of one of databases[]."
+            }
+          }
+        },
+        "settingsCheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the Settings check page compares.",
+          "properties": {
+            "codeFolder": {
+              "type": "string",
+              "description": "Folder of the program, relative to the code folder. Default: the code folder."
+            },
+            "service": {
+              "type": "string",
+              "description": "Which program of the folder, where there are several."
+            },
+            "environments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "profiles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Spring profiles."
+                  },
+                  "database": {
+                    "type": "string",
+                    "description": "Name of one of databases[], for the settings table."
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "Another settings file."
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "description": "The environments to put side by side."
+            },
+            "table": {
+              "type": "string",
+              "description": "A database table that holds settings."
+            },
+            "nameColumn": {
+              "type": "string",
+              "description": "Its column with the name."
+            },
+            "valueColumn": {
+              "type": "string",
+              "description": "Its column with the value."
+            },
+            "where": {
+              "type": "string",
+              "description": "Only rows that meet this SQL condition."
+            },
+            "order": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "table",
+                  "file",
+                  "profile",
+                  "base",
+                  "code"
+                ]
+              },
+              "description": "Which one wins, strongest first."
+            },
+            "hide": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names whose values are also hidden, with * for anything."
+            },
+            "meantToDiffer": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Settings that may differ between the environments."
+            }
+          }
+        },
+        "dashboard": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "show"
+            ],
+            "properties": {
+              "show": {
+                "enum": [
+                  "schedule",
+                  "pipelines",
+                  "alerts",
+                  "query",
+                  "logs",
+                  "requests",
+                  "task"
+                ],
+                "description": "What the panel shows."
+              },
+              "name": {
+                "type": "string",
+                "description": "Its title."
+              },
+              "width": {
+                "enum": [
+                  3,
+                  4,
+                  6,
+                  8,
+                  12
+                ],
+                "description": "How many of the page's 12 columns it takes (default 6)."
+              },
+              "query": {
+                "type": "string",
+                "description": "With show query: name of one of queries[]."
+              },
+              "as": {
+                "enum": [
+                  "number",
+                  "table",
+                  "bar",
+                  "line"
+                ],
+                "description": "With show query: how its result is drawn."
+              },
+              "x": {
+                "type": "string",
+                "description": "Column along the bottom (default: the first)."
+              },
+              "y": {
+                "type": "string",
+                "description": "Column with the number (default: the last)."
+              },
+              "refreshSec": {
+                "enum": [
+                  0,
+                  30,
+                  60,
+                  300,
+                  3600
+                ],
+                "description": "How often the query runs while the page is shown (default 300; 0: only when asked)."
+              },
+              "limit": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Values past it are marked red.",
+                "properties": {
+                  "above": {
+                    "type": "number"
+                  },
+                  "below": {
+                    "type": "number"
+                  }
+                }
+              },
+              "log": {
+                "type": "string",
+                "description": "With show logs: a task or log source (default: all)."
+              },
+              "folder": {
+                "type": "string",
+                "description": "With show requests: a folder of requests (default: all)."
+              },
+              "task": {
+                "type": "string",
+                "description": "With show task: name of one of tasks[]."
+              }
+            }
+          },
+          "description": "The Dashboard's panels, in order. Replaces the ones there are."
         }
       }
     },
@@ -513,7 +866,7 @@
           },
           "responses": {
             "type": "array",
-            "description": "Replaces the service's responses. The same method and path may be listed again with another status: the first is the usual answer.",
+            "description": "Replaces the service's responses. The same method and path may be listed again with another status or with conditions: the first whose conditions fit answers, else the first without any.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -521,6 +874,55 @@
                 "path"
               ],
               "properties": {
+                "when": {
+                  "type": "array",
+                  "description": "Only for requests that meet all of these conditions. Without it: every request.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ],
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "path",
+                          "query",
+                          "header",
+                          "body",
+                          "text"
+                        ],
+                        "description": "The part of the request: a {part} of the path, a query parameter, a header, a field of a JSON or form body, or the whole body as text."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The {part}, parameter, header or field, e.g. \"customer.id\" or \"items[*].id\" (any of them). Not for text."
+                      },
+                      "op": {
+                        "enum": [
+                          "is",
+                          "not",
+                          "in",
+                          "contains",
+                          "matches",
+                          "more",
+                          "less",
+                          "there",
+                          "missing"
+                        ],
+                        "description": "Default: is. in: one of a comma-separated list; matches: a regular expression; more / less: numbers; there / missing: whatever the value."
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ],
+                        "description": "What to compare with. Not for there and missing."
+                      }
+                    }
+                  }
+                },
                 "method": {
                   "enum": [
                     "GET",
@@ -589,6 +991,55 @@
                 "route": {
                   "type": "string",
                   "description": "e.g. \"GET /orders/{id}\". Without it: every route that has no rule of its own."
+                },
+                "when": {
+                  "type": "array",
+                  "description": "Only for requests that meet all of these conditions. Without it: every request.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ],
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "path",
+                          "query",
+                          "header",
+                          "body",
+                          "text"
+                        ],
+                        "description": "The part of the request: a {part} of the path, a query parameter, a header, a field of a JSON or form body, or the whole body as text."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The {part}, parameter, header or field, e.g. \"customer.id\" or \"items[*].id\" (any of them). Not for text."
+                      },
+                      "op": {
+                        "enum": [
+                          "is",
+                          "not",
+                          "in",
+                          "contains",
+                          "matches",
+                          "more",
+                          "less",
+                          "there",
+                          "missing"
+                        ],
+                        "description": "Default: is. in: one of a comma-separated list; matches: a regular expression; more / less: numbers; there / missing: whatever the value."
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ],
+                        "description": "What to compare with. Not for there and missing."
+                      }
+                    }
+                  }
                 },
                 "answer": {
                   "type": "string",
@@ -746,7 +1197,6 @@
         "type": "object",
         "required": [
           "name",
-          "database",
           "rules"
         ],
         "additionalProperties": false,
@@ -756,16 +1206,20 @@
           },
           "database": {
             "type": "string",
-            "description": "Name of the connection to check."
+            "description": "Name of the connection to check. Needed for rules with a query."
+          },
+          "queue": {
+            "type": "string",
+            "description": "AWS Batch job queue, for rules with aws. {{variables}} work."
+          },
+          "jobDefinition": {
+            "type": "string",
+            "description": "AWS Batch job definition, its name without a version, for the aws rule version. {{variables}} work."
           },
           "rules": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": [
-                "query",
-                "op"
-              ],
               "additionalProperties": false,
               "properties": {
                 "name": {
@@ -786,9 +1240,11 @@
                     "atMost",
                     "atLeast",
                     "noRows",
-                    "show"
+                    "show",
+                    "number",
+                    "image"
                   ],
-                  "description": "equals / oneOf (comma separated): every row must match. atMost / atLeast: one row, a number. noRows. show: only list what it finds."
+                  "description": "equals / oneOf (comma separated): every row must match. atMost / atLeast: one row, a number. noRows. show: only list what it finds. With aws version: number (default) or image, its tag."
                 },
                 "value": {
                   "type": [
@@ -807,8 +1263,37 @@
                 "allowOverride": {
                   "type": "boolean",
                   "description": "A blocked rule can be overridden by typing the connection's name."
+                },
+                "aws": {
+                  "enum": [
+                    "queue",
+                    "compute",
+                    "version"
+                  ],
+                  "description": "A rule about AWS Batch instead of a query. queue: the job queue is on. compute: its compute environments can take jobs. version: the newest active version of the job definition is the one in value."
+                },
+                "some": {
+                  "enum": [
+                    "warn",
+                    "block",
+                    "pass"
+                  ],
+                  "description": "aws compute: what to do when only some compute environments can take jobs. Default: warn."
                 }
-              }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "query",
+                    "op"
+                  ]
+                },
+                {
+                  "required": [
+                    "aws"
+                  ]
+                }
+              ]
             }
           }
         }
@@ -919,6 +1404,122 @@
         }
       }
     },
+    "localAws": {
+      "type": "object",
+      "description": "A stand-in for AWS on each person's own computer, and what is created in it at each start. Each person chooses where its program is in the app.",
+      "additionalProperties": false,
+      "properties": {
+        "program": {
+          "type": "string",
+          "enum": [
+            "floci",
+            "moto",
+            "running"
+          ],
+          "description": "running: one that runs already, at address."
+        },
+        "address": {
+          "type": "string",
+          "description": "With program running: its address on this computer, such as http://127.0.0.1:4566."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "region": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "boolean",
+          "description": "Floci keeps what is in it when it stops (default false)."
+        },
+        "create": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "queue",
+                  "topic",
+                  "table",
+                  "bucket",
+                  "secret",
+                  "parameter"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string",
+                "description": "queue: its messages; table: its items. A JSON list or one JSON value a line, inside the code folder."
+              },
+              "deadLetter": {
+                "type": "string",
+                "description": "queue: the queue for messages that fail too often."
+              },
+              "tries": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000,
+                "description": "queue: after how many tries (default 3)."
+              },
+              "queues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "topic: the queues that get its messages."
+              },
+              "key": {
+                "type": "string",
+                "description": "table: the name of its key."
+              },
+              "keyType": {
+                "type": "string",
+                "enum": [
+                  "S",
+                  "N",
+                  "B"
+                ]
+              },
+              "sort": {
+                "type": "string",
+                "description": "table: the name of its sort key."
+              },
+              "sortType": {
+                "type": "string",
+                "enum": [
+                  "S",
+                  "N",
+                  "B"
+                ]
+              },
+              "folder": {
+                "type": "string",
+                "description": "bucket: a folder inside the code folder whose files are put in it."
+              },
+              "value": {
+                "type": "string",
+                "description": "parameter: its value. Ignored for a secret and a secure parameter."
+              },
+              "secure": {
+                "type": "boolean",
+                "description": "parameter: a secure string."
+              }
+            }
+          }
+        }
+      }
+    },
     "tasks": {
       "type": "array",
       "description": "Local services to start from Tasks & logs.",
@@ -981,9 +1582,21 @@
             "type": "boolean",
             "description": "Hold sends until the task is ready (default true)."
           },
+          "localAws": {
+            "type": "boolean",
+            "description": "Its AWS calls go to the stand-in of localAws, which is started first (default false)."
+          },
           "preflight": {
             "type": "string",
             "description": "Name of the preflight check that must pass before the task starts (\"\" removes it)."
+          },
+          "totals": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/total"
+            },
+            "description": "Numbers in its log that a run is judged by, besides its exit code. They replace the ones it has; [] removes them."
           },
           "record": {
             "type": "boolean",
@@ -992,6 +1605,81 @@
           "snapshots": {
             "type": "string",
             "description": "Name of the snapshot set to take before and after each recorded run (\"\" removes it)."
+          },
+          "onlyListed": {
+            "type": "boolean",
+            "description": "It can connect only to the addresses in project.reach."
+          },
+          "repeat": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "What Repeat… on the task's page is filled in with: options to compare with the task as it is.",
+            "properties": {
+              "options": {
+                "type": "array",
+                "description": "What each option changes. The task as it is comes first by itself.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string",
+                      "description": "Added to the command."
+                    },
+                    "jvmOpts": {
+                      "type": "string",
+                      "description": "Added to the JVM options."
+                    },
+                    "profile": {
+                      "type": "string",
+                      "description": "Spring profile."
+                    },
+                    "env": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Variables by name. No passwords."
+                    }
+                  }
+                }
+              },
+              "times": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Runs of each option. Default 3."
+              },
+              "order": {
+                "enum": [
+                  "turns",
+                  "blocks"
+                ],
+                "description": "turns: each option once, then again. blocks: all runs of one, then the next."
+              },
+              "onFail": {
+                "enum": [
+                  "go",
+                  "stop"
+                ],
+                "description": "What happens when a run fails."
+              },
+              "limitMin": {
+                "type": "number",
+                "minimum": 0,
+                "description": "A run is stopped after this many minutes. 0: never."
+              },
+              "reset": {
+                "type": "string",
+                "description": "Name of a task that runs before each run."
+              },
+              "snapshots": {
+                "type": "string",
+                "description": "Name of the snapshot set whose rows must be the same before every run."
+              }
+            }
           }
         }
       }
@@ -1131,9 +1819,11 @@
                     "db",
                     "compare",
                     "logs",
-                    "task"
+                    "task",
+                    "batch",
+                    "preflight"
                   ],
-                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. compare: two tables, or two queries, that should have the same rows. logs: watch a log, or wait for a line. task: start a task."
+                  "description": "script: a .sh file. tests: any test command. requests: a folder of requests. db: a saved query and a check of its result. compare: two tables, or two queries, that should have the same rows. logs: watch a log, or wait for a line. task: start a task. batch: wait for an AWS Batch job that somebody else starts. preflight: go on only if a preflight check lets you."
                 },
                 "name": {
                   "type": "string"
@@ -1148,7 +1838,7 @@
                 "timeoutSec": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, compare 60, waiting for a log line 120, task 180."
+                  "description": "Fail after this many seconds; 0 for no limit. Defaults: script and requests 600, tests 1800, db 30, compare 60, waiting for a log line 120, task 180, batch 14400, preflight 120."
                 },
                 "off": {
                   "type": "boolean",
@@ -1244,6 +1934,14 @@
                   ],
                   "description": "script: it fails when a line of its output has one of these, as text or /regex/flags."
                 },
+                "totals": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "$ref": "#/$defs/total"
+                  },
+                  "description": "script: numbers in its output that have to be within a limit."
+                },
                 "mustSay": {
                   "oneOf": [
                     {
@@ -1257,6 +1955,18 @@
                     }
                   ],
                   "description": "script: it fails unless each of these came in its output, as text or /regex/flags."
+                },
+                "confirm": {
+                  "type": "boolean",
+                  "description": "script: ask before it runs. One that starts or stops work in AWS always asks. Schedules and Claude can't run a script that asks."
+                },
+                "realArg": {
+                  "type": "string",
+                  "description": "script: the argument without which it only says what it would do, e.g. --yes. When it asks, it first runs without it and shows what it said."
+                },
+                "dryArg": {
+                  "type": "string",
+                  "description": "script: the argument with which it only says what it would do, e.g. --dry-run. When it asks, it first runs with it and shows what it said."
                 },
                 "command": {
                   "type": "string",
@@ -1406,6 +2116,14 @@
                   ],
                   "description": "logs, wait: count lines since the pipeline started (run, default) or only since this step did."
                 },
+                "queue": {
+                  "type": "string",
+                  "description": "batch: the job queue. Default: the queue in aws. {{variables}} work."
+                },
+                "jobName": {
+                  "type": "string",
+                  "description": "batch: what the job's name begins with. {{variables}} work."
+                },
                 "task": {
                   "type": "string",
                   "description": "task: name of a task in tasks[]."
@@ -1420,12 +2138,152 @@
                 "stopAfter": {
                   "type": "boolean",
                   "description": "task: stop it when the pipeline ends, if this step started it."
+                },
+                "preflight": {
+                  "type": "string",
+                  "description": "preflight: name of a check in preflights[]."
+                },
+                "onlyListed": {
+                  "type": "boolean",
+                  "description": "script, tests: it can connect only to the addresses in project.reach. A step that doesn't say keeps what it had."
                 }
               }
             }
           }
         }
       }
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pipeline": {
+            "type": "string",
+            "description": "Name of one of pipelines[]."
+          },
+          "task": {
+            "type": "string",
+            "description": "Name of one of tasks[]."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Default true."
+          },
+          "every": {
+            "enum": [
+              "minutes",
+              "day",
+              "days",
+              "cron"
+            ],
+            "description": "How often (default day)."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "With every minutes."
+          },
+          "from": {
+            "type": "string",
+            "description": "With every minutes: not before this time, such as 08:00."
+          },
+          "to": {
+            "type": "string",
+            "description": "With every minutes: not after this time."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "sun",
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat"
+              ]
+            },
+            "description": "With every days."
+          },
+          "at": {
+            "type": "string",
+            "description": "With every day or days: the time, such as 07:00."
+          },
+          "cron": {
+            "type": "string",
+            "description": "With every cron: minute, hour, day of the month, month, day of the week."
+          },
+          "environment": {
+            "type": "string",
+            "description": "Name of one of environments[] (default: the active one)."
+          },
+          "ifRunning": {
+            "enum": [
+              "skip",
+              "wait"
+            ],
+            "description": "When the last run is still going."
+          },
+          "ifMissed": {
+            "enum": [
+              "run",
+              "skip"
+            ],
+            "description": "When the app was closed at that time."
+          },
+          "tellMe": {
+            "enum": [
+              "fail",
+              "always",
+              "never"
+            ],
+            "description": "When to send a message."
+          }
+        }
+      },
+      "description": "When tasks and pipelines start by themselves, while the app or VS Code is open. Matched by what they run, in order."
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "batch": {
+            "type": "string",
+            "description": "An AWS Batch job queue."
+          },
+          "jobs": {
+            "type": "string",
+            "description": "What the job names begin with (default: every job)."
+          },
+          "gitlab": {
+            "type": "string",
+            "description": "Address of a GitLab server."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project there, as group/project."
+          },
+          "branch": {
+            "type": "string",
+            "description": "Only this branch or tag (default: any)."
+          },
+          "onlyMine": {
+            "type": "boolean",
+            "description": "Only pipelines you started."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Default true."
+          }
+        }
+      },
+      "description": "AWS Batch jobs and GitLab pipelines to be told about when they fail."
     },
     "notes": {
       "type": "array",
@@ -1477,10 +2335,36 @@
         }
       }
     },
+    "todos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Rally IDs."
+          },
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "description": "The to-do list, which is one for the whole app. Matched by text."
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,
-      "description": "App-wide settings. AI assistance and letting other devices use the proxy are switched on in the app only.",
+      "description": "App-wide settings. Claude chat, letting other devices use the proxy, the MCP server and updates by themselves are switched on in the app only.",
       "properties": {
         "theme": {
           "enum": [
@@ -1628,11 +2512,532 @@
               "description": "Extra instructions added to every prompt."
             }
           }
+        },
+        "leftBar": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The pages of the left bar, by id, such as database or pipelines.",
+          "properties": {
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The order of the pages."
+            },
+            "hidden": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Pages that aren't shown."
+            },
+            "pinned": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Pages with an icon of their own."
+            }
+          }
+        },
+        "statusBar": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The bar at the bottom.",
+          "properties": {
+            "performance": {
+              "type": "boolean",
+              "description": "Show processor, memory, disk and network."
+            }
+          }
+        },
+        "mavenSettings": {
+          "type": "string",
+          "description": "The settings.xml Maven runs with where a task names none."
+        },
+        "jdkHome": {
+          "type": "string",
+          "description": "The JDK the Why it hangs page reads Java programs with."
+        },
+        "terminal": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The terminal.",
+          "properties": {
+            "shell": {
+              "type": "string",
+              "description": "Id of the shell a new terminal starts with, such as zsh."
+            }
+          }
+        },
+        "localHistory": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Earlier versions of files.",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "days": {
+              "type": "integer",
+              "description": "How long they are kept."
+            }
+          }
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Limits of automatic cleanup. They count once you have seen what they would delete, on the Stored data page; it is also turned on and off there.",
+          "properties": {
+            "runs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How many of the newest stay. Left out: all."
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How old they may get, in days. Left out: any age."
+                }
+              },
+              "description": "Recorded runs of each task."
+            },
+            "pipelines": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How many of the newest stay. Left out: all."
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How old they may get, in days. Left out: any age."
+                }
+              },
+              "description": "Pipeline runs of each pipeline."
+            },
+            "snapshots": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How many of the newest stay. Left out: all."
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "How old they may get, in days. Left out: any age."
+                }
+              },
+              "description": "Database snapshots of each set."
+            }
+          }
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The file editor.",
+          "properties": {
+            "autoSave": {
+              "type": "boolean",
+              "description": "Save a second after the last edit."
+            },
+            "markdown": {
+              "enum": [
+                "live",
+                "source",
+                "read"
+              ],
+              "description": "How Markdown files open."
+            },
+            "scrollSpeed": {
+              "type": "number",
+              "description": "Speed of scrolling by itself (F8)."
+            }
+          }
+        },
+        "morning": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Morning page.",
+          "properties": {
+            "auto": {
+              "type": "boolean",
+              "description": "Open it at the first start of a day."
+            },
+            "since": {
+              "enum": [
+                "evening",
+                "day",
+                "week"
+              ],
+              "description": "Since the last working day's evening, 24 hours or 7 days."
+            },
+            "every": {
+              "type": "boolean",
+              "description": "Pipelines of everyone on every branch."
+            },
+            "hidden": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "failed",
+                  "reviews",
+                  "stories",
+                  "todos"
+                ]
+              },
+              "description": "Parts that aren't shown."
+            }
+          }
+        },
+        "projectCommands": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Project commands page.",
+          "properties": {
+            "everyProject": {
+              "type": "boolean",
+              "description": "List the commands of every project."
+            }
+          }
+        },
+        "copyFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "More folders to look in for worktrees and clones."
+        },
+        "vaults": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "A vault with a name of its own.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            ]
+          },
+          "description": "Obsidian vaults: their folders."
+        },
+        "rally": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Rally page.",
+          "properties": {
+            "workspace": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "team": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "mine": {
+              "type": "boolean",
+              "description": "Only your own stories."
+            },
+            "ticketPage": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What a ticket's page shows, and where.",
+              "properties": {
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The fields, in order."
+                },
+                "top": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Above the columns."
+                },
+                "left": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The left column."
+                },
+                "right": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The right column."
+                },
+                "hidden": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What isn't shown."
+                },
+                "extra": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ]
+                  },
+                  "description": "More fields of the workspace."
+                }
+              }
+            }
+          }
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "gitlab",
+                  "rally"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "caFile": {
+                "type": "string",
+                "description": "An extra trusted CA file (PEM)."
+              },
+              "proxy": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ]
+          },
+          "description": "GitLab and Rally servers. Each person enters their own token in the app."
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Sound.",
+          "properties": {
+            "device": {
+              "type": "string",
+              "description": "The microphone (default: the system's)."
+            },
+            "baud": {
+              "enum": [
+                50,
+                100,
+                200,
+                400
+              ],
+              "description": "Speed of messages played as sound."
+            },
+            "whisper": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Speech to text on this computer.",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "cpp",
+                    "python",
+                    "server"
+                  ]
+                },
+                "program": {
+                  "type": "string",
+                  "description": "The program, when it isn't on the PATH."
+                },
+                "model": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "With kind server: its address on this computer."
+                },
+                "language": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "localAws": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the programs for Local AWS are.",
+          "properties": {
+            "floci": {
+              "type": "string"
+            },
+            "python": {
+              "type": "string",
+              "description": "A Python that has moto."
+            }
+          }
+        },
+        "chat": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "How Claude chat reaches Amazon Bedrock. A change turns the chat off until you have checked it. It is turned on in the app only.",
+          "properties": {
+            "profile": {
+              "type": "string",
+              "description": "AWS profile."
+            },
+            "region": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string",
+              "description": "A private address of Bedrock."
+            },
+            "model": {
+              "type": "string"
+            },
+            "caFile": {
+              "type": "string",
+              "description": "Your company's certificate file."
+            },
+            "filesDir": {
+              "type": "string",
+              "description": "The folder with your AWS files."
+            }
+          }
+        },
+        "knowledge": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Knowledge page.",
+          "properties": {
+            "leaveOut": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Folders whose Claude Code sessions are left out."
+            }
+          }
         }
       }
     }
   },
   "$defs": {
+    "total": {
+      "type": "object",
+      "required": [
+        "find"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "find": {
+          "type": "string",
+          "description": "Where the number is: text right before it (failed, for failed=13 or failed: 13), text with {n} where it stands ({n} records failed), or a /regex/ whose first group is the number."
+        },
+        "op": {
+          "enum": [
+            "atMost",
+            "equals",
+            "atLeast"
+          ],
+          "description": "Default: atMost."
+        },
+        "limit": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Default: 0."
+        },
+        "take": {
+          "enum": [
+            "last",
+            "sum"
+          ],
+          "description": "The last one in the log (default), or all of them added up."
+        },
+        "need": {
+          "type": "boolean",
+          "description": "The run also fails when the number never comes (default true)."
+        }
+      }
+    },
     "auth": {
       "oneOf": [
         {

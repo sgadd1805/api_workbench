@@ -4,16 +4,25 @@
 import { configureApi } from './node-api.mjs'; // first: installs window.electronAPI for the renderer modules
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { DB, activeEnv } from '../renderer/app/store.js';
+import { DB, activeEnv, places } from '../renderer/app/store.js';
 import { send } from '../renderer/app/http.js';
 import { attachValidation } from '../renderer/app/verify.js';
 import { runCollection } from '../renderer/app/runner.js';
 import { parseCli, UsageError, USAGE } from './args.mjs';
-import { SetupError, defaultDataDir, resetDB, loadDataDir, loadConfigFile, findProject, useEnv, applyOverrides, resolveScope, requestsFor, readDataFile } from './load.mjs';
-import { runPreflight } from './preflight.mjs';
+import { SetupError, defaultDataDir, resetDB, loadDataDir, loadConfigFile, findProject, findPlace, useEnv, applyOverrides, resolveScope, requestsFor, readDataFile } from './load.mjs';
 import { consoleReporter, resultsJson, toJUnit, writeFile, knownSecrets, redactDeep } from './report.mjs';
 
 const require = createRequire(import.meta.url);
+
+// Loaded when asked for: those that run programs bring in much of the app.
+const COMMANDS = {
+  run: () => run,
+  preflight: async () => (await import('./preflight.mjs')).runPreflight,
+  pipeline: async () => (await import('./jobs.mjs')).runPipelineCommand,
+  task: async () => (await import('./jobs.mjs')).runTaskCommand,
+  'snapshot take': async () => (await import('./snapshot.mjs')).takeSnapshot,
+  'snapshot compare': async () => (await import('./snapshot.mjs')).compareSnapshots,
+};
 
 // io: { stdout, stderr, env (process environment), cwd } — replaceable for tests.
 export async function main(argv, io = {}) {
@@ -28,8 +37,8 @@ export async function main(argv, io = {}) {
     const color = args.color && !processEnv.NO_COLOR && (!!processEnv.FORCE_COLOR || !!stdout.isTTY);
     const warn = (w) => stderr.write(`${color ? '\x1b[33mwarning\x1b[0m' : 'warning'}: ${w}\n`);
     if (args.command === 'list') { [...warnings, ...more].forEach(warn); list(stdout, p); return 0; }
-    if (args.command === 'preflight') return await runPreflight(p, { ...args, json: at(args.json) }, { stdout, warn, warnings: [...warnings, ...more], processEnv, cwd, color });
-    return await run(p, { ...args, dataFile: at(args.dataFile), junit: at(args.junit), json: at(args.json) }, { stdout, warn, warnings: [...warnings, ...more], processEnv, cwd, color });
+    const command = await COMMANDS[args.command](), files = Object.fromEntries(['dataFile', 'junit', 'json', 'out'].map((k) => [k, at(args[k])]));
+    return await command(p, { ...args, ...files, files: args.files.map(at) }, { stdout, warn, warnings: [...warnings, ...more], processEnv, cwd, color });
   } catch (err) {
     if (err instanceof UsageError) { stderr.write(`${err.message}\n\n${USAGE}\n`); return 2; }
     if (err instanceof SetupError) { stderr.write(`${err.message}\n`); return 2; }
@@ -48,9 +57,10 @@ function loadProjects(args, processEnv) {
 
 // The project to run: from --config (applied onto the app's data when --data is also given), else by name.
 async function pickProject(args) {
-  if (!args.config) return { project: args.project ? findProject(args.project) : null, warnings: [] };
+  if (!args.config) return { project: args.project ? findProject(args.project) : args.place ? findPlace(args.place) : null, warnings: [] };
   const { project, warnings } = await loadConfigFile(args.config);
-  if (args.project && findProject(args.project) !== project) throw new SetupError(`${path.basename(args.config)} describes project "${project.name}", not "${args.project}"`);
+  const named = args.project || args.place;
+  if (named && findPlace(named) !== project) throw new SetupError(`${path.basename(args.config)} describes project "${project.name}", not "${named}"`);
   return { project, warnings };
 }
 
@@ -84,12 +94,13 @@ async function run(p, args, { stdout, warn, warnings, processEnv, cwd, color }) 
 }
 
 function list(out, only) {
-  const projects = only ? [only] : DB.projects;
+  const KEYS = [['pipelines', 'pipelines'], ['tasks', 'tasks'], ['snapshot sets', 'dbSnapshots'], ['preflight checks', 'preflights']];
+  const projects = only ? [only] : places().filter((p) => p !== DB.general || KEYS.some(([, k]) => p[k].length));
   if (!projects.length) { out.write('No projects.\n'); return; }
   for (const p of projects) {
     out.write(`${p.name}\n`);
     if (p.envs.length) out.write(`  environments: ${p.envs.map((e) => e.name + (e.id === p.activeEnv ? ' (active)' : '')).join(', ')}\n`);
-    if (p.preflights.length) out.write(`  preflight checks: ${p.preflights.map((f) => f.name).join(', ')}\n`);
+    for (const [label, k] of KEYS) if (p[k].length) out.write(`  ${label}: ${p[k].map((x) => x.name).join(', ')}\n`);
     if (p.folders.length) out.write(`  folders: ${p.folders.map((f) => f.name).join(', ')}\n`);
     const n = p.requests.length + p.folders.reduce((k, f) => k + f.requests.length, 0);
     out.write(`  requests: ${n}\n`);

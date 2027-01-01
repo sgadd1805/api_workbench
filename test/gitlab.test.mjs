@@ -37,6 +37,15 @@ test('a token is checked, sealed on disk, and never told to the page', async () 
   vault.broken = false;
 });
 
+test('a server from a setup file is kept without asking it anything, and keeps its token when its proxy changes', async () => {
+  const calls = lab.calls.length, [s] = (await ask('servers')).servers, { server } = await ask('keep', { url: 'https://gitlab.example.com/' });
+  assert.deepEqual([server.url, server.hasToken, (await ask('keep', { url: 'https://gitlab.example.com' })).server.id], ['https://gitlab.example.com', false, server.id]);
+  assert.equal((await store.find('https://gitlab.example.com/')).id, server.id, 'also by its address');
+  const kept = (await ask('keep', { id: s.id, caFile: '/ca.pem' })).server; assert.deepEqual([kept.caFile, kept.hasToken, kept.user, kept.url], ['/ca.pem', true, 'ana', lab.url]);
+  await ask('keep', { id: s.id, caFile: '' }); await ask('disconnect', { id: server.id }); assert.equal(lab.calls.length, calls);
+  await assert.rejects(ask('keep', { url: 'http://gitlab.example.com' }), /https/); await assert.rejects(ask('keep', { id: 'gone' }), /no longer/);
+});
+
 test('addresses', () => {
   assert.deepEqual(['gitlab.com', ' https://git.example.com/gitlab/ ', 'http://localhost:8080'].map(cleanUrl), ['https://gitlab.com', 'https://git.example.com/gitlab', 'http://localhost:8080']);
   assert.throws(() => cleanUrl('http://git.example.com'), /read your token/); assert.throws(() => cleanUrl('https://a:b@git.example.com'), /out of the address/); assert.throws(() => cleanUrl('ftp://x'), /https/);
@@ -57,6 +66,19 @@ test('lists: pages, and what is yours', async () => {
   await ask('mrs', { ...P, mine: 'review', state: 'opened&x=1', search: 'a&b' });
   const q = new URLSearchParams(lab.calls.at(-1).query); assert.deepEqual([q.get('reviewer_username'), q.get('state'), q.get('x'), q.get('search')], ['ana', null, null, 'a&b']);
   assert.deepEqual((await ask('issues', { ...P, state: 'opened' })).list.map((i) => i.title), ['Order 12 is refunded twice']);
+});
+
+test('the page starts with your own merge requests, and everyone\'s are a click away', async () => {
+  globalThis.window = { electronAPI: new Proxy({}, { get: () => () => Promise.resolve({ ok: true }) }) }; globalThis.navigator ||= { platform: 'MacIntel' };
+  const { gitlabState } = await import('../renderer/app/gitlab.js'), { gitlabSideHtml } = await import('../renderer/app/views/gitlab.js'), { DB, S, normalizeDB } = await import('../renderer/app/store.js');
+  Object.assign(DB, normalizeDB({ projects: [{ id: 'p', name: 'Shop', codeFolder: '/x' }] })); S.projectId = 'p';
+  const st = gitlabState('p'), l = st.lists.mrs; Object.assign(st, { servers: [{ id: P.server, url: lab.url, user: 'ana' }], place: P });
+  await ask('mrs', { ...P, ...l.query }); assert.equal(new URLSearchParams(lab.calls.at(-1).query).get('author_username'), 'ana');
+  assert.equal(st.lists.issues.query.mine, ''); // issues stay everyone's
+  l.items = []; assert.match(gitlabSideHtml(), /value="author" selected[^]*None of yours[^]*data-action="gitlab-everyone"/);
+  l.loading = true; assert.doesNotMatch(gitlabSideHtml(), /None/); l.loading = false;
+  st.servers[0].user = ''; assert.doesNotMatch(gitlabSideHtml(), /gl-mine|gitlab-everyone/); st.servers[0].user = 'ana'; // no token: nobody is "you"
+  l.query.mine = ''; assert.doesNotMatch(gitlabSideHtml(), /gitlab-everyone/);
 });
 
 test('a merge request: files as git patches, commits, discussion; and the older way to get the files', async () => {
@@ -105,3 +127,20 @@ test('a merge request as Markdown', async () => {
 });
 test('someone else\'s Markdown can\'t swallow what comes after it', () => { assert.equal(within('a\n```\n# b'), 'a\n```\n# b\n```'); assert.equal(within('####### x\n~~~\n```\n~~~\n# y'), '####### x\n~~~\n```\n~~~\n### y'); });
 test('times', () => assert.deepEqual([null, 5, 65.2, 3700].map(took), ['', '5 s', '1 min 5 s', '1 h 1 min']));
+
+test('the pipeline a build number stands for, also on a GitLab that can\'t be asked for one', async () => {
+  // 950 pipelines: every tenth is a child pipeline, which the plain list leaves out, and some were deleted.
+  const builds = Array.from({ length: 950 }, (_, i) => 950 - i).filter((n) => n < 400 || n > 420).map((n) => ({ id: n * 7, iid: n, sha: `${n}abcdef`, child: n % 10 === 0 }));
+  for (const byIids of [true, false]) {
+    const g = await startGitlab({ byIids, builds });
+    try {
+      const { server } = await ask('connect', { url: g.url, token: TOKEN }), at = { server: server.id, path: 'shop/builds' }, iid = async (number) => (await ask('build', { ...at, number })).build;
+      for (const n of [949, 851, 750, 421, 399, 1, 500, 10]) { const b = await iid(n); assert.deepEqual([b.id, b.number, b.sha, b.ref, b.title], [n * 7, n, `${n}abcdef`, 'main', `Commit of ${n}`]); }
+      g.calls.length = 0; await iid(3); assert.ok(g.calls.length <= 8, `${g.calls.length} questions`); assert.ok(g.calls.every((c) => c.method === 'GET'));
+      for (const n of [410, 951, 99999]) await assert.rejects(iid(n), /no pipeline number \d+ in shop\/builds/);
+      assert.equal((await ask('build', { ...at, number: 700, kind: 'id' })).build.sha, '100abcdef'); assert.equal((await ask('build', { ...at, number: 7000, kind: 'job' })).build.id, 700);
+      await assert.rejects(ask('build', { ...at, number: 701, kind: 'id' }), /no pipeline with the ID 701/); await assert.rejects(ask('build', { ...at, number: 701, kind: 'job' }), /no job with the ID 701/);
+      await assert.rejects(ask('build', { ...at, number: '7/../8' }), /Bad number/); await assert.rejects(ask('build', { ...at, number: 7, kind: 'x' }), /Bad kind/);
+    } finally { await g.stop(); }
+  }
+});

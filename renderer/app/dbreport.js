@@ -30,18 +30,18 @@ export const toCsv = ({ columns, rows }) => `\uFEFF${[columns, ...rows].map((r) 
 
 // What Copy gives: a table for programs that take one (Outlook, Word, Teams), with its looks written into each cell since they
 // drop style sheets, and text with tabs for the others (Excel, an editor).
-const FONT = 'font-family:Segoe UI,Arial,sans-serif;font-size:12px;', LINE = 'border-bottom:1px solid #e0e0e0;';
+const FONT = 'font-family:Arial,Helvetica,sans-serif;font-size:10pt;', LINE = 'border:1px solid #d5dbd8;';
 export function toClipboard(result, report) {
   const columns = report ? report.columns : result.columns, right = (v) => (isNumber(v) ? 'text-align:right;' : '');
-  const head = `<tr>${columns.map((c) => `<th style="padding:4px 10px;border-bottom:2px solid #444;background:#eef1f5;color:#222;text-align:left;${FONT}">${esc(c)}</th>`).join('')}</tr>`;
-  const td = (v, look = '') => `<td style="padding:3px 10px;color:#222;${FONT}${LINE}${right(v)}${look}">${esc(v ?? '')}</td>`;
+  const head = `<tr>${columns.map((c) => `<th style="padding:6px 12px;border:1px solid #d5dbd8;background:#2f5d50;color:#ffffff;text-align:left;${FONT}">${esc(c)}</th>`).join('')}</tr>`;
+  const td = (v, look = '') => `<td style="padding:5px 12px;color:#1c2421;${FONT}${LINE}${right(v)}${look}">${esc(v ?? '')}</td>`;
   const body = !report ? result.rows.map((r) => `<tr>${r.map((v) => td(v)).join('')}</tr>`) : report.rows.map((r) => {
-    if (r.kind === 'gap') return `<tr><td colspan="${columns.length}" style="height:6px"></td></tr>`;
-    if (r.kind === 'heading') return `<tr><td colspan="${columns.length}" style="padding:6px 10px;font-weight:bold;background:#d9e2f3;color:#222;${FONT}">${esc(r.name)}</td></tr>`;
-    const back = r.checked ? 'background:#fff8e1;' : '';
-    return `<tr>${td(r.name, `${back}text-align:left;`)}${r.values.map((v, i) => td(v, `${back}${r.off.includes(i) ? 'font-weight:bold;color:#b42318;' : ''}`)).join('')}</tr>`;
+    if (r.kind === 'gap') return `<tr><td colspan="${columns.length}" style="height:10px"></td></tr>`;
+    if (r.kind === 'heading') return `<tr><td colspan="${columns.length}" style="padding:8px 12px;font-weight:bold;background:#e3eeea;color:#1c2421;${FONT}">${esc(r.name)}</td></tr>`;
+    const back = r.checked ? 'background:#f6f3e4;' : '';
+    return `<tr>${td(r.name, `${back}text-align:left;`)}${r.values.map((v, i) => td(v, `${back}${r.off.includes(i) ? 'font-weight:bold;color:#9c1f4b;' : ''}`)).join('')}</tr>`;
   });
   const line = (r) => r.map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t');
-  return { html: `<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #444;">${head}${body.join('')}</table>`,
+  return { html: `<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;">${head}${body.join('')}</table>`,
     text: [columns, ...(report ? report.rows.map((r) => (r.kind === 'row' ? [r.name, ...r.values] : [r.name])) : result.rows)].map(line).join('\n') };
 }

@@ -16,7 +16,10 @@ import { startItem, stopItem } from './logwindows.js';
 import { openPreflightFor } from './database.js';
 import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
 import { pickMavenSettings } from './maven.js';
+import { totalActions, onTotalInput } from './totals.js';
+import { limitNew } from '../reach.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
+import { repeatActions, isRepeating } from './repeat.js';
 
 const p = () => currentPlace();
 const selected = () => {
@@ -38,23 +41,24 @@ async function startTask(t) {
 }
 
 export const taskActions = {
-  ...runActions, ...logScanActions,
+  ...runActions, ...repeatActions, ...logScanActions, ...totalActions,
   'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
   'tasks-toggle'() {
     const open = viewOpen('run'); if (!open && p().pipelines.some((x) => x.id === S.tasks.id)) S.tasks.id = null; // those are the Pipelines view's
     showView('run', { toggle: true }); if (!open && !showing('tasks')) taskActions['open-tasks']();
   },
-  'task-select'(d) { S.tasks.id = d.id; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
+  'task-select'(d) { S.tasks.id = d.id; S.runs.repeat = null; if (S.runs.id) runActions['job-run-close'](); toFront(); refreshLogView(); if (S.tasks.view === 'runs') loadRuns(); if (S.tasks.view === 'scan') scanLog({ kind: 'live', id: d.id }); },
   // The buttons on the list's rows; Stop doesn't change what's selected.
   'list-start'(d) { return startItem(d.id); },
   'list-stop'(d) { return stopItem(d.id); },
   'task-new'() {
     const proj = p();
-    const t = newTask(); proj.tasks.push(t); S.tasks.id = t.id; S.tasks.editing = true; saveDB(); toFront();
+    const t = limitNew(proj, newTask()); proj.tasks.push(t); S.tasks.id = t.id; S.tasks.editing = true; saveDB(); toFront();
     $('task-name')?.select();
   },
   async 'task-delete'() {
     const sel = selected(); if (sel?.kind !== 'task') return;
+    if (isRepeating(sel.item.id)) return notify(`${sel.item.name} is being repeated with different options: stop that first (Runs tab)`, 'error', 8000);
     // Its runs would stay behind with nothing to show them.
     const r = await api.jobRunList({ taskIds: [sel.item.id] });
     if (!r.ok || r.runs?.length) return notify(r.ok ? `Delete ${sel.item.name}'s recorded runs first (Runs tab)` : r.error, 'error', 8000);
@@ -151,7 +155,7 @@ async function searchSources(proj, sources, q) {
 // Field edits on the Tasks page.
 export function onTaskInput(el) {
   const sel = selected();
-  if (onRunInput(el) || onLogScanInput(el)) return true;
+  if (onRunInput(el) || onLogScanInput(el) || onTotalInput(el)) return true;
   if (el.id === 'log-filter') { S.tasks.filter = el.value; refreshLogView(); return true; }
   if (el.id === 'ls-q') { S.tasks.search.pattern = el.value; return true; }
   if (!sel) return false;
@@ -188,6 +192,8 @@ export function onTaskChange(el) {
   if (el.id === 'task-preflight' && sel.kind === 'task') { sel.item.preflight = el.value; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-record' && sel.kind === 'task') { sel.item.record = el.checked; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-snapshots' && sel.kind === 'task') { sel.item.snapshots = el.value; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
+  if (el.id === 'task-localAws' && sel.kind === 'task') { sel.item.localAws = el.checked; S.tasks.editing = true; saveDB(); return true; }
+  if (el.id === 'task-onlyListed' && sel.kind === 'task') { sel.item.onlyListed = el.checked; S.tasks.editing = true; saveDB(); renderPage('tasks'); return true; }
   if (el.id === 'task-waitForReady' && sel.kind === 'task') { sel.item.waitForReady = el.checked; saveDB(); return true; }
   if (el.id === 'task-name' || el.id === 'ls-name') { renderPage('tasks'); return true; } // refresh the list label
   return false;

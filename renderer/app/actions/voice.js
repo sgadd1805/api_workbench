@@ -11,7 +11,7 @@ import { whisperReady } from '../views/transcripts.js';
 import { addToWave, clearWave } from '../wave.js';
 import { openMenu } from '../views/menu.js';
 import { cardsOf, fit, focusBox, openSetup, redrawCards } from './chat.js';
-import { whisperSettings } from './transcripts.js';
+import { findWhisper, whisperSettings } from './transcripts.js';
 
 const RATE = 16000, LONGEST = 10 * 60; // seconds
 const api = () => window.electronAPI;
@@ -44,7 +44,7 @@ function set(state, chat = voice.chat) {
 function over() { turn++; clearInterval(timer); timer = null; close(mic); mic = null; return set(''); }
 function failed(err) { over(); notify(err.message, 'error', 10000); }
 
-async function setUp() { S.transcripts.setup = true; notify('First choose the Whisper that writes down what you say.', 'info', 6000); await openSetup(); document.getElementById('whisper-setup')?.scrollIntoView({ block: 'center' }); }
+async function setUp() { S.transcripts.setup = true; await openSetup(); document.getElementById('whisper-setup')?.scrollIntoView({ block: 'center' }); await findWhisper({ memory: true }); }
 function start(d, el) {
   if (voice.chat || !spotOf(d.chat)) return null;
   if (whisperReady()) return listen(d);

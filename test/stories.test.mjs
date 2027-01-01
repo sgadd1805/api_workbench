@@ -16,7 +16,7 @@ const commit = (dir, files, msg) => { put(dir, files); g(dir, 'add', '-A'); g(di
 const lines = (n, edit = {}) => Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
 
 function setUp(t) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'stories-'))); t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'stories-'))); t.after(() => fs.promises.rm(base, { recursive: true, force: true, maxRetries: 10 }));
   const one = path.join(base, 'one'), projects = path.join(base, 'claude'); fs.mkdirSync(one); g(one, 'init', '-q', '-b', 'main');
   commit(one, { 'src/A.java': lines(20), 'src/B.java': lines(5), 'README.md': 'hi\n', 'src/gone.js': 'x\n' }, 'first');
   g(one, 'switch', '-q', '-c', 'feature/US1042-refunds');

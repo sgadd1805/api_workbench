@@ -25,4 +25,6 @@ it. Do not edit the app's data files (`db.json` etc.).
 - The command-line runner (`bin/api-workbench.js`, `cli/`) imports renderer modules in plain Node, with
   `cli/node-api.mjs` standing in for `window.electronAPI`. Modules it uses (store, http, runner,
   verify, config, tokens, openapi) must not touch the DOM, and the `main/` modules it requires
-  (http, network, protocols, specs, secrets) must not require Electron at load time.
+  (http, network, protocols, specs, secrets) must not require Electron at load time. `pipeline` and `task` also load
+  `renderer/app/actions/pipelines.js` and, for `main/tasks.js`, a stand-in for `main/windows.js` (`cli/app.mjs`). A new kind of step that calls
+  something new of `window.electronAPI` needs it there too.
