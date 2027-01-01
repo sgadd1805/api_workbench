@@ -60,7 +60,8 @@ import { setupPageHtml } from './claudesetup.js';
 import { icon } from '../../shared/icons.js';
 
 export { renderSidebar, renderRequestRows, renderTabBar, renderRequestPanel, renderResponsePanel, renderCompare, renderSplit, renderSidePanel, renderStatusBar, renderPanel, renderSideView, pageEl, swappingFocus };
-export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWindow, forgetBranch } from './layout.js';
+export { refreshSideSpecSoon, registerStatusItem, toolsFrameReady, toolsFrameWindow } from './layout.js';
+export { forgetBranch } from '../repoat.js';
 export { refreshTabBody, refreshSendButton, jsonStatus } from './request.js';
 export { renderHistoryList, historyResponse } from './history.js';
 
