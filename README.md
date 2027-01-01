@@ -440,6 +440,8 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - It takes three thread dumps a few seconds apart, and the service goes on running. What is at the same place in all three is stuck.
   - It names deadlocks, locks and who holds them, an empty connection pool and who uses its connections, waits for a database or another
     service, request threads that are all taken, loops that keep a core busy, and memory that is almost full. Click a line of your code to open it.
+  - **Virtual threads** (Java 21 and later) are listed too, those that wait at the same place on one line. It says when they can't start because all the
+    threads that run them are taken. Java 25 also says who holds a lock that they wait for.
   - It lists every Java program on this computer, also ones it didn't start. This needs a JDK, which has `jcmd`; a JRE isn't enough.
   - For a service in Docker or on a server, give its Actuator address with `threaddump` allowed. Or open or paste a dump you already have.
   - **Have Claude explain it**, once Claude chat is set up, sends what is stuck and the stacks behind it, and shows first what that is.

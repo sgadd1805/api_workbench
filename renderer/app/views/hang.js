@@ -4,7 +4,7 @@ import { icon } from '../../shared/icons.js';
 import { DB, currentPlace, places } from '../store.js';
 import { chatOn, modelName, offlineHint, wayName } from '../chats.js';
 import { taskInfo } from '../tasks.js';
-import { KINDS, frameText, shownStack } from '../threads.js';
+import { KINDS, frameText, shownStack, who } from '../threads.js';
 import { RATES, TIMES, fitting, hangOf, hangTitle, isJava, working } from '../hang.js';
 import { btn, plural } from './gitpage.js';
 import { sentBoxHtml } from './review.js';
@@ -59,18 +59,24 @@ function claudeHtml(h) {
 // ---- what was seen
 const lineHtml = (parts) => `<div class="hint">${parts.map((x) => (typeof x === 'string' ? esc(x) : x ? frameBtn(x) : 'its code')).join('')}</div>`;
 const findingHtml = (f) => `<div class="jc-row"><b class="hang-label hang-${f.level}">${f.label}</b><div class="grow"><b>${esc(f.title)}</b>${f.lines.map(lineHtml).join('')}</div></div>`;
-const some = (threads) => `${threads.slice(0, 5).map((t) => esc(t.short)).join(', ')}${threads.length > 5 ? ` and ${threads.length - 5} more` : ''}`;
-const stacks = (threads) => threads.slice(0, 20).map((t) => `<pre class="jc-lines">${esc(shownStack(t))}</pre>`).join('') + (threads.length > 20 ? `<p class="hint">And ${threads.length - 20} more.</p>` : '');
+const some = (threads) => esc(who(threads));
+// Virtual threads without a name that have the same stack are one entry.
+function stacks(threads) {
+  const same = new Map(); for (const t of threads) { const k = t.unnamed ? shownStack({ ...t, name: '' }) : t; if (!same.has(k)) same.set(k, []); same.get(k).push(t); }
+  const all = [...same.values()], one = (l) => (l[0].kind === 'start' ? `<p class="hint">${esc(who(l))}: not run yet, so there is no stack.</p>` : `<pre class="jc-lines">${esc(shownStack(l.length > 1 ? { ...l[0], name: who(l) } : l[0]))}</pre>`);
+  return all.slice(0, 20).map(one).join('') + (all.length > 20 ? `<p class="hint">And ${all.slice(20).flat().length} more.</p>` : '');
+}
+const MOST_IDLE = 300;
 const rowHtml = (id, threads, kind, where) => `<details class="hang-group" data-key="${esc(id)}"><summary class="hang-row"><b>${threads.length}</b><span>${kind}</span><span class="hang-where">${where}</span><span class="hint">${some(threads)}</span></summary>${stacks(threads)}</details>`;
 function threadsHtml(h) {
   const { look } = h, { groups, idle } = fitting(look, h.filter), shown = h.idle || h.filter.trim();
   const rows = groups.map((g) => rowHtml(g.threads[0].key, g.threads, KINDS[g.kind], g.frame ? `<span class="mono">${esc(frameText(g.frame))}</span>` : ''));
-  if (idle.length) rows.push(shown ? idle.map((t) => rowHtml(t.key, [t], KINDS.idle, t.frames[0] ? `<span class="mono hint">${esc(frameText(t.frames[0]))}</span>` : '')).join('') : '', h.filter.trim() ? '' : `<div class="hang-row"><b>${idle.length}</b><span>idle</span><span class="hint">Waiting for work, as they should: those of the server, of timers and of Java itself</span><button class="link-btn" data-action="hang-idle">${h.idle ? 'Hide them' : 'Show them'}</button></div>`);
+  if (idle.length) rows.push(shown ? idle.slice(0, MOST_IDLE).map((t) => rowHtml(t.key, [t], KINDS.idle, t.frames[0] ? `<span class="mono hint">${esc(frameText(t.frames[0]))}</span>` : '')).join('') + (idle.length > MOST_IDLE ? `<p class="hint">And ${idle.length - MOST_IDLE} more idle ones.</p>` : '') : '', h.filter.trim() ? '' : `<div class="hang-row"><b>${idle.length}</b><span>idle</span><span class="hint">Waiting for work, as they should: those of the server, of timers and of Java itself</span><button class="link-btn" data-action="hang-idle">${h.idle ? 'Hide them' : 'Show them'}</button></div>`);
   return section('layers', `All ${look.total} threads`, `${rows.join('') ? `<div class="jc-box">${rows.join('')}</div>` : '<p class="hint">No thread fits this.</p>'}<p class="hint">Threads that do the same are on one line. Click a line for the whole stack.</p>`, `<input type="text" id="hang-filter" value="${esc(h.filter)}" placeholder="Filter threads and code…" aria-label="Filter threads and code" spellcheck="false"/>`);
 }
 function seenHtml(h) {
   const { look } = h, again = h.target.kind === 'pid' || h.target.kind === 'actuator';
-  const notes = [look.dumps < 2 ? 'This is a single moment, so a thread that waits here may go on right after.' : '', look.virtual ? 'This program also uses virtual threads. A thread dump doesn\'t list them, so one that is stuck can\'t be seen here.' : ''].filter(Boolean).map((x) => `<p class="warn-text">${x}</p>`).join('');
+  const notes = [look.dumps < 2 ? 'This is a single moment, so a thread that waits here may go on right after.' : '', look.unlisted ? `This program also uses virtual threads, and they aren't listed here, so one that is stuck can't be seen. ${h.hidden ? esc(ended(h.hidden)) : h.target.kind === 'actuator' ? 'Actuator leaves them out. If the service runs on this computer, choose it from the list instead.' : 'Java writes them only with <span class="mono">jcmd &lt;process&gt; Thread.dump_to_file -format=json &lt;file&gt;</span>, and that file can be opened here too.'}` : ''].filter(Boolean).map((x) => `<p class="warn-text">${x}</p>`).join('');
   const found = look.findings.length ? `<div class="jc-box">${look.findings.map(findingHtml).join('')}</div>` : `<p><b>Nothing is stuck${again ? ' right now' : ' in it'}.</b></p><p class="hint">${again ? 'If it only hangs at times, look again while it does. ' : ''}No thread waits for a lock, a connection or an answer${look.dumps > 1 ? ' all the time' : ''}. If a request still doesn't end, filter the threads below for its code.</p>`;
   return `${claudeHtml(h)}${section('warning', 'What is stuck', `${found}${notes}`)}${threadsHtml(h)}`;
 }
@@ -80,7 +86,7 @@ export function hangPageHtml() {
   const live = t.kind === 'pid' || t.kind === 'actuator', time = h.at ? new Date(h.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const chip = !look || h.run ? '' : look.stuck ? `<span class="gl-chip gl-failed">${plural(look.stuck, 'thread')} stuck</span>` : look.findings.length ? '' : '<span class="gl-chip gl-success">nothing stuck</span>';
   const what = h.run ? `<p class="hint" role="status">Looking, ${h.step} of ${TIMES}… What is at the same place each time is stuck.</p>`
-    : look ? `<p class="hint">${look.dumps > 1 ? `Looked ${look.dumps} times within ${plural(look.seconds, 'second')}` : 'Looked once'}${time ? `, at ${esc(time)}` : ''}. It has ${plural(look.total, 'thread')}${live ? ' and goes on running' : ''}.${t.pid ? ` Process ${t.pid}.` : ''}</p>` : '';
+    : look ? `<p class="hint">${look.dumps > 1 ? `Looked ${look.dumps} times within ${plural(look.seconds, 'second')}` : 'Looked once'}${time ? `, at ${esc(time)}` : ''}. It has ${plural(look.total - look.virtual, 'thread')}${look.virtual ? ` and ${plural(look.virtual, 'virtual thread')}` : ''}${live ? `${look.virtual ? ',' : ''} and goes on running` : ''}.${t.pid ? ` Process ${t.pid}.` : ''}</p>` : '';
   return `<div class="jc-page"><div class="page-head jc-title"><h3>${esc(hangTitle(h.place))}</h3>${chip}<span class="grow"></span>${h.run ? btn('hang-stop', 'Stop') : live ? btn('hang-again', 'Look again') : ''}${look && !h.run ? btn('hang-save', 'Save the dump…') : ''}${btn('hang-list', 'Another service')}</div>${what}
     ${h.error ? `<p class="error-text">${esc(ended(h.error))}</p>` : ''}${look && !h.run ? seenHtml(h) : ''}</div>`;
 }

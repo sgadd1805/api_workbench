@@ -10,7 +10,7 @@ import { chatOn } from '../chats.js';
 import { cachedTokenValues } from '../tokens.js';
 import { scanOptions } from '../logscan.js';
 import { showFile } from '../buildfix.js';
-import { look, readActuator, readDumps } from '../threads.js';
+import { fullJson, look, readActuator, readDumps, withVirtual } from '../threads.js';
 import { APART, TIMES, answerText, given, hangOf, hangTitle, newAi, newTarget, partsOf, programOf, questionText, readAnswer, stackLines, working } from '../hang.js';
 import { openModal } from '../modal.js';
 import { renderPage, pageEl } from '../views/index.js';
@@ -46,29 +46,29 @@ function start(h, target) { leave(h); newTarget(h, target); h.note = ''; return 
 
 // Several dumps a few seconds apart: what is at the same place in all of them is stuck.
 async function watch(h) {
-  const { target } = h, run = h.run = {}, mine = () => h.run === run, dumps = [], raw = [], p = currentPlace(), packages = scanOptions(p).packages;
+  const { target } = h, run = h.run = {}, mine = () => h.run === run, dumps = [], raw = []; let hidden = ''; const p = currentPlace(), packages = scanOptions(p).packages;
   if (working(h.ai)) call('stop', { id: h.ai.id });
   Object.assign(h, { error: '', step: 1, ai: newAi() }); draw();
   try {
     for (let i = 0; i < TIMES; i++) {
       if (i) { await wait(APART); if (!mine()) return; h.step = i + 1; draw(); }
       let d, text, problem = '';
-      if (target.kind === 'pid') { const r = await api().threadDump('dump', { pid: target.pid, homes: homes() }); if (r.ok) { ({ text } = r); [d] = readDumps(text); if (d) d.at = r.at; } problem = r.error; }
+      if (target.kind === 'pid') { const r = await api().threadDump('dump', { pid: target.pid, homes: homes(), virtual: !hidden }); if (r.ok) { ({ text } = r); [d] = readDumps(text); if (d) { d.at = r.at; if (r.virtual?.json) { withVirtual(d, r.virtual.json); text += `\n${fullJson(r.virtual.json)}`; } else if (r.virtual) hidden = r.virtual.error; } } problem = r.error; }
       else { const r = await actuatorCall('threaddump', { base: target.base }); if (r.ok) { d = readActuator(r.json, Date.now()); text = JSON.stringify(r.json); } problem = r.error; }
       if (!mine()) return;
       if (!d) { if (dumps.length) break; throw new Error(problem || 'The answer holds no threads.'); }
       dumps.push(d); raw.push(text);
     }
-    Object.assign(h, { look: look(dumps, { packages }), raw, at: dumps.at(-1).at });
+    Object.assign(h, { look: look(dumps, { packages }), raw, hidden, at: dumps.at(-1).at });
   } catch (err) { if (!mine()) return; Object.assign(h, { error: err.message, look: null, raw: [] }); }
   h.run = null; h.step = 0; draw();
 }
 // A dump from elsewhere. A log can hold several; the last ones of the same program are compared.
 function showText(h, text, target, at = 0) {
-  const all = readDumps(text); if (!all.length) return notify('No thread dump was found in it. It should have the lines that jstack or jcmd print, starting with "Full thread dump".', 'error', 8000);
+  const all = readDumps(text); if (!all.length) return notify('No thread dump was found in it. It should have the lines that jstack or jcmd print, starting with "Full thread dump", or what jcmd\'s Thread.dump_to_file wrote.', 'error', 8000);
   const dumps = all.slice(-TIMES), keys = new Set(dumps.at(-1).threads.map((t) => t.key)), near = dumps.filter((d) => d.at && dumps.at(-1).at - d.at < 120_000 && d.threads.filter((t) => keys.has(t.key)).length > d.threads.length / 2);
   leave(h); newTarget(h, target); h.note = '';
-  Object.assign(h, { look: look(near.length ? near : dumps.slice(-1), { packages: scanOptions(currentPlace()).packages }), raw: [text], at: dumps.at(-1).at || at }); return draw();
+  Object.assign(h, { look: look(near.length ? near : dumps.slice(-1), { packages: scanOptions(currentPlace()).packages }), raw: [text], hidden: '', at: dumps.at(-1).at || at }); return draw();
 }
 
 // ---- its code
