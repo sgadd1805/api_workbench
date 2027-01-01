@@ -22,7 +22,9 @@ function git(cwd, args, { maxBuffer = 32 * 1024 * 1024, timeout = 30000, okCodes
 async function repoInfo(folder) {
   const top = (await git(folder, ['rev-parse', '--show-toplevel'])).trim();
   const branch = (await git(top, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => '')).trim();
-  return { top, branch };
+  // On no branch (a tag or a commit is checked out): which commit it is
+  const head = branch === 'HEAD' ? (await git(top, ['rev-parse', '--short', 'HEAD']).catch(() => '')).trim() : '';
+  return { top, branch, head };
 }
 
 // The code a job ran with. → { commit, branch, changes: uncommitted files } | null outside a repository

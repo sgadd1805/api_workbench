@@ -302,6 +302,9 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
 - **Where it goes:** without a private address, what you ask about goes over the internet, encrypted, to Bedrock in your AWS account. The
   setup and the line under each question say so. With a private address it never does: before each question the app looks the address up,
   and sends nothing unless it is on a private network. With the VPN off it says so, and there is no other route it falls back on.
+- **Folder and branch:** the last line of each chat names the code folder of the chat's project and the Git branch it is on, so chats about different
+  worktrees are easy to tell apart. It follows when you switch branches, also in a terminal. Point at it for the full path. A Claude Code session shows the
+  ones that were saved with it.
 - **On a response:** *Why did this fail?* or *Ask Claude*, then ask on below the answer.
 - **On CloudWatch logs:** *Ask Claude* gets the lines on screen. The lines its answer is about are highlighted, with its notes. This and
   the chat page work without a project too.

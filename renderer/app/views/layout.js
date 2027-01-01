@@ -11,6 +11,7 @@ import { notesHtml, renderNotesList } from './notes.js';
 import { notesPopOutHtml } from '../actions/notes.js';
 import { icon } from '../../shared/icons.js';
 import { copyOf, copyCount } from '../copies.js';
+import { repoAt, onRepoChange } from '../repoat.js';
 
 const L = () => DB.settings.layout;
 
@@ -81,24 +82,14 @@ export function refreshSideSpecSoon() {
 const statusItems = []; // other modules add items: () => html | ''
 export const registerStatusItem = (fn) => statusItems.push(fn);
 
-const branches = new Map(); // code folder → { branch, at }
-export const forgetBranch = (folder) => branches.delete(folder);
-function gitBranch(folder) {
-  if (!folder) return '';
-  const hit = branches.get(folder);
-  if (!hit || Date.now() - hit.at > 30000) {
-    branches.set(folder, { branch: hit?.branch || '', at: Date.now() });
-    window.electronAPI.gitInfo(folder).then((r) => { branches.set(folder, { branch: r.ok ? r.branch : '', at: Date.now() }); renderStatusBar(); });
-  }
-  return branches.get(folder).branch;
-}
+onRepoChange(() => renderStatusBar());
 
 export function renderStatusBar() {
   const p = currentProject(), env = activeEnv(p), t = activeTab();
   // Keep the Session toolbar's login picker and Creds in step with the active environment.
   emit('session-context', { envName: env?.name || '', loginUrls: (env?.loginUrls || []).filter((u) => u.on && u.v).map((u) => ({ label: u.k, url: u.v })) });
   const res = t?.response;
-  const branch = gitBranch(p?.codeFolder), copy = copyCount(p?.codeFolder) > 1 && copyOf(p.codeFolder);
+  const branch = repoAt(p?.codeFolder)?.branch, copy = copyCount(p?.codeFolder) > 1 && copyOf(p.codeFolder);
   const last = !res ? '' : res.error ? `<span class="status-err">✗ ${esc(res.error.slice(0, 60))}</span>`
     : `<span class="${res.status < 400 ? 'status-ok' : 'status-err'}">${res.status}</span> ${res.time} ms`;
   const errors = unseenErrors(), unseen = unseenCount();
