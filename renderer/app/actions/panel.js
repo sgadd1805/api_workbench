@@ -74,7 +74,7 @@ export const panelActions = {
   'notifications-clear'() { clearNotifications(); renderPanel(); },
   'panel-log'(d) { S.panel.logId = d.id; renderPanel(); },
   async 'panel-run'(d) {
-    Object.assign(S.tasks, { id: d.task, view: 'runs' });
+    Object.assign(S.tasks, { id: d.task, view: 'runs' }); S.runs.repeat = null;
     setPage('tasks');
     await loadRuns(); return runActions['job-run-open']({ id: d.id });
   },

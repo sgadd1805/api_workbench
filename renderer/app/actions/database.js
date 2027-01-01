@@ -205,7 +205,7 @@ export const databaseActions = {
     const res = await (st.restart ? api().taskRestart(def) : api().taskStart(def));
     if (!res.ok) { if (res.needsPreflight) st.result = null; rerender(); return notify(res.error, 'error', 9000); }
     r.used = true;
-    S.tasks.id = task.id; S.tasks.view = 'live'; S.runs.id = null;
+    S.tasks.id = task.id; S.tasks.view = 'live'; S.runs.id = S.runs.repeat = null;
     setPage('tasks'); renderStatusBar();
   },
 };

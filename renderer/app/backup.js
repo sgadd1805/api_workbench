@@ -203,7 +203,10 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
       const was = t.id; t.id = same?.id || uid(); taskIds.set(was, t.id);
       if (t.preflight) t.preflight = checkIds.get(t.preflight) || t.preflight;
       if (t.snapshots) t.snapshots = setIds.get(t.snapshots) || t.snapshots;
+      if (t.repeat?.snapshots) t.repeat.snapshots = setIds.get(t.repeat.snapshots) || t.repeat.snapshots;
+      t.repeats = same?.repeats || []; // their runs aren't in a backup
     }
+    for (const t of p.tasks) if (t.repeat?.resetId) t.repeat.resetId = taskIds.get(t.repeat.resetId) || t.repeat.resetId;
     const logIds = new Map([...taskIds, ...fresh(p.logSources)]);
     // Earlier runs of a pipeline are filed under its id too.
     const pipelinesWere = p.pipelines.map((x) => [x.id, x]);

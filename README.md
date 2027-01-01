@@ -537,6 +537,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Recorded runs** (*Record each run* in a task's settings, then the Runs tab): each run's settings, git commit, log and
     exit code are kept, with a database snapshot before and after it if you choose a set. Reopen a run later, see what it
     changed, or compare two runs: how they were started, how they ended, and the rows each left behind.
+  - **Repeat with different options** (a task's Runs tab): run a job several times with other arguments, JVM options, Spring profiles or variables, one
+    run after another, and see times, error lines and totals side by side. Choose a task that puts the data back before each run, and a snapshot set
+    to check it: everything stops, with the changed rows, when a run would start from other rows than the first. A difference in time only counts when
+    the times of the two options don't overlap.
   - **Pipelines** (*+ Pipeline*): steps you put in the order you like, run with one button. Each step can stop the pipeline when it fails.
     - **Shell script:** a `.sh` file with arguments, in bash, or Git Bash on Windows. `{{variables}}` come from the active environment.
       - Give it variables, one of your database connections (as `DB_…` and `PG…` variables; `psql` starts read-only), or values you type each

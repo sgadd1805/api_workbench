@@ -27,7 +27,7 @@ export function stripSecrets(p) {
 // Whoever imports a project decides themselves what runs by itself on their computer.
 export const schedulesOff = (p) => { for (const x of [...(p.schedules || []), ...(p.watches || [])]) x.on = false; };
 const shareable = (p, includeSecrets) => {
-  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); if (copy.aws) copy.aws.filesDir = ''; for (const x of copy.jobCauses || []) x.folder = '';
+  const copy = { ...structuredClone(p), cookies: '', cookieJar: [], specs: [], codeFolder: '' }; schedulesOff(copy); for (const t of copy.tasks || []) t.repeats = []; if (copy.aws) copy.aws.filesDir = ''; for (const x of copy.jobCauses || []) x.folder = '';
   return includeSecrets ? copy : stripSecrets(copy);
 };
 

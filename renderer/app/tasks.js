@@ -5,7 +5,8 @@
 //   preflight: id of the check that must pass before it starts (database.js),
 //   mavenSettings: the settings.xml for its Maven calls ('' = the one in the app's settings),
 //   totals: [Total]: numbers in its log that a run is judged by besides its exit code (shared/jobtotals.js),
-//   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run }]
+//   record: keep each run (main/runs.js), snapshots: id of the snapshot set to take before and after a recorded run,
+//   repeat, repeats: its runs with different options: what was last filled in, and the record of each time (repeat.js) }]
 // Project.logSources: [{ id, name, type: 'file' | 'command', path, command, running }]
 import { DB, uid, findReq, general, GENERAL } from './store.js';
 import { otelEnvFor } from './actions/otel.js';
@@ -44,7 +45,7 @@ export function initTasks() {
   window.electronAPI.taskStates().then((all) => { for (const s of all) states.set(s.id, s); changed({}); });
 }
 
-export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', totals: [], ...fields });
+export const newTask = (fields = {}) => ({ id: uid(), name: 'New task', label: '', tags: [], command: '', cwd: '', javaHome: '', profile: '', jvmOpts: '', env: [], readyLog: '', readyUrl: '', waitForReady: true, preflight: '', record: false, snapshots: '', mavenSettings: '', totals: [], repeat: null, repeats: [], ...fields });
 export const newLogSource = (fields = {}) => ({ id: uid(), name: 'New log source', type: 'ssh', path: '', command: '', ...sourceParts(), ...fields });
 
 // The per-type settings of a log source (older sources may lack them).
