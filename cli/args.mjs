@@ -31,9 +31,10 @@ Network (override the environment's Network settings):
       --proxy <url>         http://[user:pass@]host:port
       --http2               HTTP/2 for https URLs
 
-Preflight (reads the database, never changes it):
+Preflight (only reads, the database and AWS):
       --allow-warnings      a rule that only warns doesn't stop it
-                            password from AW_DB_PASSWORD, or the connection's password command
+                            password from AW_DB_PASSWORD, or the connection's password command;
+                            AWS from the project's profile, AWS_ACCESS_KEY_ID … or AWS_PROFILE
 
 Output:
       --junit <file>        write JUnit XML
@@ -41,7 +42,7 @@ Output:
   -v, --verbose             also show script logs and warnings
       --no-color            plain text (also NO_COLOR=1)
 
-Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup (preflight: also a failed connection or query).`;
+Exit code: 0 all passed, 1 something failed, 2 bad arguments or setup (preflight: also a failed connection, query or AWS sign-in).`;
 
 const OPTIONS = {
   data: { type: 'string' },

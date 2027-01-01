@@ -4,11 +4,11 @@
 import { createRequire } from 'node:module';
 import { DB, activeEnv } from '../renderer/app/store.js';
 import { activeVars } from '../renderer/app/vars.js';
-import { connectionDef, preflightDef } from '../renderer/app/database.js';
+import { connectionDef, preflightDef, awsPlace } from '../renderer/app/database.js';
 import { SetupError, useEnv, applyOverrides } from './load.mjs';
 import { painter, knownSecrets, redactDeep, writeFile } from './report.mjs';
 
-const require = createRequire(import.meta.url), { evaluate } = require('../main/preflight.js'), { readSqlFile } = require('../main/db.js');
+const require = createRequire(import.meta.url), { evaluate } = require('../main/preflight.js'), { readSqlFile } = require('../main/db.js'), { createAws } = require('../main/aws.js');
 
 export const PASSWORD_VAR = 'AW_DB_PASSWORD';
 const LABEL = { pass: ['PASS ', 'green'], show: ['SHOW ', 'dim'], warn: ['WARN ', 'yellow'], block: ['BLOCK', 'red'], error: ['ERROR', 'red'] };
@@ -21,6 +21,12 @@ function find(name, only) {
   throw new SetupError(`No preflight check "${name}". ${all.length ? `Available: ${all.map((x) => `"${x.f.name}"`).join(', ')}` : 'There are none.'}`);
 }
 
+// How the AWS rules sign in. What was pasted into the app stays in the app, so without a profile in the project it is the script's own sign-in.
+function awsSignIn(at, env) {
+  if (at.source === 'profile') return at;
+  return env.AWS_ACCESS_KEY_ID || !env.AWS_PROFILE ? { ...at, source: 'env' } : { ...at, source: 'profile', profile: env.AWS_PROFILE };
+}
+
 export async function runPreflight(only, args, { stdout, warn, warnings, processEnv, cwd, color }) {
   const { p, f } = find(args.check, only);
   const { env } = applyOverrides(p, useEnv(p, args.env), { vars: args.vars, processEnv, cwd });
@@ -30,21 +36,24 @@ export async function runPreflight(only, args, { stdout, warn, warnings, process
     q.sql = read.sql;
   }
   const connection = connectionDef(p, f.databaseId);
-  if (!connection) throw new SetupError(`Preflight check "${f.name}" has no database connection`);
-  if (processEnv[PASSWORD_VAR]) Object.assign(connection, { password: processEnv[PASSWORD_VAR], passwordCommand: '' });
+  if (!connection && f.rules.some((r) => !r.aws)) throw new SetupError(`Preflight check "${f.name}" has no database connection`);
+  if (connection && processEnv[PASSWORD_VAR]) Object.assign(connection, { password: processEnv[PASSWORD_VAR], passwordCommand: '' });
 
-  const result = await evaluate({ connection, preflight: preflightDef(p, f.id), vars: activeVars(p) });
-  const known = [...knownSecrets(processEnv), ...(processEnv[PASSWORD_VAR] ? [processEnv[PASSWORD_VAR]] : [])];
+  const preflight = preflightDef(p, f.id), ask = createAws({ env: processEnv }); if (preflight.aws) preflight.aws.at = awsSignIn(preflight.aws.at, processEnv);
+  const result = await evaluate({ connection, preflight, vars: activeVars(p) }, { askAws: ask });
+  const known = [...ask.held(), ...knownSecrets(processEnv), ...(processEnv[PASSWORD_VAR] ? [processEnv[PASSWORD_VAR]] : [])];
   const safe = redactDeep(result, known);
   const c = painter(color), line = (s = '') => stdout.write(s + '\n'), i = safe.identity;
   line(c.bold(`Preflight: ${f.name}`) + (env ? c.dim(` · environment ${activeEnv(p).name}`) : ''));
-  line(i ? `${connection.name} · ${i.database} · ${i.schema} · user ${i.user}${i.server ? ` · ${i.server}` : ''}` : connection.name);
+  if (connection && f.rules.some((r) => !r.aws)) line(i ? `${connection.name} · ${i.database} · ${i.schema} · user ${i.user}${i.server ? ` · ${i.server}` : ''}` : connection.name);
+  const on = safe.aws?.identity; if (on) line(`AWS · ${awsPlace(on)}${safe.aws.queue ? ` · queue ${safe.aws.queue}` : ''}`);
   if (i?.canWrite) line(c.dim('This login can change data; a read-only login is safer.'));
   if (safe.error) line(c.red(`ERROR  ${safe.error}`));
   const width = Math.min(44, Math.max(0, ...safe.rules.map((r) => r.name.length)));
   for (const r of safe.rules) {
     const [label, tint] = LABEL[r.status];
     line(`${c[tint](label)}  ${r.name.padEnd(width)}  ${r.found}`);
+    if (r.note) line(c.dim(`         ${r.note}`));
     if (r.rows) {
       for (const row of r.rows) line(c.dim(`         ${r.columns.map((name, k) => `${name}=${row[k] === null ? 'NULL' : row[k]}`).join('  ')}`));
       if (r.more) line(c.dim('         …'));
@@ -55,6 +64,6 @@ export async function runPreflight(only, args, { stdout, warn, warnings, process
   const code = error ? 2 : failed || (warned && !args.allowWarnings) ? 1 : 0;
   line();
   line(code === 0 ? c.green('OK to start.') : c.red(error ? 'Blocked: the check could not be completed.' : failed ? 'Blocked.' : 'Blocked by a warning (--allow-warnings accepts it).'));
-  if (args.json) writeFile(args.json, JSON.stringify({ check: f.name, connection: connection.name, exitCode: code, ...safe }, null, 2) + '\n');
+  if (args.json) writeFile(args.json, JSON.stringify({ check: f.name, connection: connection?.name, exitCode: code, ...safe }, null, 2) + '\n');
   return code;
 }

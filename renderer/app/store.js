@@ -204,7 +204,7 @@ export function normalizeProject(p) {
   p.storyPath = { tests: null, branches: {}, ...p.storyPath };
   for (const t of p.tasks) { t.env ||= []; t.waitForReady ??= true; t.preflight ??= ''; t.record ??= false; t.snapshots ??= ''; t.mavenSettings ??= ''; t.label ??= ''; t.tags ||= []; }
   for (const q of p.queries) for (const [k, v] of Object.entries(QUERY_DEFAULTS())) q[k] ??= v;
-  for (const f of p.preflights) f.rules ||= [];
+  for (const f of p.preflights) { f.rules ||= []; f.queue ??= ''; f.definition ??= ''; }
   for (const s of p.dbSnapshots) s.queries ||= [];
   for (const c of p.changelogs) for (const k of ['file', 'contexts', 'labels', 'table']) c[k] ??= '';
   p.timeline = { databaseZone: 'local', logZone: 'local', queries: [], ...p.timeline };

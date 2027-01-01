@@ -209,7 +209,7 @@ export function restoreBackup(b, pick, { moved = {}, root = '' } = {}) {
     const pipelinesWere = p.pipelines.map((x) => [x.id, x]);
     for (const x of p.pipelines) {
       x.id = (old && old.pipelines.find((y) => y.name === x.name)?.id) || uid();
-      const stepIds = fresh(x.steps), ids = { folder: folderIds, databaseId: dbIds, queryId: queryIds, sourceId: logIds, taskId: taskIds, until: stepIds };
+      const stepIds = fresh(x.steps), ids = { folder: folderIds, databaseId: dbIds, queryId: queryIds, sourceId: logIds, taskId: taskIds, preflightId: checkIds, until: stepIds };
       for (const s of x.steps) for (const [k, map] of Object.entries(ids)) if (s[k]) s[k] = map.get(s[k]) || s[k];
     }
     // Restored schedules are off: the ones they came from may still be running, here or on another computer.
