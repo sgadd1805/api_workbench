@@ -16,6 +16,7 @@ import { startItem, stopItem } from './logwindows.js';
 import { openPreflightFor } from './database.js';
 import { logScanActions, scanLog, onLogScanInput, onLogScanChange } from './logscan.js';
 import { pickMavenSettings } from './maven.js';
+import { totalActions, onTotalInput } from './totals.js';
 import { runActions, loadRuns, onRunInput, onRunChange } from './runs.js';
 
 const p = () => currentPlace();
@@ -38,7 +39,7 @@ async function startTask(t) {
 }
 
 export const taskActions = {
-  ...runActions, ...logScanActions,
+  ...runActions, ...logScanActions, ...totalActions,
   'open-tasks'() { setPage('tasks'); if (S.tasks.view === 'runs') loadRuns(); },
   'tasks-toggle'() {
     const open = viewOpen('run'); if (!open && p().pipelines.some((x) => x.id === S.tasks.id)) S.tasks.id = null; // those are the Pipelines view's
@@ -151,7 +152,7 @@ async function searchSources(proj, sources, q) {
 // Field edits on the Tasks page.
 export function onTaskInput(el) {
   const sel = selected();
-  if (onRunInput(el) || onLogScanInput(el)) return true;
+  if (onRunInput(el) || onLogScanInput(el) || onTotalInput(el)) return true;
   if (el.id === 'log-filter') { S.tasks.filter = el.value; refreshLogView(); return true; }
   if (el.id === 'ls-q') { S.tasks.search.pattern = el.value; return true; }
   if (!sel) return false;

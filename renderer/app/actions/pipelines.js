@@ -4,11 +4,12 @@ import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid, viewOpen } from '../store.js';
 import { showing } from '../groups.js';
-import { taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
+import { endedWhy as exited, taskInfo, taskState, taskDef, startDef, sourceDef, logLines, onTasksChanged } from '../tasks.js';
 import { connectionDef, preflightDef, needsValue } from '../database.js';
 import { activeVars } from '../vars.js';
 import { inEnv } from '../envview.js';
 import { patternOf } from '../logwatch.js';
+import { foundText } from '../../shared/jobtotals.js';
 import { isCredentialName } from '../../shared/redact.js';
 import { parseTags } from '../../shared/notesview.js';
 import { runCollection } from '../runner.js';
@@ -84,7 +85,6 @@ function executor(p, steps, asked = {}) {
       api().logsClear(id); logLines(id).length = 0;
     }
   }
-  const exited = (info) => (info.exitCode == null ? 'It was ended or couldn\'t be started' : `Exit code ${info.exitCode}`);
 
   const RUN = {
     async script(s, rec, signal) {
@@ -191,7 +191,7 @@ function executor(p, steps, asked = {}) {
         }
         const info = await until(() => (['stopped', 'failed'].includes(taskState(t.id)) ? taskInfo(t.id) : null), signal);
         await wait(SETTLE);
-        return info ? { ok: info.exitCode === 0, lines: lines(), message: info.exitCode === 0 ? '' : exited(info) } : { ok: false, lines: lines(), message: 'Stopped' };
+        return info ? { ok: info.exitCode === 0 && !info.problem, lines: lines(), message: info.exitCode !== 0 || info.problem ? exited(info) : (info.totals || []).map(foundText).join(', ') } : { ok: false, lines: lines(), message: 'Stopped' };
       } finally { off(); signal.removeEventListener('abort', halt); }
     },
   };
@@ -330,7 +330,7 @@ export async function startTaskFor(p, t, { signal, ms, seen = () => {} }) {
     const info = taskInfo(t.id), ended = info.startedAt !== before && ['stopped', 'stopping'].includes(info.state), lines = r.lines || [];
     if (r.ok) return { state: 'ready', message: r.message === 'Ready' ? '' : r.message, lines };
     if (ended && info.state === 'stopped' && info.exitCode === 0) return { state: 'passed', message: 'It ended with exit code 0', lines };
-    return ended || signal.aborted ? { state: 'stopped', message: '', lines } : { state: 'failed', message: r.message, lines };
+    return ended || signal.aborted ? { state: 'stopped', message: '', lines } : { state: 'failed', message: info.problem || r.message, lines };
   } finally { clearTimeout(timer); off(); }
 }
 

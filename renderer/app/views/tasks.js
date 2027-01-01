@@ -5,6 +5,7 @@ import { DB, S, currentPlace, GENERAL, viewOpen } from '../store.js';
 import { taskInfo, logLines, sourceParts, SEARCHABLE } from '../tasks.js';
 import { copyOf, copyCount, branchLabel } from '../copies.js';
 import { hitsFor } from '../logwatch.js';
+import { refreshTotalSays, totalsFieldsHtml, totalsFoundHtml } from './totals.js';
 import { kvRows } from './kv.js';
 import { runsHtml } from './runs.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
@@ -52,7 +53,7 @@ function taskEditor(t) {
     ${field('readyLog', 'Ready when log', 'regex; default: Spring Boot\'s "Started … in … seconds"')}
     ${field('readyUrl', 'Ready when URL', 'e.g. http://localhost:8080/actuator/health')}
     ${currentPlace().id === GENERAL ? '' : `<div class="spec-row"><span class="net-label"></span><label><input type="checkbox" id="task-waitForReady" ${t.waitForReady ? 'checked' : ''}/> Hold sends until it's ready</label></div>`}
-    ${preflightField(t)}${recordFields(t)}
+    ${preflightField(t)}${totalsFieldsHtml(t, logLines(t.id))}${recordFields(t)}
     <h4 class="section-title">Environment variables</h4>${kvRows(t.env, 'task-env')}
     <div class="mt-8"><button class="btn-ghost small" data-action="task-delete">Delete task</button></div></details>`;
 }
@@ -178,7 +179,7 @@ export function tasksPageHtml() {
     <button class="tab${flaggedView ? ' active' : ''}" data-action="log-view" data-view="flagged">Flagged${flaggedCount ? ` <span class="badge-err">${flaggedCount}</span>` : ''}</button></div>` : '';
   const logs = !sel ? '' : flaggedView ? flaggedHtml(p) : scanView ? logScanHtml(p, { kind: 'live', id: sel.item.id }) : runsView ? runsHtml(p, sel.item) : searchView
     ? `${searchForm(p, sel)}<div id="log-search-results">${searchResultsHtml(S.tasks.search.results, S.tasks.search)}</div>`
-    : `<div class="log-toolbar">
+    : `${sel.kind === 'task' ? totalsFoundHtml(taskInfo(sel.item.id).totals) : ''}<div class="log-toolbar">
       <input type="text" id="log-filter" placeholder="Filter lines…" value="${esc(S.tasks.filter)}" spellcheck="false"/>
       <select id="log-level">${['all', 'INFO', 'WARN', 'ERROR'].map((l) => `<option value="${l}" ${S.tasks.level === l ? 'selected' : ''}>${l === 'all' ? 'All levels' : l + '+'}</option>`).join('')}</select>
       <label class="hint"><input type="checkbox" id="log-follow" ${S.tasks.follow ? 'checked' : ''}/> Follow</label>
@@ -198,5 +199,6 @@ export function refreshLogView() {
   const p = currentPlace();
   const id = S.tasks.id || p.tasks[0]?.id || p.logSources[0]?.id;
   view.innerHTML = logEntriesHtml(logLines(id), { filter: S.tasks.filter, minLevel: S.tasks.level });
+  const t = p.tasks.find((x) => x.id === id); if (t?.totals.length && ['stopped', 'failed'].includes(taskInfo(id).state)) refreshTotalSays(t, logLines(id));
   if (S.tasks.follow) view.scrollTop = view.scrollHeight;
 }
