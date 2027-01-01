@@ -110,6 +110,9 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
+  page('S3 files: look through buckets, read and download files', act('open-s3'), 'amazon aws bucket object folder csv json browse');
+  page('SQS queues: waiting messages and dead-letter queues', act('open-sqs'), 'amazon aws message queue dlq redrive backlog');
+  page('DynamoDB: find items by their key', act('open-ddb'), 'amazon aws dynamo table nosql item index query');
   page('Claude chat: earlier chats and new ones', act('open-claude'), 'ai assistant ask bedrock conversation');
   page('Describe a request in words', act('open-compose'), 'claude ai new create write natural language openapi spec');
   page('Claude Code setup: skills, commands, subagents, CLAUDE.md, hooks, MCP servers, plugins', act('open-claudesetup'), 'claude code settings permissions rules agents memory manage');
@@ -150,6 +153,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
+  page('Settings check: values by environment', act('open-settingscheck'), 'config configuration properties application.yml compare environments missing default database table profile');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
   page('Compare', act('toggle-compare'), 'diff a/b environments');
   page('Recent messages (notifications)', act('notifications'), 'errors alerts');

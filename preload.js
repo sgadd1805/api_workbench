@@ -158,6 +158,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   gitFetch: (folder) => inv('git-fetch', folder),
   // main/aws.js
   aws: (op, args) => inv('aws', { ...args, op }),
+  s3Download: (args) => inv('s3-download', args),
   jobLogScan: (opts) => inv('job-log-scan', opts), // main/joblog.js
   // main/gitlab.js
   gitlab: (op, args) => inv('gitlab', { ...args, op }),
@@ -169,6 +170,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   perfWatch: (level, folder) => inv('perf-watch', { level, folder }),
   // main/threaddump.js; op: 'list' | 'dump' | 'open'
   threadDump: (op, opts) => inv('thread-dump', { ...opts, op }),
+  // main/settingscheck.js; op: 'look' | 'check' | 'cancel'
+  settingsCheck: (op, opts) => inv('settings-check', { ...opts, op }),
   onPerfSample: (cb) => { ipcRenderer.on('perf-sample', (_e, msg) => cb(msg)); },
   // main/terminal.js
   termShells: () => inv('term-shells'),

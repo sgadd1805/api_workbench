@@ -44,7 +44,7 @@ test('groups: empty ones go, one with a single page left goes by its name, a cho
 
 test('a group opens its first page, then the one it was on last; its icon closes the sidebar again', () => {
   group('data'); assert.ok(viewOpen('database')); assert.deepEqual(lit(), ['group-data']);
-  assert.deepEqual(inList(), ['database', 'aws', 'cloudwatch']);
+  assert.deepEqual(inList(), ['database', 'aws', 'cloudwatch', 's3', 'sqs', 'ddb']);
   page('aws'); assert.ok(showing('aws') && viewOpen('aws')); assert.deepEqual(lit(), ['group-data']);
   assert.equal($('requests-view').style.display, 'none', 'a page that is only a tab has no other list under the group\'s');
   group('requests'); assert.ok(viewOpen('requests')); assert.deepEqual(inList(), [], 'one page: no list');
@@ -80,14 +80,14 @@ test('a pinned page has an icon of its own, which is lit instead of its group\'s
 
 test('pages hidden and moved before there were groups stay so', () => {
   Object.assign(L(), { barOrder: ['git', ...ICONS.map((x) => x.id).filter((x) => x !== 'git')], barHidden: ['search', 'claude', 'claudesetup', 'knowledge'] }); normalizeDB(DB);
-  group('code'); assert.ok(viewOpen('git')); assert.deepEqual(inList(), ['git', 'files', 'branches', 'stories', 'mdhistory', 'vscode']);
+  group('code'); assert.ok(viewOpen('git')); assert.deepEqual(inList(), ['git', 'files', 'branches', 'stories', 'mdhistory', 'settingscheck', 'vscode']);
   assert.ok(!inBar().includes('claude'));
 });
 
 test('VS Code: pages it has itself aren\'t in the groups; all are reported, and one picked there opens', () => {
   document.documentElement.dataset = { barWithout: 'files search audio' };
   const pick = (id, toggle) => heard['app:open-page']({ detail: { id, toggle } });
-  group('code'); assert.ok(viewOpen('git')); assert.deepEqual(inList(), ['git', 'branches', 'stories', 'mdhistory', 'vscode']);
+  group('code'); assert.ok(viewOpen('git')); assert.deepEqual(inList(), ['git', 'branches', 'stories', 'mdhistory', 'settingscheck', 'vscode']);
   const told = JSON.parse($('activity-bar').dataset.pages); assert.deepEqual(told.map((x) => x.id), ICONS.map((x) => x.id)); assert.deepEqual(told.filter((x) => x.on).map((x) => x.id), ['git']);
   pick('git', false); assert.ok(viewOpen('git'), 'open already, and wasn\'t in sight');
   pick('files', true); assert.ok(viewOpen('files')); pick('files', true); assert.equal(L().barOpen, false);

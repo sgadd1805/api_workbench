@@ -2,6 +2,8 @@
 // with another run (actions/runs.js; main/runs.js keeps them).
 import { esc } from '../../shared/html.js';
 import { S } from '../store.js';
+import { foundText } from '../../shared/jobtotals.js';
+import { totalsFoundHtml } from './totals.js';
 import { icon } from '../../shared/icons.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { comparedSetHtml } from './database.js';
@@ -20,11 +22,11 @@ export function duration(run) {
 
 export function runStateHtml(run) {
   const [label, cls] = STATE[run.state] || [run.state, ''];
-  return `<span class="task-state ${cls}">${esc(run.state === 'failed' && run.exitCode !== null ? `✗ exit ${run.exitCode}` : label)}</span>`;
+  return `<span class="task-state ${cls}">${esc(run.problem ? '✗ totals' : run.state === 'failed' && run.exitCode !== null ? `✗ exit ${run.exitCode}` : label)}</span>`;
 }
 
 function facts(run) {
-  return [duration(run), run.errors ? plural(run.errors, 'error line') : '', run.setId ? (run.pending ? (run.state === 'running' ? 'snapshot before it saved' : 'saving the snapshot after it…') : run.afterFailed ? '⚠ no snapshot after it' : 'snapshots') : '', run.logFailed ? '⚠ log incomplete' : ''].filter(Boolean).join(' · ');
+  return [duration(run), ...(run.totals || []).map(foundText), run.errors ? plural(run.errors, 'error line') : '', run.setId ? (run.pending ? (run.state === 'running' ? 'snapshot before it saved' : 'saving the snapshot after it…') : run.afterFailed ? '⚠ no snapshot after it' : 'snapshots') : '', run.logFailed ? '⚠ log incomplete' : ''].filter(Boolean).join(' · ');
 }
 
 const runRow = (run) => `<div class="db-result run-row" data-action="job-run-open" data-id="${esc(run.id)}" data-task="${esc(run.taskId)}" role="button" tabindex="0"><span class="grow">${esc(runWhen(run.startedAt))} <span class="hint">${esc(facts(run))}</span></span>${runStateHtml(run)}</div>`;
@@ -70,6 +72,7 @@ function runHtml(p, run) {
   return `<div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-close">${icon('back')} All runs</button><b>${esc(runWhen(run.startedAt))}</b> ${runStateHtml(sum)} <span class="hint">${esc(facts(sum))}</span><span class="grow"></span>
       <button class="btn-ghost small" data-action="job-run-delete" ${done ? '' : 'disabled'}>Delete</button></div>
     ${run.notes.map((n) => `<p class="warn-text">⚠ ${esc(n)}</p>`).join('')}
+    ${run.problem ? `<p class="assert-fail">✗ It ended with exit code 0, but ${esc(run.problem)}.</p>` : ''}${totalsFoundHtml(run.totals)}
     ${settingsHtml(run)}
     <div class="spec-row wrap"><button class="btn-ghost small" data-action="job-run-scan" ${S.scan.busy ? 'disabled' : ''} title="This log's errors, grouped by cause">Errors by cause</button>
       ${run.setId ? `<button class="btn-primary small" data-action="job-run-changes" ${done && sum.after && !st.busy ? '' : 'disabled'}>What changed in the database</button>` : ''}

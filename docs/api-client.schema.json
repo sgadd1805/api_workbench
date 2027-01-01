@@ -86,6 +86,27 @@
                 "type": "string"
               },
               "description": "Names of the CloudWatch log groups kept in the list, e.g. /ecs/orders."
+            },
+            "s3Places": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Buckets and folders kept in the list of the S3 files page, e.g. shop-exports/orders/."
+            },
+            "sqsQueues": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the queues kept in the list of the SQS queues page, e.g. orders-export."
+            },
+            "dynamoTables": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the tables kept in the list of the DynamoDB page, e.g. shop-orders."
             }
           }
         },
@@ -513,7 +534,7 @@
           },
           "responses": {
             "type": "array",
-            "description": "Replaces the service's responses. The same method and path may be listed again with another status: the first is the usual answer.",
+            "description": "Replaces the service's responses. The same method and path may be listed again with another status or with conditions: the first whose conditions fit answers, else the first without any.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -521,6 +542,55 @@
                 "path"
               ],
               "properties": {
+                "when": {
+                  "type": "array",
+                  "description": "Only for requests that meet all of these conditions. Without it: every request.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ],
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "path",
+                          "query",
+                          "header",
+                          "body",
+                          "text"
+                        ],
+                        "description": "The part of the request: a {part} of the path, a query parameter, a header, a field of a JSON or form body, or the whole body as text."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The {part}, parameter, header or field, e.g. \"customer.id\" or \"items[*].id\" (any of them). Not for text."
+                      },
+                      "op": {
+                        "enum": [
+                          "is",
+                          "not",
+                          "in",
+                          "contains",
+                          "matches",
+                          "more",
+                          "less",
+                          "there",
+                          "missing"
+                        ],
+                        "description": "Default: is. in: one of a comma-separated list; matches: a regular expression; more / less: numbers; there / missing: whatever the value."
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ],
+                        "description": "What to compare with. Not for there and missing."
+                      }
+                    }
+                  }
+                },
                 "method": {
                   "enum": [
                     "GET",
@@ -589,6 +659,55 @@
                 "route": {
                   "type": "string",
                   "description": "e.g. \"GET /orders/{id}\". Without it: every route that has no rule of its own."
+                },
+                "when": {
+                  "type": "array",
+                  "description": "Only for requests that meet all of these conditions. Without it: every request.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "from"
+                    ],
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "path",
+                          "query",
+                          "header",
+                          "body",
+                          "text"
+                        ],
+                        "description": "The part of the request: a {part} of the path, a query parameter, a header, a field of a JSON or form body, or the whole body as text."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The {part}, parameter, header or field, e.g. \"customer.id\" or \"items[*].id\" (any of them). Not for text."
+                      },
+                      "op": {
+                        "enum": [
+                          "is",
+                          "not",
+                          "in",
+                          "contains",
+                          "matches",
+                          "more",
+                          "less",
+                          "there",
+                          "missing"
+                        ],
+                        "description": "Default: is. in: one of a comma-separated list; matches: a regular expression; more / less: numbers; there / missing: whatever the value."
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ],
+                        "description": "What to compare with. Not for there and missing."
+                      }
+                    }
+                  }
                 },
                 "answer": {
                   "type": "string",
@@ -985,6 +1104,14 @@
             "type": "string",
             "description": "Name of the preflight check that must pass before the task starts (\"\" removes it)."
           },
+          "totals": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/total"
+            },
+            "description": "Numbers in its log that a run is judged by, besides its exit code. They replace the ones it has; [] removes them."
+          },
           "record": {
             "type": "boolean",
             "description": "Keep each run: settings, code commit, log and exit code (default false)."
@@ -1242,6 +1369,14 @@
                     }
                   ],
                   "description": "script: it fails when a line of its output has one of these, as text or /regex/flags."
+                },
+                "totals": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "$ref": "#/$defs/total"
+                  },
+                  "description": "script: numbers in its output that have to be within a limit."
                 },
                 "mustSay": {
                   "oneOf": [
@@ -1574,6 +1709,45 @@
     }
   },
   "$defs": {
+    "total": {
+      "type": "object",
+      "required": [
+        "find"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "find": {
+          "type": "string",
+          "description": "Where the number is: text right before it (failed, for failed=13 or failed: 13), text with {n} where it stands ({n} records failed), or a /regex/ whose first group is the number."
+        },
+        "op": {
+          "enum": [
+            "atMost",
+            "equals",
+            "atLeast"
+          ],
+          "description": "Default: atMost."
+        },
+        "limit": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Default: 0."
+        },
+        "take": {
+          "enum": [
+            "last",
+            "sum"
+          ],
+          "description": "The last one in the log (default), or all of them added up."
+        },
+        "need": {
+          "type": "boolean",
+          "description": "The run also fails when the number never comes (default true)."
+        }
+      }
+    },
     "auth": {
       "oneOf": [
         {
