@@ -1,6 +1,7 @@
 // Database page (S.page === 'database'; actions/database.js): connections, Liquibase changelogs (views/changelog.js), saved read-only queries, snapshots of
 // their rows to compare, and the preflight checks that guard tasks. main/db.js runs the queries, main/dbsnapshots.js
 // keeps and compares snapshots, main/preflight.js judges the checks.
+import { pinButton, limitsHint } from '../retention.js';
 import { esc } from '../../shared/html.js';
 import { S, currentPlace, viewOpen } from '../store.js';
 import { TLS_MODES, hasPairs, otherSchemas } from '../database.js';
@@ -165,7 +166,7 @@ function snapshotHtml(p, s) {
     ${r && !r.ok ? errorLine(r.error) : ''}
     ${!taken ? '<p><button class="btn-ghost small" data-action="db-snap-list">Show saved snapshots</button></p>' : !taken.length ? '<p class="hint">None taken yet. Take one before the job and one after it, then compare them.</p>' : `
       <div class="db-taken">${taken.slice().reverse().map((x) => `<div class="db-result"><span class="grow">${esc(x.label || 'Snapshot')} <span class="hint">${esc(when(x.at))} · ${esc(x.connection)} · ${esc(x.counts.map((c) => `${c.name}: ${c.rows}`).join(', '))}</span></span>
-        <button class="btn-ghost small" data-action="db-snap-delete" data-id="${esc(x.id)}" title="Delete snapshot" aria-label="Delete snapshot">✕</button></div>`).join('')}</div>`}
+        ${pinButton('snapshots', x.id)}<button class="btn-ghost small" data-action="db-snap-delete" data-id="${esc(x.id)}" title="Delete snapshot" aria-label="Delete snapshot">✕</button></div>`).join('')}</div>${limitsHint('snapshots')}`}
     ${taken?.length > (paired ? 0 : 1) ? `<div class="spec-row wrap">${paired ? `<label class="hint" for="db-pairs">Compare</label><select id="db-pairs">${options([['1', 'the first query against the second'], ['', 'each query with itself']], pairs ? '1' : '')}</select><label class="hint" for="db-before">${pairs ? 'first query from' : 'from'}</label>` : '<label class="hint" for="db-before">Compare</label>'}<select id="db-before">${choices(st.before)}</select><label class="hint" for="db-after">${pairs ? 'second query from' : paired ? 'to' : 'with'}</label><select id="db-after">${choices(st.after)}</select>
       <button class="btn-primary small" data-action="db-snap-compare" ${st.before && st.after && (pairs || st.before !== st.after) ? '' : 'disabled'}>Compare</button></div>` : ''}
     ${compared}

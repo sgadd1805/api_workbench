@@ -1,5 +1,6 @@
 // Database page (S.page === 'database'; views/database.js): edit connections, queries, snapshot sets and preflight checks,
 // run them, take and compare snapshots, and start a guarded task once its check allows it (main/preflight.js decides; this only asks).
+import { loadKept } from '../retention.js';
 import { $, copyTable, copyText } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, uid } from '../store.js';
@@ -52,7 +53,7 @@ export const explain = (item, { connection, sql, measure, part, sec }) => execut
 // The saved snapshots of the selected set; the two latest are offered for comparing.
 async function loadTaken({ latest = true } = {}) {
   const sel = selectedDb(); if (sel?.kind !== 'snapshot') return;
-  const r = await api().dbSnapshotList({ setId: sel.item.id });
+  const [r] = await Promise.all([api().dbSnapshotList({ setId: sel.item.id }), loadKept()]);
   if (!r.ok) return notify(r.error, 'error');
   if (selectedDb()?.item !== sel.item) return;
   const st = D(), has = (id) => r.snapshots.some((x) => x.id === id);

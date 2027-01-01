@@ -1,5 +1,6 @@
 // Pipelines on the Tasks page (pipelines.js has their shape and runs the steps in order; views/pipelines.js draws them): editing them, and
 // what each kind of step does. Scripts and tests run as a task does (main/pipelines.js, main/tasks.js), so Stop ends all they started.
+import { loadKept } from '../retention.js';
 import { $ } from '../../shared/html.js';
 import { notify } from '../../shared/notify.js';
 import { S, saveDB, currentPlace, places, choosePlace, folder, allRequests, findReq, GENERAL, uid, viewOpen } from '../store.js';
@@ -365,7 +366,7 @@ export async function initPipelines() {
 }
 
 async function loadEarlier(id) {
-  const r = await api().pipelineRunList({ pipelineId: id });
+  const [r] = await Promise.all([api().pipelineRunList({ pipelineId: id }), loadKept()]);
   if (!r.ok) return notify(r.error, 'error');
   const now = lastRun(id);
   P().list = { for: id, runs: r.runs.map((x) => (x.state === 'running' && !(now?.id === x.id && now.state === 'running') ? { ...x, state: 'interrupted' } : x)) };

@@ -1,5 +1,6 @@
 // Document-level event delegation for the main window. Clicks go to ACTIONS (actions/);
 // edits are mapped by element id below, key/value rows by their data-list.
+import { onRetentionChange } from './actions/retention.js';
 import { $ } from '../shared/html.js';
 import { on } from '../shared/bus.js';
 import { DB, S, saveDB, setRequestUrl, activeTab } from './store.js';
@@ -131,6 +132,7 @@ function onChange(e) {
   if (S.page === 'database' && (onCodeQueryChange(el) || onDatabaseChange(el))) return;
   if (S.page === 'timeline' && onTimelineChange(el)) return;
   if (S.page === 'fakes' && onFakesChange(el)) return;
+  if (onRetentionChange(el)) return;
   if (S.page === 'aws' && onAwsChange(el)) return;
   if (S.page === 'cloudwatch' && onCloudwatchChange(el)) return;
   if ((S.page === 's3' && onS3Change(el)) || (S.page === 'sqs' && onSqsChange(el)) || (S.page === 'ddb' && onDdbChange(el))) return;

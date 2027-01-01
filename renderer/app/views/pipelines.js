@@ -1,4 +1,5 @@
 // A pipeline on the Tasks page: its steps with their settings, the last run, and earlier ones (actions/pipelines.js).
+import { pinButton, limitsHint } from '../retention.js';
 import { esc } from '../../shared/html.js';
 import { icon } from '../../shared/icons.js';
 import { S, currentPlace, GENERAL } from '../store.js';
@@ -161,9 +162,9 @@ const runHtml = (r, note) => (!r ? `<p class="hint pad-8">${note}</p>` : `<div i
 function earlierHtml(pl) {
   const l = P().list; if (l?.for !== pl.id) return '<p class="hint pad-8">Reading…</p>';
   if (!l.runs.length) return '<p class="hint pad-8">No runs yet.</p>';
-  return `<table class="run-table"><thead><tr><th>Started</th><th>Took</th><th>Result</th></tr></thead><tbody>${l.runs.map((r) => `<tr><td><button class="link-btn" data-action="pipeline-earlier-open" data-id="${esc(r.id)}">${esc(new Date(r.startedAt).toLocaleString())}</button></td>
-    <td>${r.endedAt ? duration(r.endedAt - r.startedAt) : ''}</td><td>${chip(r.state, r.state === 'failed' && r.failed ? `failed at step ${r.failed} of ${r.count}` : stateWord(r), warned(r))}</td></tr>`).join('')}</tbody></table>
-    <p class="hint mt-8">The last 30 runs are kept on this computer, without the rows of database steps. Known secrets are removed.</p>`;
+  return `<table class="run-table"><thead><tr><th>Started</th><th>Took</th><th>Result</th><th></th></tr></thead><tbody>${l.runs.map((r) => `<tr><td><button class="link-btn" data-action="pipeline-earlier-open" data-id="${esc(r.id)}">${esc(new Date(r.startedAt).toLocaleString())}</button></td>
+    <td>${r.endedAt ? duration(r.endedAt - r.startedAt) : ''}</td><td>${chip(r.state, r.state === 'failed' && r.failed ? `failed at step ${r.failed} of ${r.count}` : stateWord(r), warned(r))}</td><td>${pinButton('pipelines', r.id)}</td></tr>`).join('')}</tbody></table>
+    ${limitsHint('pipelines', 30)}<p class="hint">Runs are kept on this computer, without the rows of database steps. Known secrets are removed.</p>`;
 }
 
 export function pipelineHtml(p) {
