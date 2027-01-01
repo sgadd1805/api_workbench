@@ -282,9 +282,9 @@ async function withDatabase(c, work, { id = null, statementMs = LIMITS.statement
   }
 }
 
-// Work on two databases at once has the second under its id with ':2' behind it (main/schemadiff.js).
+// Work on several databases at once has the others under its id with ':2', ':3' … behind it (main/schemadiff.js, main/permissions.js).
 function cancel(id) {
-  if (running.has(`${id}:2`)) cancel(`${id}:2`);
+  for (const other of [...running.keys()]) if (other.startsWith(`${id}:`)) cancel(other);
   const s = running.get(id); if (!s) return false;
   s.canceled = true;
   s.client?.connection?.stream?.destroy();

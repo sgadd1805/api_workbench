@@ -257,4 +257,4 @@ function register(ipcMain) {
   ipcMain.handle('schema-change-source', (_e, opts) => source(opts || {}));
 }
 
-module.exports = { compareSchemas, diff, explain, unevenChanges, statementsOf, effectsOf, source, register };
+module.exports = { patterns, RELATION, compareSchemas, diff, explain, unevenChanges, statementsOf, effectsOf, source, register };
