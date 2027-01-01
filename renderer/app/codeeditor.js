@@ -11,6 +11,7 @@ import { baseName, indentOf } from './files.js';
 import { isMarkdown, isImage, stem, wikiName, propertiesEnd } from './mdlinks.js';
 import { obsidian } from './mdrender.js';
 import { liveView } from './mdlive.js';
+import { queryMarks } from './querymarks.js';
 import { highlightTree } from '@lezer/highlight';
 
 // ---- languages, each loaded when a file needs it: [name, what a file name looks like, load()]
@@ -86,7 +87,7 @@ const wrapping = new Compartment(), language = new Compartment(), look = new Com
 const startOf = (text) => { const plain = text.slice(0, 40000).replace(/\r\n/g, '\n'); return Math.min(propertiesEnd(plain), plain.length); };
 const PROSE = new Set(['Markdown', 'Plain text']);
 
-// on: { change(view), place(view), md: for a Markdown file, mdlive.js's hooks and names() + file() for [[ ]] }. live: show it as it will look. eol: 'mixed' keeps each line's own end, as a character in the line.
+// on: { change(view), place(view), md: for a Markdown file, mdlive.js's hooks and names() + file() for [[ ]], queries: for a Java file, querymarks.js's hooks }. live: show it as it will look. eol: 'mixed' keeps each line's own end, as a character in the line.
 export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
   const names = on.md && [{ autocomplete: linkNames(on.md) }]; // one and the same each time it's asked for
   const view = new EditorView({
@@ -106,6 +107,7 @@ export function makeEditor({ path, text, eol, readOnly, wrap, live, on }) {
         EditorView.contentAttributes.of({ 'aria-label': baseName(path), spellcheck: 'false' }),
         wrapping.of(wrap ? EditorView.lineWrapping : []), language.of([]), look.of(live ? liveView(on.md) : []),
         on.md ? EditorState.languageData.of(() => names) : [],
+        on.queries && /\.java$/i.test(path) ? queryMarks(on.queries) : [],
         EditorView.updateListener.of((u) => { if (u.docChanged) on.change(u.view); if (u.docChanged || u.selectionSet) on.place(u.view); }),
       ],
     }),

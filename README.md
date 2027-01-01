@@ -483,6 +483,14 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     that aren't what you expect (0, or anything else) are marked and named above the table.
   - **Copy** pastes as a formatted table into an email or a document, and as columns into a spreadsheet. **Save as CSV…** keeps every column.
   - A query may take up to 15 minutes if you set that; it is 30 seconds at first.
+- **Queries in code** (*Run query* above each Spring `@Query` in a Java file, or Database page → **Queries in code**): fill in a query's values and see
+  its rows, or its SQL. It works without a project.
+  - Queries that use **Java class names** are put into SQL by your project's own Hibernate, in a separate Java program that has no connection to a database. The
+    project has to be compiled, and a JDK has to be on the computer. **Build the project** compiles it with your Maven or Gradle, which may download
+    what it is missing; nothing is built until you press it. Queries with `nativeQuery = true` need neither.
+  - Queries that **change data are never run**. You see the rows they would change, add or delete, with each new value beside the old one.
+  - **Why is it slow?** and **Save as query** work as for other queries. The values you type aren't saved.
+  - Named queries, and queries whose text is put together from something that can't be found in the code, can't be run. Kotlin files aren't read.
 - **Liquibase** (Database page → **+ Changelog**, or ⌘K → "liquibase"): which changes have run on a Postgres database and which haven't.
   Choose the main changelog file and a connection, then **Check**. It reads XML, YAML, JSON, formatted SQL and Groovy changelogs with
   everything they include, and Liquibase's own table in the database, and lists every change as *Not run*, *Ran* (with when),
@@ -1274,6 +1282,8 @@ main/
   mock.js               Mock server from a spec's route table; stateful store and faults
   fakewhen.js           Conditions on a request, for the fake services
   load.js               Load test runner and statistics
+  springquery.js        Queries in code: a Spring @Query as SQL, through the project's own Hibernate (java/QuerySql.java); springcode.js reads them from the
+                        code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
   netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
   settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
@@ -1386,6 +1396,7 @@ renderer/
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
+    codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
     reach.js            What runs may reach: the list, reading addresses, and what a run is given
     settingscheck.js    Settings check: its setup, and what each result means in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
