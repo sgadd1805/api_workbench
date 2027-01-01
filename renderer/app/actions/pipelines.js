@@ -32,6 +32,7 @@ import { setPage } from './core.js';
 import { showView } from './panel.js';
 import { signInForRun } from './tokens.js';
 import { ask as askAws, awsActions } from './aws.js';
+import { closeToScript } from '../jobschedules.js';
 import { currentSql, readFilesOf } from './queryfiles.js';
 
 const api = () => window.electronAPI;
@@ -122,6 +123,8 @@ function executor(p, steps, { asked = {}, before = null, person = false, tell = 
     const was = before?.steps.find((x) => x.id === s.id);
     limit.off();
     Object.assign(rec, { now: 'waiting for your yes', ask: { why, command: `${s.file} ${real}`.trim(), dry: dry !== null, code, job: was?.job && was.state !== 'passed' ? was.job : '' } }); refreshSoon();
+    // Whether AWS starts the same job soon is asked meanwhile; the answer isn't waited for. Without AWS set up there is nobody to ask.
+    const { ask } = rec; if (scan?.does.includes('jobs') && p.aws.source) { ask.close = null; closeToScript(p, scan.jobs).then((c) => { ask.close = c; if (rec.ask === ask) refreshSoon(); }); }
     tell(`${rec.name} waits for your yes before it runs`, true);
     const yes = await new Promise((resolve) => { const no = () => resolve(false); if (signal.aborted) { no(); return; } signal.addEventListener('abort', no, { once: true }); waiting = { ask: rec.ask, yes: () => resolve(true) }; });
     waiting = null; Object.assign(rec, { ask: null, now: '' }); limit.on(); refreshSoon();

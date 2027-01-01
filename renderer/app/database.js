@@ -7,7 +7,7 @@
 //   connection's schema instead) | 'keep' }; sec: how long it may take; mark: { rows, value } and show: '' | 'table' | 'report' (dbreport.js)
 // Project.preflights: [{ id, name, databaseId, queue, definition (an AWS Batch job queue and job definition, for the rules about AWS),
 //   rules: [{ id, name, queryId, column, op, value, level: 'block' | 'warn', allowOverride } or, about AWS,
-//     { id, name, aws: 'queue' | 'compute' | 'version', op: 'number' | 'image' and value (version), some: 'warn' | 'block' | 'pass' (compute), level, allowOverride }] }]
+//     { id, name, aws: 'queue' | 'compute' | 'version' | 'schedule', op: 'number' | 'image' and value (version), value: minutes (schedule), some: 'warn' | 'block' | 'pass' (compute), level, allowOverride }] }]
 //   AWS is asked as the project signs in on the AWS Batch page (aws.js).
 // Project.dbSnapshots: [{ id, name, databaseId, queries: [{ id, queryId, otherId, keys, ignore }] }] (column names, comma
 //   separated; otherId: a second query whose rows are compared with the first's, '' = none);
@@ -16,6 +16,8 @@
 //   relative to the code folder; contexts and labels as given to Liquibase; table: '' = databasechangelog in the connection's schema)
 // Project.schemaComparisons: [{ id, name, databaseId, otherId, changelogId, ignore }] (two connections, the changelog that explains what differs, '' = none,
 //   and the tables to leave out, comma separated, with *; main/schemadiff.js)
+// Project.permissionChecks: [{ id, name, sides: [{ id, databaseId, role }], ignore }] (what a role may do in each database; role: '' = the connection's own
+//   login; main/permissions.js)
 // Task.preflight: the id of the check that must pass before the task starts ('' = none).
 import { uid } from './store.js';
 import { signInOf } from './aws.js';
@@ -26,7 +28,9 @@ export const DATABASE_FIELDS = ['host', 'port', 'database', 'schema', 'user', 'p
 export const TLS_MODES = [['verify', 'Encrypted, certificate checked'], ['no-verify', 'Encrypted, certificate not checked'], ['off', 'Not encrypted']];
 export const OPS = [['equals', 'is'], ['oneOf', 'is one of'], ['atMost', 'is at most'], ['atLeast', 'is at least'], ['noRows', 'finds no rows'], ['show', 'show only']];
 // What a rule about AWS can look at: [value, in the list, its name at first]
-export const AWS_RULES = [['queue', 'Job queue is on', 'The queue is on'], ['compute', 'Compute environments can take jobs', 'Its compute is healthy'], ['version', 'Newest job version', 'The job version is in place']];
+export const AWS_RULES = [['queue', 'Job queue is on', 'The queue is on'], ['compute', 'Compute environments can take jobs', 'Its compute is healthy'], ['version', 'Newest job version', 'The job version is in place'], ['schedule', 'No scheduled start of this job within', 'No scheduled run is close']];
+// A start that is close is a reason to think, so that rule warns unless it is set to block.
+export const awsLevel = (aws) => (aws === 'schedule' ? 'warn' : 'block');
 export const VERSION_OPS = [['number', 'has the number'], ['image', 'uses the image tag']];
 export const needsValue = (op) => op !== 'noRows' && op !== 'show';
 
@@ -35,13 +39,15 @@ export const QUERY_DEFAULTS = () => ({ file: '', schemas: {}, sec: 30, mark: { r
 export const newQuery = (f = {}) => ({ id: uid(), name: 'New query', databaseId: '', sql: '', ...QUERY_DEFAULTS(), ...f });
 export const newRule = (f = {}) => ({ id: uid(), name: '', aws: '', queryId: '', column: '', op: 'atMost', value: '', level: 'block', allowOverride: false, ...f });
 export const newPreflight = (f = {}) => ({ id: uid(), name: 'New preflight check', databaseId: '', queue: '', definition: '', rules: [], ...f });
-export const newAwsRule = (aws, f = {}) => ({ id: uid(), name: AWS_RULES.find(([v]) => v === aws)?.[2] || '', aws, op: aws === 'version' ? 'number' : '', value: '', some: aws === 'compute' ? 'warn' : '', level: 'block', allowOverride: false, ...f });
+export const newAwsRule = (aws, f = {}) => ({ id: uid(), name: AWS_RULES.find(([v]) => v === aws)?.[2] || '', aws, op: aws === 'version' ? 'number' : '', value: aws === 'schedule' ? '60' : '', some: aws === 'compute' ? 'warn' : '', level: awsLevel(aws), allowOverride: false, ...f });
 export const newSnapshotQuery = (f = {}) => ({ id: uid(), queryId: '', otherId: '', keys: '', ignore: '', ...f });
 export const newSnapshotSet = (f = {}) => ({ id: uid(), name: 'New snapshot set', databaseId: '', queries: [], ...f });
 export const CHANGELOG_FIELDS = ['file', 'contexts', 'labels', 'table'];
 export const newChangelog = (f = {}) => ({ id: uid(), name: 'New changelog', databaseId: '', file: '', contexts: '', labels: '', table: '', ...f });
 
 export const newSchemaComparison = (f = {}) => ({ id: uid(), name: 'New comparison', databaseId: '', otherId: '', changelogId: '', ignore: '', ...f });
+export const newPermissionSide = (f = {}) => ({ id: uid(), databaseId: '', role: '', ...f });
+export const newPermissionCheck = (f = {}) => ({ id: uid(), name: 'New permissions check', sides: [], ignore: '', ...f });
 
 const byId = (list, id) => (id && list.find((x) => x.id === id)) || null;
 
@@ -74,6 +80,12 @@ export function changelogDef(p, id) {
 export function schemaComparisonDef(p, id) {
   const c = byId(p.schemaComparisons, id);
   return c && { first: connectionDef(p, c.databaseId), second: connectionDef(p, c.otherId), changelog: changelogDef(p, c.changelogId), ignore: c.ignore };
+}
+
+// What main/permissions.js checks. → null when the check no longer exists
+export function permissionCheckDef(p, id) {
+  const c = byId(p.permissionChecks, id);
+  return c && { sides: c.sides.map((s) => ({ connection: connectionDef(p, s.databaseId), role: s.role.trim() })), ignore: c.ignore };
 }
 
 // What main/preflight.js judges, each rule with its query's SQL. → null when the check no longer exists.

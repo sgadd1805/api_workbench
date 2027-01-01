@@ -80,6 +80,10 @@
               "type": "string",
               "description": "Show only jobs whose name begins with this."
             },
+            "closeMinutes": {
+              "type": ["integer", "string"],
+              "description": "A scheduled start within so many minutes of a run of the same job is close, and is warned about. Default 60."
+            },
             "logGroups": {
               "type": "array",
               "items": {
@@ -476,6 +480,27 @@
                 "type": "string"
               },
               "description": "Settings that may differ between the environments."
+            }
+          }
+        },
+        "releaseCheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the Release check page goes by.",
+          "properties": {
+            "releases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of the branches that are releases, with * for anything. Default: release/*, releases/*, release-* and hotfix/*."
+            },
+            "settingsFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More files that hold settings, such as config/*.yml, beside Spring's own and .env."
             }
           }
         },
@@ -1277,7 +1302,7 @@
                     "block",
                     "warn"
                   ],
-                  "description": "Default block."
+                  "description": "Default block; for aws schedule, warn."
                 },
                 "allowOverride": {
                   "type": "boolean",
@@ -1287,9 +1312,10 @@
                   "enum": [
                     "queue",
                     "compute",
-                    "version"
+                    "version",
+                    "schedule"
                   ],
-                  "description": "A rule about AWS Batch instead of a query. queue: the job queue is on. compute: its compute environments can take jobs. version: the newest active version of the job definition is the one in value."
+                  "description": "A rule about AWS Batch instead of a query. queue: the job queue is on. compute: its compute environments can take jobs. version: the newest active version of the job definition is the one in value. schedule: AWS doesn't start the job definition within value minutes (default 60)."
                 },
                 "some": {
                   "enum": [
@@ -1400,6 +1426,53 @@
               "type": "string"
             },
             "description": "Tables, views and types to leave out. * stands for any text, as in tmp_*."
+          }
+        }
+      }
+    },
+    "permissionChecks": {
+      "type": "array",
+      "description": "Checks of what a database role may do with each table, view and sequence, side by side for several connections. Read-only.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "environments": {
+            "type": "array",
+            "description": "The connections to compare, two to eight.",
+            "items": {
+              "type": "object",
+              "required": [
+                "database"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "database": {
+                  "type": "string",
+                  "description": "Name of the connection."
+                },
+                "role": {
+                  "type": "string",
+                  "description": "The role to check there, such as the login of the service. Left out: the connection's own login."
+                }
+              }
+            }
+          },
+          "ignore": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tables, views and sequences to leave out. * stands for any text, as in tmp_*."
           }
         }
       }

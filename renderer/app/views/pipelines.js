@@ -7,6 +7,7 @@ import { OPS, needsValue } from '../database.js';
 import { awsState } from '../aws.js';
 import { showing } from '../groups.js';
 import { checkHtml } from './preflight.js';
+import { closeHtml } from './jobschedules.js';
 import { DOES, KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { reachButton, runNetHtml } from './reach.js';
@@ -154,6 +155,7 @@ function askHtml(s) {
   const a = s.ask; if (!a) return '';
   return `<div class="pl-ask"><p><b>Run it for real?</b> ${esc(a.why)}.</p><pre class="log-view small">${esc(a.command)}</pre>
     ${a.job ? `<p class="warn-text">The run before this one submitted the AWS Batch job ${esc(a.job)}. Check that it is over, or two may run at once. <button class="link-btn" data-action="pipeline-job" data-id="${esc(a.job)}">Open the job</button></p>` : ''}
+    ${a.close === undefined ? '' : closeHtml(a.close)}
     <p class="hint">${a.dry ? `Below is what its dry run said${a.code ? `, ending with exit code ${esc(a.code)}, which is usual for some` : ''}.` : 'It isn\'t sure to have a dry run, so nothing was run yet and only its command is shown.'}</p>
     <div class="spec-row"><button class="btn-primary small" data-action="pipeline-yes">Run it for real</button><button class="btn-ghost small" data-action="pipeline-stop">Stop the pipeline</button></div></div>`;
 }

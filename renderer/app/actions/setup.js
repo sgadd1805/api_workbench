@@ -53,7 +53,7 @@ const SHOW = {
   pipelines: (p, name) => pipelineActions['pipeline-select']({ id: p.pipelines.find((x) => x.name === name)?.id }),
 };
 for (const section of ['tasks', 'logSources']) SHOW[section] = (p, name) => { S.tasks.id = p[section].find((x) => x.name === name)?.id || null; setPage('tasks'); };
-for (const [section, kind] of [['databases', 'database'], ['queries', 'query'], ['preflights', 'preflight'], ['dbSnapshots', 'snapshot'], ['changelogs', 'changelog'], ['schemaComparisons', 'schema']]) SHOW[section] = (p, name) => { const x = p[section].find((y) => y.name === name); return x ? databaseActions['db-select']({ kind, id: x.id }) : setPage('database'); };
+for (const [section, kind] of [['databases', 'database'], ['queries', 'query'], ['preflights', 'preflight'], ['dbSnapshots', 'snapshot'], ['changelogs', 'changelog'], ['schemaComparisons', 'schema'], ['permissionChecks', 'permission']]) SHOW[section] = (p, name) => { const x = p[section].find((y) => y.name === name); return x ? databaseActions['db-select']({ kind, id: x.id }) : setPage('database'); };
 
 export function setupActions(redraw) {
   function edit(s, t, values = null) {

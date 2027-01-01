@@ -11,7 +11,7 @@ import { readQueryFile, readFilesOf } from './queryfiles.js';
 import { openFile } from './files.js';
 import { toCsv, toClipboard } from '../dbreport.js';
 import { isAbsPath, joinPath } from '../../shared/paths.js';
-import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, ruleLines, awsPlace, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, connectionDef, preflightDef, snapshotDef, sqlOf, otherSchemas, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
+import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, awsLevel, AWS_RULES, ruleLines, awsPlace, newSnapshotSet, newSnapshotQuery, newChangelog, newSchemaComparison, newPermissionCheck, newPermissionSide, connectionDef, preflightDef, snapshotDef, sqlOf, otherSchemas, hasPairs, DATABASE_FIELDS, CHANGELOG_FIELDS } from '../database.js';
 import { renderPage, renderStatusBar } from '../views/index.js';
 import { selectedDb, snapshotTitle, shownRows, queryRowsHtml } from '../views/database.js';
 import { typedFor } from '../views/preflight.js';
@@ -19,13 +19,14 @@ import { openModal } from '../modal.js';
 import { undoable } from '../undo.js';
 import { changelogActions, onChangelogFind } from './changelog.js';
 import { schemaDiffActions, onSchemaFind } from './schemadiff.js';
+import { permissionActions, onPermissionFind } from './permissions.js';
 import { setPage } from './core.js';
 
 const D = () => S.database;
 const p = () => currentPlace();
 const api = () => window.electronAPI;
-const LIST = { database: 'databases', changelog: 'changelogs', schema: 'schemaComparisons', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
-const MAKE = { database: newDatabase, changelog: newChangelog, schema: newSchemaComparison, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
+const LIST = { database: 'databases', changelog: 'changelogs', schema: 'schemaComparisons', permission: 'permissionChecks', query: 'queries', snapshot: 'dbSnapshots', preflight: 'preflights' };
+const MAKE = { database: newDatabase, changelog: newChangelog, schema: newSchemaComparison, permission: newPermissionCheck, query: newQuery, snapshot: newSnapshotSet, preflight: newPreflight };
 const rerender = () => renderPage('database');
 const toFront = () => (showing('database') ? rerender() : setPage('database')); // chosen in the sidebar
 
@@ -111,17 +112,20 @@ export function runQuery({ name, sql, writtenFor = '', databaseId = '' }) {
 export const databaseActions = {
   ...changelogActions(execute),
   ...schemaDiffActions(execute),
+  ...permissionActions(execute),
   'open-database'() { setPage('database'); showFile(); return loadTaken(); },
   // The first changelog, or a new one to fill in.
   'open-changelogs'() { const first = p().changelogs[0]; return first ? databaseActions['db-select']({ kind: 'changelog', id: first.id }) : databaseActions['db-new']({ kind: 'changelog' }); },
   'open-schema-comparisons'() { const first = p().schemaComparisons[0]; return first ? databaseActions['db-select']({ kind: 'schema', id: first.id }) : databaseActions['db-new']({ kind: 'schema' }); },
+  'open-permission-checks'() { const first = p().permissionChecks[0]; return first ? databaseActions['db-select']({ kind: 'permission', id: first.id }) : databaseActions['db-new']({ kind: 'permission' }); },
   'open-database-front': toFront,
   'db-select'(d) { select(d.kind, d.id); toFront(); showFile(); return loadTaken(); },
   'db-new'(d) {
     const proj = p();
     const only = proj.databases.length === 1 && d.kind !== 'database' ? { databaseId: proj.databases[0].id } : {};
     if (d.kind === 'schema') Object.assign(only, { ...(proj.databases.length === 2 && { databaseId: proj.databases[0].id, otherId: proj.databases[1].id }), ...(proj.changelogs.length === 1 && { changelogId: proj.changelogs[0].id }) });
-    const item = MAKE[d.kind](only);
+    const few = proj.databases.length > 1 && proj.databases.length < 5 ? proj.databases.map((x) => x.id) : ['', ''];
+    const item = MAKE[d.kind](d.kind === 'permission' ? { sides: few.map((databaseId) => newPermissionSide({ databaseId })) } : only);
     proj[LIST[d.kind]].push(item); saveDB();
     select(d.kind, item.id); toFront(); loadTaken();
     $('db-name')?.select();
@@ -184,11 +188,11 @@ export const databaseActions = {
     await explain(sel.item, { connection, sql: sqlOf(p(), sel.item), measure: !!o?.measure, part: D().part, sec: sel.item.sec });
   },
   'db-rule-add'() { const sel = selectedDb(); if (sel?.kind !== 'preflight') return; sel.item.rules.push(newRule()); D().result = null; saveDB(); renderPage('database'); },
-  // The first time all three, then one that isn't there yet.
+  // The first time the three about the queue and the job, then one that isn't there yet.
   'db-rule-add-aws'() {
     const sel = selectedDb(); if (sel?.kind !== 'preflight') return;
     const f = sel.item, kinds = AWS_RULES.map(([v]) => v), left = kinds.filter((v) => !f.rules.some((r) => r.aws === v));
-    for (const v of left.length === kinds.length ? kinds : [left[0] || 'queue']) f.rules.push(newAwsRule(v));
+    for (const v of left.length === kinds.length ? kinds.slice(0, 3) : [left[0] || 'queue']) f.rules.push(newAwsRule(v));
     f.queue ||= p().aws.queue; D().result = null; saveDB(); renderPage('database');
   },
   async 'db-check-copy'() {
@@ -242,7 +246,7 @@ export function onDatabaseInput(el) {
     return true;
   }
   if (el.id === 'db-label') { D().label = el.value; return true; }
-  if (el.id === 'db-find') { (selectedDb()?.kind === 'schema' ? onSchemaFind : onChangelogFind)(el.value); return true; }
+  if (el.id === 'db-find') { ({ schema: onSchemaFind, permission: onPermissionFind }[selectedDb()?.kind] || onChangelogFind)(el.value); return true; }
   const sel = selectedDb(); if (!sel) return false;
   const mark = { 'db-markRows': 'rows', 'db-markValue': 'value' }[el.id];
   if (mark) { if (sel.kind === 'query') { sel.item.mark[mark] = el.value; saveDB(); const box = $('db-rows'); if (box) box.innerHTML = queryRowsHtml(sel.item); } return true; }
@@ -252,14 +256,16 @@ export function onDatabaseInput(el) {
     const b = document.querySelector('[data-action="db-snap-take"]'); if (b) b.disabled = !sel.item.databaseId || !sel.item.queries.every((x) => x.queryId && x.keys.trim());
     return true;
   }
+  const side = /^dbp-(\d+)-role$/.exec(el.id);
+  if (side && sel.kind === 'permission') { sel.item.sides[+side[1]].role = el.value; D().result = null; document.querySelector('.lb-result')?.remove(); saveDB(); return true; }
   const rule = /^dbr-(\d+)-(name|column|value)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') { sel.item.rules[+rule[1]][rule[2]] = el.value; edited(); saveDB(); return true; }
   const key = /^db-(\w+)$/.exec(el.id)?.[1];
-  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : sel.kind === 'changelog' ? ['name', ...CHANGELOG_FIELDS] : sel.kind === 'schema' ? ['name', 'ignore'] : sel.kind === 'preflight' ? ['name', 'queue', 'definition'] : ['name'];
+  const allowed = sel.kind === 'database' ? ['name', 'password', ...DATABASE_FIELDS] : sel.kind === 'query' ? ['name', 'sql'] : sel.kind === 'changelog' ? ['name', ...CHANGELOG_FIELDS] : sel.kind === 'schema' || sel.kind === 'permission' ? ['name', 'ignore'] : sel.kind === 'preflight' ? ['name', 'queue', 'definition'] : ['name'];
   if (!allowed.includes(key)) return false;
   sel.item[key] = el.value;
   if (key === 'name') { const label = document.querySelector(':is(.tasks-list, .side-database) .sidebar-item.active .item-name'); if (label) label.textContent = el.value; }
-  if (sel.kind === 'changelog' || sel.kind === 'schema') { if (key === 'name') { const h = document.querySelector('.lb-head h3'); if (h) h.textContent = el.value; } else { D().result = null; document.querySelector('.lb-result')?.remove(); } }
+  if (['changelog', 'schema', 'permission'].includes(sel.kind)) { if (key === 'name') { const h = document.querySelector('.lb-head h3'); if (h) h.textContent = el.value; } else { D().result = null; document.querySelector('.lb-result')?.remove(); } }
   if (key === 'file') { const b = document.querySelector('[data-action="lb-check"]'); if (b) b.disabled = !el.value.trim() || !p().databases.some((d) => d.id === sel.item.databaseId); }
   if (key === 'sql') { for (const b of document.querySelectorAll('.db-main :is([data-action="db-run"], [data-action="db-explain"])')) b.disabled = !el.value.trim() || !sel.item.databaseId; }
   if (sel.kind === 'preflight' && key !== 'name') { edited(); for (const x of document.querySelectorAll('.db-typed')) x.textContent = typedFor(sel.item); }
@@ -281,13 +287,15 @@ export function onDatabaseChange(el) {
   }
   const snap = /^dbs-(\d+)-(queryId|otherId)$/.exec(el.id);
   if (snap && sel.kind === 'snapshot') { sel.item.queries[+snap[1]][snap[2]] = el.value; st.result = null; saveDB(); renderPage('database'); return true; }
+  const side = /^dbp-(\d+)-databaseId$/.exec(el.id);
+  if (side && sel.kind === 'permission') { sel.item.sides[+side[1]].databaseId = el.value; st.result = null; saveDB(); rerender(); return true; }
   const rule = /^dbr-(\d+)-(queryId|op|level|allowOverride|aws|some)$/.exec(el.id);
   if (rule && sel.kind === 'preflight') {
     const list = sel.item.rules, i = +rule[1], r = list[i];
-    if (rule[2] === 'aws') list[i] = newAwsRule(el.value, { id: r.id, level: r.level, ...(r.name && !AWS_RULES.some(([, , n]) => n === r.name) && { name: r.name }) });
+    if (rule[2] === 'aws') list[i] = newAwsRule(el.value, { id: r.id, level: r.level === awsLevel(r.aws) ? awsLevel(el.value) : r.level, ...(r.name && !AWS_RULES.some(([, , n]) => n === r.name) && { name: r.name }) });
     else r[rule[2]] = el.type === 'checkbox' ? el.checked : el.value;
     st.result = null; saveDB(); renderPage('database'); return true;
   }
   if (['db-tls', 'db-databaseId', 'db-otherId', 'db-changelogId'].includes(el.id)) { sel.item[el.id.slice(3)] = el.value; st.result = null; saveDB(); renderPage('database'); return true; }
-  return /^db[rs]?-/.test(el.id || '');
+  return /^db[rsp]?-/.test(el.id || '');
 }

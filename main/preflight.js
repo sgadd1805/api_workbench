@@ -86,7 +86,7 @@ function outcomeOf(rules) {
 // What has to be typed to start anyway: the name of each place that something is wrong with
 function confirmOf(rules, connection, cloud) {
   const asks = (x) => x.status === 'warn' || x.status === 'block';
-  return [rules.some((r) => !r.aws && asks(r)) && connection?.name, rules.some((r) => r.aws && asks(r)) && (cloud.queue || cloud.definition)].filter(Boolean).join(', ');
+  return [rules.some((r) => !r.aws && asks(r)) && connection?.name, rules.some((r) => r.aws && asks(r)) && (cloud.queue || cloud.definition || 'start')].filter(Boolean).join(', ');
 }
 
 // → { ok: true, outcome, identity, aws: checkAws()'s without its rules, confirm, rules: [{ name, status: 'pass' | 'show' | 'warn' | 'block' | 'error', found, note?, aws?, overridable, columns?, rows? }], ms }

@@ -18,6 +18,7 @@ const servers = [{ id: 'g1', kind: 'gitlab', url: 'https://gitlab.example.com' }
 const MORE = { version: 1,
   project: { docsUrl: 'https://docs.example.com', tests: { command: './mvnw test' }, gitlab: { server: 'https://gitlab.example.com', project: 'shop/orders' }, springQueries: { folder: 'service', database: 'orders-db' },
     settingsCheck: { service: 'orders', environments: [{ name: 'test', profiles: ['test'], database: 'orders-db' }, { name: 'prod', profiles: ['prod'] }], meantToDiffer: ['spring.datasource.url'] },
+    releaseCheck: { releases: ['ship-*', 'release/*'], settingsFiles: ['config/*.yml'] },
     dashboard: [{ show: 'query', query: 'open', as: 'number', limit: { above: 100 } }, { show: 'logs', log: 'pet-service', width: 12 }] },
   databases: [{ name: 'orders-db', host: 'localhost', port: 5432, database: 'orders', user: 'reader' }],
   queries: [{ name: 'open', database: 'orders-db', sql: 'SELECT 1' }, { name: 'old', database: 'orders-db', sql: 'SELECT 2' }],
@@ -50,7 +51,7 @@ test('a text that wasn\'t edited changes nothing, for a project, for none and fo
 
 test('the new parts of a file come back as they were written', () => {
   const { config } = exportConfig(p, { servers });
-  for (const k of ['docsUrl', 'tests', 'gitlab', 'springQueries', 'dashboard']) assert.deepEqual(config.project[k], MORE.project[k], k);
+  for (const k of ['docsUrl', 'tests', 'gitlab', 'springQueries', 'releaseCheck', 'dashboard']) assert.deepEqual(config.project[k], MORE.project[k], k);
   assert.deepEqual(config.project.settingsCheck.environments, MORE.project.settingsCheck.environments); assert.deepEqual(config.alerts, MORE.alerts);
   assert.deepEqual(config.schedules.map((s) => [s.pipeline || s.task, s.every, s.on]), [['Check', 'days', true], ['pet-service', 'minutes', false]]);
   assert.ok(!JSON.stringify(setupCfg(p.id, servers)).includes('hunter2'));
@@ -134,6 +135,24 @@ test('how AWS is signed in to, and the connection of a note\'s queries, which ar
   makePlan(p.id, edit(p.id, (c) => { c.project.aws.profile = 'work'; delete c.project.aws.signIn; delete c.project.noteDatabases; })); assert.deepEqual([p.aws.source, p.aws.profile, p.noteDatabases, setupCfg(p.id, servers).project.aws.signIn], ['profile', 'work', {}, undefined]);
   assert.deepEqual(riskyChanges({ project: { aws: { signIn: 'env' } } }, { project: p }).map((x) => x.after), ['env']);
   DB.settings.noteDatabases = { '/n/old.md': [p.id, d.id] }; normalizeDB(DB); assert.deepEqual([p.noteDatabases, DB.settings.noteDatabases], [{ '/n/old.md': d.id }, undefined]);
+});
+
+test('permissions checks, the release check and job schedules can be added, changed and taken out, also without a project', () => {
+  for (const id of [p.id, GENERAL]) {
+    const place = () => (id === GENERAL ? general() : p); place();
+    makePlan(id, edit(id, (c) => { (c.databases ||= []).push({ name: 'test', host: 'localhost', database: 'orders' }, { name: 'prod', host: 'localhost', database: 'orders' }); }));
+    const before = clone(setupCfg(id, servers)), undo = makePlan(id, edit(id, (c) => {
+      c.permissionChecks = [{ name: 'Roles', environments: [{ database: 'test', role: 'app' }, { database: 'prod' }], ignore: ['tmp_*'] }]; (c.project ||= {}).releaseCheck = { releases: ['ship-*'] };
+      c.project.aws = { ...c.project.aws, closeMinutes: 30 }; (c.preflights ||= []).push({ name: 'Near', jobDefinition: 'orders', rules: [{ aws: 'schedule', value: '15', level: 'block' }] });
+    }));
+    const q = place(), check = q.permissionChecks[0]; assert.deepEqual(check.sides.map((s) => [q.databases.find((d) => d.id === s.databaseId)?.name, s.role]), [['test', 'app'], ['prod', '']]);
+    assert.deepEqual([check.ignore, q.releaseCheck.releases, q.aws.closeMinutes, q.preflights.at(-1).rules.map((r) => [r.aws, r.value, r.level])], ['tmp_*', 'ship-*', '30', [['schedule', '15', 'block']]]);
+    const back = makePlan(id, edit(id, (c) => { c.permissionChecks[0].environments[1].role = 'reader'; c.project.releaseCheck.settingsFiles = ['config/*.yml']; c.project.aws.closeMinutes = '45'; c.preflights.at(-1).rules[0].value = '20'; }));
+    assert.deepEqual([q.permissionChecks[0].id, q.permissionChecks[0].sides.map((s) => s.role), q.releaseCheck.settingsFiles, q.aws.closeMinutes, q.preflights.at(-1).rules[0].value], [check.id, ['app', 'reader'], 'config/*.yml', '45', '20']); back();
+    const gone = makePlan(id, edit(id, (c) => { delete c.permissionChecks; delete c.project.releaseCheck; delete c.project.aws.closeMinutes; c.preflights.pop(); }));
+    assert.deepEqual([q.permissionChecks.length, q.releaseCheck, q.aws.closeMinutes, q.preflights.some((x) => x.name === 'Near')], [0, null, '', false]); gone();
+    assert.equal(q.permissionChecks[0].name, 'Roles'); undo(); assert.deepEqual(setupCfg(id, servers), before);
+  }
 });
 
 test('a file that is only about the app makes no project', () => {

@@ -548,7 +548,14 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     ran* (it ran on both with different texts, by Liquibase's checksums), *Maybe explained* (a change might have made it, such as code in a `DO` block) or *No change explains it*, which may
     have been done by hand. Click a difference to read both sides in full and the change behind it.
   - An index or constraint that only has another name is listed apart. **Leave out** takes tables you don't want compared, such as `tmp_*`.
-  - Functions, triggers, permissions, sequences and the order of columns aren't compared. Partitions and Liquibase's own tables are left out.
+  - Functions, triggers, permissions (see below), sequences and the order of columns aren't compared. Partitions and Liquibase's own tables are left out.
+- **Check permissions** (Database page → **+ Permissions check**, or ⌘K → "permissions"): what a role, such as your service's login, may do with each table,
+  view and sequence, side by side for two to eight Postgres connections. What it lacks in one and has in another stands out. It reads only permissions, never
+  rows, and changes nothing. The role can have another name in each database, and its password isn't needed.
+  - A sequence that numbers a table's rows is also called missing where the role may insert into the table but not use the sequence, since inserts fail there.
+  - Click a row to see why it matters and the `GRANT` that would fix it, to copy for whoever owns the table. The app never runs it.
+  - Grants through other roles and to everyone count, and so do grants for single columns. A superuser sets no example for the other databases.
+  - Partitions, functions, and the sequences of identity columns, which need no permission, are left out.
 - **Without a project:** Tasks & logs, Project commands, AWS Batch, CloudWatch logs, S3 files, SQS queues, DynamoDB, Database, Record timeline, Spring Boot Actuator,
   Why it hangs, Settings check, Local AWS and Performance also work with **No project** chosen in the project menu at the top. What you add there is kept apart from every
   project's, saved and backed up like the rest. Project commands then come from a folder you choose, or in VS Code from the open one. A
@@ -941,6 +948,15 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
     - **Epics:** make one, tag stories and branches to it, and see how much of all of it is read, what changed since, and which files
       more than one of its stories changes. If Rally is connected, a story's parent there is offered as its epic. Epics are saved in
       the app and in full backups; Rally and the repository are only read.
+  - **Release check** (in the *Code* group, or *In a release?* on a story in *Story changes*): is all of a story in a release branch? Type
+    the story's number, or a branch, and choose the release.
+    - It finds the story's commits by the number in their message, in merges and on its branches, also after the branch was deleted. For each it says
+      whether the release has it: as the same commit, cherry-picked, cherry-picked with changes (click it to see which lines), squashed or
+      picked with others in one commit, undone again, or missing. A commit whose lines are there already counts as there (needs Git 2.40).
+    - For the missing ones it lists the Liquibase changesets and SQL files they bring and the settings they add or read, compared with the
+      release. A setting that no settings file has a value for is pointed out. Secret values are compared, but never shown.
+    - *Copy the cherry-pick command* gives the missing commits, the oldest first; the app doesn't run it. Only *Fetch* uses the network.
+    - *Options…* sets which branches are releases and more settings files; `project.releaseCheck` in `api-client.json` does too. Works without a project.
   - **Reading a diff:** a file opens at its first change. F7 / Shift+F7 (or the arrows) go from change to change and on
     into the next file. **Auto-scroll** (F8) scrolls by itself at the speed you set, in lines per second, and carries on
     with the next file; scrolling, clicking in the text or pressing a key pauses it.
@@ -1107,6 +1123,17 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       sent* shows it all first. The rows' values are left out unless you tick them.
     - **What it reads** sets this for each job name. A date or id at the end of the name doesn't count.
   - Your role needs `batch:ListJobs`, `batch:DescribeJobs` and `logs:GetLogEvents`, and `batch:DescribeJobQueues` to list the queues.
+- **Job schedules** (under *Data* in the left bar, or ⌘K → *Job schedules*): when AWS starts each Batch job next, in your own time, with the same AWS sign-in. It only reads:
+  it can't add, change or turn off a schedule.
+  - **Where they are:** EventBridge Scheduler and the older scheduled rules of EventBridge. *Everything that AWS starts on a schedule* also lists Step Functions, Lambda and
+    others. Jobs started from outside AWS, such as by a GitLab schedule, aren't known here.
+  - **Overlaps:** a job is marked when a run of it is still going and the next start is within 60 minutes (or as many as you set), or before that run would usually end. How
+    long it usually takes is the middle one of its last five runs that succeeded.
+  - **Before a run:** a pipeline script that submits Batch jobs says so above *Run it for real*, and a preflight check can have the rule *No scheduled start of this job
+    within … minutes*. Both warn; the rule only blocks when you set it to.
+  - ***About*:** for a rule such as *every 6 hours*, AWS doesn't say since when it counts, so the page goes by the last run.
+  - Your role needs `scheduler:ListSchedules`, `scheduler:GetSchedule`, `events:ListRules` and `events:ListTargetsByRule`, and `batch:ListJobs` for the runs. When one of the
+    first four is missing, the page says which, with the text to ask for it.
 - **CloudWatch logs** (its icon in the left bar, or ⌘K → *CloudWatch logs*): any log group, not only those of Batch jobs, with the same AWS sign-in. Read-only too.
   - **Find** log groups by a part of their name, and keep the ones you use at the top of the project's list.
   - **Read** the last minutes, hours or days, only lines with certain words (or a CloudWatch filter pattern), or only some log streams. New lines
@@ -1382,6 +1409,7 @@ main/
                         code and turns changing ones into a query for their rows, javaproject.js finds JDKs and a Maven or Gradle classpath
   netguard.js           What a run may reach: the refusing proxy, the connection watch, and where an address is set; netguard/ has the Java add-on's source and how to build it
   settingscheck.js      A program's settings compared between environments; codesettings.js reads them from the code, settingsfiles.js from files
+  releasecheck.js       Release check: which of a story's commits a release branch has, and what the missing ones need
   localaws.js           Local AWS: runs the stand-in and creates what is on the list; awsnames.js finds the names in the code
   threaddump.js         Java programs on this computer and their thread dumps, through the JDK's jcmd
   specs.js              Find / read / bundle / store OpenAPI documents (YAML via js-yaml)
@@ -1395,6 +1423,7 @@ main/
   joblog.js             Find the cause: the errors in a job's logs, and the record ids in them and beside them
   aws.js                Reading AWS Batch jobs and CloudWatch logs, local AWS profiles: credentials in memory, signed requests
   awsstore.js           S3 files and SQS queues, for aws.js
+  awsschedules.js       what AWS starts on a schedule, for aws.js
   dynamo.js             DynamoDB: tables and their items by key, for aws.js
   gitlab.js             Reading GitLab: merge requests, pipelines, job logs, issues
   alerts.js             Watching Batch jobs and GitLab pipelines for failures, and the notifications
@@ -1507,6 +1536,7 @@ renderer/
     codequery.js, querymarks.js   Queries in code: their state, values and SQL to show; Run query above each @Query in the editor
     reach.js            What runs may reach: the list, reading addresses, and what a run is given
     settingscheck.js    Settings check: its setup, and what each result means in words
+    releasecheck.js     Release check: its state, and what each result means in words
     localaws.js         Local AWS: its setup, rules for names, and what an item is in words
     undo.js, a11y.js    Undo for deletes; keyboard tree and accessible names
     openapi/            spec analysis, schema checks, validation, examples, docs, drift, diff, mock routes, fuzz cases

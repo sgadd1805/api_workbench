@@ -129,7 +129,7 @@ function moveRequests(state, after) {
 }
 
 // ---- what the texts hold, one entry each: key → { section, name, entry, folder }
-const SECTIONS = { environments: 'environment', folders: 'folder', requests: 'request', features: 'feature group', epics: 'epic', specs: 'API spec', fakeServices: 'fake service', fakeScenarios: 'fake scenario', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule', alerts: 'alert', tokenSources: 'token source', notes: 'note', todos: 'to-do', servers: 'server' };
+const SECTIONS = { environments: 'environment', folders: 'folder', requests: 'request', features: 'feature group', epics: 'epic', specs: 'API spec', fakeServices: 'fake service', fakeScenarios: 'fake scenario', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', schemaComparisons: 'schema comparison', permissionChecks: 'permissions check', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule', alerts: 'alert', tokenSources: 'token source', notes: 'note', todos: 'to-do', servers: 'server' };
 const nameIn = (section, x) => String({ specs: () => (typeof x === 'string' ? x : x.location), schedules: () => x.task || x.pipeline, alerts: () => (x.batch ? `${x.jobs || 'every job'} in ${x.batch}` : `${x.project}${x.branch ? `, ${x.branch}` : ''}`), notes: () => x.title, todos: () => x.text, servers: () => x.url }[section]?.() ?? x?.name ?? '');
 export function entriesOf(cfg) {
   const out = new Map(), twice = [];

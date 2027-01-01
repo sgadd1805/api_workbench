@@ -110,8 +110,10 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Database: queries, snapshots and preflight checks', act('open-database'), 'postgres postgresql sql select read-only slow explain plan index rows compare before after diff');
   page('Liquibase: which changes have run', act('open-changelogs'), 'database changelog changeset migration pending not run databasechangelog');
   page('Compare the schemas of two databases', act('open-schema-comparisons'), 'database postgres structure tables columns indexes constraints difference diff drift liquibase');
+  page('Check database permissions per environment', act('open-permission-checks'), 'database postgres role user login grant grants privileges permission denied sequence table rights');
   page('Fake services: stand-ins that can be slow or fail', act('open-fakes'), 'mock stub fault scenario downstream timeout retry');
   page('AWS Batch: jobs and their logs', act('open-aws'), 'amazon cloudwatch cloud job queue status log credentials');
+  page('Job schedules: when AWS starts each job next', act('open-jobschedules'), 'amazon aws batch eventbridge scheduler cron rule timer upcoming overlap');
   page('CloudWatch logs: search and follow log groups', act('open-cloudwatch'), 'amazon aws cloud watch log group stream tail credentials profile');
   page('S3 files: look through buckets, read and download files', act('open-s3'), 'amazon aws bucket object folder csv json browse');
   page('SQS queues: waiting messages and dead-letter queues', act('open-sqs'), 'amazon aws message queue dlq redrive backlog');
@@ -159,6 +161,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
+  page('Release check: is a story in a release', act('open-releasecheck'), 'story release branch missing commits cherry-pick backport git deploy liquibase settings');
   page('Settings check: values by environment', act('open-settingscheck'), 'config configuration properties application.yml compare environments missing default database table profile');
   page('Local AWS: a stand-in on this computer', act('open-localaws'), 'localstack floci moto queue table bucket secret parameter topic test data offline fake');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');

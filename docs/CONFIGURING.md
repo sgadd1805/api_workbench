@@ -133,10 +133,12 @@ to no project.
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Liquibase: which changes have run | `changelogs[]` | |
 | Compare the schemas of two databases | `schemaComparisons[]` | |
+| What a database role may do in each environment | `permissionChecks[]` | |
 | Schedules | `schedules[]` | |
 | Alerts for failed AWS Batch jobs and GitLab pipelines | `alerts[]` | |
 | Dashboard | `project.dashboard` | |
 | Settings check | `project.settingsCheck` | |
+| Release check | `project.releaseCheck` | |
 | Spring `@Query` run from code | `project.springQueries` | |
 | The tests of a ticket | `project.tests` | |
 | GitLab and Rally | `settings.servers`, `project.gitlab`, `settings.rally` | Tokens |
@@ -206,7 +208,7 @@ and `settings`. All are optional.
 | `scripts` | `{ "pre": "…", "post": "…" }`, run before every request's own scripts. |
 | `repoDir`, `repoSync` | Folder for request files (default `api-requests`), and whether to keep them in sync. |
 | `actuatorBase` | Spring Boot Actuator base URL, e.g. `{{baseUrl}}/actuator` or `http://localhost:8081/manage`. |
-| `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-", "logGroups": ["/ecs/orders"], "s3Places": ["shop-exports/orders/"], "sqsQueues": ["orders-export"], "dynamoTables": ["shop-orders"] }`: the queue and the start of the job names on the AWS Batch page, and the log groups, buckets or folders, queues and tables kept on the CloudWatch logs, S3 files, SQS queues and DynamoDB pages. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. `signIn` is how you sign in: `profile` (meant when there is a `profile`), `pasted` or `env`; an export leaves it out. |
+| `aws` | `{ "region": "eu-west-1", "queue": "nightly", "jobName": "orders-", "closeMinutes": 60, "logGroups": ["/ecs/orders"], "s3Places": ["shop-exports/orders/"], "sqsQueues": ["orders-export"], "dynamoTables": ["shop-orders"] }`: the queue and the start of the job names on the AWS Batch page, how many minutes before or after a run a scheduled start counts as close (default 60), and the log groups, buckets or folders, queues and tables kept on the CloudWatch logs, S3 files, SQS queues and DynamoDB pages. `profile` names a profile in each person's own `~/.aws` files. Never put credentials here. `signIn` is how you sign in: `profile` (meant when there is a `profile`), `pasted` or `env`; an export leaves it out. |
 | `logWatch` | `{ "levels": true, "patterns": ["Timeout", "/payment .* failed/i"], "notify": true }`. `levels` flags ERROR / FATAL; patterns are text or `/regex/flags`. |
 | `timeline` | `{ "queries": [{ "query": "Pet events", "time": "created_at", "title": "type" }], "databaseZone": "utc" }`. Saved queries that use `{{recordId}}`, with the column that says when and the one that says what. `databaseZone` and `logZone` say what times without a zone mean: `local` (default) or `utc`. Log lines are found with `logScan.idPattern`, or by the id as a separate word. |
 | `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. A task with `localAws` also reaches its own stand-in. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
@@ -214,6 +216,7 @@ and `settings`. All are optional.
 | `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id), `build` (it holds a GitLab build number) or `time`. With `build`, `buildNumber` is `iid` (the pipeline's number in its project, the default), `id` (the pipeline's ID) or `job` (the ID of the job that built the image), and `buildPattern` a regular expression whose first group is the number; without it, the last number in the tag is taken. `codeFolder` is the folder of its code when it isn't the project's; an export leaves it out. |
 | `dashboard` | `[{ "show": "schedule", "width": 8 }, { "show": "query", "query": "Orders not exported", "as": "number", "limit": { "above": 100 } }]`: the panels in order, in place of the ones it has. `show` is a built-in panel, or `query`, `logs` (with `log`), `requests` (with `folder`) or `task` (with `task`). `width` counts twelfths. |
 | `settingsCheck` | `{ "service": "orders", "environments": [{ "name": "Test", "profiles": ["test"], "database": "orders-db" }], "meantToDiffer": ["spring.datasource.url"] }`: what the Settings check page compares. Also `codeFolder`, `table`, `nameColumn`, `valueColumn`, `where`, `order` and `hide`, and a `file` for an environment. |
+| `releaseCheck` | `{ "releases": ["release/*", "ship-*"], "settingsFiles": ["config/*.yml"] }`, both optional: which branches are releases, and more files with settings than Spring's own and `.env`. |
 | `springQueries` | `{ "folder": "service", "database": "orders-db" }`: the compiled project and the connection for running a Spring `@Query`. |
 | `noteDatabases` | `{ "/notes/Orders.md": "orders-db" }`: the connection that the queries in a note run on. This computer's own: an export leaves it out. |
 | `tests` | `{ "command": "./mvnw test" }` or `{ "pipeline": "Checks" }`: what the Tests step of a ticket runs. |
@@ -454,7 +457,7 @@ Instead of `sql`, a query can have a `file`: a `.sql` file that is read again be
 |---|---|
 | `query`, `column` | The saved query, and the column to test (default: the first). |
 | `op`, `value` | `equals` / `oneOf` (comma separated): every row must match. `atMost` / `atLeast`: one row, a number. `noRows`: finds nothing. `show`: only lists what it finds. |
-| `level` | `block` (default) or `warn`. |
+| `level` | `block` (default) or `warn`. For a rule with `aws` `schedule` the default is `warn`. |
 | `allowOverride` | A blocked rule can be overridden by typing the connection's name, or the job queue's for a rule about AWS. |
 
 A rule with `aws` instead of `query` is about AWS Batch. It signs in as `project.aws` says, or as each person does on the AWS Batch page, and only reads:
@@ -463,7 +466,8 @@ A rule with `aws` instead of `query` is about AWS Batch. It signs in as `project
 { "name": "Safe to export", "queue": "nightly-jobs", "jobDefinition": "orders-export", "rules": [
   { "name": "The queue is on", "aws": "queue" },
   { "name": "Its compute is healthy", "aws": "compute", "some": "warn" },
-  { "name": "The job version is in place", "aws": "version", "op": "number", "value": "{{jobVersion}}" }
+  { "name": "The job version is in place", "aws": "version", "op": "number", "value": "{{jobVersion}}" },
+  { "name": "No scheduled run is close", "aws": "schedule", "value": "60" }
 ] }
 ```
 
@@ -472,10 +476,11 @@ A rule with `aws` instead of `query` is about AWS Batch. It signs in as `project
 | `queue` | The check's `queue` is on and valid. |
 | `compute` | All of the queue's compute environments are on, valid and allowed more than 0 vCPUs; one that is being updated doesn't count. When only some are, `some` says what happens: `warn` (default), `block` or `pass`. It can't be overridden. |
 | `version` | The newest active version of the check's `jobDefinition`, which a job gets when it names no version, has the number in `value` (`op` `number`, the default) or an image with that tag (`image`). |
+| `schedule` | AWS doesn't start the check's `jobDefinition` within `value` minutes (default 60) or before a run started now would usually end, and no run of it is going. Reads EventBridge Scheduler and EventBridge rules. With `warn`, it also warns when that can't be told. |
 
 `queue`, `jobDefinition` and `value` may use `{{variables}}`. A check can have rules of both kinds, and needs `database` only for those with a `query`.
 
-A rule that can't be judged (SQL error, no rows, `NULL`, not a number, AWS that doesn't answer or refuses, a sign-in that has expired) always blocks. A passed check is good for one
+A rule that can't be judged (SQL error, no rows, `NULL`, not a number, AWS that doesn't answer or refuses, a sign-in that has expired) always blocks, except `schedule` with `warn`. A passed check is good for one
 start of that task, unchanged, within two minutes. Applying a file that changes a connection, query, rule, changelog, snapshot set
 or a task's `preflight`, `localAws`, `totals`, `onlyListed`, `record` or `snapshots`, or `project.reach`, lists it for review first.
 
@@ -498,6 +503,15 @@ it also says which Liquibase change explains a difference. It only reads the str
 ```json
 "schemaComparisons": [{ "name": "Test and preprod", "database": "testdb", "against": "preproddb",
   "changelog": "Jobs changelog", "ignore": ["tmp_*"] }]
+```
+
+A permissions check shows what a role may do with each table, view and sequence, side by side for two to eight connections, and what it lacks in one
+that it has in another. `role` is the login your service uses; left out, it is the connection's own:
+
+```json
+"permissionChecks": [{ "name": "Orders service login", "ignore": ["tmp_*"], "environments": [
+  { "database": "testdb", "role": "orders_app" }, { "database": "preproddb", "role": "orders_app" }
+] }]
 ```
 
 A snapshot set saves the rows of several queries at one moment, to compare before and after a job:
