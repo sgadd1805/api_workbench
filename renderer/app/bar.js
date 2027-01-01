@@ -4,7 +4,7 @@
 // A page in none of them is listed under More.
 export const GROUPS = [
   { id: 'requests', title: 'Requests', icon: 'requests', pages: ['requests'] },
-  { id: 'code', title: 'Code', icon: 'code', pages: ['files', 'search', 'git', 'branches', 'stories', 'mdhistory', 'vscode'] },
+  { id: 'code', title: 'Code', icon: 'code', pages: ['files', 'search', 'git', 'branches', 'stories', 'mdhistory', 'settingscheck', 'vscode'] },
   { id: 'running', title: 'Run', icon: 'run', pages: ['run', 'pipelines', 'commands', 'dashboard', 'hang'] },
   { id: 'data', title: 'Data', icon: 'database', pages: ['database', 'aws', 'cloudwatch'] },
   { id: 'work', title: 'Work', icon: 'work', pages: ['morning', 'rally', 'gitlab', 'todos', 'vault', 'notes'] },
