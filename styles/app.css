@@ -1035,6 +1035,8 @@ body.logs-window { height: 100vh; margin: 0; display: flex; flex-direction: colu
 .db-results { margin: 6px 0 10px; }
 .db-result { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
 .db-status { width: 52px; flex-shrink: 0; font-size: 12px; }
+.db-why { display: block; }
+.db-part-title { margin: 14px 0 4px; }
 .db-found { text-align: right; overflow-wrap: anywhere; max-width: 55%; }
 /* Git page (views/gitpage.js): three columns that scroll on their own; the right one drops below when there's no room. */
 .gp-head-bar { flex-wrap: wrap; }

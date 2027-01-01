@@ -177,7 +177,7 @@ async function ssoSignIn(p) {
 }
 // What the pages on screen show is read again.
 const others = new Set(); export const onAwsReload = (fn) => others.add(fn);
-function reload() { if (showing('aws')) loadAws({ again: true }); for (const fn of others) fn(); }
+function reload() { if (showing('aws')) loadAws({ again: true }); if (showing('database')) renderPage('database'); for (const fn of others) fn(); }
 
 // ---- actions
 export const here = (fn) => (d, el) => fn(currentPlace(), now(), d, el); // for the project in front, or for no project

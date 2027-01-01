@@ -5,7 +5,7 @@ import { runs, lastRun, duration, stateWord } from '../renderer/app/pipelines.js
 import { logLines, taskInfo } from '../renderer/app/tasks.js';
 import { triedOut } from '../renderer/app/reach.js';
 import { SetupError, VAR_PREFIX, useEnv, applyOverrides } from './load.mjs';
-import { findItem, usePasswords, readQueryFiles, startPrograms, stopPrograms, cleaner, onInterrupt } from './app.mjs';
+import { findItem, usePasswords, useAwsSignIn, readQueryFiles, startPrograms, stopPrograms, cleaner, onInterrupt } from './app.mjs';
 import { painter, writeFile, toJUnit, githubError } from './report.mjs';
 
 const SHOWN = 30;      // lines of a failed step's output, without --verbose
@@ -16,6 +16,7 @@ const OVER = ['passed', 'failed', 'stopped', 'skipped'];
 async function setUp(p, args, { warn, warnings, processEnv, cwd }) {
   const { env, warnings: more } = applyOverrides(p, useEnv(p, args.env), { vars: args.vars, network: args.network, processEnv, cwd });
   const all = [...warnings, ...more, ...usePasswords(p, processEnv)];
+  useAwsSignIn(p, processEnv);
   const { tasks } = startPrograms((m) => warn(cleaner(processEnv)(m)));
   for (const w of [...all, ...await readQueryFiles(p)]) warn(w);
   return { envName: env?.name || '', tasks };

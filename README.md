@@ -477,6 +477,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   **Snapshots** save the rows of a set of queries before and after a job and show what was added, removed or changed,
   column by column. A query can also be compared with another one, such as an old version's table with the new one's.
   See [CONFIGURING.md](docs/CONFIGURING.md).
+  - A check can look at **AWS Batch** too, with the sign-in of the AWS Batch page: the job queue is on, its compute environments can take jobs, and the newest
+    version of the job has the number or the image tag you expect. AWS is only read. Your role needs `batch:DescribeJobQueues`, `batch:DescribeComputeEnvironments`
+    and `batch:DescribeJobDefinitions`. When AWS can't be asked, the start is blocked. Each rule blocks or warns.
+  - A **Preflight** step in a pipeline goes on only if the check isn't blocked; warnings are shown. Nobody can override it there.
 - **Ask the database** (Database page, choose a connection; needs [Claude chat](#claude-chat) set up): write a question, and Claude writes the
   query. You see the SQL first and press **Run**, edit it, or save it with your other queries. It runs like any other query
   here, so it can't change data. Claude gets your question, the names and types of the tables and columns that the login can

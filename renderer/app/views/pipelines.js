@@ -4,6 +4,7 @@ import { icon } from '../../shared/icons.js';
 import { S, currentPlace, GENERAL } from '../store.js';
 import { OPS, needsValue } from '../database.js';
 import { showing } from '../groups.js';
+import { checkHtml } from './preflight.js';
 import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
 import { reachButton, runNetHtml } from './reach.js';
@@ -90,6 +91,8 @@ function settings(p, s, steps) {
     task: () => `${row('taskId', 'Task', choose('taskId', p.tasks, 'Choose a task'))}
       ${row('wait', 'Go on when', select('wait', [['ready', 'it is ready (a service)'], ['end', 'it has ended with exit code 0 (a job)']]))}
       ${s.wait === 'ready' ? `<div class="spec-row"><span class="net-label"></span>${check('stopAfter', 'Stop it when the pipeline ends, if this step started it')}</div>` : ''}`,
+    preflight: () => `${row('preflightId', 'Check', choose('preflightId', p.preflights, 'Choose a preflight check') + (p.preflights.some((f) => f.id === s.preflightId) ? `<button class="btn-ghost small" data-action="db-select" data-kind="preflight" data-id="${esc(s.preflightId)}">Open the check</button>` : '<button class="btn-ghost small" data-action="db-new" data-kind="preflight">New check</button>'))}
+      <p class="hint pl-note">Put it before the step that starts the job. A rule that blocks fails the step, and nobody is asked to override it here; a warning is shown and the pipeline goes on. The database and AWS are only read.</p>`,
   }[s.kind]();
   return `<div class="pl-settings">${field('name', 'Name', stepName(p, s))}${body}
     ${row('onFail', 'If it fails', select('onFail', [['stop', 'Stop the pipeline'], ['go', 'Go on, and count the run as failed']]))}
@@ -134,11 +137,12 @@ function folderOf(s) {
 function outHtml(r) {
   const s = r.steps[pickOf(r)]; if (!s) return '';
   const t = s.table, cell = (v) => (v === null ? '<span class="hint">NULL</span>' : esc(v));
-  const said = s.message && s.state !== 'skipped' && s.message !== STATE_WORDS[s.state] ? `<div class="pl-said${s.state === 'failed' ? ' failed' : ''}">${esc(s.message)}</div>` : '';
+  const said = !s.check && s.message && s.state !== 'skipped' && s.message !== STATE_WORDS[s.state] ? `<div class="pl-said${s.state === 'failed' ? ' failed' : ''}">${esc(s.message)}</div>` : '';
   const rows = t?.columns ? `<div class="pl-table"><table class="run-table"><thead><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((x) => `<tr>${x.map((v) => `<td class="mono">${cell(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${t.more ? '<p class="hint">Only the first rows are shown.</p>' : ''}</div>` : '';
-  const log = t ? `<pre class="log-view small">${esc(t.sql)}</pre>${rows}` : s.lines?.length || ['running', 'watching'].includes(s.state) ? `<div class="log-view" data-scroll="pl-log">${logEntriesHtml(s.lines || [])}</div>` : '<p class="hint">This step has no output.</p>';
+  const log = s.check ? checkHtml(s.check) : t ? `<pre class="log-view small">${esc(t.sql)}</pre>${rows}` : s.lines?.length || ['running', 'watching'].includes(s.state) ? `<div class="log-view" data-scroll="pl-log">${logEntriesHtml(s.lines || [])}</div>` : '<p class="hint">This step has no output.</p>';
   const p = currentPlace(), set = selectedPipeline()?.steps.find((x) => x.id === s.id), own = set && (set.kind === 'logs' ? set.sourceId : set.kind === 'task' && set.taskId);
-  const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>` : '';
+  const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>`
+    : set?.kind === 'preflight' && p.preflights.some((x) => x.id === set.preflightId) ? `<span class="grow"></span><button class="btn-ghost small" data-action="db-select" data-kind="preflight" data-id="${esc(set.preflightId)}">Open the check</button>` : '';
   return `${runNetHtml(p, r, folderOf)}<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${log}`;
 }
 const runInfo = (r) => `started ${new Date(r.startedAt).toLocaleString()}, ${r.endedAt ? `took ${duration(r.endedAt - r.startedAt)}` : r.state === 'running' ? duration(Date.now() - r.startedAt) : 'and was cut short'}`;
