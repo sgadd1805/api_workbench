@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 const { createClaudeSetup, topOf, withTop, toolsOf, hideServer } = createRequire(import.meta.url)('../main/claudesetup.js');
 
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-setup-'))); after(() => fs.rmSync(root, { recursive: true, force: true }));
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-setup-'))); after(() => fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10 }));
 let n = 0, home, repo, cc, trashed;
 const at = (...p) => path.join(...p), write = (file, x) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof x === 'string' ? x : `${JSON.stringify(x, null, 2)}\n`); return file; };
 const json = (...p) => JSON.parse(fs.readFileSync(at(...p), 'utf8')), md = (top, body = 'Do it.') => `---\n${top}\n---\n\n${body}\n`;
