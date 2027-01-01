@@ -32,6 +32,7 @@ function createCleanup({ dir, use }) {
     mdhistory: { size: () => total(dir, ['md-history.jsonl']), clear: () => use.mdHistory().clear() },
     reads: { size: () => total(dir, ['story-reads']), clear: () => use.stories().clear() },
     chats: { size: () => listSize('chats.json'), clear: () => fs.promises.rm(path.join(dir, 'chats.json'), { force: true }) },
+    knowledge: { size: () => total(dir, ['knowledge']), clear: () => use.knowledge().clear() },
     recordings: { size: () => total(dir, ['recordings']), clear: () => use.recordings().clear() },
   };
   return {
@@ -52,7 +53,7 @@ function register(ipcMain) {
   const cleanup = () => (made ||= createCleanup({ dir: app.getPath('userData'), use: {
     pages: async () => { await session.defaultSession.clearCache(); await session.defaultSession.clearCodeCaches({}); },
     logs: require('./logs'), traces: require('./otel'), runs: require('./runs'), pipelines: require('./pipelines'), snapshots: require('./dbsnapshots'),
-    versions: require('./localhistory').localHistory, stories: require('./stories').stories, mdHistory: require('./mdhistory').mdHistory, recordings: require('./meetings').recordings,
+    versions: require('./localhistory').localHistory, stories: require('./stories').stories, mdHistory: require('./mdhistory').mdHistory, knowledge: require('./knowledge').knowledge, recordings: require('./meetings').recordings,
   } }));
   const guard = (fn) => async (_e, args) => { try { return { ok: true, ...await fn(args || {}) }; } catch (err) { return { ok: false, error: err.message }; } };
   ipcMain.handle('cleanup-sizes', guard(() => cleanup().sizes()));
