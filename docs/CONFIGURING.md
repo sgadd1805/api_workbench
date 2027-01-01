@@ -33,6 +33,7 @@ Put `api-client.json` at the root of the project's code (the folder you'd set as
 - from **Project → Apply api-client.json**, or the command palette (⌘K / Ctrl+K → "api-client");
 - from **Import → api-client.json (project setup file)…** for a file anywhere. Its folder becomes
   the code folder for relative paths;
+- from **Project → Setup as JSON… → Load a file…**, which shows what would change before anything does;
 - in the VS Code extension, also when the app opens and a folder open in VS Code has the file at its root and no project
   uses that folder yet: **Import** on that notice puts it in the project the file names, or a new one.
 
@@ -40,11 +41,27 @@ Before applying, the app lists anything the file would add or change that runs o
 affects TLS, and waits for you to confirm. That covers task and log-source commands (and their
 working folder, JDK, JVM options and env), the SSH / Kubernetes / Docker settings of log sources,
 project and request scripts, an environment's certificate checks, CA file and proxy, and the proxy's
-`insecureUpstream` / `decryptHttps`. A file you applied before and haven't changed asks nothing.
+`insecureUpstream` / `decryptHttps`. It also covers schedules, the command that runs a ticket's tests, the Maven settings file,
+the JDK, the programs of Whisper and local AWS, the connection of Claude chat, and GitLab and Rally servers. A file you applied before and haven't changed asks nothing.
 
 The format is defined by [`api-client.schema.json`](api-client.schema.json). Point your editor at it
 with `"$schema"` for completion and validation. [`examples/api-client.json`](examples/api-client.json)
-is a complete example that uses every section.
+is a complete example that uses the most common sections.
+
+### Setup as JSON: the same thing inside the app
+
+**Project → Setup as JSON…** (also in the command palette, and **Edit as JSON…** on the Settings page) shows
+the setup as it is now, in this format, in an editor. On the left you choose what: the app's settings, a project, or what belongs
+to no project.
+
+- While you type it offers the names and values that fit, and says on which line something is wrong.
+- **Review changes…** lists what your edits add, change and remove. Untick what you don't want. Nothing changes before you press
+  **Make … changes**, and **Undo** takes it back.
+- Unlike applying a file, **what you take out of the text is removed**. A thing of which only the name changed is renamed, and keeps its password and history.
+- Passwords, tokens and secret values aren't in the text, and stay as they are. A database connection that gets another host or port
+  forgets its password.
+- **Load a file…** adds what an `api-client.json` holds to the text. **Save as a file…** writes the text to a file; a project's file is
+  without the folders that only mean something on your computer.
 
 ### How applying works
 
@@ -52,9 +69,12 @@ is a complete example that uses every section.
   - the project: the one selected, else `project.name`, else a new one;
   - environments, folders, features, tasks, log sources and token sources by name;
   - requests by name within their folder;
-  - notes by title; test accounts by label and environment.
+  - notes by title; to-dos by their text; test accounts by label and environment;
+  - schedules by what they run; alerts by what they watch; GitLab servers by address.
+- A file with only `settings`, `todos`, `tokenSources` and notes with `"global": true` is about the app itself. It needs no project, and makes none.
 - What the file says **wins** for the fields it sets. Fields it leaves out are kept.
-- **Nothing is deleted.** Remove things in the app.
+- **Nothing is deleted.** Remove things in the app, or on the *Setup as JSON* page. Some lists are replaced as a whole: the dashboard's panels,
+  the vaults, and the other lists in `settings`.
 - Relative paths are relative to the code folder. That covers specs, `.proto` files and include
   folders, certificates, log files and task working folders. Write them with `/`; they work on
   Windows too (`certs/ca.pem` becomes `C:\code\orders\certs\ca.pem`). Exports write them the same way.
@@ -75,11 +95,14 @@ is a complete example that uses every section.
   `{ "secret": true }` and each person enters their own value in **Environments**.
 - Certificate passphrases, test-account passwords and TOTP secrets are entered in the app. The file
   has no field for them, and a `passphrase` in `network` is ignored.
-- Two switches can only be turned on in the app:
-  - **Claude chat**, which sends what you ask about to your company's Amazon Bedrock;
-  - **letting other devices use the proxy**, which opens a port to your network.
-
-  A file can't turn on either one.
+- The tokens of GitLab and Rally. A file can name the servers; each person enters their own token on the page.
+- Some switches can only be turned on in the app, and a file can't do it:
+  - **Claude chat**, which sends what you ask about to your company's Amazon Bedrock. A file can set its connection; changing
+    that turns the chat off until you have checked it;
+  - **letting other devices use the proxy**, which opens a port to your network;
+  - the **MCP server**, **keeping past Claude Code sessions** for the Knowledge page, **updates by themselves**, and the **VS Code page**;
+  - **automatic cleanup**, which deletes runs and snapshots. A file can set its limits; new ones count once you have seen what they would delete;
+  - storing secrets **without encryption**.
 
 ## 2. Feature map: where each feature is configured
 
@@ -109,17 +132,25 @@ is a complete example that uses every section.
 | Record timeline | `project.timeline` | |
 | Database: connections, read-only queries, snapshots, preflight checks | `databases[]`, `queries[]`, `dbSnapshots[]`, `preflights[]`, `tasks[].preflight` | Passwords are entered in the app. |
 | Liquibase: which changes have run | `changelogs[]` | |
+| Schedules | `schedules[]` | |
+| Alerts for failed AWS Batch jobs and GitLab pipelines | `alerts[]` | |
+| Dashboard | `project.dashboard` | |
+| Settings check | `project.settingsCheck` | |
+| Spring `@Query` run from code | `project.springQueries` | |
+| The tests of a ticket | `project.tests` | |
+| GitLab and Rally | `settings.servers`, `project.gitlab`, `settings.rally` | Tokens |
 | Fake services and their scenarios | `fakeServices[]`, `fakeScenarios[]` | Starting them and choosing a scenario |
-| Local AWS: a stand-in on this computer | `localAws`, `tasks[].localAws` | Where its program is, and the values of secrets |
+| Local AWS: a stand-in on this computer | `localAws`, `tasks[].localAws`, `settings.localAws` | The values of secrets |
 | AWS Batch jobs, CloudWatch logs, S3 files and SQS queues | `project.aws` | Signing in to AWS |
 | Spring Boot Actuator | `project.actuatorBase` | |
 | Requests as files in the repo | `project.repoDir`, `project.repoSync` | |
-| Notes | `notes[]` | |
+| Notes, to-dos | `notes[]`, `todos[]` | |
 | OpenTelemetry receiver | `settings.otel` | |
 | Intercepting proxy | `settings.proxy` | Allowing other devices; the local CA |
-| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt` | Setting up Claude chat: AWS profile, region, private address if there is one, model |
+| What Claude chat is sent (Settings → Privacy) | `settings.aiPrompt`, `settings.chat` | Turning it on |
 | MCP server (Claude Code, Claude Desktop …) | — | Switching it on, its token, allowing changes |
-| Theme, zoom, layout, editor wrap | `settings` | |
+| Theme, zoom, layout, left bar, status bar, editor | `settings` | |
+| Maven settings file, JDK, terminal, local history, vaults, Morning page, Whisper | `settings` | |
 | Collection runner, load test, mock server, compare | Nothing to save: chosen when you run them | |
 
 Live state isn't configuration and isn't in the file: History, open tabs, running tasks, proxy
@@ -157,7 +188,8 @@ traffic and cached tokens. A [full backup](#7-back-up-and-restore-everything) ca
 ```
 
 Top-level keys: `version` (always `1`), `project`, `tokenSources`, `environments`, `folders`,
-`requests` (at the project root), `features`, `specs`, `fakeServices`, `fakeScenarios`, `tasks`, `logSources`, `notes`, `accounts`
+`requests` (at the project root), `features`, `specs`, `fakeServices`, `fakeScenarios`, `tasks`, `logSources`, `databases`, `queries`,
+`preflights`, `dbSnapshots`, `changelogs`, `localAws`, `pipelines`, `schedules`, `alerts`, `notes`, `todos`, `accounts`
 and `settings`. All are optional.
 
 ### `project`
@@ -178,6 +210,12 @@ and `settings`. All are optional.
 | `reach` | `{ "addresses": [{ "host": "local" }, { "host": "*.test.example.com", "port": 443, "note": "Test servers" }], "gotPast": "stop", "newRuns": true }`. What tasks and pipeline steps with `onlyListed` can connect to. `local` is this computer; without a `port`, any. A task with `localAws` also reaches its own stand-in. `addresses` replace the ones it has. `gotPast` is what happens when a program that couldn't be blocked connects elsewhere: `stop` ends the run (default), `report` only says so. `newRuns`: new tasks and steps are limited too. |
 | `logScan` | `{ "packages": ["com.example.pets"], "idPattern": "pet[ =](\\d+)", "query": "One pet" }`, all optional. Groups a log's errors by cause. `packages` is the project's own code. `idPattern` is a regular expression whose first group is a record's id, and `query` a saved query that looks one up as `{{recordId}}`. |
 | `jobCauses` | `[{ "job": "nightly-export", "idPattern": "order=(\\d+)", "query": "Order by id", "changed": "updated_at", "findBy": "tag" }]`: what *Find the cause* reads for each job name (without a date or id at its end). `idPattern` and `query` default to those of `logScan`. `changed` is the column that says when a row changed. `findBy` is `tag` (the image's tag is a git tag), `id` (it holds a commit id), `build` (it holds a GitLab build number) or `time`. With `build`, `buildNumber` is `iid` (the pipeline's number in its project, the default), `id` (the pipeline's ID) or `job` (the ID of the job that built the image), and `buildPattern` a regular expression whose first group is the number; without it, the last number in the tag is taken. |
+| `dashboard` | `[{ "show": "schedule", "width": 8 }, { "show": "query", "query": "Orders not exported", "as": "number", "limit": { "above": 100 } }]`: the panels in order, in place of the ones it has. `show` is a built-in panel, or `query`, `logs` (with `log`), `requests` (with `folder`) or `task` (with `task`). `width` counts twelfths. |
+| `settingsCheck` | `{ "service": "orders", "environments": [{ "name": "Test", "profiles": ["test"], "database": "orders-db" }], "meantToDiffer": ["spring.datasource.url"] }`: what the Settings check page compares. Also `codeFolder`, `table`, `nameColumn`, `valueColumn`, `where`, `order` and `hide`, and a `file` for an environment. |
+| `springQueries` | `{ "folder": "service", "database": "orders-db" }`: the compiled project and the connection for running a Spring `@Query`. |
+| `tests` | `{ "command": "./mvnw test" }` or `{ "pipeline": "Checks" }`: what the Tests step of a ticket runs. |
+| `gitlab` | `{ "server": "https://gitlab.example.com", "project": "shop/orders" }`, when the code folder's remote doesn't say it. |
+| `docsUrl` | Where the project's documentation is. |
 
 ### `environments[]`
 
@@ -339,6 +377,7 @@ A stand-in for AWS on each person's own computer, and what is created in it at e
 | `onlyListed` | It can connect only to the addresses in `project.reach` (default: as `newRuns` there says for a new task). |
 | `record` | Keep each run (default `false`); see below. |
 | `snapshots` | Name of a set in `dbSnapshots[]` to take before and after each recorded run. `""` removes it. |
+| `repeat` | `{ "options": [{ "name": "More threads", "env": { "THREADS": "8" } }], "times": 3 }`: what **Repeat…** compares with the task as it is. An option can have `command` and `jvmOpts` (both added to the task's own), `profile` and `env`. Also `order`, `onFail`, `limitMin`, `reset` and `snapshots`. Nothing starts before you press the button. |
 
 A job can end with exit code 0 though some records failed. `totals` says where its log has the numbers and what they have to be:
 
@@ -526,6 +565,32 @@ runs, so one that asks for something gets no answer.
 Every step can have `name`, `onFail`, `timeoutSec` (0 for no limit) and `off`. `{{variables}}` in `args` and `command` come from the
 active environment. The values are handed over as data, so nothing in them is run. Applying a file lists changed steps for review first.
 
+### `schedules[]`
+
+`{ "pipeline": "Check the export", "every": "days", "days": ["mon", "wed", "fri"], "at": "06:30" }`. Name a `pipeline` or a `task`.
+
+| `every` | With |
+|---|---|
+| `minutes` | `minutes`, and optionally `from` and `to` (`"08:00"`) |
+| `day` | `at` |
+| `days` | `days` (`mon` to `sun`) and `at` |
+| `cron` | `cron`, such as `"0 6 * * 1-5"` |
+
+Optional: `on` (default `true`), `environment`, `ifRunning` (`skip` or `wait`), `ifMissed` (`run` or `skip`) and `tellMe` (`fail`, `always` or `never`).
+The second schedule of the same pipeline or task in a file is matched with the second one in the app.
+
+### `alerts[]`
+
+- `{ "batch": "nightly", "jobs": "orders-" }`: failed jobs in an AWS Batch queue whose name starts with `jobs` (every job without it).
+- `{ "gitlab": "https://gitlab.example.com", "project": "shop/orders", "branch": "main", "onlyMine": true }`: failed GitLab pipelines.
+  `branch` and `onlyMine` are optional. It starts once the server's token is entered.
+
+`"on": false` turns one off.
+
+### `todos[]`
+
+`{ "text": "Renew the certificate", "tickets": ["US123"], "done": false }`. There is one list for the whole app.
+
 ### `notes[]`
 
 Fields: `title` (the match key), `body` (Markdown), `tags` and `global`. A note belongs to this
@@ -544,9 +609,27 @@ These are app-wide and apply to every project.
 | Field | Meaning |
 |---|---|
 | `theme`, `zoom`, `editorWrap` | `system` / `dark` / `light`; 0.7 to 1.6; wrap long lines in editors. |
+| `leftBar` | `{ "order": [], "hidden": ["audio"], "pinned": ["pipelines"] }`: the pages in the left bar, by name. |
+| `statusBar` | `{ "performance": true }`: processor, memory, disk and network. |
 | `layout` | `{ "split": "row" \| "column", "sideOpen": true, "session": true }`. |
 | `otel` | `{ "autoStart": true, "httpPort": 4318, "grpcPort": 4317 }`: the local OpenTelemetry receiver. |
 | `proxy` | `{ "port": 8899, "decryptHttps": true, "insecureUpstream": false, "toHistory": true, "breakpoints": ["POST /api/orders"] }`. |
+| `mavenSettings` | Maven's `settings.xml`, for tasks that don't name their own. |
+| `jdkHome` | The folder of a JDK, for the thread dumps of the *Why it hangs* page. |
+| `terminal` | `{ "shell": "pwsh" }`. |
+| `localHistory` | `{ "on": true, "days": 30 }`: older versions of files you edit. |
+| `cleanup` | `{ "runs": { "last": 30, "days": 90 }, "pipelines": { "last": 30 }, "snapshots": {} }`: how many recorded runs of each task, runs of each pipeline and snapshots of each set automatic cleanup keeps, and for how many days. Without `last` all stay, without `days` at any age. New limits wait on the *Stored data* page until you have seen what they would delete; it is also turned on and off there. |
+| `files` | `{ "autoSave": true, "markdown": "live", "scrollSpeed": 2 }`. `markdown` is `live`, `source` or `read`. |
+| `morning` | `{ "auto": true, "since": "evening", "every": false, "hidden": [] }`: the Morning page. |
+| `projectCommands` | `{ "everyProject": true }`: show the commands of every project. |
+| `copyFolders` | Folders in which the app also looks for clones. |
+| `vaults` | Obsidian vaults: `["C:/notes", { "path": "D:/work", "name": "Work" }]`. |
+| `servers` | `[{ "type": "gitlab", "url": "https://gitlab.example.com" }]`, or `"type": "rally"`. Optional: `caFile` and `proxy`. Nothing is contacted before the token is entered. |
+| `rally` | `{ "mine": true }`, and the workspace, team and ticket page as the app writes them. |
+| `audio` | `{ "device": "", "baud": 100, "whisper": { "kind": "", "program": "", "model": "", "url": "", "language": "" } }`. |
+| `localAws` | `{ "floci": "…", "python": "…" }`: where the programs for local AWS are. |
+| `chat` | `{ "profile": "work", "region": "eu-west-1", "address": "", "model": "", "caFile": "", "filesDir": "" }`: the connection of Claude chat. |
+| `knowledge` | `{ "leaveOut": ["/private"] }`: folders whose sessions the Knowledge page leaves out. |
 | `aiPrompt` | What Claude chat is told about a response or the login page, and extra `instructions`. See Settings → Privacy. It doesn't turn the chat on. |
 
 ## 4. Recipes
@@ -611,7 +694,7 @@ format. Commit it so others can apply it, or use it as a starting point. The exp
   jar and certificate passphrases are left out;
 - writes paths inside the code folder as relative paths;
 - includes the token sources the project uses, its feature groups, notes, tasks and log sources;
-- includes Session test accounts (label, user, environment), and optionally app settings.
+- includes Session test accounts (label, user, environment), and optionally app settings and to-dos.
 
 Applying an export reproduces the project. Exporting again gives the same file.
 

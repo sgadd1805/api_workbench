@@ -2,11 +2,11 @@
 // for the person to look at before it is made; and making it and taking it back. No DOM. Its card is views/setup.js; the tool Claude
 // calls is change_setup in main/setuptool.js.
 //
-// A change is written as in api-client.json (config.js), with the sections and fields of FIELDS only, plus `schedules`, which a file can't
-// have: { [section]: [entry] }. What the card shows is worked out by making the change to a copy and comparing the two, so it shows what
+// A change is written as in api-client.json (config.js), with the sections and fields of FIELDS only: { [section]: [entry] }. What the card shows is worked out by making the change to a copy and comparing the two, so it shows what
 // really happens, not what was asked for.
 import { applyConfig, exportConfig } from './config.js';
-import { GENERAL, uid } from './store.js';
+import { applySchedules, scheduleOut, schedulesMeant, targetName } from './configparts.js';
+import { GENERAL } from './store.js';
 import { KINDS, stepProblem, stepWhat } from './pipelines.js';
 import { TLS_MODES } from './database.js';
 import { SCHEDULE_DEFAULTS, nextTimes, scheduleProblem, timeText, whenText } from './schedules.js';
@@ -32,42 +32,13 @@ export const FIELDS = {
 const NAMES = { environments: 'environment', specs: 'API spec', databases: 'database connection', queries: 'query', preflights: 'preflight check', dbSnapshots: 'snapshot set', changelogs: 'Liquibase changelog', tasks: 'task', logSources: 'log source', pipelines: 'pipeline', schedules: 'schedule' };
 const LABELS = { queue: 'AWS Batch job queue', jobDefinition: 'AWS Batch job definition', table: 'Table, if it isn\'t databasechangelog', cwd: 'Folder', env: 'Variable', variables: 'Variable', loginUrls: 'Login address', sql: 'SQL', tls: 'Encryption', caFile: 'Certificate file', passwordCommand: 'Password command', javaHome: 'JDK folder', profile: 'Spring profile', jvmOpts: 'JVM options', mavenSettings: 'Maven settings file', ask: 'Asks when it runs', warnCodes: 'Exit codes that are warnings', failOn: 'Fails if it says', mustSay: 'Has to say', totals: 'Totals in its log', readyLog: 'Ready when it logs', readyUrl: 'Ready when this answers', waitForReady: 'Others wait until it is ready', preflight: 'Preflight check', record: 'Record its runs', active: 'In use', ssh: 'SSH', every: 'How often', ifRunning: 'If still running', ifMissed: 'If missed', tellMe: 'Tell me' };
 export const labelOf = (k) => LABELS[k] || k[0].toUpperCase() + k.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
-const MONO = new Set(['command', 'cwd', 'file', 'path', 'sql', 'passwordCommand', 'location', 'caFile', 'javaHome', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl', 'cron', 'rules', 'totals', 'queries', 'ssh', 'kubernetes', 'docker']);
+export const MONO = new Set(['command', 'cwd', 'file', 'path', 'sql', 'passwordCommand', 'location', 'caFile', 'javaHome', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl', 'cron', 'rules', 'totals', 'queries', 'ssh', 'kubernetes', 'docker']);
 // The step fields with a few possible values
 const STEP_VALUES = { onFail: ['stop', 'go'], mode: ['watch', 'wait'], since: ['run', 'step'], wait: ['ready', 'end'] };
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v), scalar = (v) => ['string', 'number', 'boolean'].includes(typeof v);
 const wordsOf = (v) => [].concat(v ?? []).flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean);
 const placeName = (p) => (p.id === GENERAL ? '' : p.name);
-
-// ---- schedules, which name what they run. The nth one here that runs something is the nth one there.
-const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const targetName = (p, s) => (s.kind === 'task' ? p.tasks : p.pipelines).find((x) => x.id === s.targetId)?.name || '';
-function scheduleOut(p, s) {
-  const by = { minutes: { minutes: +s.minutes, ...(s.from && { from: s.from }), ...(s.to && { to: s.to }) }, day: { at: s.at }, days: { days: s.days.map((d) => DAYS[d]), at: s.at }, cron: { cron: s.cron } }[s.every];
-  return { [s.kind]: targetName(p, s), on: s.on, every: s.every, ...by, ...(s.envId && { environment: p.envs.find((e) => e.id === s.envId)?.name || '' }), ifRunning: s.busy, ifMissed: s.missed, tellMe: s.notify };
-}
-const TIMING = ['every', 'minutes', 'from', 'to', 'days', 'at', 'cron'];
-// → for each entry, the schedule it is about, or null for a new one
-function schedulesMeant(p, list) {
-  const nth = new Map();
-  return list.map((c) => {
-    const kind = c.task ? 'task' : 'pipeline', key = `${kind}:${c[kind]}`, n = nth.get(key) || 0; nth.set(key, n + 1);
-    return p.schedules.filter((s) => s.kind === kind && targetName(p, s) === c[kind])[n] || null;
-  });
-}
-function applySchedules(p, list, warnings, now) {
-  schedulesMeant(p, list).forEach((old, i) => {
-    const c = list[i], kind = c.task ? 'task' : 'pipeline', target = (kind === 'task' ? p.tasks : p.pipelines).find((x) => x.name === c[kind]);
-    if (!target) { warnings.push(`Schedule: no ${kind} "${c[kind]}"`); return; }
-    const env = c.environment && p.envs.find((e) => e.name === c.environment); if (c.environment && !env) warnings.push(`Schedule of "${c[kind]}": no environment "${c.environment}"`);
-    const s = { ...SCHEDULE_DEFAULTS, ...old, kind, targetId: target.id, ...Object.fromEntries(['on', ...TIMING].filter((k) => c[k] !== undefined && k !== 'days').map((k) => [k, c[k]])),
-      ...(c.days && { days: c.days.map((d) => DAYS.indexOf(d.slice(0, 3).toLowerCase())) }), ...(c.environment !== undefined && { envId: env?.id || '' }), ...(c.ifRunning && { busy: c.ifRunning }), ...(c.ifMissed && { missed: c.ifMissed }), ...(c.tellMe && { notify: c.tellMe }) };
-    const wrong = s.days.includes(-1) ? 'days are written mon, tue, wed, thu, fri, sat and sun' : scheduleProblem(s); if (wrong) warnings.push(`Schedule of "${c[kind]}": ${wrong}`);
-    if (!old) p.schedules.push({ ...s, id: uid(), since: now });
-    else Object.assign(old, s, (TIMING.some((k) => JSON.stringify(s[k]) !== JSON.stringify(old[k])) || (s.on && !old.on)) && { since: now }); // nothing from before the change is due
-  });
-}
 
 // ---- what there is, by section → [{ entry, key }]. key: how the entry is found again
 const light = (p) => ({ ...p, requests: p.requests.map(({ id, name }) => ({ id, name })), folders: p.folders.map((f) => ({ id: f.id, name: f.name, requests: f.requests.map(({ id, name }) => ({ id, name })) })) }); // requests aren't part of this
@@ -140,9 +111,9 @@ function make(p, cfg, now) {
 // ---- what a change would do
 const PASSWORD_GONE = /saved password was cleared/;
 // A step, with all that it does
-const SAID = { script: ['file', 'args'], tests: ['command'], requests: ['folder'], db: ['query', 'column', 'op', 'value'], logs: ['log', 'mode', 'levels', 'patterns', 'text'], task: ['task', 'wait'] };
+const SAID = { script: ['file', 'args'], tests: ['command'], requests: ['folder'], db: ['query', 'column', 'op', 'value'], logs: ['log', 'mode', 'levels', 'patterns', 'text'], task: ['task', 'wait'], preflight: ['preflight'] };
 const stepText = (p, s, out) => `${KINDS[s.kind].label}: ${s.kind === 'task' && !s.name ? `${out.task}, ` : ''}${stepWhat(p, s)}${Object.entries(out).filter(([k]) => k !== 'type' && !SAID[s.kind].includes(k)).map(([k, v]) => `, ${labelOf(k).toLowerCase()}: ${k === 'onFail' ? (v === 'go' ? 'go on' : 'stop') : v === true ? 'yes' : v}`).join('')}`;
-function stepFields(before, after, was, is) {
+export function stepFields(before, after, was, is) {
   const texts = (p, pl, list) => (pl ? pl.steps.map((s, i) => stepText(p, s, list[i])) : []);
   const old = texts(before, before.pipelines.find((x) => x.name === is.name), was?.steps || []), now = texts(after, after.pipelines.find((x) => x.name === is.name), is.steps);
   if (old.join('\n') === now.join('\n')) return [];
@@ -159,10 +130,10 @@ function stepFields(before, after, was, is) {
 }
 const DAY_NAMES = { minutes: 'Every few minutes' };
 const TOLD = { ifRunning: { skip: 'Skip that run', wait: 'Run when it has ended' }, ifMissed: { run: 'Run once when the app opens', skip: 'Skip it' }, tellMe: { fail: 'Only when it fails', always: 'Each time it has run', never: 'Never' }, tls: Object.fromEntries(TLS_MODES), every: DAY_NAMES };
-const show = (k, v) => (v === undefined || v === '' ? '' : v === true ? 'yes' : v === false ? 'no' : TOLD[k]?.[v] || (Array.isArray(v) && v.every(scalar) ? v.join(k === 'sql' ? '\n' : ', ') : typeof v === 'object' ? JSON.stringify(v, null, 1) : String(v)));
-const mapText = (v) => (isObject(v) ? (v.secret ? 'secret: you enter its value under Environments' : `${v.value}${v.enabled === false ? ' (off)' : ''}`) : v === undefined ? '' : String(v) || '(empty)');
+export const showValue = (k, v) => (v === undefined || v === '' ? '' : v === true ? 'yes' : v === false ? 'no' : TOLD[k]?.[v] || (Array.isArray(v) && v.every(scalar) ? v.join(k === 'sql' ? '\n' : ', ') : typeof v === 'object' ? JSON.stringify(v, null, 1) : String(v)));
+export const mapText = (v) => (isObject(v) ? (v.secret ? 'secret: you enter its value under Environments' : `${v.value}${v.enabled === false ? ' (off)' : ''}`) : v === undefined ? '' : String(v) || '(empty)');
 const RUNS = { tasks: ['command', 'cwd', 'env', 'javaHome', 'jvmOpts', 'mavenSettings'], databases: ['passwordCommand'], logSources: ['command', 'ssh', 'kubernetes', 'docker', 'type'] };
-const RUNS_TEXT = { tasks: 'Runs on your computer each time the task starts.', databases: 'The password command runs on your computer when it connects.', logSources: 'Its command runs on your computer when the log is read.' };
+export const RUNS_TEXT = { tasks: 'Runs on your computer each time the task starts.', databases: 'The password command runs on your computer when it connects.', logSources: 'Its command runs on your computer when the log is read.' };
 
 function scheduleFields(before, old, after, s, now) {
   const at = (p, x) => ({ When: whenText(x), Environment: x.envId ? p.envs.find((e) => e.id === x.envId)?.name || '' : 'the one in use at that time', 'If still running': TOLD.ifRunning[x.busy], 'If missed': TOLD.ifMissed[x.missed], 'Tell me': TOLD.tellMe[x.notify], On: x.on ? 'yes' : 'no' });
@@ -192,7 +163,7 @@ export function planChange(p, changes, now = Date.now()) {
       if (k === 'name' || JSON.stringify(old?.[k]) === JSON.stringify(x[k])) continue;
       if (k === 'steps') fields.push(...stepFields(before, after, old, x));
       else if (['map', 'logins'].includes(FIELDS[section][k])) { for (const n of new Set([...Object.keys(old?.[k] || {}), ...Object.keys(x[k] || {})])) { const [a, b] = [mapText(old?.[k]?.[n]), mapText(x[k]?.[n])]; if (a !== b) fields.push({ label: `${labelOf(k)} ${n}`, before: a, after: b, mono: true }); } }
-      else { const [a, b] = [show(k, old?.[k]), show(k, x[k])]; if (a !== b) fields.push({ label: labelOf(k), before: a, after: b, mono: MONO.has(k) }); }
+      else { const [a, b] = [showValue(k, old?.[k]), showValue(k, x[k])]; if (a !== b) fields.push({ label: labelOf(k), before: a, after: b, mono: MONO.has(k) }); }
     }
     const runs = section === 'pipelines' ? JSON.stringify(old?.steps) !== JSON.stringify(x.steps) && x.steps.some((s) => ['script', 'tests', 'task'].includes(s.type)) : RUNS[section]?.some((k) => JSON.stringify(old?.[k]) !== JSON.stringify(x[k]) && x[k] !== undefined) && !(section === 'logSources' && x.type === 'file');
     const lost = gone.some((w) => w.includes(`"${c.name}"`));

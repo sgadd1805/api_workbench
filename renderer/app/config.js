@@ -5,12 +5,13 @@
 // features, tasks, log sources, pipelines, databases, queries, preflight checks, fake services and scenarios, token sources, notes by title, test accounts by label) and what the file
 // says wins; nothing missing from the file is deleted. exportConfig goes the other way: a project's
 // current setup as an api-client.json, without secret values.
-import { DB, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, LAYOUT_DEFAULTS, AI_PROMPT_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
+import { DB, GENERAL, uid, newReq, addProject, addEnv, addFolder, addRequest, addFeature, addToFeature, allRequests, NETWORK_DEFAULTS, DEFAULT_OPTIONS, OAUTH_DEFAULTS, oauthFields } from './store.js';
 import { TOTAL_DEFAULTS, TOTAL_OPS, filled } from '../shared/jobtotals.js';
 import { newTask, newLogSource, sourceParts } from './tasks.js';
 import { addressProblem, limitNew, readAddress, reachOf } from './reach.js';
 import { KINDS as STEP_KINDS, newPipeline, newStep } from './pipelines.js';
 import { newDatabase, newQuery, newPreflight, newRule, newAwsRule, AWS_RULES, VERSION_OPS, newSnapshotSet, newSnapshotQuery, newChangelog, DATABASE_FIELDS, CHANGELOG_FIELDS, needsValue, OPS } from './database.js';
+import { alertOut, applyAlerts, applyProjectParts, applyRepeats, applySchedules, applySettings, applyTodos, projectPartsOut, repeatOut, riskyParts, scheduleOut, settingsOut, targetName, todosOut, withoutLogin } from './configparts.js';
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
@@ -27,13 +28,8 @@ import { safeRepoSubdir } from './repo.js';
 
 export const CONFIG_FILE = 'api-client.json';
 const LOG_WATCH_DEFAULTS = { levels: true, patterns: '', notify: true };
-// App settings a project file may set. Turning Claude chat on and letting other devices
-// use the proxy (opens a port to the network) stay switches only the user flips in the app.
-const PROXY_KEYS = ['port', 'decryptHttps', 'insecureUpstream', 'toHistory', 'breakpoints'];
-const OTEL_KEYS = ['autoStart', 'httpPort', 'grpcPort'];
-const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
+const AWS_KEYS = ['region', 'profile', 'queue', 'jobName'], AWS_LOCAL = ['caFile', 'proxy', 'filesDir'], AWS_LISTS = ['logGroups', 's3Places', 'sqsQueues', 'dynamoTables'];
 const SIGN_IN_KEYS = ['authUrl', 'clientId', 'clientSecret', 'scope', 'redirectUri', 'clientAuth'];
-const LAYOUT_KEYS = ['split', 'sideOpen', 'session'];
 const LOG_TYPES = { kubernetes: 'k8s', ssh: 'ssh', docker: 'docker' }; // file key → LogSource field
 
 // { name: value | { value, enabled: false } } → [Row]
@@ -133,17 +129,6 @@ function applyTokenSource(c, count) {
   const body = bodyFrom(c); if (body) t.body = body;
   if (c.tokenPath) t.tokenPath = c.tokenPath;
   if (c.signIn) { t.kind = 'browser'; t.oauth = oauthFields({ ...t.oauth, ...pick(c.signIn, SIGN_IN_KEYS), ...(c.signIn.params && { params: rows(c.signIn.params) }) }); }
-}
-
-function applySettings(c) {
-  const s = DB.settings;
-  if (c.theme) s.theme = c.theme;
-  if (c.zoom !== undefined) s.zoom = c.zoom;
-  if (c.editorWrap !== undefined) s.editorWrap = !!c.editorWrap;
-  if (c.layout) s.layout = { ...LAYOUT_DEFAULTS, ...s.layout, ...pick(c.layout, LAYOUT_KEYS) };
-  if (c.otel) s.otel = { autoStart: false, httpPort: 4318, grpcPort: 4317, ...s.otel, ...pick(c.otel, OTEL_KEYS) };
-  if (c.proxy) s.proxy = { ...s.proxy, ...pick(c.proxy, PROXY_KEYS), ...(Array.isArray(c.proxy.breakpoints) && { breakpoints: c.proxy.breakpoints.join('\n') }) };
-  if (c.aiPrompt) s.aiPrompt = { ...AI_PROMPT_DEFAULTS, ...s.aiPrompt, ...pick(c.aiPrompt, Object.keys(AI_PROMPT_DEFAULTS)) };
 }
 
 // { sql: string or a list of lines }
@@ -372,24 +357,47 @@ function localAwsOut(p, warnings) {
   }) }) };
 }
 
+// What a file says of the app itself
+const applyTokenSources = (cfg, count, warnings) => { for (const tc of cfg.tokenSources || []) if (tc.name) applyTokenSource(tc, count); else warnings.push('A token source without a name was skipped'); };
+function applyAppParts(cfg, count, warnings) {
+  if (cfg.todos) applyTodos(cfg.todos, { count, warnings });
+  if (cfg.settings) { applySettings(cfg.settings, { warnings }); count('app settings'); }
+}
+function applyNotes(cfg, p, count, warnings) {
+  for (const nc of cfg.notes || []) {
+    if (!nc.title) { warnings.push('A note without a title was skipped'); continue; }
+    const projectId = nc.global || !p || p.id === GENERAL ? null : p.id;
+    let n = DB.notes.find((x) => x.title === nc.title && x.projectId === projectId);
+    if (!n) { n = { id: uid(), title: nc.title, body: '', tags: [], projectId, createdAt: Date.now(), updatedAt: Date.now() }; DB.notes.unshift(n); count('notes'); }
+    if (nc.body !== undefined) n.body = nc.body;
+    if (nc.tags) n.tags = nc.tags.map((t) => String(t).replace(/^#/, '').toLowerCase());
+    n.updatedAt = Date.now();
+  }
+}
+const accountsIn = (cfg) => (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
+export const newServers = (cfg, known) => (cfg.settings?.servers || []).filter((x) => x?.url && ['gitlab', 'rally'].includes(x.type) && !known.some((s) => s.kind === x.type && (x.type === 'rally' || s.url.replace(/\/+$/, '').toLowerCase() === String(x.url).trim().replace(/\/+$/, '').toLowerCase())));
+
 // → { project, created: bool, summary: { [what]: n }, specs: [locations to attach],
 //     links: [{ id: requestId, operation }] (linkOperations), accounts: [{ label, user, env }] (saved by the
-//     caller: they live in the main process), settings: bool (app settings changed), warnings: [] }
-// codeFolder: the file's folder, for relative paths; adoptCodeFolder: make it the project's code folder if it has none.
-export function applyConfig(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true } = {}) {
+//     caller: they live in the main process), servers: [{ type, url, caFile, proxy }] (the same), settings: bool (app settings changed), warnings: [] }
+// project is null for a file that is only about the app itself (APP_PARTS).
+// servers: the GitLab and Rally servers there are: [{ id, kind, url }]. codeFolder: the file's folder, for relative paths; adoptCodeFolder: make it the project's code folder if it has none.
+const APP_PARTS = new Set(['$schema', 'version', 'settings', 'todos', 'tokenSources', 'accounts']);
+export const isAppOnly = (cfg) => Object.keys(cfg || {}).some((k) => k === 'settings' || k === 'todos') && Object.keys(cfg).every((k) => APP_PARTS.has(k) || (k === 'notes' && cfg.notes.every((n) => n.global)));
+export function applyConfig(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true, servers = [] } = {}) {
   const warnings = [], summary = {}, links = [];
   const count = (k) => { summary[k] = (summary[k] || 0) + 1; };
   if (!cfg || typeof cfg !== 'object') throw new Error('api-client.json must contain a JSON object');
   if (cfg.version !== undefined && cfg.version !== 1) warnings.push(`Unknown version ${cfg.version}; applied as version 1`);
   const pc = cfg.project || {};
   let p = target || (pc.name && DB.projects.find((x) => x.name === pc.name)) || null;
+  if (!p && isAppOnly(cfg)) { applyTokenSources(cfg, count, warnings); applyNotes(cfg, null, count, warnings); applyAppParts(cfg, count, warnings); return { project: null, created: false, summary, specs: [], links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings }; }
   const created = !p;
   if (!p) { p = addProject(pc.name || 'New project'); count('project'); }
   if (adoptCodeFolder && codeFolder && !p.codeFolder) p.codeFolder = codeFolder;
   const base = adoptCodeFolder ? p.codeFolder || codeFolder : codeFolder || p.codeFolder;
 
-  // Token sources first: requests, folders and the project refer to them by name.
-  for (const tc of cfg.tokenSources || []) { if (tc.name) applyTokenSource(tc, count); else warnings.push('A token source without a name was skipped'); }
+  applyTokenSources(cfg, count, warnings); // token sources first: requests, folders and the project refer to them by name
 
   const auth = authFrom(pc.auth); if (auth) p.auth = auth;
   if (pc.correlation !== undefined) p.correlation = !!pc.correlation;
@@ -399,7 +407,7 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
   if (!repoDirOk) warnings.push(`project.repoDir "${pc.repoDir}" was ignored: it must be a folder inside the code folder (no absolute path, no "..")`);
   if ((pc.repoDir !== undefined && repoDirOk) || pc.repoSync !== undefined) p.repo = { ...(p.repo || {}), ...(pc.repoDir !== undefined && repoDirOk && { dir: pc.repoDir }), ...(pc.repoSync !== undefined && { auto: !!pc.repoSync }) };
   if (pc.actuatorBase !== undefined) p.actuatorBase = pc.actuatorBase;
-  if (pc.aws) { for (const k of AWS_KEYS) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); for (const k of AWS_LISTS) if (Array.isArray(pc.aws[k])) p.aws[k] = [...new Set(pc.aws[k].map(String).filter(Boolean).map((x) => (k !== 's3Places' ? x : x.replace(/^s3:\/\//, '').replace(/\/?$/, '/'))))]; if (pc.aws.profile) p.aws.source = 'profile'; }
+  if (pc.aws) { for (const k of [...AWS_KEYS, ...AWS_LOCAL]) if (pc.aws[k] !== undefined) p.aws[k] = String(pc.aws[k]); for (const k of AWS_LISTS) if (Array.isArray(pc.aws[k])) p.aws[k] = [...new Set(pc.aws[k].map(String).filter(Boolean).map((x) => (k !== 's3Places' ? x : x.replace(/^s3:\/\//, '').replace(/\/?$/, '/'))))]; if (pc.aws.profile) p.aws.source = 'profile'; }
   if (pc.reach) {
     const { addresses, gotPast, newRuns } = pc.reach, now = reachOf(p);
     p.reach = { ...now, ...(addresses && { hosts: reachIn(addresses, warnings) }), ...(gotPast !== undefined && { stop: gotPast !== 'report' }), ...(newRuns !== undefined && { newOn: !!newRuns }) };
@@ -532,31 +540,26 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
 
   applyPipelines(p, cfg, base, count, warnings); // after all that its steps name
 
-  for (const nc of cfg.notes || []) {
-    if (!nc.title) { warnings.push('A note without a title was skipped'); continue; }
-    const projectId = nc.global ? null : p.id;
-    let n = DB.notes.find((x) => x.title === nc.title && x.projectId === projectId);
-    if (!n) { n = { id: uid(), title: nc.title, body: '', tags: [], projectId, createdAt: Date.now(), updatedAt: Date.now() }; DB.notes.unshift(n); count('notes'); }
-    if (nc.body !== undefined) n.body = nc.body;
-    if (nc.tags) n.tags = nc.tags.map((t) => String(t).replace(/^#/, '').toLowerCase());
-    n.updatedAt = Date.now();
-  }
+  applyRepeats(p, cfg.tasks || [], warnings);
+  applySchedules(p, cfg.schedules || [], warnings);
+  applyAlerts(p, cfg.alerts || [], { servers, count, warnings });
+  applyProjectParts(p, pc, { base, servers, warnings });
+  applyNotes(cfg, p, count, warnings);
+  applyAppParts(cfg, count, warnings);
 
-  if (cfg.settings) { applySettings(cfg.settings); count('app settings'); }
   // Last, as cookies without a site need the project's requests to tell which it is.
   if (typeof pc.cookies === 'string') { p.cookies = pc.cookies; adoptCookies(p); if (p.cookies) warnings.push('project.cookies doesn\'t say which site it is for, so it isn\'t sent yet: write { "api.example.com": "a=1" }, or choose the site in Project → Cookies…'); }
   else for (const [site, text] of Object.entries(pc.cookies || {})) if (!assignCookies(p, site, text)) warnings.push(`project.cookies: "${site}" isn't a site, such as api.example.com`);
-  const accounts = (cfg.accounts || []).filter((a) => a.label || a.user).map((a) => ({ label: a.label || '', user: a.user || '', env: a.env || '' }));
 
   const specs = (cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location)).filter((loc) => !p.specs.some((x) => x.source.location === loc));
-  return { project: p, created, summary, specs, links, accounts, settings: !!cfg.settings, warnings };
+  return { project: p, created, summary, specs, links, accounts: accountsIn(cfg), servers: newServers(cfg, servers), settings: !!cfg.settings, warnings };
 }
 
 // What applying cfg would change that runs code on this computer or weakens TLS: task and log-source
 // commands, scripts, certificate checks, CAs and proxies. Applying replaces these on entries matched by
 // name, so the caller shows them before a file from the code folder (a git pull, a teammate's PR) is applied.
 // Same options as applyConfig; nothing is changed. → [{ what, name, field, before, after }] ('' = not set)
-export function riskyChanges(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true } = {}) {
+export function riskyChanges(cfg, { project: target = null, codeFolder = '', adoptCodeFolder = true, servers = [] } = {}) {
   if (!cfg || typeof cfg !== 'object') return [];
   const out = [];
   const pc = cfg.project || {};
@@ -658,6 +661,8 @@ export function riskyChanges(cfg, { project: target = null, codeFolder = '', ado
     const pl = p?.pipelines.find((x) => x.name === c.name);
     diff('Pipeline', c.name, 'steps', pl ? JSON.stringify(pl.steps.map((s) => stepOut(p, s, pl.steps)), null, 1) : '', JSON.stringify(c.steps.map(normalStep), null, 1));
   }
+  riskyParts(cfg, p, diff);
+  for (const x of cfg.settings?.servers || []) if (x?.url && !servers.some((y) => y.url === x.url)) diff('App settings', x.type === 'rally' ? 'Rally' : 'GitLab', 'server', '', x.url);
   const proxy = cfg.settings?.proxy;
   if (proxy) for (const k of ['insecureUpstream', 'decryptHttps']) flag('App settings', 'proxy', k, DB.settings.proxy?.[k], proxy[k]);
   return out;
@@ -762,11 +767,26 @@ function requestOut(r, base, warnings) {
   return c;
 }
 
+function tokenSourceOut(t, warnings) {
+  if (t.kind === 'browser') {
+    const signIn = Object.fromEntries(SIGN_IN_KEYS.filter((k) => t.oauth[k] !== OAUTH_DEFAULTS[k]).map((k) => [k, t.oauth[k]]));
+    if (!isVarRef(signIn.clientSecret)) { delete signIn.clientSecret; warnings.push(`Token source "${t.name}": a literal client secret was left out; use {{variable}}`); }
+    if (t.oauth.params.some((x) => x.k)) signIn.params = objOf(t.oauth.params);
+    return { name: t.name, url: t.url, tokenPath: t.tokenPath, signIn };
+  }
+  const s = { name: t.name, method: t.method, url: t.url, tokenPath: t.tokenPath };
+  if (t.headers?.some((h) => h.k)) s.headers = objOf(t.headers);
+  if (t.body?.type === 'form') s.body = { type: 'form', fields: Object.fromEntries(t.body.form.filter((x) => x.k).map((x) => [x.k, x.v])) };
+  else if (t.body?.type === 'json' && t.body.text) s.json = parsed(t.body.text) ?? t.body.text;
+  else if (t.body?.text) s.body = t.body.text;
+  return s;
+}
 // p → { config: api-client.json object, warnings }. Secret values never leave: secret variables become
 // { "secret": true }, literal tokens and passwords are blanked, and the cookie jar and certificate
 // passphrases are left out. accounts: the Session toolbar's test accounts (main/accounts.js public list).
 // settings: include the app settings a project file may set.
-export function exportConfig(p, { accounts = [], settings = false } = {}) {
+// local: also what is this computer's own, for the page that shows it here (setupjson.js).
+export function exportConfig(p, { accounts = [], settings = false, servers = [], local = false } = {}) {
   const warnings = [], base = p.codeFolder || '';
   const cfg = { version: 1 };
   const proj = { name: p.name };
@@ -778,6 +798,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.repo?.auto !== undefined) proj.repoSync = !!p.repo.auto;
   if (p.actuatorBase) proj.actuatorBase = p.actuatorBase;
   const aws = Object.fromEntries(AWS_KEYS.filter((k) => p.aws[k] && (k !== 'profile' || p.aws.source === 'profile')).map((k) => [k, p.aws[k]]));
+  if (local) { for (const k of AWS_LOCAL) if (p.aws[k]) aws[k] = k === 'proxy' ? withoutLogin(p.aws[k]) : p.aws[k]; if (p.codeFolder) proj.codeFolder = p.codeFolder; }
   for (const k of AWS_LISTS) if (p.aws[k].length) aws[k] = [...p.aws[k]];
   if (Object.keys(aws).length) proj.aws = aws;
   if (p.reach) proj.reach = reachOut(p.reach);
@@ -788,26 +809,14 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (jobs.length) proj.jobCauses = jobs;
   const tl = p.timeline, tq = tl.queries.flatMap((x) => { const q = p.queries.find((y) => y.id === x.queryId); return q ? [{ query: q.name, time: x.time, ...(x.title && { title: x.title }) }] : []; });
   if (tq.length || tl.databaseZone !== 'local' || tl.logZone !== 'local') proj.timeline = { ...(tq.length && { queries: tq }), ...(tl.databaseZone !== 'local' && { databaseZone: tl.databaseZone }), ...(tl.logZone !== 'local' && { logZone: tl.logZone }) };
+  Object.assign(proj, projectPartsOut(p, servers));
   cfg.project = proj;
 
   const sourceIds = new Set();
   const noteAuth = (a) => { if (a?.type === 'token' && a.sourceId) sourceIds.add(a.sourceId); };
   noteAuth(p.auth); p.folders.forEach((f) => { noteAuth(f.auth); f.requests.forEach((r) => noteAuth(r.auth)); }); p.requests.forEach((r) => noteAuth(r.auth));
   const sources = DB.tokenSources.filter((t) => sourceIds.has(t.id));
-  if (sources.length) cfg.tokenSources = sources.map((t) => {
-    if (t.kind === 'browser') {
-      const signIn = Object.fromEntries(SIGN_IN_KEYS.filter((k) => t.oauth[k] !== OAUTH_DEFAULTS[k]).map((k) => [k, t.oauth[k]]));
-      if (!isVarRef(signIn.clientSecret)) { delete signIn.clientSecret; warnings.push(`Token source "${t.name}": a literal client secret was left out; use {{variable}}`); }
-      if (t.oauth.params.some((x) => x.k)) signIn.params = objOf(t.oauth.params);
-      return { name: t.name, url: t.url, tokenPath: t.tokenPath, signIn };
-    }
-    const s = { name: t.name, method: t.method, url: t.url, tokenPath: t.tokenPath };
-    if (t.headers?.some((h) => h.k)) s.headers = objOf(t.headers);
-    if (t.body?.type === 'form') s.body = { type: 'form', fields: Object.fromEntries(t.body.form.filter((x) => x.k).map((x) => [x.k, x.v])) };
-    else if (t.body?.type === 'json' && t.body.text) s.json = parsed(t.body.text) ?? t.body.text;
-    else if (t.body?.text) s.body = t.body.text;
-    return s;
-  });
+  if (sources.length) cfg.tokenSources = sources.map((t) => tokenSourceOut(t, warnings));
 
   if (p.envs.length) cfg.environments = p.envs.map((e) => {
     const env = { name: e.name };
@@ -834,7 +843,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (features.length) cfg.features = features.map((f) => ({ name: f.name, ...(f.branch && { branch: f.branch }), ...(f.notes && { notes: f.notes }), ...(f.done && { done: true }), requests: f.requestIds.filter((id) => pathOf.has(id)).map((id) => pathOf.get(id)) }));
   if (p.specs.length) cfg.specs = p.specs.map((s) => rel(base, s.source.location));
   if (p.localAws) cfg.localAws = localAwsOut(p, warnings);
-  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(t.localAws && { localAws: true }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.onlyListed && { onlyListed: true }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }) }));
+  if (p.tasks.length) cfg.tasks = p.tasks.map((t) => ({ name: t.name, ...tagsOut(t), ...Object.fromEntries(['command', 'cwd', 'javaHome', 'profile', 'jvmOpts', 'mavenSettings', 'readyLog', 'readyUrl'].filter((k) => t[k]).map((k) => [k, k === 'mavenSettings' ? rel(base, t[k]) : t[k]])), ...(t.waitForReady === false && { waitForReady: false }), ...(t.localAws && { localAws: true }), ...(p.preflights.some((x) => x.id === t.preflight) && { preflight: p.preflights.find((x) => x.id === t.preflight).name }), ...(filled(t.totals).length && { totals: totalsOut(t.totals) }), ...(t.onlyListed && { onlyListed: true }), ...(t.record && { record: true }), ...(p.dbSnapshots.some((x) => x.id === t.snapshots) && { snapshots: p.dbSnapshots.find((x) => x.id === t.snapshots).name }), ...(t.env?.some((x) => x.k) && { env: objOf(t.env, { keepDisabled: false }) }), ...(t.repeat && { repeat: repeatOut(p, t.repeat) }) }));
   const dbName = (id) => { const d = p.databases.find((x) => x.id === id); return d ? { database: d.name } : {}; };
   if (p.databases.length) cfg.databases = p.databases.map((d) => {
     if (d.password) warnings.push(`Database "${d.name}": the password was left out`);
@@ -856,15 +865,20 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
     return out;
   });
   if (p.pipelines.length) cfg.pipelines = p.pipelines.map((pl) => ({ name: pl.name, ...tagsOut(pl), steps: pl.steps.map((s) => { const c = stepOut(p, s, pl.steps); return { ...c, ...(c.file && { file: rel(base, c.file) }) }; }) }));
+  if (p.schedules.length) cfg.schedules = p.schedules.filter((x) => targetName(p, x)).map((x) => scheduleOut(p, x));
+  if (p.watches.length) cfg.alerts = p.watches.map((w) => alertOut(w, servers));
   const notes = DB.notes.filter((n) => n.projectId === p.id && n.title);
   if (notes.length) cfg.notes = notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }) }));
   if (accounts.length) cfg.accounts = accounts.map((a) => ({ label: a.label, user: a.user, ...(a.env && { env: a.env }) }));
-  if (settings) {
-    const s = DB.settings;
-    cfg.settings = { theme: s.theme, zoom: s.zoom, editorWrap: !!s.editorWrap, layout: pick(s.layout, LAYOUT_KEYS),
-      ...(s.otel && { otel: pick(s.otel, OTEL_KEYS) }), ...(s.proxy && { proxy: pick(s.proxy, PROXY_KEYS) }), aiPrompt: { ...s.aiPrompt } };
-  }
+  if (settings) { cfg.settings = settingsOut(DB.settings, servers); if (DB.todos.length) cfg.todos = todosOut(); }
   return { config: cfg, warnings };
+}
+
+// What belongs to the app and to no project: its settings, every token source, notes of no project, and to-dos
+export function exportApp({ servers = [] } = {}) {
+  const warnings = [], notes = DB.notes.filter((n) => !n.projectId && n.title);
+  return { warnings, config: { version: 1, settings: settingsOut(DB.settings, servers), ...(DB.tokenSources.length && { tokenSources: DB.tokenSources.map((t) => tokenSourceOut(t, warnings)) }),
+    ...(notes.length && { notes: notes.map((n) => ({ title: n.title, body: n.body, ...(n.tags?.length && { tags: [...n.tags] }), global: true })) }), ...(DB.todos.length && { todos: todosOut() }) } };
 }
 
 // ---- Importing just the requests of an api-client.json

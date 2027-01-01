@@ -8,7 +8,7 @@ import { $ } from '../shared/html.js';
 import { DB, loadDB, flushDB, hasPendingSave, syncDB, restoreTabs, restorePlace, rememberPlace, currentProject, currentPlace, onAfterSave } from './store.js';
 import { ensureProjectSpecs } from './openapi/registry.js';
 import { loadSecretsStatus } from './actions/index.js';
-import { applyAppearance, tabsHome, focusSide, initMeetings, initTranscripts, initVoice, initCommands, followCommands, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, localAwsStatusItem, initLocalAws, rallyStatusItem, initStreams, initSetup, followSetup, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initWatches, watchStatusItem, initDashboard, followDashboard, morningFirst, initMorning, initProjects, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, initMdHistory, initKnowledge, followFolder } from './actions/index.js';
+import { applyAppearance, tabsHome, focusSide, initMeetings, initTranscripts, initVoice, initCommands, followCommands, followSetupJson, applyAiSetting, initChat, proxyStatusItem, fakesStatusItem, localAwsStatusItem, initLocalAws, rallyStatusItem, initStreams, initSetup, followSetup, initRepoSync, checkConfig, checkOpenFolders, initNotesWindow, openSide, initLogWindows, initLogWatch, initRuns, initPipelines, initSchedules, scheduleStatusItem, initWatches, watchStatusItem, initDashboard, followDashboard, morningFirst, initMorning, initProjects, initOtel, loadShownPages, openPanel, refreshGit, initStories, followStories, initFiles, initMdHistory, initKnowledge, followFolder } from './actions/index.js';
 import { initStoryPath } from './actions/storypath.js';
 import { onNotificationsChanged, notify } from '../shared/notify.js';
 import { showFailures } from '../shared/failures.js';
@@ -102,7 +102,7 @@ onTasksChanged(({ log, task }) => {
 if (secretsUnreadable) notify(`${secretsUnreadable} saved secret(s) couldn't be decrypted here (the data was encrypted on another computer or for another user account) and were cleared: re-enter them, or restore a backup that includes secrets`, 'error', 15000);
 if (DB.settings.sidebarWidth) $('sidebar').style.width = DB.settings.sidebarWidth + 'px';
 renderAll();
-onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followSetup(); followPerf(); followVscode(); followGitlab(); followRally(); followStories(); followAws(); followLocalAws(); followCloudwatch(); followS3(); followSqs(); followDdb(); followMenu(); followDashboard(); }); followFolder();
+onRenderAll(() => { rememberPlace(); followFolder(); followCommands(); followSetup(); followPerf(); followVscode(); followGitlab(); followRally(); followStories(); followAws(); followLocalAws(); followCloudwatch(); followS3(); followSqs(); followDdb(); followMenu(); followDashboard(); followSetupJson(); }); followFolder();
 initMenu();
 initLocalHistory();
 initStories(); initStoryPath();

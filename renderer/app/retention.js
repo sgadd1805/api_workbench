@@ -1,12 +1,19 @@
 // Automatic cleanup of runs and snapshots (main/retention.js), as the pages see it: its settings, what is pinned, and the words for both.
 import { esc } from '../shared/html.js';
 import { icon } from '../shared/icons.js';
-import { places } from './store.js';
+import { DB, places } from './store.js';
 
 // settings: main/retention.js settings(); pins: kind → Set of ids; editing: the limits as they are on the Stored data page, not yet agreed to
 export const kept = { settings: null, pins: { runs: new Set(), pipelines: new Set(), snapshots: new Set() }, editing: null, busy: '' };
 export const KINDS = [['runs', 'Recorded runs', 'of each task'], ['pipelines', 'Pipeline runs', 'of each pipeline'], ['snapshots', 'Database snapshots', 'of each set']];
 export const LAST = [5, 10, 20, 30, 50, 100, 200, null], DAYS = [7, 14, 30, 60, 90, 180, 365, null];
+
+// Limits set as JSON (api-client.json, Setup as JSON) wait in DB.settings.cleanup until the list of what they would delete was seen and agreed to.
+const sameLimits = (a, b) => KINDS.every(([k]) => ['last', 'days'].every((x) => a[k]?.[x] === b[k]?.[x]));
+export const wantedLimits = (s = DB.settings) => ({ ...kept.settings?.limits, ...s.cleanup });
+export const waiting = () => !!DB.settings.cleanup && !!kept.settings && !sameLimits(wantedLimits(), kept.settings.limits);
+// Nothing waits when it is what already counts, or nothing is left of it
+export function settleLimits(s) { if (!s.cleanup || !Object.keys(s.cleanup).length || (kept.settings && sameLimits(wantedLimits(s), kept.settings.limits))) delete s.cleanup; }
 
 const api = () => window.electronAPI;
 export async function loadKept() {
@@ -66,11 +73,11 @@ export function planHtml(plan, limits, size) {
 const pick = (kind, part, values, value, words, label) => `<select id="rt-${kind}-${part}" aria-label="${esc(label)}">${[...new Set([...values, value])].sort((a, b) => (a ?? Infinity) - (b ?? Infinity)).map((v) => `<option value="${v ?? ''}" ${v === value ? 'selected' : ''}>${esc(words(v))}</option>`).join('')}</select>`;
 export function retentionHtml(size) {
   const s = kept.settings; if (!s) return '';
-  const form = kept.editing || (s.on ? null : s.limits), off = kept.busy ? 'disabled' : '', last = s.lastRun;
+  const form = kept.editing || (waiting() ? wantedLimits() : s.on ? null : s.limits), off = kept.busy ? 'disabled' : '', last = s.lastRun;
   const button = (action, label, cls = 'btn-ghost') => `<button class="${cls} small" data-action="${action}" ${off}>${label}</button>`;
   const buttons = s.on && !form ? `${button('retention-edit', 'Change limits…')}${button('retention-off', 'Turn off')}`
     : `${s.on ? button('retention-cancel', 'Cancel') : ''}${button('retention-plan', kept.busy || 'See what would be deleted…', 'btn-primary')}`;
-  const rows = form ? `<div class="rt-form"><span></span><span class="hint">Keep the last</span><span class="hint">And delete when older than</span>
+  const rows = form ? `${waiting() && !kept.editing ? '<p class="warn-text">These limits come from the JSON setup. They count once you have seen what they would delete.</p>' : ''}<div class="rt-form"><span></span><span class="hint">Keep the last</span><span class="hint">And delete when older than</span>
       ${KINDS.map(([k, name, each]) => `<span><b>${name}</b>, ${each}</span>${pick(k, 'last', LAST, form[k].last, (v) => (v === null ? 'All' : String(v)), `${name}: keep the last`)}${pick(k, 'days', DAYS, form[k].days, (v) => (v === null ? 'Never' : daysText(v)), `${name}: delete when older than`)}`).join('')}</div>
       <p class="hint">Always kept: what you pin, the latest run of each task and pipeline, its latest run that worked, and a run that is still going. The snapshots of a recorded run stay and go with that run.</p>
       <p class="hint">${s.on ? 'The limits change once you have seen the list and agreed.' : 'Nothing here is deleted until you have seen the list and turned it on. Until then the app keeps the last 30 runs of each pipeline, as before.'}</p>`

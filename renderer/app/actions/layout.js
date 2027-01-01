@@ -98,6 +98,7 @@ const PROJECT_ITEMS = () => {
     { sep: true },
     { label: 'Save requests to repo', hint: p?.repo?.auto ? 'auto-sync on' : '', run: () => ACTIONS_REF['repo-save'](), disabled: !p },
     { label: 'Load requests from repo…', run: () => ACTIONS_REF['repo-load'](), disabled: !p },
+    { label: 'Setup as JSON…', hint: 'see and edit it as text', run: () => ACTIONS_REF['setupjson-project']() },
     { label: 'Apply api-client.json', hint: 'from the code folder', run: () => ACTIONS_REF['config-apply'](), disabled: !p },
     { label: 'Export…', run: () => ACTIONS_REF['export-collection']() },
     { label: 'Export as api-client.json…', hint: 'setup, no secrets', run: () => ACTIONS_REF['config-export'](), disabled: !p },

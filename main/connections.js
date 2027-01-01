@@ -32,9 +32,10 @@ function createConnections({ file, vault }) {
     replaceFile(file, JSON.stringify({ version: 1, connections }, null, 2), { mode: 0o600 });
   }
   const shown = ({ id, kind, url, caFile, proxy, user, token, unreadable }) => ({ id, kind, url, caFile, proxy, user, hasToken: !!token, unreadable: !!unreadable });
-  return {
+  const api = {
     list: async (kind) => (await load()).filter((c) => c.kind === kind).map(shown),
-    find: async (id) => { const c = (await load()).find((x) => x.id === id); if (!c) throw Object.assign(new Error('This server is no longer set up'), { gone: true }); if (c.unreadable) throw Object.assign(new Error('The token was encrypted on another computer or for another user: enter it again'), { gone: true }); return c; },
+    // A file that names a server before it is set up (renderer/app/config.js) has its address in place of its id.
+    find: async (id) => { const all = await load(), c = all.find((x) => x.id === id) || all.find((x) => x.url.toLowerCase() === String(id).replace(/\/+$/, '').toLowerCase()); if (!c) throw Object.assign(new Error('This server is no longer set up'), { gone: true }); if (c.unreadable) throw Object.assign(new Error('The token was encrypted on another computer or for another user: enter it again'), { gone: true }); return c; },
     // An empty token keeps the one there is, as long as the address stays the same.
     put: ({ id, kind, url, token = '', caFile = '', proxy = '', user = '', clearToken = false }) => inOrder(async () => {
       const list = await load(), old = list.find((c) => c.id === id);
@@ -42,10 +43,18 @@ function createConnections({ file, vault }) {
       await write(old ? list.map((c) => (c === old ? next : c)) : [...list, next]);
       return shown(next);
     }),
+    // Keeps an address without asking it anything: its token is entered in the app. id: a server there is, which keeps what isn't given.
+    keep: async ({ id = '', kind, url = '', caFile, proxy }) => {
+      const list = await load(), old = list.find((c) => (id ? c.id === id : c.kind === kind && c.url === cleanUrl(url)));
+      if (id && !old) throw new Error('This server is no longer set up');
+      if (old?.unreadable) throw new Error(`The token of ${old.url} was encrypted on another computer or for another user: enter it again first`);
+      return api.put({ id: old?.id, kind: old?.kind || kind, url: old?.url || cleanUrl(url), user: old?.user || '', caFile: String(caFile ?? old?.caFile ?? ''), proxy: String(proxy ?? old?.proxy ?? '') });
+    },
     remove: (id) => inOrder(async () => write((await load()).filter((c) => c.id !== id))),
     // After encryption was switched on or off
     reseal: () => inOrder(async () => { if (fs.existsSync(file)) { const list = await load(); if (!list.some((c) => c.unreadable)) await write(list); } }),
   };
+  return api;
 }
 
 // → an address without a trailing slash. Without encryption the token could be read on the way, so that is only for this computer unless allowed.

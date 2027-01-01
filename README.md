@@ -139,6 +139,9 @@ guide's feature map lists which key covers which feature.
   - Secret values are not in Bruno's files, and `.env` files are not read. Both become empty secret variables to fill in.
 - **In both:** variables and headers set on a folder are written into its requests, because folders here have none.
   The list of what was left out and what to check is the same as for Postman.
+- **Setup as JSON:** **Project → Setup as JSON…** shows everything that can be set, for the app, a project or no project, as text in an
+  editor. It suggests names and values, and lists what your edits would add, change and remove before anything happens. Passwords and
+  secret values stay out of it. See [CONFIGURING.md](docs/CONFIGURING.md#setup-as-json-the-same-thing-inside-the-app).
 - **Setup as a file:** **Project → Export as api-client.json…** writes the project's setup (no
   secret values) to commit or share. **Import → Requests from an api-client.json…** adds the requests
   you tick from any such file.
@@ -1409,7 +1412,8 @@ renderer/
     tokens.js           Token sources, JWT inspection
     tasks.js            Task / log state in the renderer
     runnables.js        Tasks and pipelines by name or tag, for Claude
-    repo.js, config.js  Requests as repo files; api-client.json applying and export
+    repo.js, config.js  Requests as repo files; api-client.json applying and export (configparts.js: its later sections)
+    setupjson.js        The Setup as JSON page: what an edited text changes; jsonat.js: lines and suggestions in it
     backup.js           Full backup and selective restore (ids remapped, files relinked)
     mdrender.js, mdlive.js, mdlinks.js, mdtable.js   Markdown: the reading view, the live view, what links mean, tables
     vault.js, notequeries.js   Obsidian vaults: which are connected, daily notes; the SQL blocks in their notes; dataview.js: Dataview queries

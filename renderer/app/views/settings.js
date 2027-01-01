@@ -69,7 +69,7 @@ const radio = (name, value, current, label) => `<label class="mr-12"><input type
 
 export function settingsPageHtml() {
   const s = DB.settings, l = s.layout;
-  return `<div class="page-head"><h3>Settings</h3></div>
+  return `<div class="page-head"><h3>Settings</h3><span class="grow"></span><button class="btn-ghost small" data-action="setupjson-app" title="See and edit these settings as text">Edit as JSON…</button></div>
     <div class="settings-grid">
       <h4 class="section-title">Appearance</h4>
       <div class="spec-row"><span class="w-110 hint">Theme</span>${radio('set-theme', 'system', s.theme, 'System')}${radio('set-theme', 'dark', s.theme, 'Dark')}${radio('set-theme', 'light', s.theme, 'Light')}</div>

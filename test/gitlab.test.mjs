@@ -37,6 +37,15 @@ test('a token is checked, sealed on disk, and never told to the page', async () 
   vault.broken = false;
 });
 
+test('a server from a setup file is kept without asking it anything, and keeps its token when its proxy changes', async () => {
+  const calls = lab.calls.length, [s] = (await ask('servers')).servers, { server } = await ask('keep', { url: 'https://gitlab.example.com/' });
+  assert.deepEqual([server.url, server.hasToken, (await ask('keep', { url: 'https://gitlab.example.com' })).server.id], ['https://gitlab.example.com', false, server.id]);
+  assert.equal((await store.find('https://gitlab.example.com/')).id, server.id, 'also by its address');
+  const kept = (await ask('keep', { id: s.id, caFile: '/ca.pem' })).server; assert.deepEqual([kept.caFile, kept.hasToken, kept.user, kept.url], ['/ca.pem', true, 'ana', lab.url]);
+  await ask('keep', { id: s.id, caFile: '' }); await ask('disconnect', { id: server.id }); assert.equal(lab.calls.length, calls);
+  await assert.rejects(ask('keep', { url: 'http://gitlab.example.com' }), /https/); await assert.rejects(ask('keep', { id: 'gone' }), /no longer/);
+});
+
 test('addresses', () => {
   assert.deepEqual(['gitlab.com', ' https://git.example.com/gitlab/ ', 'http://localhost:8080'].map(cleanUrl), ['https://gitlab.com', 'https://git.example.com/gitlab', 'http://localhost:8080']);
   assert.throws(() => cleanUrl('http://git.example.com'), /read your token/); assert.throws(() => cleanUrl('https://a:b@git.example.com'), /out of the address/); assert.throws(() => cleanUrl('ftp://x'), /https/);
