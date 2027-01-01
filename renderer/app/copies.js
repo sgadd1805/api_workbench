@@ -51,6 +51,7 @@ export function movePaths(p, from, to) {
   for (const e of p.envs) for (const k of ['caFile', 'certFile', 'keyFile', 'pfxFile']) set(e.network, k);
   for (const d of p.databases || []) set(d, 'caFile');
   for (const c of p.changelogs || []) set(c, 'file');
+  if (p.codeQueries) set(p.codeQueries, 'folder');
   if (p.settingsCheck) { set(p.settingsCheck, 'codeFolder'); for (const e of p.settingsCheck.environments) set(e, 'file'); }
   for (const s of p.specs || []) if (s.source?.type === 'file') set(s.source, 'location');
   for (const t of p.tasks || []) set(t, 'cwd');

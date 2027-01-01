@@ -222,6 +222,52 @@
               "description": "Name of the query in queries[] run for an id, which it receives as {{recordId}}."
             }
           }
+        },
+        "reach": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The addresses that limited tasks and pipeline steps (onlyListed) can connect to. Anything else is refused and listed.",
+          "properties": {
+            "addresses": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "host"
+                ],
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "A name, *.example.com for all names below one, an IP address, or \"local\" for this computer."
+                  },
+                  "port": {
+                    "type": [
+                      "integer",
+                      "string"
+                    ],
+                    "description": "Default: any port."
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "What it is."
+                  }
+                }
+              },
+              "description": "They replace the ones it has."
+            },
+            "gotPast": {
+              "enum": [
+                "stop",
+                "report"
+              ],
+              "description": "What happens when a program that couldn't be blocked connects to another address: the run is stopped (default), or goes on and it is reported."
+            },
+            "newRuns": {
+              "type": "boolean",
+              "description": "New tasks and pipeline steps are limited too (default true)."
+            }
+          }
         }
       }
     },
@@ -1153,6 +1199,10 @@
           "snapshots": {
             "type": "string",
             "description": "Name of the snapshot set to take before and after each recorded run (\"\" removes it)."
+          },
+          "onlyListed": {
+            "type": "boolean",
+            "description": "It can connect only to the addresses in project.reach."
           }
         }
       }
@@ -1535,6 +1585,10 @@
                 "preflight": {
                   "type": "string",
                   "description": "preflight: name of a check in preflights[]."
+                },
+                "onlyListed": {
+                  "type": "boolean",
+                  "description": "script, tests: it can connect only to the addresses in project.reach. A step that doesn't say keeps what it had."
                 }
               }
             }

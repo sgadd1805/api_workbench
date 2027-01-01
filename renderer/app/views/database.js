@@ -10,6 +10,8 @@ import { changelogHtml } from './changelog.js';
 import { askDbHtml } from './askdb.js';
 import { planHtml } from './queryplan.js';
 import { preflightHtml } from './preflight.js';
+import { codeState } from '../codequery.js';
+import { codeQueryHtml, codeSectionHtml } from './codequery.js';
 
 const LISTS = [['database', 'databases', 'Connections'], ['changelog', 'changelogs', 'Liquibase'], ['query', 'queries', 'Queries'], ['snapshot', 'dbSnapshots', 'Snapshots'], ['preflight', 'preflights', 'Preflight checks']];
 export const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
@@ -19,16 +21,18 @@ export const text = (key, label, value, ph = '', type = 'text') => row(label, `d
 
 // The selected item, or the first there is. → { kind, item } | null
 export function selectedDb(p = currentPlace()) {
-  const list = p[LISTS.find(([k]) => k === S.database.kind)[1]];
-  const item = list.find((x) => x.id === S.database.id);
+  if (S.database.kind === 'code') { const st = codeState(p), item = st.items.get(st.open); if (item) return { kind: 'code', item }; }
+  const list = p[LISTS.find(([k]) => k === S.database.kind)?.[1]];
+  const item = list?.find((x) => x.id === S.database.id);
   if (item) return { kind: S.database.kind, item };
   for (const [kind, key] of LISTS) if (p[key].length) return { kind, item: p[key][0] };
   return null;
 }
 
-export function rowsTable({ columns = [], rows = [] }) {
+// marked: the places of columns that stand out
+export function rowsTable({ columns = [], rows = [], marked = [] }) {
   return `<div class="db-table"><table><thead><tr>${columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
-    ${rows.map((r) => `<tr>${r.map((v) => (v === null ? '<td class="hint">NULL</td>' : v === '' ? '<td class="hint">(empty)</td>' : `<td title="${esc(v.slice(0, 1000))}">${esc(v.length > 200 ? v.slice(0, 200) + '…' : v)}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+    ${rows.map((r) => `<tr>${r.map((v, i) => (v === null ? '<td class="hint">NULL</td>' : v === '' ? '<td class="hint">(empty)</td>' : `<td${marked.includes(i) ? ' class="warn-text"' : ''} title="${esc(v.slice(0, 1000))}">${esc(v.length > 200 ? v.slice(0, 200) + '…' : v)}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 // Where a result came from, as the server itself said.
@@ -75,7 +79,7 @@ export function queryRowsHtml(q) {
   const verdict = !report || !q.mark.rows.trim() ? '' : !report.checked ? `<p class="hint">No row starts with "${esc(q.mark.rows.trim())}".</p>`
     : !bad ? `<p class="assert-pass">✓ ${report.checked === 1 ? 'The checked row is' : `All ${report.checked} checked rows are`} ${esc(want)}</p>`
       : `<p class="warn-text">⚠ ${bad} value${bad === 1 ? ' isn\'t' : 's aren\'t'} ${esc(want)}: ${esc(off.slice(0, 3).map((r) => `${r.name.trim()} (${r.off.map((i) => report.columns[i + 1]).join(', ')})`).join('; '))}${off.length > 3 ? ' …' : ''}</p>`;
-  return `<p class="${x.truncated ? 'warn-text' : 'hint'}">${x.truncated ? `⚠ Only the first ${counted(x.rows.length)}: there are more` : counted(x.rows.length)} · ${x.ms} ms</p>${verdict}
+  return `<p class="${x.truncated ? 'warn-text' : 'hint'}">${x.truncated ? `⚠ Only the first ${counted(x.rows.length)}: there are more${x.would ? ` that ${x.would}` : ''}` : x.would ? `<b>${counted(x.rows.length)} ${x.would}</b>` : counted(x.rows.length)} · ${x.ms} ms</p>${verdict}
     ${report ? reportTable(report) : rowsTable(x)}
     <div class="spec-row wrap"><button class="btn-ghost small" data-action="db-copy" title="Paste it as a table into an email, a document or a spreadsheet">Copy</button><button class="btn-ghost small" data-action="db-csv">Save as CSV…</button>
       ${can ? `<label class="hint" for="db-show">Show as</label><select id="db-show" class="db-short">${options([['table', 'a table'], ['report', 'a report']], report ? 'report' : 'table')}</select>` : ''}</div>`;
@@ -180,14 +184,17 @@ export function databaseListHtml() {
   const list = ([kind, key, title]) => `<div class="section-title">${title}</div>
     ${p[key].map((x) => `<div class="sidebar-item${sel?.item === x ? ' active' : ''}" data-action="db-select" data-kind="${kind}" data-id="${esc(x.id)}"><span class="item-name">${esc(x.name)}</span></div>`).join('')}
     <button class="btn-ghost small db-new" data-action="db-new" data-kind="${kind}">+ ${{ database: 'Connection', changelog: 'Changelog', query: 'Query', snapshot: 'Snapshot set', preflight: 'Check' }[kind]}</button>${kind === 'query' ? '<button class="btn-ghost small db-new" data-action="db-open-sql" title="Run a .sql file and see its rows">Open .sql file…</button>' : ''}`;
-  return LISTS.map(list).join('');
+  return LISTS.map((x) => list(x) + (x[0] === 'query' ? codeSectionHtml(p) : '')).join('');
 }
 
 export function databasePageHtml() {
   const p = currentPlace();
   const sel = selectedDb(p);
   const body = !sel ? '<p class="hint">Add a Postgres connection, then see which Liquibase changes have run, save read-only queries, compare their rows before and after a job, and build checks that must pass before a task starts.</p>'
+    : sel.kind === 'code' ? codeQueryHtml(p, sel.item, { busy, identityLine, errorLine, planHtml, queryRowsHtml, pick, row, options })
     : sel.kind === 'database' ? connectionHtml(sel.item) : sel.kind === 'query' ? queryHtml(p, sel.item) : sel.kind === 'snapshot' ? snapshotHtml(p, sel.item) : sel.kind === 'changelog' ? changelogHtml(p, sel.item, { text, row, pick, identityLine, errorLine, busy }) : preflightHtml(p, sel.item);
+  // Opened from the code, beside it: there is little room for the list.
+  if (S.database.alone && sel?.kind === 'code') return `<div class="page-head"><button class="link-btn" data-action="cq-all">‹ Database: ${esc(p.name)}</button></div><div class="db-main cq-alone">${body}</div>`;
   return `<div class="page-head"><h3>Database: ${esc(p.name)}</h3></div>
     <div class="tasks-layout">${viewOpen('database') ? '' : `<div class="tasks-list">${databaseListHtml()}</div>`}<div class="tasks-main db-main">${body}</div></div>`;
 }

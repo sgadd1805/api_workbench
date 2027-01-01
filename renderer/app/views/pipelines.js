@@ -7,6 +7,8 @@ import { showing } from '../groups.js';
 import { checkHtml } from './preflight.js';
 import { KINDS, STATE_WORDS, stateWord, stepName, stepWhat, stepProblem, isWatch, duration, lastRun, selectedPipeline } from '../pipelines.js';
 import { logEntriesHtml } from '../../shared/logview.js';
+import { reachButton, runNetHtml } from './reach.js';
+import { lookIn } from '../reach.js';
 import { totalsFieldsHtml } from './totals.js';
 import { keepingPlace } from './keep.js';
 import { shownTag, tagBarHtml, tagFieldsHtml, tagsHtml } from './runnables.js';
@@ -58,6 +60,7 @@ function settings(p, s, steps) {
   const radio = (key, v, label) => `<label class="mr-10"><input type="radio" name="${id(key)}" data-field="${id(key)}" value="${v}" ${s[key] === v ? 'checked' : ''}/> ${label}</label>`;
   const check = (key, label) => `<label class="mr-10"><input type="checkbox" id="${id(key)}" ${s[key] ? 'checked' : ''}/> ${label}</label>`;
   const cwd = () => field('cwd', 'Folder', p.id === GENERAL && !p.codeFolder ? 'full path (empty = your home folder)' : 'relative to the code folder, or absolute (empty = code folder)');
+  const listed = () => row('', '', check('onlyListed', 'Can reach only the addresses on the list'));
   const later = steps.slice(steps.indexOf(s) + 1);
   const body = {
     script: () => {
@@ -69,12 +72,12 @@ function settings(p, s, steps) {
         ${s.databaseId ? '<p class="hint pl-note">The script gets it as DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD and the PG… variables of psql, which starts read-only. A script that tries to change data is ended there.</p>' : ''}
         ${row('env', 'Variables', `<textarea id="${id('env')}" rows="${Math.min(8, Math.max(2, s.env.split('\n').length))}" placeholder="API_URL={{baseUrl}}&#10;REPORT_DIR=reports" spellcheck="false" class="grow mono">${esc(s.env)}</textarea>`)}
         ${field('ask', 'Ask for', 'DB_PASSWORD  (variables you type each time it runs; never saved)', '', 'grow mono')}${cwd()}
-        ${row('shell', 'Run with', shells && !shells.length ? '<span class="warn-text">Git Bash wasn\'t found. It runs .sh files on Windows and comes with Git for Windows.</span>' : select('shell', [['', shells ? `${shells[0].label} (found on this computer)` : 'bash'], ...(shells || []).slice(1).map((x) => [x.id, x.label])]))}
+        ${row('shell', 'Run with', shells && !shells.length ? '<span class="warn-text">Git Bash wasn\'t found. It runs .sh files on Windows and comes with Git for Windows.</span>' : select('shell', [['', shells ? `${shells[0].label} (found on this computer)` : 'bash'], ...(shells || []).slice(1).map((x) => [x.id, x.label])]))}${listed()}
         ${P().more.has(s.id) || s.warnCodes || s.failOn || s.mustSay || s.totals.length ? `${row('warnCodes', 'Exit codes', `${input('warnCodes', '1', 'pl-short')}<span class="hint">pass with a warning, besides 0</span>`)}
         ${field('failOn', 'Fails if it says', 'OutOfMemoryError, /timed? out/i', '', 'grow mono')}${field('mustSay', 'Has to say', 'Import finished', '', 'grow mono')}${totalsFieldsHtml(s, lastRun(S.tasks.id)?.steps.find((x) => x.id === s.id)?.lines)}` : `<p class="pl-note">${button('pl-more', 'More checks…', 'Exit codes that are warnings, what its output must or must not have, and limits for its totals')}</p>`}
         <p class="hint pl-note">Passes with exit code 0. Lines such as "PASS: …", "WARN: …" and "FAIL: …" are counted, and warnings show in the result.</p>`;
     },
-    tests: () => `${field('command', 'Command', './mvnw test', button('pl-detect', 'Detect…', 'Suggest a command from the folder'), 'grow mono')}${cwd()}<p class="hint pl-note">Passes when the command ends with exit code 0.</p>`,
+    tests: () => `${field('command', 'Command', './mvnw test', button('pl-detect', 'Detect…', 'Suggest a command from the folder'), 'grow mono')}${cwd()}${listed()}<p class="hint pl-note">Passes when the command ends with exit code 0.</p>`,
     requests: () => `${row('folder', 'Requests', choose('folder', p.folders, 'All requests of the project'))}<p class="hint pl-note">Sent in order with the active environment. Passes when every request passes its own tests, or answers below 400 when it has none.</p>`,
     db: () => `${row('queryId', 'Query', choose('queryId', p.queries, 'Choose a saved query') + (p.queries.some((q) => q.id === s.queryId) ? `<button class="btn-ghost small" data-action="db-select" data-kind="query" data-id="${esc(s.queryId)}">Open query</button>` : `<button class="btn-ghost small" data-action="db-new" data-kind="query">New query</button>`))}
       ${row('databaseId', 'Database', choose('databaseId', p.databases, `The query's own${(() => { const d = p.databases.find((x) => x.id === p.queries.find((q) => q.id === s.queryId)?.databaseId); return d ? `: ${d.name}` : ''; })()}`))}
@@ -123,9 +126,14 @@ function resultText(s) {
   return ['passed', 'failed'].includes(s.state) && s.message ? s.message : stateWord(s);
 }
 const runStepsHtml = (r) => `<div class="pl-steps">${r.steps.map((s, i) => `<button class="pl-step pl-ran${i === pickOf(r) ? ' picked' : ''}" data-action="pipeline-pick" data-i="${i}" aria-pressed="${i === pickOf(r)}">
-  <span class="pl-n">${i + 1}</span>${icon(KINDS[s.kind].icon, { size: 15 })}<span class="pl-kind">${KINDS[s.kind].label}</span><b class="pl-step-name">${esc(s.name)}</b><span class="pl-what">${esc(s.what || '')}</span>
+  <span class="pl-n">${i + 1}</span>${icon(KINDS[s.kind].icon, { size: 15 })}<span class="pl-kind">${KINDS[s.kind].label}</span><b class="pl-step-name">${esc(s.name)}</b><span class="pl-what">${esc(s.what || '')}</span>${s.net ? '<span class="pl-pill">only the list</span>' : ''}
   ${s.ms != null && s.state !== 'skipped' ? `<span class="hint pl-ms">${duration(s.ms)}</span>` : ''}<span class="pl-result" title="${esc(resultText(s))}">${chip(s.state, resultText(s), warned(s))}</span></button>`).join('')}</div>`;
 
+// Where a step of a run looks for its settings, as far as it is still known
+function folderOf(s) {
+  const p = currentPlace(), cwd = selectedPipeline()?.steps.find((x) => x.id === s.id)?.cwd || '';
+  return lookIn(p, /^([/\\]|[A-Za-z]:)/.test(cwd) ? cwd : '');
+}
 function outHtml(r) {
   const s = r.steps[pickOf(r)]; if (!s) return '';
   const t = s.table, cell = (v) => (v === null ? '<span class="hint">NULL</span>' : esc(v));
@@ -135,7 +143,7 @@ function outHtml(r) {
   const p = currentPlace(), set = selectedPipeline()?.steps.find((x) => x.id === s.id), own = set && (set.kind === 'logs' ? set.sourceId : set.kind === 'task' && set.taskId);
   const open = own && [...p.tasks, ...p.logSources].some((x) => x.id === own) ? `<span class="grow"></span><button class="btn-ghost small" data-action="task-select" data-id="${esc(own)}" title="The whole log">Open its log</button>`
     : set?.kind === 'preflight' && p.preflights.some((x) => x.id === set.preflightId) ? `<span class="grow"></span><button class="btn-ghost small" data-action="db-select" data-kind="preflight" data-id="${esc(set.preflightId)}">Open the check</button>` : '';
-  return `<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${log}`;
+  return `${runNetHtml(p, r, folderOf)}<div class="spec-row"><b>${esc(s.name)}</b><span class="hint">${esc(t ? `${t.connection}, read only` : s.what || '')}</span>${open}</div>${said}${log}`;
 }
 const runInfo = (r) => `started ${new Date(r.startedAt).toLocaleString()}, ${r.endedAt ? `took ${duration(r.endedAt - r.startedAt)}` : r.state === 'running' ? duration(Date.now() - r.startedAt) : 'and was cut short'}`;
 
@@ -167,6 +175,6 @@ export function pipelineHtml(p) {
   const right = tab === 'steps' ? `${button('pipeline-duplicate', 'Duplicate')}${button('pipeline-delete', 'Delete')}` : shown ? `<span class="hint" id="pl-info">${esc(runInfo(shown))}</span>${shown.state === 'running' ? '' : button('pipeline-report', 'Save report…')}` : '';
   const body = tab === 'steps' ? `<div class="spec-row"><label class="hint net-label" for="pl-name">Name</label><input type="text" id="pl-name" value="${esc(pl.name)}" class="grow" spellcheck="false"/></div>${tagFieldsHtml('pl', pl)}${stepsHtml(p, pl)}`
     : tab === 'run' ? runHtml(r, 'It hasn\'t run since the app started. Earlier runs has the ones before.') : earlier ? `<div class="spec-row">${button('pipeline-earlier-close', '← All runs')}${chip(earlier.state, stateWord(earlier), warned(earlier))}</div>${runHtml(earlier)}` : earlierHtml(pl);
-  return `<div class="spec-row"><b data-pl-name="${esc(pl.id)}">${esc(pl.name)}</b> ${buttons}<span class="grow"></span>${right}</div>
+  return `<div class="spec-row wrap"><b data-pl-name="${esc(pl.id)}">${esc(pl.name)}</b> ${buttons}<span class="grow"></span>${reachButton()}${right}</div>
     <div class="tabs log-view-tabs">${[['steps', 'Steps'], ['run', 'Last run'], ['earlier', 'Earlier runs']].map(([k, l]) => `<button class="tab${tab === k ? ' active' : ''}" data-action="pipeline-tab" data-tab="${k}">${l}</button>`).join('')}</div>${body}`;
 }

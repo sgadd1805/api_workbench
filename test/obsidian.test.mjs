@@ -35,7 +35,7 @@ test('a vault\'s own settings for new and daily notes', async (t) => {
   assert.deepEqual(await obsidian.settings({ folder: d }), { there: true, isVault: true, newIn: 'folder', newFolder: 'Inbox', daily: { folder: 'Daily', format: 'YYYY-MM-DD', template: 'Templates/Day' } });
   assert.deepEqual(await obsidian.settings({ folder: path.join(d, 'no') }), { there: false });
   await assert.rejects(obsidian.settings({ folder: 'relative' }));
-  assert.equal(obsidian.linkTo('/v/a b&c#d.md'), 'obsidian://open?path=%2Fv%2Fa%20b%26c%23d.md');
+  assert.equal(obsidian.linkTo('/v/a b&c#d.md'), process.platform === 'win32' ? `obsidian://open?path=${encodeURIComponent(path.resolve('/v/a b&c#d.md'))}` : 'obsidian://open?path=%2Fv%2Fa%20b%26c%23d.md');
 });
 
 test('tags of a note', () => {
@@ -45,7 +45,7 @@ test('tags of a note', () => {
 });
 
 test('the index of a vault: every note whatever Git ignores, nothing hidden, and its tags', async (t) => {
-  const d = temp(t), v = path.join(d, 'v'), index = createIndex(path.join(d, 'cache')); t.after(() => index.close());
+  let index; t.after(() => index?.close()); const d = temp(t), v = path.join(d, 'v'); index = createIndex(path.join(d, 'cache'));
   put(v, { 'A.md': '#work', 'build/B.md': 'text #work/late', 'C.md': '#home', '.obsidian/app.json': '{}', '.trash/D.md': '#work', 'x.pdf': '%PDF' });
   const ask = async (op, o) => { const r = await index.ask(op, { folder: v, vault: true, ...o }); assert.ok(r.ok, r.error); return r; };
   assert.deepEqual((await ask('names')).paths.sort(), ['A.md', 'C.md', 'build/B.md', 'x.pdf']);

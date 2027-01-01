@@ -2,7 +2,8 @@
 // servers. → exit code: 0 it passed (also with warnings), 1 it failed or was stopped, 2 it couldn't begin.
 import { runPipeline, runTaskOnce } from '../renderer/app/actions/pipelines.js';
 import { runs, lastRun, duration, stateWord } from '../renderer/app/pipelines.js';
-import { logLines } from '../renderer/app/tasks.js';
+import { logLines, taskInfo } from '../renderer/app/tasks.js';
+import { triedOut } from '../renderer/app/reach.js';
 import { SetupError, VAR_PREFIX, useEnv, applyOverrides } from './load.mjs';
 import { findItem, usePasswords, useAwsSignIn, readQueryFiles, startPrograms, stopPrograms, cleaner, onInterrupt } from './app.mjs';
 import { painter, writeFile, toJUnit, githubError } from './report.mjs';
@@ -61,7 +62,7 @@ export async function runPipelineCommand(only, args, io) {
   const code = run.state === 'passed' ? 0 : 1, took = run.endedAt - run.startedAt;
   line(); line(c[code ? 'red' : 'green'](c.bold(`${pl.name}: ${stateWord(run)}`)) + c.dim(` (${duration(took)})`));
 
-  const steps = run.steps.map(({ table: _rows, ...s }) => ({ kind: s.kind, name: hide(s.name), what: hide(s.what || ''), state: s.state, ...(s.warn && { warnings: true }), message: hide(s.message || ''), ms: s.ms, lines: (s.lines || []).map((l) => hide(l.text)) }));
+  const steps = run.steps.map(({ table: _rows, net, ...s }) => ({ kind: s.kind, name: hide(s.name), what: hide(s.what || ''), state: s.state, ...(s.warn && { warnings: true }), message: hide(s.message || ''), ...triedOut(net), ms: s.ms, lines: (s.lines || []).map((l) => hide(l.text)) }));
   if (args.json) writeFile(args.json, JSON.stringify({ pipeline: pl.name, project: p.name, environment: envName || null, startedAt: new Date(run.startedAt).toISOString(), ms: took, state: run.state, warnings: run.warnings || 0, exitCode: code, steps }, null, 2) + '\n');
   if (args.junit) {
     writeFile(args.junit, toJUnit(pl.name, steps.map((s, i) => ({ method: `${i + 1}.`, name: s.name, time: s.ms || 0, passed: s.state === 'passed', failures: [s.message || s.state, ...s.lines.slice(-SHOWN)], ...(s.state === 'skipped' && { skipped: s.message || 'not run' }) }))));
@@ -83,6 +84,6 @@ export async function runTaskCommand(only, args, io) {
   if (args.verbose) print(lines); else if (r.state === 'failed') print(lines.slice(-SHOWN));
   if (code && processEnv.GITHUB_ACTIONS === 'true') stdout.write(githubError(hide(t.name), message || r.state));
   line(c[code ? 'red' : 'green'](c.bold(`${t.name}: ${r.state}${message ? `. ${message}` : ''}`)) + c.dim(` (${duration(ms)})`));
-  if (args.json) writeFile(args.json, JSON.stringify({ task: t.name, project: p.name, environment: envName || null, state: r.state, message, ms, exitCode: code, lines: lines.map((l) => hide(l.text)) }, null, 2) + '\n');
+  if (args.json) writeFile(args.json, JSON.stringify({ task: t.name, project: p.name, environment: envName || null, state: r.state, message, ...triedOut(taskInfo(t.id).net), ms, exitCode: code, lines: lines.map((l) => hide(l.text)) }, null, 2) + '\n');
   return code;
 }

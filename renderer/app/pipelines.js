@@ -9,6 +9,7 @@
 //             failOn ('text, /regex/i': it fails when a line has one), mustSay (it fails unless its lines have each),
 //             totals ([Total]: numbers in its output that have to be within a limit, shared/jobtotals.js)
 //   tests:    command, cwd
+//   script and tests: onlyListed: they can reach only the addresses on the project's list (reach.js)
 //   requests: folder: id of a folder of requests ('' = all of the project)
 //   db:       databaseId ('' = the query's own), queryId, column, op, value (as a preflight rule, database.js)
 //   logs:     sourceId (a task or a log source), mode: 'watch' (fails when a line matches, while later steps run) | 'wait' (until a line does)
@@ -19,18 +20,19 @@
 //
 // Run: { id, pipelineId, name, startedAt, endedAt, state: 'running' | 'passed' | 'failed' | 'stopped' | 'interrupted' (only when read), steps:
 //   [{ id, kind, name, what, warn: it passed with warnings, state: 'waiting' | 'running' | 'watching' | 'passed' | 'failed' | 'stopped' | 'skipped', message, startedAt, ms, lines, table,
-//   check: what a preflight step found (main/preflight.js), only while the app runs }] }
+//   check: what a preflight step found (main/preflight.js), only while the app runs
+//   net: what a limited one was refused (reach.js) }] }
 import { S, uid, currentPlace } from './store.js';
 import { OPS, needsValue, preflightProblem } from './database.js';
 import { patternOf } from './logwatch.js';
 import { totalsJudge, totalsProblem, foundText } from '../shared/jobtotals.js';
 import { isCredentialName } from '../shared/redact.js';
 
-export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '', totals: [] };
+export const SCRIPT_DEFAULTS = { env: '', databaseId: '', ask: '', warnCodes: '', failOn: '', mustSay: '', totals: [], onlyListed: false };
 
 export const KINDS = {
   script: { label: 'Shell script', icon: 'commands', hint: 'Run a .sh file with arguments', make: { file: '', args: '', cwd: '', shell: '', ...SCRIPT_DEFAULTS, timeoutSec: 600 } },
-  tests: { label: 'Tests', icon: 'check', hint: 'Maven, Gradle or any test command', make: { command: '', cwd: '', timeoutSec: 1800 } },
+  tests: { label: 'Tests', icon: 'check', hint: 'Maven, Gradle or any test command', make: { command: '', cwd: '', onlyListed: false, timeoutSec: 1800 } },
   requests: { label: 'Requests', icon: 'requests', hint: 'Send a folder of requests and check them', make: { folder: '', timeoutSec: 600 } },
   db: { label: 'Database query', icon: 'database', hint: 'Run a saved query and check its result', make: { databaseId: '', queryId: '', column: '', op: 'atMost', value: '', timeoutSec: 30 } },
   logs: { label: 'Watch logs', icon: 'cloudlogs', hint: 'Fail on errors, or wait for a line', make: { sourceId: '', mode: 'watch', levels: true, patterns: '', until: '', text: '', since: 'run', timeoutSec: 120 } },

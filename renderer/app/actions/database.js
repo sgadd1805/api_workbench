@@ -27,8 +27,9 @@ const MAKE = { database: newDatabase, changelog: newChangelog, query: newQuery, 
 const rerender = () => renderPage('database');
 const toFront = () => (showing('database') ? rerender() : setPage('database')); // chosen in the sidebar
 
-function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, part: 0, fileError: '' }); }
-function cancelRun() { if (D().runId) api().dbCancel(D().runId); D().runId = null; }
+function select(kind, id) { cancelRun(); Object.assign(D(), { kind, id, result: null, taskId: null, restart: false, confirm: '', taken: null, label: '', before: '', after: '', pairs: true, status: '', find: '', change: null, source: null, editing: false, part: 0, fileError: '', alone: false }); }
+export const selectIn = (kind, id) => select(kind, id);
+function cancelRun() { if (D().runId) { api().dbCancel(D().runId); if (D().kind === 'code') api().springQuery('cancel', { id: D().runId }); } D().runId = null; }
 
 // Runs work(run id) and shows its result, unless something else was selected or canceled meanwhile.
 export async function execute(item, work, doing = 'Running…') {
@@ -110,6 +111,7 @@ export const databaseActions = {
   'open-database'() { setPage('database'); showFile(); return loadTaken(); },
   // The first changelog, or a new one to fill in.
   'open-changelogs'() { const first = p().changelogs[0]; return first ? databaseActions['db-select']({ kind: 'changelog', id: first.id }) : databaseActions['db-new']({ kind: 'changelog' }); },
+  'open-database-front': toFront,
   'db-select'(d) { select(d.kind, d.id); toFront(); showFile(); return loadTaken(); },
   'db-new'(d) {
     const proj = p();
@@ -120,7 +122,7 @@ export const databaseActions = {
     $('db-name')?.select();
   },
   async 'db-delete'() {
-    const sel = selectedDb(); if (!sel) return;
+    const sel = selectedDb(); if (!sel || sel.kind === 'code') return;
     if (sel.kind === 'snapshot') { // its files would stay behind with nothing to show them
       const r = await api().dbSnapshotList({ setId: sel.item.id });
       if (!r.ok || r.snapshots.length) return notify(r.ok ? 'Delete its saved snapshots first' : r.error, 'error');
@@ -266,6 +268,7 @@ export function onDatabaseChange(el) {
   if (el.id === 'db-before' || el.id === 'db-after') { st[el.id.slice(3)] = el.value; st.result = null; renderPage('database'); return true; }
   if (el.id === 'db-pairs') { st.pairs = !!el.value; st.result = null; renderPage('database'); return true; }
   if (!sel) return false;
+  if (sel.kind === 'code' && el.id === 'db-show') { sel.item.show = el.value; rerender(); return true; }
   if (sel.kind === 'query' && ['db-file', 'db-schema', 'db-show', 'db-sec'].includes(el.id)) {
     const q = sel.item;
     if (el.id === 'db-file') { const file = el.value.trim(); if (file) setFile(q, file).then(rerender); else { q.file = ''; st.fileError = ''; st.result = null; } } else if (el.id === 'db-schema') { q.schemas = { ...q.schemas, [el.dataset.schema]: el.value }; st.result = null; } else if (el.id === 'db-show') q.show = el.value; else q.sec = +el.value;

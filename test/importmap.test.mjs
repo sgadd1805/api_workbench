@@ -34,6 +34,6 @@ test('everything the editor imports is in the map', () => {
 });
 
 test('the page\'s policy accepts the import map', () => {
-  const hash = `sha256-${crypto.createHash('sha256').update(script).digest('base64')}`;
+  const hash = `sha256-${crypto.createHash('sha256').update(script.replaceAll('\r\n', '\n')).digest('base64')}`;
   assert.ok(html.includes(`'${hash}'`), `script-src needs '${hash}'`);
 });
