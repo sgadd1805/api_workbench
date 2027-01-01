@@ -128,6 +128,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Stored data: what the app keeps, and deleting it', act('open-space'), 'clear cache logs storage disk space recordings runs history snapshots');
   page('Local history: earlier versions of files', act('open-versions'), 'restore undo deleted file versions timeline without git');
   page('Markdown history: every Markdown file you opened', act('open-mdhistory'), 'md files recent opened when list history page');
+  page('Knowledge: search what was said in past Claude Code sessions', act('open-knowledge'), 'claude history find archive conversation transcript base kept');
   page('Compare two branches', act('open-branches'), 'git diff branch pull request files changed worktree clone');
   page('Story changes: what changed per story or branch, and what you read', act('open-stories'), 'git review read files epic tag ticket branch claude ai');
   const copies = p && gitPage(p.codeFolder).copies;
@@ -149,6 +150,7 @@ export function settingItems(actions, { render = renderAll } = {}) {
   page('Flagged log lines', act('open-log-watch'), 'log watch errors');
   page('Intercepting proxy', act('open-proxy'), 'capture');
   page('Why a Java service hangs: threads, locks and deadlocks', act('open-hang'), 'thread dump jstack jcmd stuck frozen deadlock slow pool hikari');
+  page('Settings check: values by environment', act('open-settingscheck'), 'config configuration properties application.yml compare environments missing default database table profile');
   page('Spring Boot Actuator', act('open-actuator'), 'health loggers mappings');
   page('Compare', act('toggle-compare'), 'diff a/b environments');
   page('Recent messages (notifications)', act('notifications'), 'errors alerts');

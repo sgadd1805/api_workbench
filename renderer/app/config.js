@@ -14,7 +14,7 @@ import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
 import { FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
-import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS } from './fakes.js';
+import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS, FROMS, OPS as FAKE_OPS, needsValue as comparesValue, conditionProblem } from './fakes.js';
 import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
 import { withQuery } from './query.js';
@@ -272,6 +272,16 @@ function applyPipelines(p, cfg, base, count, warnings) {
   }
 }
 
+// A file's conditions. One that can't be used stays, and is named, so its line or response doesn't start applying to every request.
+function fakeWhen(list, path, where, warnings) {
+  const when = (Array.isArray(list) ? list : []).map((c) => ({ from: String(c.from ?? ''), name: String(c.name ?? ''), op: String(c.op ?? 'is'), value: String(c.value ?? '') }));
+  const odd = when.find((c) => !FROMS.some(([v]) => v === c.from) || !FAKE_OPS.some(([v]) => v === c.op));
+  const why = odd ? `unknown condition "${odd.from} ${odd.op}".` : conditionProblem(when, path);
+  if (why) warnings.push(`${where}: ${why} It fits no request until that's changed`);
+  return when;
+}
+const whenOut = (when) => (when?.length ? { when: when.map((c) => ({ from: c.from, ...(c.from !== 'text' && { name: c.name }), op: c.op, ...(comparesValue(c) && { value: c.value }) })) } : {});
+
 function applyFakes(p, cfg, base, count, warnings) {
   const f = p.fakes, specs = new Set([...p.specs.map((s) => s.source.location), ...(cfg.specs || []).map((s) => join(base, typeof s === 'string' ? s : s.location))]);
   for (const c of cfg.fakeServices || []) {
@@ -284,7 +294,7 @@ function applyFakes(p, cfg, base, count, warnings) {
     if (c.responses) s.routes = c.responses.flatMap((r) => {
       const method = String(r.method || 'GET').toUpperCase(), status = Number(r.status ?? 200);
       if (!METHODS.includes(method) || !r.path || !/^[2-5]\d\d$/.test(status)) { warnings.push(`${where}: a response needs a method, a path and a status from 200 to 599; "${method} ${r.path || ''} ${r.status ?? ''}" was left out`); return []; }
-      return [newRoute({ method, path: r.path, status, contentType: r.contentType ?? (r.json !== undefined ? 'application/json' : 'text/plain'), body: r.json !== undefined ? jsonText(r.json) : String(r.body ?? '') })];
+      return [newRoute({ method, path: r.path, status, contentType: r.contentType ?? (r.json !== undefined ? 'application/json' : 'text/plain'), body: r.json !== undefined ? jsonText(r.json) : String(r.body ?? ''), when: fakeWhen(r.when, r.path, `${where}, ${method} ${r.path}`, warnings) })];
     });
   }
   for (const c of cfg.fakeScenarios || []) {
@@ -295,7 +305,7 @@ function applyFakes(p, cfg, base, count, warnings) {
       const serviceId = f.services.find((x) => x.name === r.service)?.id || '', answer = String(r.answer ?? '');
       if (!serviceId) warnings.push(`Fake scenario "${c.name}": no fake service "${r.service}"`);
       if (!isAnswer(answer)) warnings.push(`Fake scenario "${c.name}": unknown answer "${answer}"; it answers as usual`);
-      return newFakeRule({ serviceId, route: r.route || '', answer: isAnswer(answer) ? answer : '', delayMs: ruleNumber('delayMs', r.delayMs ?? 0), percent: ruleNumber('percent', r.percent ?? 100), first: ruleNumber('first', r.first ?? 0) });
+      return newFakeRule({ serviceId, route: r.route || '', answer: isAnswer(answer) ? answer : '', delayMs: ruleNumber('delayMs', r.delayMs ?? 0), percent: ruleNumber('percent', r.percent ?? 100), first: ruleNumber('first', r.first ?? 0), when: fakeWhen(r.when, String(r.route || '').replace(/^\S+ /, ''), `Fake scenario "${c.name}"`, warnings) });
     });
   }
 }
@@ -305,9 +315,9 @@ const fakesOut = (p, base) => {
     ...(services.length && { fakeServices: services.map((s) => ({ name: s.name, ...(portOf(s.port) && { port: portOf(s.port) }), ...(s.spec && { spec: rel(base, s.spec) }),
       ...(s.routes.length && { responses: s.routes.map((r) => {
         const json = r.contentType === 'application/json' ? parsed(r.body) : undefined;
-        return { method: r.method, path: r.path, status: r.status, ...(json && typeof json === 'object' ? { json } : { contentType: r.contentType, ...(r.body && { body: r.body }) }) };
+        return { method: r.method, path: r.path, status: r.status, ...whenOut(r.when), ...(json && typeof json === 'object' ? { json } : { contentType: r.contentType, ...(r.body && { body: r.body }) }) };
       }) }) })) }),
-    ...(scenarios.length && { fakeScenarios: scenarios.map((x) => ({ name: x.name, rules: x.rules.filter((r) => name(r.serviceId)).map((r) => ({ service: name(r.serviceId), ...(r.route && { route: r.route }), ...(r.answer && { answer: r.answer }), ...(r.delayMs && { delayMs: r.delayMs }), ...(r.percent !== 100 && { percent: r.percent }), ...(r.first && { first: r.first }) })) })) }),
+    ...(scenarios.length && { fakeScenarios: scenarios.map((x) => ({ name: x.name, rules: x.rules.filter((r) => name(r.serviceId)).map((r) => ({ service: name(r.serviceId), ...(r.route && { route: r.route }), ...(r.answer && { answer: r.answer }), ...(r.delayMs && { delayMs: r.delayMs }), ...(r.percent !== 100 && { percent: r.percent }), ...(r.first && { first: r.first }), ...whenOut(r.when) })) })) }),
   };
 };
 
