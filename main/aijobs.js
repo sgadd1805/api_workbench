@@ -69,7 +69,7 @@ A new commit isn't always the cause. Data that changed, a service that didn't an
 
 ${LOOKED_AT}
 
-You get what the app found, the stacks of the threads that tell most, and the source files they are in where the app could find them. Each line of a file has its number, then | and the text. You don't see the rest of the project. What the app found about locks comes from Java itself and can be relied on; "all are in use" for a pool of connections is concluded from threads that wait for one. The app looks at a few seconds only: a thread that waits for an answer may be stuck, or may just be slow.
+You get what the app found, the stacks of the threads that tell most, and the source files they are in where the app could find them. Each line of a file has its number, then | and the text. You don't see the rest of the project. What the app found about locks comes from Java itself and can be relied on; "all are in use" for a pool of connections is concluded from threads that wait for one. The app looks at a few seconds only: a thread that waits for an answer may be stuck, or may just be slow. Virtual threads are marked, or named "virtual #" and their number. Java 21 to 24 doesn't say what they wait for or who holds it; the app then concludes it from their stacks. Before Java 24, one that waits inside synchronized keeps the thread it runs on.
 
 Find what the others wait for in the end. A full pool or a held lock is often only the effect of one slow query, one call without a time limit or one transaction that stays open during a call. When nothing is stuck, say so, and don't make up a cause.
 
