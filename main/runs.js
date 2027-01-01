@@ -26,7 +26,7 @@ const { usesMaven } = require('./maven');
 const LIMITS = { log: 100 * 1024 * 1024, tail: 2000, flushMs: 500, flushBytes: 256 * 1024 }; // log: characters kept from the start of a run
 const SHOWN = 2000; // log entries sent to the page
 const HIDDEN = '[REDACTED]';
-let store = null;   // { dir, vault, secrets() → [known secret values], changed(taskId), git(folder) → { commit, branch, changes } | null }, set by register()
+let store = null;   // { dir, vault, secrets() → [known secret values], changed(taskId), git(folder) → { commit, branch, changes } | null, ended?() once a run is completely saved }, set by register()
 
 const live = new Map();     // run id → its record as it is now
 const settling = new Map(); // task id → promise: its last run is completely saved
@@ -204,6 +204,7 @@ async function begin(def, { allowed = {}, snapshotId } = {}) {
     }
     live.delete(id);
     store.changed(def.id);
+    store.ended?.();
   }
   let ending = null;
   return {
@@ -323,4 +324,6 @@ function register(ipcMain) {
   ipcMain.handle('job-run-delete', guard(({ taskId, id }) => { remove(taskId, id); return {}; }));
 }
 
-module.exports = { begin, whenSettled, list, open, eachEntry, readLog, scan, changes, compare, remove, clearAll, snapshotsUsed, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
+const isLive = (id) => live.has(id);
+
+module.exports = { begin, isLive, whenSettled, list, open, eachEntry, readLog, scan, changes, compare, remove, clearAll, snapshotsUsed, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
