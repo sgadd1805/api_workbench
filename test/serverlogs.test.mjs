@@ -46,7 +46,7 @@ test('tail commands: ssh, kubernetes (target / selector), docker; bad values rej
   assert.equal(sl.shq("a'b"), "'a'\\''b'");
 });
 
-test('remote grep script (run locally with sh): plain + .gz files, globs, context, quoting', () => {
+test('remote grep script (run locally with sh): plain + .gz files, globs, context, quoting', { skip: process.platform === 'win32' && 'the script is for servers with Unix paths' }, () => {
   const dir = fixture();
   const q = sl.normalizeQuery({ pattern: 'req-42', context: 1, max: 50 });
   const script = sl.remoteGrepScript([path.join(dir, 'app.log*')], q);

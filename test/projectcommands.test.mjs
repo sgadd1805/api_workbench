@@ -33,7 +33,7 @@ test('finds every file and service below a folder, also ignored ones, but not in
     'orders/src/main/resources/application.properties': 'server.port=8081\nserver.servlet.context-path=/orders/\n', 'orders/src/test/resources/application.properties': 'server.port=1',
   });
   const found = await find([dir, path.join(dir, 'orders')]);
-  assert.deepEqual(found.files.map((f) => [path.relative(dir, f.path), path.relative(dir, f.dir), f.kind]), [['.vscode/commands.json', '', 'commands'], ['billing/.vscode/commands.json', 'billing', 'commands'], ['billing/.vscode/endpoints.json', 'billing', 'endpoints'], ['orders/.vscode/commands.json', 'orders', 'commands']]);
+  assert.deepEqual(found.files.map((f) => [path.relative(dir, f.path).replaceAll(path.sep, '/'), path.relative(dir, f.dir), f.kind]), [['.vscode/commands.json', '', 'commands'], ['billing/.vscode/commands.json', 'billing', 'commands'], ['billing/.vscode/endpoints.json', 'billing', 'endpoints'], ['orders/.vscode/commands.json', 'orders', 'commands']]);
   assert.deepEqual(found.services.map((s) => [path.relative(dir, s.dir), s.docs]), [['orders', 'http://localhost:8081/orders/v3/api-docs']]);
   Object.assign(S.commands, take(found, [dir]), { loaded: true });
   assert.deepEqual(grouped('commands').map((f) => [f.project, f.categories.map((c) => [c.name, c.entries.map((e) => e.name)])]), [[path.basename(dir), [['Other', ['All']]]], ['orders', [['Build', ['Build']]]]]);

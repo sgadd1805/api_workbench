@@ -35,7 +35,7 @@ test('a vault\'s own settings for new and daily notes', async (t) => {
   assert.deepEqual(await obsidian.settings({ folder: d }), { there: true, isVault: true, newIn: 'folder', newFolder: 'Inbox', daily: { folder: 'Daily', format: 'YYYY-MM-DD', template: 'Templates/Day' } });
   assert.deepEqual(await obsidian.settings({ folder: path.join(d, 'no') }), { there: false });
   await assert.rejects(obsidian.settings({ folder: 'relative' }));
-  assert.equal(obsidian.linkTo('/v/a b&c#d.md'), 'obsidian://open?path=%2Fv%2Fa%20b%26c%23d.md');
+  assert.equal(obsidian.linkTo('/v/a b&c#d.md'), process.platform === 'win32' ? `obsidian://open?path=${encodeURIComponent(path.resolve('/v/a b&c#d.md'))}` : 'obsidian://open?path=%2Fv%2Fa%20b%26c%23d.md');
 });
 
 test('tags of a note', () => {

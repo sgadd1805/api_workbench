@@ -40,7 +40,7 @@ beforeEach(async () => {
   Object.assign(DB, normalizeDB({ projects: [] })); p = addProject('Orders'); p.codeFolder = dir; S.projectId = p.id; S.page = 'rally'; Object.assign(rally, { folder: '', server: null, open: { id: 'US7', item: { ...ITEM }, error: '', code: null } });
   found = NONE; mrs = []; mr = null; clicked = []; copied = ''; await readCode(rally.open);
 });
-afterEach(() => fs.rmSync(base, { recursive: true, force: true }));
+afterEach(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 10 })); // Windows: git may still be running in it
 
 test('branches: which is the ticket\'s, where one starts, how far it is pushed', () => {
   const refs = { remotes: ['origin'], local: [{ name: 'main', hash: '1' }, { name: 'x', hash: '2', current: true, upstream: 'origin/x', ahead: 2, behind: 1 }, { name: 'US7-a', hash: '3', upstream: 'origin/main', ahead: 0 }], remote: [{ name: 'origin/main', hash: '1' }, { name: 'origin/x', hash: '4' }] }, sides = sidesFor(refs, 'US7');
