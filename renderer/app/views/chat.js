@@ -8,9 +8,10 @@ import { clock } from './meetings.js';
 import { whisperHtml } from './transcripts.js';
 import { waveHtml } from '../wave.js';
 import { answerParts, citedLines, markedLines, onlyReads, waiting } from '../chat.js';
-import { claudePage, modelName, spotAt, spotOf, topicGroups, isPrivateWay, offlineHint, wayName, voice } from '../chats.js';
+import { chatFolder, claudePage, modelName, spotAt, spotOf, topicGroups, isPrivateWay, offlineHint, opened, wayName, voice } from '../chats.js';
 import { btn, when } from './gitpage.js';
 import { signature, stateText, wantedOf, whatRuns } from '../runnables.js';
+import { branchText, folderLabel, repoAt } from '../repoat.js';
 import { setupAskHtml, setupDidHtml } from './setup.js';
 
 const mac = globalThis.navigator?.platform?.startsWith('Mac');
@@ -115,13 +116,22 @@ function voiceHtml(id) {
 }
 
 const PLACEHOLDER = { response: 'Ask about this request…', logs: 'Ask about these logs…', page: 'Ask in this topic, or say what to set up…' };
+// The folder and branch a chat is about. maxAge: ask git again when what is known is older, in ms
+const atHtml = (folder, top, branch) => `${icon('folder')}<span>${esc(folderLabel(folder, top))}</span>${branch ? `<span><span aria-hidden="true">⎇</span> ${esc(branch)}</span>` : ''}`;
+export function chatAtHtml(s, maxAge) {
+  const folder = chatFolder(s), r = repoAt(folder, maxAge);
+  if (!folder) return `<span title="${project(s.talk.chat.placeId) ? 'Choose one in the project\'s settings' : 'Move this topic to a project that has one'}">No code folder</span>`;
+  const title = [folder, folder === opened.folder && !project(s.talk.chat.placeId) ? 'The folder that is open in VS Code' : '', r.branch ? `Branch: ${branchText(r)}` : !r.answered ? '' : 'No Git branch was found here'].filter(Boolean).join('\n');
+  return `<div title="${esc(title)}">${atHtml(folder, r.top, branchText(r))}</div>`;
+}
 // where: sets the fields of the same chat apart when it is on screen twice
 export function footHtml(s, where) {
   const c = s.talk.chat, id = c.id, off = c.problem && PRIVATE.has(c.problem.kind), asked = c.items.length > 0;
   return `${voiceHtml(id)}<div class="ai-box"><textarea id="chat-text-${where}-${id}" data-chat-text="${id}" rows="1" placeholder="${asked && s.kind !== 'page' ? 'Ask a follow-up…' : PLACEHOLDER[s.kind]}" aria-label="Message to Claude">${esc(s.draft)}</textarea>
       <button class="ai-mic" data-action="voice-start" data-chat="${id}" title="Speak instead of typing, or play an encoded message" aria-label="Speak instead of typing" ${voice.chat ? 'disabled' : ''}>${icon('mic')}</button>
       ${c.busy ? `<button class="ai-send" data-action="chat-stop" data-chat="${id}" title="Stop" aria-label="Stop">${icon('stop')}</button>` : `<button class="ai-send" data-action="chat-send" data-chat="${id}" title="Send (Enter)" aria-label="Send">${icon('send')}</button>`}</div>
-    <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? `${isPrivateWay() ? 'Private connection' : 'Amazon Bedrock'} not available` : `${wayName()}, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>`;
+    <div class="ai-lock${off ? ' warn-text' : ''}">${icon('lock')}<span>${off ? `${isPrivateWay() ? 'Private connection' : 'Amazon Bedrock'} not available` : `${wayName()}, ${esc(modelName(DB.settings.chat.model))}`}</span><span class="grow"></span><button class="link-btn" data-action="chat-sent" data-chat="${id}">See what's sent</button></div>
+    <div class="ai-at" data-chat-at="${id}">${chatAtHtml(s)}</div>`;
 }
 const insideHtml = (s, where) => (s.view === 'sent' ? `<div class="ai-log" data-scroll="ai-sent-${s.talk.chat.id}">${sentHtml(s)}</div>`
   : `<div class="ai-log" role="log" data-scroll="ai-${where}-${s.talk.chat.id}" data-chat-log="${s.talk.chat.id}">${talkHtml(s, { first: where === 'page' })}</div><div class="ai-foot">${footHtml(s, where)}</div>`);
@@ -213,7 +223,7 @@ function pastItems(items) {
 export function pastHtml(p) {
   return `<section class="ai-card ai-page" aria-label="Claude Code session"><div class="ai-past-head"><div class="grow"><h3>${esc(p.title)}</h3><span class="hint">${[p.cwd, p.branch && `⎇ ${p.branch}`, when(p.at)].filter(Boolean).map(esc).join(' · ')}</span></div>${btn('chat-past-resume', 'Copy resume command', `claude --resume ${p.id}`)}</div>
     <div class="ai-log ai-past-log" data-scroll="ai-past-${esc(p.id)}">${!p.items ? '<p class="hint" role="status">Reading…</p>' : `${p.earlier ? `<div>${btn('chat-past-all', `Show ${p.earlier.toLocaleString()} earlier entries`)}</div>` : ''}${pastItems(p.items) || '<p class="hint">Nothing was said in this session.</p>'}`}</div>
-    <div class="ai-foot"><div class="ai-lock">${icon('lock')}<span>Read from this computer. Nothing is sent.</span></div></div></section>`;
+    <div class="ai-foot"><div class="ai-lock">${icon('lock')}<span>Read from this computer. Nothing is sent.</span></div>${p.cwd ? `<div class="ai-at"><div title="${esc([p.cwd, p.branch && `Branch then: ${p.branch}`].filter(Boolean).join('\n'))}">${atHtml(p.cwd, '', p.branch)}</div></div>` : ''}</div></section>`;
 }
 export function claudePageHtml() {
   if (claudePage.past) return `<div class="gp-wrap ai-wrap">${pastHtml(claudePage.past)}</div>`;

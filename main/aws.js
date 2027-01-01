@@ -1,8 +1,10 @@
 'use strict';
-// AWS Batch jobs and CloudWatch logs. It only reads: CALLS is every request that can be made, and none of them changes anything.
+// AWS Batch jobs, CloudWatch logs, S3 files and SQS queues (main/awsstore.js), and DynamoDB tables (main/dynamo.js). CALLS is every request that can be made. They only read; the one with an effect
+// is ReceiveMessage, which is kept to dead-letter queues and a person's click.
 //
 // Signing in, per project: temporary credentials pasted into the app, which stay in this process's memory only (never on disk, never told
 // to the page) and are gone when the app closes; a profile from ~/.aws, or from another folder with such files; or the AWS_… environment variables the app was started with.
+// Or not at all: 'local' is the stand-in on this computer (main/localaws.js), with made-up keys.
 // A profile that needs more than keys (single sign-on, a role, credential_process) is resolved by the AWS command line, which knows how,
 // and which opens the browser when single sign-on asks for it (ssoSignIn).
 // Must not require Electron at load time (tests run it in plain Node).
@@ -16,16 +18,38 @@ const { clean } = require('./runs');
 const { cleanLog } = require('./gitlab');
 const { sign } = require('./awssign');
 const { scanJobLogs } = require('./joblog');
+const { storeOps } = require('./awsstore');
+const { dynamoOps } = require('./dynamo');
+const localAws = require('./localaws');
 
 const JSON11 = { 'content-type': 'application/x-amz-json-1.1' };
+const JSON10 = { 'content-type': 'application/x-amz-json-1.0' }, FORM = { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' };
+const dynamo = (op) => ({ service: 'dynamodb', path: '/', headers: { ...JSON10, 'x-amz-target': `DynamoDB_20120810.${op}` } });
+const sqs = (op) => ({ service: 'sqs', path: '/', headers: { ...JSON10, 'x-amz-target': `AmazonSQS.${op}` } });
+// needs: what a role is allowed by, where that isn't the request's own name. xml: the answer isn't JSON.
 const CALLS = {
-  GetCallerIdentity: { service: 'sts', path: '/', headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' }, body: () => 'Action=GetCallerIdentity&Version=2011-06-15' },
+  GetCallerIdentity: { service: 'sts', path: '/', xml: true, headers: FORM, body: () => 'Action=GetCallerIdentity&Version=2011-06-15' },
   DescribeJobQueues: { service: 'batch', path: '/v1/describejobqueues', headers: { 'content-type': 'application/json' } },
+  DescribeComputeEnvironments: { service: 'batch', path: '/v1/describecomputeenvironments', headers: { 'content-type': 'application/json' } },
+  DescribeJobDefinitions: { service: 'batch', path: '/v1/describejobdefinitions', headers: { 'content-type': 'application/json' } },
   ListJobs: { service: 'batch', path: '/v1/listjobs', headers: { 'content-type': 'application/json' } },
   DescribeJobs: { service: 'batch', path: '/v1/describejobs', headers: { 'content-type': 'application/json' } },
   GetLogEvents: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.GetLogEvents' } },
   DescribeLogGroups: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.DescribeLogGroups' } },
   FilterLogEvents: { service: 'logs', path: '/', headers: { ...JSON11, 'x-amz-target': 'Logs_20140328.FilterLogEvents' } },
+  ListBuckets: { service: 's3', needs: 's3:ListAllMyBuckets' },
+  ListObjectsV2: { service: 's3', needs: 's3:ListBucket' },
+  GetObject: { service: 's3' },
+  ListQueues: sqs('ListQueues'),
+  GetQueueUrl: sqs('GetQueueUrl'),
+  GetQueueAttributes: sqs('GetQueueAttributes'),
+  ListDeadLetterSourceQueues: sqs('ListDeadLetterSourceQueues'),
+  ReceiveMessage: sqs('ReceiveMessage'),
+  ListTables: dynamo('ListTables'),
+  DescribeTable: dynamo('DescribeTable'),
+  Query: dynamo('Query'),
+  Scan: dynamo('Scan'),
+  GetMetricStatistics: { service: 'monitoring', needs: 'cloudwatch:GetMetricStatistics', path: '/', xml: true, headers: FORM, body: (args) => new URLSearchParams({ Action: 'GetMetricStatistics', Version: '2010-08-01', ...args }).toString() },
 };
 const STATUSES = ['SUBMITTED', 'PENDING', 'RUNNABLE', 'STARTING', 'RUNNING', 'SUCCEEDED', 'FAILED'];
 const HOUR = 3600e3, SINCE = { day: 24 * HOUR, week: 7 * 24 * HOUR };
@@ -114,7 +138,7 @@ function explain(op, status, { code, said }) {
   if (EXPIRED.test(code)) return fail('The AWS credentials have expired', { expired: true, signIn: true });
   if (UNKNOWN.test(code)) return fail('AWS doesn\'t accept these credentials: they may be incomplete, deactivated or from another account type', { signIn: true });
   if (SIGNATURE.test(code)) return fail(/expired|not yet current|skew/i.test(`${code} ${said}`) ? 'AWS says the time is wrong: check this computer\'s clock' : 'The secret access key doesn\'t belong to the access key id', { signIn: true });
-  if (/^AccessDenied|^UnauthorizedOperation|^NotAuthorized/.test(code)) return fail(`Your AWS role isn't allowed to do this. It needs ${CALLS[op].service}:${op}.${said ? ` AWS says: ${said}` : ''}`, { denied: true });
+  if (/^AccessDenied|^UnauthorizedOperation|^NotAuthorized/.test(code)) return fail(`Your AWS role isn't allowed to do this. It needs ${CALLS[op].needs || `${CALLS[op].service}:${op}`}.${said ? ` AWS says: ${said}` : ''}`, { denied: true });
   if (BUSY.test(code)) return fail('AWS asks to wait a moment: too many questions in a short time', { busy: true });
   return fail(code || said ? `AWS answered: ${said || code}` : `${CALLS[op].service} answered ${status}: is there a proxy or sign-in page in between?`, { code });
 }
@@ -154,6 +178,10 @@ function detailOf(j) {
     parameters: Object.entries(j.parameters || {}).map(([k, v]) => [k, hidden(k, v)]), environment: parts.flatMap((c) => (c.environment || c.env || []).map((e) => [e.name, hidden(e.name, e.value)])) };
 }
 
+// The images a job definition names, in whichever of the four forms it has
+const imagesOf = (d) => [...new Set([d.containerProperties, ...(d.ecsProperties?.taskProperties || []).flatMap((t) => t.containers || []), ...(d.nodeProperties?.nodeRangeProperties || []).flatMap((n) => [n.container, ...(n.ecsProperties?.taskProperties || []).flatMap((t) => t.containers || []), ...(n.eksProperties?.podProperties?.containers || [])]),
+  ...(d.eksProperties?.podProperties?.containers || [])].map((c) => c?.image).filter(Boolean))];
+
 // What is typed to filter by. Words with a dash, dot or slash in them have to be in quotes for CloudWatch; a pattern in its own language stays as it is.
 function filterPattern(typed) {
   if (/["{}[\]?%]|(^|\s)-/.test(typed)) return typed;
@@ -173,7 +201,10 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     const had = resolved.get(key); if (had && fresh(had)) return had;
     const c = await fromCommandLine(name, envFor(env, dir), exec, usesSso(p)); resolved.set(key, c); return c;
   }
+  // Never another address when it isn't there.
+  const standIn = (project) => { const s = localAws.urlOf(project); if (!s) throw fail('Local AWS isn\'t running', { signIn: true }); return s; };
   async function credentials({ project, source, profile, filesDir }) {
+    if (source === 'local') { standIn(project); return { ...localAws.KEYS, token: '', expires: 0 }; }
     if (source === 'profile') return fromProfile(profile, filesDir);
     if (source === 'env') { const c = fromEnv(); if (!c) throw fail('The app was started without AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY', { signIn: true }); return c; }
     const s = pasted.get(project);
@@ -182,18 +213,20 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     return c;
   }
   const expire = (project) => pasted.set(project, { creds: null, who: null, expired: true });
-  const homeRegion = ({ source, profile, region, filesDir }) => text(region) || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.region) || env.AWS_REGION || env.AWS_DEFAULT_REGION || '';
+  const homeRegion = ({ project, source, profile, region, filesDir }) => (source === 'local' ? localAws.urlOf(project)?.region : text(region)) || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.region) || env.AWS_REGION || env.AWS_DEFAULT_REGION || '';
 
-  const otherAddress = ({ source, profile, filesDir }) => env.AWS_ENDPOINT_URL || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.endpoint_url) || '';
+  const otherAddress = ({ project, source, profile, filesDir }) => (source === 'local' && standIn(project).url) || env.AWS_ENDPOINT_URL || (source === 'profile' && readProfiles(env, filesDir).get(profile)?.endpoint_url) || '';
 
   // at: { project, source, profile, region, filesDir, caFile, proxy }
-  async function call(at, op, args = {}, { creds = null, region = '' } = {}) {
-    const c = CALLS[op], where = regionOf(region || homeRegion(at)), url = endpoint(c.service, where, otherAddress(at)) + c.path, body = c.body ? c.body() : JSON.stringify(args), used = creds || await credentials(at);
+  // One signed request → its answer, or what went wrong. Without a body it is a GET. opts: for get() in connections.js
+  async function send(at, op, { url, region, headers = {}, body = null, creds = null, opts = {} }) {
+    const used = creds || await credentials(at);
     for (let i = 0; ; i++) {
-      const { host: _host, ...headers } = sign({ url, headers: c.headers, body, service: c.service, region: where, creds: used, now: new Date(now()) });
-      const r = await get({ caFile: at.caFile, proxy: at.proxy }, url, { headers: { ...headers, 'content-length': Buffer.byteLength(body) }, body });
-      if (r.status === 200) { if (op === 'GetCallerIdentity') return r.body.toString('utf8'); try { return JSON.parse(r.body.toString('utf8')); } catch { throw fail('This is not AWS\'s answer: is there a proxy or sign-in page in between?'); } }
-      const err = explain(op, r.status, errorOf(r));
+      const { host: _host, ...signed } = sign({ method: body == null ? 'GET' : 'POST', url, headers, body: body ?? '', service: CALLS[op].service, region, creds: used, now: new Date(now()) });
+      const r = await get({ caFile: at.caFile, proxy: at.proxy }, url, { ...opts, headers: { ...(CALLS[op].service === 's3' && { accept: '*/*' }), ...signed, ...(body != null && { 'content-length': Buffer.byteLength(body) }) }, body });
+      if (r.status === 200 || r.status === 206) return r;
+      const about = errorOf(r), err = explain(op, r.status, about); err.code ??= about.code;
+      if (CALLS[op].service === 's3') err.region = r.headers['x-amz-bucket-region'] || /<Region>([\w-]+)<\/Region>/.exec(r.body.toString('utf8'))?.[1] || '';
       if (err.busy && i < 3) { await wait(500 * 2 ** i); continue; }
       if (err.expired && at.source === 'profile') {
         resolved.delete(`${at.filesDir}\n${at.profile}`); err.sso = usesSso(readProfiles(env, at.filesDir).get(at.profile));
@@ -202,6 +235,12 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       if (err.expired && at.source === 'pasted' && !creds && pasted.get(at.project)?.creds === used) expire(at.project);
       throw err;
     }
+  }
+  async function call(at, op, args = {}, { creds = null, region = '' } = {}) {
+    const c = CALLS[op], where = regionOf(region || homeRegion(at));
+    const r = await send(at, op, { url: endpoint(c.service, where, otherAddress(at)) + c.path, region: where, headers: c.headers, body: c.body ? c.body(args) : JSON.stringify(args), creds }), said = r.body.toString('utf8');
+    if (c.xml) return said;
+    try { return JSON.parse(said); } catch { throw fail('This is not AWS\'s answer: is there a proxy or sign-in page in between?'); }
   }
   // Whose credentials these are. AWS allows this question to everyone, but its address can be blocked, so Batch is asked then.
   async function whoIs(at, creds) {
@@ -219,7 +258,7 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
     async state(at) {
       const s = pasted.get(at.project); if (at.source === 'pasted' && s?.creds && !fresh(s.creds)) expire(at.project);
       const mine = pasted.get(at.project), profiles = [...readProfiles(env, at.filesDir)].map(([name, p]) => ({ name, region: p.region || '', sso: usesSso(p) }));
-      return { profiles, files: awsFiles(env, at.filesDir).config, env: !!fromEnv(), region: homeRegion(at), ready: at.source === 'pasted' ? !!mine?.creds : at.source === 'profile' ? profiles.some((p) => p.name === at.profile) : at.source === 'env' && !!fromEnv(), expired: at.source === 'pasted' && !!mine?.expired, who: mine?.creds && at.source === 'pasted' ? mine.who : null, expires: mine?.creds?.expires || 0 };
+      return { profiles, files: awsFiles(env, at.filesDir).config, env: !!fromEnv(), region: homeRegion(at), ready: at.source === 'local' ? !!localAws.urlOf(at.project) : at.source === 'pasted' ? !!mine?.creds : at.source === 'profile' ? profiles.some((p) => p.name === at.profile) : at.source === 'env' && !!fromEnv(), expired: at.source === 'pasted' && !!mine?.expired, who: mine?.creds && at.source === 'pasted' ? mine.who : null, expires: mine?.creds?.expires || 0 };
     },
     // Asks AWS whether they work before anything is kept. Without new text, pasted ones already here are checked again.
     async signIn({ text: pastedText = '', ...at }) {
@@ -242,6 +281,34 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       for (let i = 0; i < 10; i++) { const r = await call(at, 'DescribeJobQueues', nextToken ? { nextToken } : {}); out.push(...(r.jobQueues || []).map((q) => ({ name: q.jobQueueName, enabled: q.state !== 'DISABLED', status: q.status || '' }))); nextToken = r.nextToken; if (!nextToken) break; }
       return { queues: out.sort((a, b) => a.name.localeCompare(b.name)) };
     },
+    // ---- for the AWS rules of a preflight check (main/awscheck.js)
+    // Whose sign-in this is; nothing that is kept changes.
+    async who(at) { const creds = await credentials(at); return { who: await whoIs(at, creds), region: regionOf(homeRegion(at)) }; },
+    async queue({ queue, ...at }) {
+      const wanted = text(queue), [q] = (await call(at, 'DescribeJobQueues', { jobQueues: [wanted] })).jobQueues || [];
+      if (!q) throw fail(`There is no job queue ${wanted} in ${homeRegion(at)}`, { missing: true });
+      return { queue: { name: q.jobQueueName, enabled: q.state !== 'DISABLED', status: q.status || '', why: q.statusReason || '', compute: [...(q.computeEnvironmentOrder || [])].sort((a, b) => a.order - b.order).map((x) => x.computeEnvironment) } };
+    },
+    // names: as the queue gives them, which is by ARN. One that AWS doesn't know any more is among them too.
+    async compute({ names, ...at }) {
+      const found = (await call(at, 'DescribeComputeEnvironments', { computeEnvironments: names })).computeEnvironments || [];
+      return { environments: names.map((n) => {
+        const c = found.find((x) => x.computeEnvironmentArn === n || x.computeEnvironmentName === n); if (!c) return { name: n.split('/').at(-1), enabled: true, status: 'DELETED', why: '', most: null };
+        return { name: c.computeEnvironmentName, enabled: c.state !== 'DISABLED', status: c.status || '', why: c.status === 'VALID' ? '' : c.statusReason || '', most: c.computeResources?.maxvCpus ?? null };
+      }) };
+    },
+    // The active versions of a job definition, the newest first. AWS doesn't say in which order it gives them, so all are read.
+    async versions({ definition, ...at }) {
+      const jobDefinitionName = text(definition).split('/').at(-1), versions = []; let nextToken;
+      if (/:\d+$/.test(jobDefinitionName)) throw fail('Write the job definition without its version');
+      for (let i = 0; i < 50 && (!i || nextToken); i++) {
+        const r = await call(at, 'DescribeJobDefinitions', { jobDefinitionName, status: 'ACTIVE', ...(nextToken && { nextToken }) }); nextToken = r.nextToken;
+        versions.push(...(r.jobDefinitions || []).map((d) => ({ number: d.revision, images: imagesOf(d) })));
+      }
+      if (nextToken) throw fail(`${jobDefinitionName} has too many active versions to read`);
+      return { versions: versions.sort((a, b) => b.number - a.number) };
+    },
+
     // show: 'day' | 'week' | a status. AWS takes one condition at a time, so with a name the rest is done here, reading on while nothing fits.
     async jobs({ queue, name, show = 'day', next = '', ...at }) {
       const jobQueue = text(queue), wanted = text(name, 128), status = STATUSES.includes(show) ? show : '', since = now() - (SINCE[show] || SINCE.day);
@@ -307,6 +374,8 @@ function createAws({ env = process.env, exec = run, now = Date.now, wait = (ms) 
       }
       return { lines, next: token };
     },
+    ...storeOps({ send, call, homeRegion, regionOf, otherAddress, endpoint, now }),
+    ...dynamoOps({ call, homeRegion }),
   };
   const ask = async (op, args = {}) => { if (!Object.hasOwn(ops, op)) throw fail(`Unknown operation ${op}`); return ops[op]({ ...args, project: String(args.project || ''), profile: text(args.profile, 200), filesDir: text(args.filesDir, 4000), caFile: text(args.caFile, 4000), proxy: text(args.proxy, 1000) }); };
   // The secrets held now, for redaction (main/claude.js knownSecrets).
@@ -320,7 +389,15 @@ let shared = null;
 const aws = () => (shared ||= createAws());
 function register(ipcMain) {
   ipcMain.handle('aws', async (_e, { op, ...args } = {}) => {
+    if (op === 's3Save') return { ok: false, error: 'Unknown operation' }; // s3-download asks where first
     try { return { ok: true, ...await aws()(op, args) }; } catch (err) { return { ok: false, error: err.message, signIn: !!err.signIn, expired: !!err.expired, denied: !!err.denied, missing: !!err.missing, sso: !!err.sso }; }
+  });
+  // A file of S3, written to where the person says. The page never names that place itself.
+  ipcMain.handle('s3-download', async (_e, { name, ...args } = {}) => {
+    try {
+      const { filePath, canceled } = await require('electron').dialog.showSaveDialog({ defaultPath: String(name || '').replace(/[\\/:*?"<>|\p{Cc}]+/gu, '_').slice(0, 200) || 'file' });
+      return canceled || !filePath ? { ok: false, canceled: true } : { ok: true, ...await aws()('s3Save', { ...args, to: filePath }) };
+    } catch (err) { return { ok: false, error: err.message, signIn: !!err.signIn, expired: !!err.expired, sso: !!err.sso }; }
   });
   ipcMain.handle('job-log-scan', (_e, opts) => { try { return { ok: true, ...scanJobLogs(opts || {}) }; } catch (err) { return { ok: false, error: err.message }; } });
 }

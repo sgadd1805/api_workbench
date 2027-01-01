@@ -18,13 +18,18 @@
 // Rules (the Fake services page's scenarios) are faults for one route or, with route '', for every other one:
 //   { route: 'GET /pets/{id}', answer: '' (as usual) | '503' … | 'empty' | 'drop' | 'hang', delayMs, percent, first }
 //   percent: share of calls it applies to; first: only the first N calls to each method + path (0 = no limit).
+//   when: conditions on the request (main/fakewhen.js), because: the same in words, for the log. Of a route's rules, the
+//   first whose conditions hold applies, else its first one without any.
+// A route's variants are responses with conditions: [{ when, because, code, contentType, body }]. The first that holds is
+// its usual answer, and comes before the route's own response when that status is asked for.
 const http = require('http');
 const crypto = require('crypto');
 const { windows, alive } = require('./windows');
+const { allHold, firstThatFits, needsBody } = require('./fakewhen');
 
 const servers = new Map(); // id → { server, routes, delayMs, port, basePath, stateful, faults, rules, store, attempts, random }
 const FAULT_DEFAULTS = { errorRate: 0, errorStatus: '503', failFirst: 0, jitterMs: 0, slowRate: 0, slowMs: 0 };
-const MAX_BODY = 1024 * 1024; // request bodies kept by stateful mode
+const MAX_BODY = 1024 * 1024; // request bodies kept by stateful mode and for conditions
 const MAX_HANG_MS = 10 * 60 * 1000; // also the longest delay
 
 // '/pets/{id}' → /^\/pets\/([^/]+)$/
@@ -72,23 +77,24 @@ function target(state, req) {
 }
 
 // The rule for this request, if it applies this time: { answer, delayMs, why }.
-function pickRule(state, { route, path, forced }, method) {
+function pickRule(state, { route, path, forced }, method, request) {
   if (!route || forced || !state.rules.length) return null;
   const key = `${route.method} ${route.path}`;
-  const rule = state.rules.find((r) => r.route === key) || state.rules.find((r) => !r.route);
+  const own = state.rules.filter((r) => r.route === key);
+  const rule = firstThatFits(own.length ? own : state.rules.filter((r) => !r.route), request);
   if (!rule) return null;
-  let why = 'scenario';
+  let why = rule.because ? `scenario, because ${rule.because}` : 'scenario';
   if (rule.first > 0) {
-    const n = (state.attempts.get(`rule ${method} ${path}`) || 0) + 1;
-    state.attempts.set(`rule ${method} ${path}`, n);
+    const count = `rule ${state.rules.indexOf(rule)} ${method} ${path}`, n = (state.attempts.get(count) || 0) + 1;
+    state.attempts.set(count, n);
     if (n > rule.first) return null;
-    why = `scenario, call ${n} of ${rule.first}`;
+    why += `, call ${n} of ${rule.first}`;
   }
   if (state.random() * 100 >= (rule.percent ?? 100)) return null;
   return { answer: rule.answer || '', delayMs: Math.min(MAX_HANG_MS, Math.max(0, Number(rule.delayMs) || 0)), why };
 }
 
-function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule) {
+function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule, request) {
   const t0 = req.receivedAt || Date.now();
   const cors = { 'Access-Control-Allow-Origin': req.headers.origin || '*', 'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] || '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD', 'Access-Control-Expose-Headers': 'X-Mock, X-Mock-Fault, X-Mock-State, Retry-After' };
   const log = (status, routeKey, note) => onHit({ id: state.id, at: Date.now(), method: req.method, url: req.url, status, route: routeKey, ms: Date.now() - t0, ...(note && { note }) });
@@ -100,7 +106,9 @@ function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule) {
     log(status, routeKey, note);
   };
   if (!route) return send(404, JSON.stringify({ error: 'No operation in the spec matches', method: req.method, path }), 'application/json');
-  const usual = route.defaultCode || firstSuccess(route.responses);
+  const fits = (route.variants || []).filter((v) => allHold(v.when, request)), chosen = fits[0];
+  const usual = chosen?.code || route.defaultCode || firstSuccess(route.responses);
+  const responseOf = (code) => fits.find((v) => v.code === code) || route.responses[code];
   // The answers that aren't a status. → true when it was one
   const special = (kind, note, headers) => {
     if (kind === 'drop') { req.socket.destroy(); log('dropped', routeKey, note); return true; }
@@ -110,7 +118,7 @@ function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule) {
       req.socket.once('close', () => clearTimeout(timer));
       log('hung', routeKey, note); return true;
     }
-    if (kind === 'empty') { send(statusOf(usual), '', route.responses[usual]?.contentType, headers, note || 'empty body'); return true; }
+    if (kind === 'empty') { send(statusOf(usual), '', responseOf(usual)?.contentType, headers, note || 'empty body'); return true; }
     return false;
   };
   if (forced) return special(forced) || sendCode(forced);
@@ -122,7 +130,7 @@ function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule) {
     if (special(fault.status, note, { 'X-Mock-Fault': fault.why })) return;
     const status = statusOf(fault.status, 503);
     const headers = { 'X-Mock-Fault': fault.why, ...([429, 503].includes(status) && { 'Retry-After': '1' }) };
-    const r = route.responses[String(status)];
+    const r = responseOf(String(status));
     return r ? send(status, r.bodyBase64 != null ? Buffer.from(r.bodyBase64, 'base64') : r.body, r.contentType, { ...r.headers, ...headers }, note)
       : send(status, problem(status, `Injected fault (${fault.why})`), 'application/problem+json', headers, note);
   }
@@ -131,10 +139,11 @@ function reply(state, req, res, onHit, rawBody, { path, route, forced }, rule) {
     const out = statefulReply(state, route, req.method, path, rawBody);
     if (out) return send(out.status, out.body === null ? null : JSON.stringify(out.body, null, 2), out.contentType || 'application/json', { 'X-Mock-State': out.note }, slower || out.note);
   }
-  return sendCode(usual, slower || undefined);
+  if (!usual) return send(404, problem(404, 'None of the conditions on this route\'s responses fits the request'), 'application/problem+json', {}, slower || 'no response fits');
+  return sendCode(usual, slower || (chosen ? `response chosen because ${chosen.because}` : undefined));
 
   function sendCode(code, note) {
-    const r = route.responses[code] || route.responses.default;
+    const r = responseOf(code) || route.responses.default;
     const status = statusOf(code);
     if (r) return send(status, r.bodyBase64 != null ? Buffer.from(r.bodyBase64, 'base64') : r.body, r.contentType, r.headers, note);
     // A status the spec doesn't describe: a generic problem body.
@@ -263,18 +272,19 @@ async function start({ id, routes, port = 0, delayMs = 0, basePath = '', overrid
     store: new Map(), attempts: new Map(), random };
   const server = http.createServer((req, res) => {
     req.receivedAt = Date.now();
-    // Stateful mode reads JSON bodies (up to 1 MB); otherwise the body isn't used.
+    // Stateful mode and conditions read bodies (up to 1 MB); otherwise the body isn't used.
+    const keep = state.stateful || state.rules.some((r) => needsBody(r.when)) || state.routes.some((r) => r.variants?.some((v) => needsBody(v.when)));
     const chunks = []; let size = 0;
-    req.on('data', (c) => { size += c.length; if (state.stateful && size <= MAX_BODY) chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (keep && size <= MAX_BODY) chunks.push(c); });
     req.on('end', () => {
       const f = state.faults;
       const extra = (f.jitterMs > 0 ? Math.round(state.random() * f.jitterMs) : 0) + (f.slowRate > 0 && state.random() * 100 < f.slowRate ? f.slowMs : 0);
-      const body = state.stateful && size && size <= MAX_BODY ? Buffer.concat(chunks).toString('utf8') : '';
+      const body = keep && size && size <= MAX_BODY ? Buffer.concat(chunks).toString('utf8') : '';
       // A request that can't be read or answered (a bad address, a content type Node refuses) must not end the app.
       const failed = (err) => { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end(`Mock: ${err.message}`); onHit({ id, at: Date.now(), method: req.method, url: req.url, status: 500, route: null, ms: Date.now() - req.receivedAt, note: `mock error: ${err.message}` }); };
-      let to, rule;
-      try { to = target(state, req); rule = pickRule(state, to, req.method); } catch (err) { return failed(err); }
-      setTimeout(() => { try { reply(state, req, res, onHit, body, to, rule); } catch (err) { failed(err); } }, state.delayMs + extra + (rule?.delayMs || 0));
+      let to, rule, request;
+      try { to = target(state, req); request = { ...to, headers: req.headers, body }; rule = pickRule(state, to, req.method, request); } catch (err) { return failed(err); }
+      setTimeout(() => { try { reply(state, req, res, onHit, body, to, rule, request); } catch (err) { failed(err); } }, state.delayMs + extra + (rule?.delayMs || 0));
     });
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });

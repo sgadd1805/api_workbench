@@ -5,9 +5,11 @@
 // main/tasks.js drives it: begin() before the process starts, add() for each log line, finish() once it has ended.
 // Stored as userData/job-runs/<task id>/<run id>.json: { version, id, taskId, task, startedAt, endedAt, state, exitCode, signal,
 //   errors, lines, setId, before, after, pending, afterFailed, logFailed, body }, and <run id>.log.
-//   state: 'running' | 'finished' (exit code 0) | 'failed' | 'stopped' (by the user) | 'interrupted' (only when read: the
+//   totals: [{ name, value, op, limit, ok }] found in its log, problem: why it failed by them (renderer/shared/jobtotals.js)
+//   state: 'running' | 'finished' (exit code 0, and its totals are good) | 'failed' | 'stopped' (by the user) | 'interrupted' (only when read: the
 //          app closed before the run ended)
 //   before / after: snapshot ids; pending: the snapshot after the run isn't there yet
+//   repeat: { id, option, n } when the run is one of several with different options (renderer/app/repeat.js): which of them, and its place
 //   body: { settings, set, notes }: what may hold data or settings worth protecting; encrypted, like each part of the
 //         log, when the app encrypts its secrets (main/vault.js).
 // The log is one JSON value per line, each a list of [at, level, continuation, text], so a crash loses about a second.
@@ -26,7 +28,7 @@ const { usesMaven } = require('./maven');
 const LIMITS = { log: 100 * 1024 * 1024, tail: 2000, flushMs: 500, flushBytes: 256 * 1024 }; // log: characters kept from the start of a run
 const SHOWN = 2000; // log entries sent to the page
 const HIDDEN = '[REDACTED]';
-let store = null;   // { dir, vault, secrets() → [known secret values], changed(taskId), git(folder) → { commit, branch, changes } | null }, set by register()
+let store = null;   // { dir, vault, secrets() → [known secret values], changed(taskId), git(folder) → { commit, branch, changes } | null, ended?() once a run is completely saved }, set by register()
 
 const live = new Map();     // run id → its record as it is now
 const settling = new Map(); // task id → promise: its last run is completely saved
@@ -125,13 +127,25 @@ const secretEnv = (def) => (def.env || []).filter((r) => r.on && r.k && isSecret
 
 function settingsOf(def, known, extra) {
   const env = Object.fromEntries((def.env || []).filter((r) => r.on && r.k).map((r) => [r.k, isSecretName(r.k) ? HIDDEN : clean(r.v, known)]));
-  return { command: clean(def.command, known), cwd: def.cwd || '', profile: def.profile || '', jvmOpts: clean(def.jvmOpts, known), javaHome: def.javaHome || '', mavenSettings: usesMaven(def.command, def.shell) ? def.mavenSettings || '' : '', env, ...extra };
+  return { command: clean(def.command, known), cwd: def.cwd || '', profile: def.profile || '', jvmOpts: clean(def.jvmOpts, known), javaHome: def.javaHome || '', mavenSettings: usesMaven(def.command, def.shell) ? def.mavenSettings || '' : '', aws: def.standIn?.url || '', env, ...extra };
 }
 
 // ---- one run
 
+// Runs with different options only compare from the same rows. Throws, with the changed rows, when a snapshot isn't like the one before the first run.
+async function sameStart(def, set, before) {
+  const { taskId, id } = def.repeat.first;
+  let rows;
+  try { rows = snapshots.compare(set, await snapshots.open(set.id, readFile(taskId, id).before), await snapshots.open(set.id, before.id)); }
+  catch (err) { throw new Error(`${def.name} was not started: its starting data couldn't be compared with the first run's. ${err.message}`); }
+  const bad = rows.queries.find((q) => q.status === 'error');
+  if (bad) throw new Error(`${def.name} was not started: its starting data couldn't be compared with the first run's. ${bad.name}: ${bad.error}`);
+  if (rows.status === 'different' || rows.warnings.length) throw Object.assign(new Error(`${def.name} was not started: the starting data isn't the same as before the first run`), { startingData: rows });
+}
+
 // Takes the snapshot before the job and creates the record. Nothing may start unless this succeeds.
 // def.recording (renderer/app/tasks.js startDef): { connection, set, vars } when the task has a snapshot set.
+// def.repeat: { id, option, n, first: { taskId, id } | null }: it must start from the same rows as the run `first`.
 // allowed: what main/preflight.js answered. → a run for add() / finish() / discard()
 async function begin(def, { allowed = {}, snapshotId } = {}) {
   await store.vault.ready();
@@ -145,9 +159,11 @@ async function begin(def, { allowed = {}, snapshotId } = {}) {
   let before = null;
   if (def.snapshots) {
     try { before = await take('Before', snapshotId); } catch (err) { throw err.message === 'Canceled' ? err : new Error(`${def.name} was not started: the snapshot before it failed. ${err.message}`); }
+    if (def.repeat?.first) try { await sameStart(def, rec.set, before); } catch (err) { snapshots.remove(rec.set.id, before.id); throw err; }
   }
   const meta = { id, taskId: def.id, task: def.name, startedAt: new Date().toISOString(), endedAt: null, state: 'running', exitCode: null, signal: null, errors: 0, lines: 0,
     setId: before ? rec.set.id : null, before: before?.id || null, after: null, pending: !!before, afterFailed: false, logFailed: false,
+    ...(def.repeat && { repeat: { id: def.repeat.id, option: def.repeat.option, n: def.repeat.n } }),
     body: { settings: settingsOf(def, known, { git, preflight: allowed.note || '' }), set: before ? rec.set : null, notes: [] } };
   try {
     fs.mkdirSync(runDir(def.id), { recursive: true, mode: 0o700 });
@@ -188,11 +204,11 @@ async function begin(def, { allowed = {}, snapshotId } = {}) {
     if (tail.length >= LIMITS.tail * 2) { left += tail.length - LIMITS.tail; tail = tail.slice(-LIMITS.tail); }
   };
 
-  async function complete({ state, exitCode = null, signal = null }) {
+  async function complete({ state, exitCode = null, signal = null, totals = [], problem = '' }) {
     if (left) keep([Date.now(), 'system', 0, `… ${left} lines not kept: the log is over ${Math.round(LIMITS.log / 1024 / 1024)} MB …`]);
     for (const line of tail) keep(line);
     tail = [];
-    Object.assign(meta, { state, exitCode, signal, endedAt: new Date().toISOString() });
+    Object.assign(meta, { state, exitCode, signal, ...(totals.length && { totals, problem: clean(problem, known) }), endedAt: new Date().toISOString() });
     await flush();
     const saveMeta = () => write(meta).catch((err) => { console.error('Job run not saved:', err.message); });
     await saveMeta(); // how it ended is safe before the last snapshot is tried
@@ -204,6 +220,7 @@ async function begin(def, { allowed = {}, snapshotId } = {}) {
     }
     live.delete(id);
     store.changed(def.id);
+    store.ended?.();
   }
   let ending = null;
   return {
@@ -276,7 +293,7 @@ async function changes(taskId, id) {
 
 const git = (g) => (g ? `${g.commit.slice(0, 10)}${g.branch && g.branch !== 'HEAD' ? ` (${g.branch})` : ''}${g.changes ? `, ${g.changes} uncommitted file${g.changes === 1 ? '' : 's'}` : ''}` : '');
 const FIELDS = [['Task', (r) => r.task], ['Command', (r) => r.settings.command], ['Folder', (r) => r.settings.cwd], ['Spring profile', (r) => r.settings.profile], ['JVM options', (r) => r.settings.jvmOpts],
-  ['JAVA_HOME', (r) => r.settings.javaHome], ['Maven settings', (r) => r.settings.mavenSettings || ''], ['Code', (r) => git(r.settings.git)], ['Preflight', (r) => r.settings.preflight],
+  ['JAVA_HOME', (r) => r.settings.javaHome], ['Maven settings', (r) => r.settings.mavenSettings || ''], ['Local AWS', (r) => r.settings.aws || ''], ['Code', (r) => git(r.settings.git)], ['Preflight', (r) => r.settings.preflight],
   ['Result', (r) => (r.exitCode === null ? r.state : `${r.state}, exit code ${r.exitCode}`)], ['Error lines', (r) => String(r.errors)]];
 
 // Two runs, the earlier one first: how they were started and ended, and the rows each left behind.
@@ -292,6 +309,8 @@ async function compare(x, y, { pairs = 'forward' } = {}) {
     const [first, second] = [a, b].map((r) => (Object.hasOwn(r.settings.env, k) ? r.settings.env[k] || '(empty)' : '(not set)'));
     if (first !== second) settings.push({ name: k, first, second });
   }
+  const total = (r, name) => { const t = (r.totals || []).find((x) => x.name === name); return !t ? '' : t.value === null ? 'not found' : String(t.value); };
+  for (const name of new Set([a, b].flatMap((r) => (r.totals || []).map((t) => t.name)))) if (total(a, name) !== total(b, name)) settings.push({ name, first: total(a, name), second: total(b, name) });
   const out = { first: { id: a.id, task: a.task, startedAt: a.startedAt }, second: { id: b.id, task: b.task, startedAt: b.startedAt }, settings, pairs: b.set?.queries?.some((q) => q.other) ? pairs : null, rows: null, rowsError: '' };
   try {
     if (!a.setId && !b.setId) throw new Error('Neither run has snapshots, so their rows can\'t be compared');
@@ -313,7 +332,7 @@ const guard = (fn) => async (_e, opts) => { try { return { ok: true, ...await fn
 
 function register(ipcMain) {
   const { knownSecrets } = require('./claude'), { headState } = require('./git'), { broadcast } = require('./windows');
-  store = { dir: path.join(require('electron').app.getPath('userData'), 'job-runs'), vault: require('./vault'), secrets: knownSecrets, git: headState, changed: (taskId) => broadcast('job-run', { taskId }) };
+  store = { dir: path.join(require('electron').app.getPath('userData'), 'job-runs'), vault: require('./vault'), secrets: knownSecrets, git: headState, changed: (taskId) => broadcast('job-run', { taskId }), ended: () => require('./retention').soon() };
   ipcMain.handle('job-run-list', guard(({ taskIds }) => ({ runs: list(taskIds) })));
   ipcMain.handle('job-run-open', guard(async ({ taskId, id }) => ({ run: await open(taskId, id) })));
   ipcMain.handle('job-run-log', guard(({ taskId, id, filter, level }) => readLog(taskId, id, { filter, level })));
@@ -323,4 +342,6 @@ function register(ipcMain) {
   ipcMain.handle('job-run-delete', guard(({ taskId, id }) => { remove(taskId, id); return {}; }));
 }
 
-module.exports = { begin, whenSettled, list, open, eachEntry, readLog, scan, changes, compare, remove, clearAll, snapshotsUsed, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };
+const isLive = (id) => live.has(id);
+
+module.exports = { begin, isLive, whenSettled, list, open, eachEntry, readLog, scan, changes, compare, remove, clearAll, snapshotsUsed, clean, LIMITS, SHOWN, setStore: (s) => { store = s; }, register };

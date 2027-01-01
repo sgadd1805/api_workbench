@@ -16,7 +16,7 @@ globalThis.window = { electronAPI: { storageSet() {} } };
 const { editBetween, indentOf, placeIn, rowsOf, gitMarks, onePath } = await import('../renderer/app/files.js');
 
 const hasGit = (() => { try { execFileSync('git', ['--version']); return true; } catch { return false; } })();
-function tmp(t) { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'files-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 })); return d; }
+function tmp(t) { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'files-'))); t.after(() => fs.promises.rm(d, { recursive: true, force: true, maxRetries: 10 })); return d; }
 const until = async (ok, ms = 8000) => { const end = Date.now() + ms; for (;;) { const r = await ok(); if (r) return r; if (Date.now() > end) throw new Error('timed out'); await new Promise((r2) => setTimeout(r2, 50)); } };
 
 test('a file is read with its line ends and mark, and written back the same', async (t) => {
@@ -114,12 +114,12 @@ test('file names: the better fit comes first', () => {
 });
 
 test('the index lists what git does, follows changes and keeps its filters on disk', { skip: !hasGit && 'git not installed' }, async (t) => {
+  let index; t.after(() => index?.close()); // before the folders go: Windows keeps a file that is open
   const dir = tmp(t), cache = tmp(t), events = [];
   execFileSync('git', ['init', '-q'], { cwd: dir });
   fs.mkdirSync(path.join(dir, 'src')); fs.mkdirSync(path.join(dir, 'out'));
   fs.writeFileSync(path.join(dir, '.gitignore'), 'out/\n'); fs.writeFileSync(path.join(dir, 'src/a.txt'), 'hello zebra\n'); fs.writeFileSync(path.join(dir, 'out/b.txt'), 'zebra\n');
-  let index = createIndex(cache, (m) => events.push(m));
-  t.after(() => index.close());
+  index = createIndex(cache, (m) => events.push(m));
   const found = async (query) => (await index.ask('search', { folder: dir, query })).found.map((f) => f.path);
   assert.equal((await index.ask('open', { folder: dir })).files, 2);
   assert.deepEqual(await found('ZEBRA'), ['src/a.txt'], 'not the ignored one');
@@ -158,7 +158,7 @@ test('the tree\'s rows and git\'s marks', () => {
 });
 
 test('the index knows Markdown files and images, and the lines that link', async (t) => {
-  const dir = tmp(t), index = createIndex(tmp(t)); t.after(() => index.close());
+  let index; t.after(() => index?.close()); const dir = tmp(t); index = createIndex(tmp(t));
   fs.mkdirSync(path.join(dir, 'docs'));
   for (const [f, text] of [['a.md', '# A\nsee [[Limits]]\n```\n[[Limits]]\n```\nLimits, unlinked\r\n'], ['docs/b.md', '[x](my%20limits.md)\n'], ['docs/Limits.md', 'q\n'], ['c.txt', '[[Limits]]\n'], ['p.PNG', 'x']]) fs.writeFileSync(path.join(dir, f), text);
   assert.deepEqual((await index.ask('names', { folder: dir })).paths.sort(), ['a.md', 'docs/Limits.md', 'docs/b.md', 'p.PNG']);

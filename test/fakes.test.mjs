@@ -24,7 +24,7 @@ const { buildBackup, restoreBackup } = await import('../renderer/app/backup.js')
 const { analyzeSpec } = await import('../renderer/app/openapi/spec.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
 const { fakesPageHtml } = await import('../renderer/app/views/fakes.js');
-const { fakesActions, onFakesInput, fakesStatusItem } = await import('../renderer/app/actions/fakes.js');
+const { fakesActions, onFakesInput, onFakesChange, fakesStatusItem } = await import('../renderer/app/actions/fakes.js');
 const schema = JSON.parse(fs.readFileSync(new URL('../docs/api-client.schema.json', import.meta.url)));
 Object.assign(DB, { projects: [], features: [], notes: [], todos: [], tokenSources: [], settings: {} }); normalizeDB(DB);
 
@@ -51,6 +51,67 @@ test('a rule for one route wins over the one for every other route; a forced sta
   assert.equal((await get('/b/1?__status=200')).status, 200);
   assert.equal((await get('/nothing')).status, 404);
   assert.match(hits[0].note, /^fault: scenario/);
+});
+
+const c = (from, name, op, value = '') => ({ from, name, op, value });
+const post = (body, headers = {}) => ({ method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+test('conditions: each part of a request and each comparison', async (t) => {
+  const pay = { method: 'POST', path: '/c/{id}/pay', responses: { 200: { contentType: 'text/plain', body: 'usual' } } }, { id, get } = await serve(t, { routes: [pay] });
+  const fits = async (when, path = '/c/a%20b/pay?q=1&q=2', req = post({ n: 5, who: { id: 'x1' }, ok: true, none: null, items: [{ id: 1 }, { id: 2 }] }, { 'X-Tenant': 'acme' })) => { mock.update({ id, rules: [rule({ answer: '503', when: [].concat(when) })] }); return (await get(path, req)).status === 503; };
+  const yes = [c('path', 'id', 'is', 'a b'), c('query', 'q', 'is', '2'), c('header', 'x-tenant', 'is', 'acme'), c('body', 'who.id', 'is', 'x1'), c('body', '$.items[1].id', 'is', '2'), c('body', 'items[*].id', 'in', '9, 2'), c('body', 'ok', 'is', 'true'), c('body', 'none', 'there'),
+    c('body', 'n', 'more', '4'), c('body', 'n', 'less', '5.5'), c('body', 'who.id', 'matches', '^x\\d$'), c('body', 'who.id', 'not', 'x2'), c('body', 'nope', 'missing'), c('text', '', 'contains', '"who"'), [c('query', 'q', 'there'), c('path', 'id', 'contains', 'b')]];
+  const no = [c('path', 'other', 'is', 'a b'), c('query', 'q', 'not', '1'), c('header', 'x-other', 'there'), c('body', 'n', 'more', '5'), c('body', 'who.id', 'more', '1'), c('body', 'n', 'in', '55, 6'), c('body', 'who.id', 'matches', '('), c('body', 'toString', 'there'), c('body', '', 'missing'), c('path', 'id', 'not', ''), c('path', 'id', 'odd', 'x'), [c('query', 'q', 'there'), c('query', 'z', 'there')]];
+  for (const w of yes) assert.equal(await fits(w), true, JSON.stringify(w));
+  for (const w of no) assert.equal(await fits(w), false, JSON.stringify(w));
+  assert.equal(await fits(c('body', 'a', 'is', '1 2'), '/c/1/pay', post('a=1+2', { 'content-type': 'application/x-www-form-urlencoded' })), true);
+  assert.equal(await fits(c('body', 'a', 'there'), '/c/1/pay', post('not json')), false);
+  assert.equal(await fits(c('path', 'id', 'is', '%zz'), '/c/%zz/pay'), true);
+});
+
+test('conditions in a scenario: one customer fails, others don\'t; the line without any is for the rest; first calls count per line', async (t) => {
+  const on = (v, x) => rule({ route: 'GET /b/{id}', when: [c('path', 'id', 'is', v)], ...x }), { id, get, hits } = await serve(t, { routes, rules: F.rulesFor({ rules: [rule({ serviceId: 's', answer: '500' }), on('2', { serviceId: 's', answer: '503' })] }, 's') });
+  const code = async (p) => (await get(p)).status;
+  assert.deepEqual([await code('/b/1'), await code('/b/2'), await code('/a')], [200, 503, 500], 'a route with a line of its own isn\'t "every other route"');
+  assert.equal(hits[1].note, 'fault: scenario, because id is 2');
+  mock.update({ id, rules: [rule({ route: 'GET /b/{id}', answer: '500' }), on('2', { answer: '503', first: 1 }), on('3', { answer: '404' })] });
+  assert.deepEqual([await code('/b/1'), await code('/b/2'), await code('/b/2'), await code('/b/3')], [500, 503, 200, 404]);
+});
+
+test('conditions on responses: the first that fits, else the one without, else the spec\'s, else a 404', async (t) => {
+  const r = (body, x) => F.newRoute({ path: '/b/{id}', contentType: 'text/plain', body, ...x }), on = (...v) => [c('path', 'id', 'in', v.join())];
+  const s = F.newService({ routes: [r('gold', { when: on(7, 9) }), r('usual'), r('late', { when: on(9) }), r('down', { status: 503 }), r('down for 7', { status: 503, when: on(7, 8) })] });
+  const { id, get, hits } = await serve(t, { routes: F.serviceRoutes(s) }), body = async (p) => { const x = await get(p); return `${x.status} ${await x.text()}`; };
+  assert.deepEqual([await body('/b/1'), await body('/b/7'), await body('/b/9'), await body('/b/8')], ['200 usual', '200 gold', '200 gold', '503 down for 7']);
+  assert.equal(hits[1].note, 'response chosen because id is one of 7,9');
+  mock.update({ id, rules: [rule({ answer: '503' })] });
+  assert.deepEqual([await body('/b/1'), await body('/b/7')], ['503 down', '503 down for 7'], 'the scenario\'s status, with the body that fits');
+  s.routes = [s.routes[0]]; mock.update({ id, rules: [], routes: F.serviceRoutes(s) });
+  assert.match(await body('/b/1'), /^404 .*None of the conditions/); assert.equal(await body('/b/7'), '200 gold');
+  const spec = analyzeSpec({ openapi: '3.0.0', info: {}, paths: { '/b/{id}': { get: { responses: { 200: { content: { 'application/json': { example: { from: 'spec' } } } } } } } } });
+  mock.update({ id, routes: F.serviceRoutes(s, spec) }); assert.match(await body('/b/1'), /^200 .*spec/s); assert.equal(await body('/b/7'), '200 gold');
+});
+
+test('conditions in a project file: kept both ways; a wrong one is named and fits no request', () => {
+  const f = file(); f.fakeServices[0].responses[0].when = [c('path', 'id', 'in', '1, 2')]; f.fakeScenarios[0].rules[1].when = [{ from: 'header', name: 'X-A', op: 'there' }, { from: 'text', op: 'contains', value: 'x' }];
+  assert.deepEqual(validateSchema(schema, f, { root: schema }), []);
+  DB.projects = []; const { project: p, warnings } = applyConfig(structuredClone(f)); assert.deepEqual(warnings, []);
+  const out = exportConfig(p).config; assert.deepEqual([out.fakeServices, out.fakeScenarios], [f.fakeServices, f.fakeScenarios]);
+  f.fakeServices[0].responses[0].when = [c('path', 'nope', 'is', '1')]; f.fakeScenarios[0].rules[1].when = [{ from: 'cookie', value: 1 }];
+  DB.projects = []; const bad = applyConfig(structuredClone(f)); assert.equal(bad.warnings.length, 2, bad.warnings.join('\n'));
+  assert.equal(bad.project.fakes.scenarios[0].rules[1].when.length, 1);
+});
+
+test('conditions on the page: add, fill in, what\'s missing, remove', () => {
+  const { project: p } = apply(); S.projectId = p.id; p.fakes.active = p.fakes.scenarios[0].id; const r = p.fakes.scenarios[0].rules[1], route = p.fakes.services[0].routes[2];
+  delete r.when; // saved before conditions
+  assert.match(fakesPageHtml(), /Only when…/);
+  fakesActions['fakes-when-add']({ at: 'rule-1' }); assert.deepEqual(r.when, [c('path', 'id', 'is')]); assert.match(fakesPageHtml(), /Fill in the value/);
+  onFakesInput({ id: 'fk-rule-1-when-0-value', value: ' <2> ' }); assert.equal(r.when[0].value, '<2>'); assert.doesNotMatch(fakesPageHtml(), /Fill in the value|<2>/);
+  fakesActions['fakes-when-add']({ at: `route-${route.id}` }); assert.equal(route.when[0].from, 'body');
+  onFakesChange({ id: `fk-route-${route.id}-when-0-from`, value: 'header', tagName: 'SELECT' }); onFakesInput({ id: `fk-route-${route.id}-when-0-name`, value: 'X-A' }); onFakesChange({ id: `fk-route-${route.id}-when-0-op`, value: 'there', tagName: 'SELECT' });
+  assert.match(fakesPageHtml(), /only when header X-A is there/); assert.equal(route.method, 'POST');
+  fakesActions['fakes-when-delete']({ at: 'rule-1', index: '0' }); assert.deepEqual(r.when, []);
 });
 
 test('empty body, dropped connection, no answer', async (t) => {
