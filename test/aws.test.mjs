@@ -163,7 +163,8 @@ test('a project keeps its log groups; the folder of the AWS files stays on this 
 });
 
 test('nothing but reading was asked of AWS', () => {
-  assert.deepEqual(Object.keys(CALLS).filter((c) => !/^(Get|List|Describe|Filter)/.test(c)), []);
+  // The one request with an effect, and only for dead-letter queues: test/awsstore.test.mjs
+  assert.deepEqual(Object.keys(CALLS).filter((c) => !/^(Get|List|Describe|Filter)|^(Query|Scan)$/.test(c)), ['ReceiveMessage']);
   const reads = new Set(['/', '/v1/describejobqueues', '/v1/listjobs', '/v1/describejobs']);
   assert.ok(cloud.calls.length > 30 && cloud.calls.every((c) => reads.has(c.path) && ['', 'Logs_20140328.GetLogEvents', 'Logs_20140328.DescribeLogGroups', 'Logs_20140328.FilterLogEvents'].includes(c.target)));
 });
