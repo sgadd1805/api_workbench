@@ -64,13 +64,14 @@ export function loadFor(st, page, load) { (st.finding ||= {})[page] = true; load
 export function followAws() { if (showing('aws') && needsReading(now(), 'aws')) loadFor(now(), 'aws', loadAws); }
 
 // ---- the open job
+const readers = new Set(); export const onJobRead = (fn) => readers.add(fn); // (p, st, open), each time AWS told of the open job
 async function readJob(p, st, o) {
   const r = await ask(p, st, 'job', { job: o.id });
   if (st.open !== o) return;
   if (!r.ok) { o.error = r.error; return rerender(st); }
   const was = o.item; Object.assign(o, { item: r.item, error: '' });
   st.list.items = st.list.items?.map((j) => (j.id === o.id ? { ...j, status: r.item.status, started: r.item.started, stopped: r.item.stopped, exitCode: r.item.exitCode } : j)) || null;
-  rerender(st);
+  rerender(st); for (const fn of readers) fn(p, st, o);
   if (r.item.kind) { const c = await ask(p, st, 'children', { job: o.id, kind: r.item.kind }); if (st.open === o) { o.children = c; rerender(st); } return; }
   const { logs } = r.item, last = logs.at(-1); if (!last) return;
   // A new attempt is shown when the last one was; the log someone chose stays.

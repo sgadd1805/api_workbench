@@ -980,6 +980,10 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
   - **Jobs** by queue, by the start of their name, and by status or age. An array job lists its jobs, a parallel one its nodes.
   - **One job** has its status and reason, exit code, times, attempts, command and environment (values that look like secrets are hidden), and the
     log of each attempt. While a job is going it is read again every 10 seconds, and its log is followed.
+  - **Build**, on any job whose image has a GitLab build number in its tag, such as `orders:build-4821`: the build's commit, branch and time, and the commits since
+    the last good run of that job. *Set it up* once for each job name: whether the number is the pipeline's in its project (`CI_PIPELINE_IID`), the pipeline's ID
+    (`CI_PIPELINE_ID`) or the ID of the job that built the image (`CI_JOB_ID`), and where it is in the tag. It is tried on the open job before you save. It needs the
+    job's code folder, and its GitLab connected on the *GitLab* page. GitLab is only asked once this is set up, and only read.
   - **Find the cause**, on a failed job: a page of its own that brings together what there is to know about it. It works without a project too, and only reads.
     - **Errors in its log:** those of every attempt, grouped by cause, with how often and when. A file of your code opens at its line, and *Open the log
       at the first error* goes there.
@@ -987,7 +991,7 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       errors and of the others in the log, and says what sets them apart, such as a column that is empty in all of the first and in none of the others. With
       the column that says when a row changed, it says which changed since the job last passed. AWS doesn't record which rows a job changed.
     - **Commits that were new in this run:** the image's tag of this run and of the last one that passed are looked up in your repository, as a git tag or as
-      a commit id. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
+      a commit id, or in GitLab as a build number. *Likely* means a commit last changed a line the error comes from, *possible* that it changed a file in the stack trace, *unlikely* neither. When the tags say
       nothing it goes by time, and then calls nothing likely. The same image as before means it is probably not a commit.
     - **Write it up:** with [Claude chat](#claude-chat) on, Claude writes the cause, how sure that is, what isn't known and what would settle it. *See what's
       sent* shows it all first. The rows' values are left out unless you tick them.
@@ -1309,6 +1313,7 @@ renderer/
     tabwindows.js       Tabs in windows of their own: the main window draws in them (../shared/front.js: the one in front)
     snapshot.js, report.js, recorded.js, actuator.js, logwatch.js, logscan.js, timeline.js, fakes.js, aws.js   Snapshot tests, bug reports, proxy → mock routes,
                         Actuator parsing, log watch rules, log scan settings, record timeline, fake services
+    actions/jobbuild.js   The GitLab build a Batch run used: the card on the AWS Batch page, and what Find the cause goes by
     jobcause.js         Why a failed job failed: what stands out in its rows, how likely each commit is, what Claude is given
     hang.js, threads.js   Why it hangs: its state and what Claude is given; reading thread dumps and finding what is stuck
     settingscheck.js    Settings check: its setup, and what each result means in words

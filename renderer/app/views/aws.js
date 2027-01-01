@@ -6,6 +6,7 @@ import { took } from '../gitlab.js';
 import { scrollButtons } from '../autoscroll.js';
 import { btn, when } from './gitpage.js';
 import { findCauseHtml } from './jobcause.js';
+import { buildHtml } from './jobbuild.js';
 
 const SIGN = { SUCCEEDED: '✓', FAILED: '✕', RUNNING: '●', STARTING: '●' };
 const badge = (s) => `<span class="gl-st gl-${STYLE[s] || 'waiting'}" title="${esc(jobWord(s))}">${SIGN[s] || '○'}</span>`;
@@ -59,13 +60,13 @@ function logHtml(o) {
   const bar = `<div class="gp-bar">${pick}<span class="grow hint gp-path" title="${esc(l ? `${l.group} ${l.stream}` : '')}">${l?.lines ? `${l.lines.length.toLocaleString()} lines` : ''}</span>${l?.lines ? `${l.older ? btn('aws-older', l.loading ? 'Reading…' : 'Read earlier lines', '', { off: l.loading }) : ''}${btn('aws-times', o.times ? 'Hide times' : 'Show times', 'When CloudWatch got each line')}${scrollButtons('aws-log')}${btn('aws-log-end', 'To the end')}${btn('aws-save', 'Save…', 'Save the lines shown here to a file')}` : ''}</div>`;
   return bar + (l?.error ? `<p class="error-text gp-pad">${esc(l.error)}</p>` : '') + (!l?.lines ? (l?.error ? '' : '<p class="hint gp-pad">Reading…</p>') : `<pre id="aws-log-text" class="gl-log" data-scroll="aws-log" tabindex="0">${l.older ? '<span class="hint">There are earlier lines.</span>\n' : ''}${esc(logText(l.lines, o.times)) || '<span class="hint">The log is empty.</span>'}</pre>`);
 }
-function openHtml(st) {
+function openHtml(p, st) {
   const o = st.open; if (!o) return '<p class="hint gp-pad">Choose a job from the list.</p>';
   const back = o.back ? btn('aws-open', '← All of them', 'Back to the job this one is part of', { data: `data-id="${esc(o.back)}"` }) : '';
   if (!o.item) return o.error ? `${back && `<div class="gp-bar">${back}</div>`}<p class="error-text gp-pad">${esc(o.error)}</p>` : '<p class="hint gp-pad">Reading…</p>';
   const j = o.item;
   return `<div class="gp-bar">${back}<b class="grow gl-head">${esc(j.name)}${j.index == null ? '' : ` #${j.index}`}</b>${chip(j.status)}${isOver(j.status) ? '' : '<span class="hint">Read again every 10 seconds</span>'}${o.back ? '' : btn('watch-new', 'Alert…', 'Tell me when a job with this name fails', { data: `data-kind="batch" data-queue="${esc(j.queue)}" data-name="${esc(j.name)}"` })}</div>
-    ${o.error ? `<p class="error-text gp-pad">${esc(o.error)}</p>` : ''}<div class="aws-facts" data-scroll="aws-facts">${factsHtml(j)}${findCauseHtml(j)}</div><div class="gl-log-box">${j.kind ? childrenHtml(o) : logHtml(o)}</div>`;
+    ${o.error ? `<p class="error-text gp-pad">${esc(o.error)}</p>` : ''}<div class="aws-facts" data-scroll="aws-facts">${factsHtml(j)}${buildHtml(p, o)}${findCauseHtml(j)}</div><div class="gl-log-box">${j.kind ? childrenHtml(o) : logHtml(o)}</div>`;
 }
 
 export function awsPageHtml() {
@@ -73,5 +74,5 @@ export function awsPageHtml() {
   if (!me) return '<p class="hint gp-pad">Reading…</p>';
   if (!me.ready) return `<div class="page-head"><h3>AWS Batch</h3></div>${signInHtml(st, 'see your AWS Batch jobs and read their logs.')}`;
   return `<div class="gp-wrap aws-page">${awsBarHtml(p, st, 'aws-refresh')}
-    <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main">${openHtml(st)}</div></div></div>`;
+    <div class="gp-layout bc-layout gl-changes"><div class="gp-side bc-list">${listHtml(p, st)}</div><div class="gp-main">${openHtml(p, st)}</div></div></div>`;
 }

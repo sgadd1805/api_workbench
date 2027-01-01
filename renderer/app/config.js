@@ -12,7 +12,7 @@ import { newDatabase, newQuery, newPreflight, newRule, newSnapshotSet, newSnapsh
 import { adoptCookies, assignCookies } from './cookies.js';
 import { LOG_SCAN_DEFAULTS, splitList } from './logscan.js';
 import { newTimelineQuery } from './timeline.js';
-import { FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
+import { BUILD_KINDS, FIND_BY, JOB_FIELDS, saveFor, savedFor } from './jobcause.js';
 import { newService, newRoute, newScenario, newRule as newFakeRule, isAnswer, ruleNumber, portOf, METHODS, FROMS, OPS as FAKE_OPS, needsValue as comparesValue, conditionProblem } from './fakes.js';
 import { AUTH_FIELDS, withoutSecrets } from './auth.js';
 import { newTokenSource } from './tokens.js';
@@ -429,8 +429,8 @@ export function applyConfig(cfg, { project: target = null, codeFolder = '', adop
     if (query && !q) warnings.push(`project.logScan: no query "${query}"`);
   }
   for (const c of [].concat(pc.jobCauses || [])) { // the code folder is each computer's own
-    const { job, idPattern, query, changed, findBy } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
-    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }) });
+    const { job, idPattern, query, changed, findBy, buildNumber, buildPattern } = c, q = p.queries.find((x) => x.name === query); if (!job) continue;
+    saveFor(p, String(job), { ...JOB_FIELDS, ...savedFor(p, String(job)), ...(idPattern !== undefined && { idPattern }), ...(query !== undefined && { queryId: q?.id || '' }), ...(changed !== undefined && { changed }), ...(FIND_BY.some(([v]) => v === findBy) && { findBy }), ...(BUILD_KINDS.some(([v]) => v === buildNumber) && { buildKind: buildNumber }), ...(buildPattern !== undefined && { buildPattern: String(buildPattern) }) });
     if (query && !q) warnings.push(`project.jobCauses: no query "${query}"`);
   }
 
@@ -705,7 +705,7 @@ export function exportConfig(p, { accounts = [], settings = false } = {}) {
   if (p.logWatch) proj.logWatch = { levels: p.logWatch.levels !== false, notify: p.logWatch.notify !== false, patterns: String(p.logWatch.patterns || '').split(',').map((x) => x.trim()).filter(Boolean) };
   const scan = { ...LOG_SCAN_DEFAULTS, ...p.logScan }, lookUp = p.queries.find((q) => q.id === scan.queryId);
   if (scan.packages || scan.idPattern || lookUp) proj.logScan = { ...(scan.packages && { packages: splitList(scan.packages) }), ...(scan.idPattern && { idPattern: scan.idPattern }), ...(lookUp && { query: lookUp.name }) };
-  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }) }; }).filter((x) => Object.keys(x).length > 1);
+  const jobs = p.jobCauses.map((x) => { const q = p.queries.find((y) => y.id === x.queryId); return { job: x.job, ...(x.idPattern && { idPattern: x.idPattern }), ...(q && { query: q.name }), ...(x.changed && { changed: x.changed }), ...(x.findBy !== 'tag' && { findBy: x.findBy }), ...(x.findBy === 'build' && x.buildKind && x.buildKind !== 'iid' && { buildNumber: x.buildKind }), ...(x.findBy === 'build' && x.buildPattern && { buildPattern: x.buildPattern }) }; }).filter((x) => Object.keys(x).length > 1);
   if (jobs.length) proj.jobCauses = jobs;
   const tl = p.timeline, tq = tl.queries.flatMap((x) => { const q = p.queries.find((y) => y.id === x.queryId); return q ? [{ query: q.name, time: x.time, ...(x.title && { title: x.title }) }] : []; });
   if (tq.length || tl.databaseZone !== 'local' || tl.logZone !== 'local') proj.timeline = { ...(tq.length && { queries: tq }), ...(tl.databaseZone !== 'local' && { databaseZone: tl.databaseZone }), ...(tl.logZone !== 'local' && { logZone: tl.logZone }) };

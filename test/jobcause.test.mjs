@@ -14,12 +14,13 @@ const pg = await startPostgres(); // before there is a window: PGlite takes this
 const require = createRequire(import.meta.url);
 const { scanJobLogs } = require('../main/joblog.js'), { suspects, placesIn } = require('../main/suspects.js'), { runEach } = require('../main/db.js'), { JOBS } = require('../main/aijobs.js');
 
-const H = 3600e3, NOW = Date.parse('2026-12-30T02:00:00Z'), asked = []; let jobs = [], logs = {}, answer = null;
+const H = 3600e3, NOW = Date.parse('2026-12-30T02:00:00Z'), asked = []; let builds = {}, remote = { server: 's', path: 'shop/orders' }, jobs = [], logs = {}, answer = null;
 const api = {
   aws: async (op, a) => { asked.push([op, a]); if (op === 'jobs') return { ok: true, jobs: jobs.filter((j) => j.name.startsWith(a.name)), next: '' }; if (op === 'job') return { ok: true, item: jobs.find((j) => j.id === a.job) }; if (op === 'log') return logs[a.stream] ? { ok: true, lines: logs[a.stream], older: '', newer: 'n' } : { ok: false, error: 'CloudWatch has no such log' }; return { ok: true, ready: true, profiles: [] }; },
   jobLogScan: async (o) => { try { return { ok: true, ...scanJobLogs(structuredClone(o)) }; } catch (err) { return { ok: false, error: err.message }; } },
   dbEach: async (o) => { asked.push(['dbEach', o]); return runEach(o); },
-  gitRepo: async (op, a) => { asked.push([op, a]); try { return { ok: true, ...await suspects(a) }; } catch (err) { return { ok: false, error: err.message }; } },
+  gitRepo: async (op, a) => { asked.push([op, a]); try { return { ok: true, ...await suspects(a) }; } catch (err) { return { ok: false, error: err.message, missing: !!err.missing }; } },
+  gitlab: async (op, a) => { asked.push([op, a]); if (op === 'find') return { ok: true, place: remote, servers: [{ id: 's', url: 'https://gitlab.example.com' }], hosts: ['git.example.org'] }; const b = builds[a.number]; return b ? { ok: true, build: { id: a.number * 10, number: a.number, status: 'success', ref: 'main', created: new Date(NOW - 20 * H).toISOString(), url: `https://gitlab.example.com/x/${a.number}`, title: 'Title', ...b } } : { ok: false, error: `GitLab has no pipeline number ${a.number} in shop/orders` }; },
   claudeChat: async (op, a) => { asked.push([op, a]); return op === 'clean' ? { ok: true, texts: a.texts.map((t) => t.replaceAll('hunter2', '[REDACTED]')) } : op === 'job' ? { ok: true, answer } : { ok: true, chats: [], models: [], profiles: [] }; },
 };
 const noop = () => {};
@@ -33,6 +34,7 @@ const { DB, S, normalizeDB, addProject, general, currentPlace } = await import('
 const J = await import('../renderer/app/jobcause.js');
 const { jobCauseActions, onJobCauseChange, onJobCauseInput } = await import('../renderer/app/actions/jobcause.js');
 const { jobCausePageHtml, findCauseHtml } = await import('../renderer/app/views/jobcause.js');
+const { readBuild } = await import('../renderer/app/actions/jobbuild.js'), { buildHtml } = await import('../renderer/app/views/jobbuild.js');
 const { awsState } = await import('../renderer/app/aws.js');
 const { applyConfig, exportConfig } = await import('../renderer/app/config.js');
 const { validateSchema } = await import('../renderer/app/openapi/schema.js');
@@ -195,7 +197,7 @@ test('what it reads is kept for the job\'s name, shows what a pattern finds, and
 });
 test('the settings go into the shared config file without the folder, and folders aren\'t exported', () => {
   const p = setUp('project'), { config: out } = exportConfig(p); assert.deepEqual(out.project.jobCauses, [{ job: 'nightly-export', idPattern: 'order=(\\d+)', query: 'Order by id', changed: 'updated_at' }]);
-  assert.deepEqual(validateSchema(schema, out, { root: schema }), []); DB.projects = []; const q = applyConfig(structuredClone(out), { codeFolder: '/work' }).project; assert.deepEqual(q.jobCauses, [{ job: 'nightly-export', idPattern: 'order=(\\d+)', queryId: q.queries.find((x) => x.name === 'Order by id').id, changed: 'updated_at', folder: '', findBy: 'tag' }]);
+  assert.deepEqual(validateSchema(schema, out, { root: schema }), []); DB.projects = []; const q = applyConfig(structuredClone(out), { codeFolder: '/work' }).project; assert.deepEqual(q.jobCauses, [{ job: 'nightly-export', idPattern: 'order=(\\d+)', queryId: q.queries.find((x) => x.name === 'Order by id').id, changed: 'updated_at', folder: '', findBy: 'tag', buildKind: 'iid', buildPattern: '' }]);
   assert.doesNotMatch(JSON.stringify(exportNative(p)), new RegExp(path.basename(dir)));
 });
 
@@ -207,4 +209,40 @@ test('the commits between two builds that GitLab named', async () => {
   assert.deepEqual([alone.week, alone.commits.map((c) => c.subject)], [true, ['Say how to run it', 'Export guest orders too', 'Read the export size from settings']]);
   await assert.rejects(ask([at('Start', 11), { number: 16, sha: 'f'.repeat(40) }]), (err) => err.missing && /The commit fffffff of build 16 isn't in this copy/.test(err.message));
   await assert.rejects(ask([at('Start', 11), { number: 16, sha: '--all' }]), /isn't known which build/);
+});
+
+const IMG = (n) => ({ images: [`registry.example.com/shop/orders:build-${n}`] });
+const byBuild = (x = {}, place = null) => { const p = setUp(place, { findBy: 'build', ...x }); jobs = [job('bad', IMG(14)), passed(IMG(11))]; builds = { 11: { sha: hashes.Start, created: new Date(NOW - 100 * H).toISOString() }, 14: { sha: hashes['Say how to run it'] } }; return p; };
+test('the number in a tag', () => {
+  assert.deepEqual(['build-4821', '2.15.0-4821', 'b4821', 'main-77-rc', '2.15.0', 'a1b2c3d', 'latest', ''].map((t) => J.numberIn(t)), [4821, 4821, 4821, 77, 0, 0, 0, 0]);
+  assert.deepEqual([J.numberIn('4821-abc-9', '^(\\d+)'), J.numberIn('x', '(\\d+)'), J.numberIn('12-x', '\\d+')], [4821, 0, 12]); assert.throws(() => J.numberIn('x', '('), /valid regular expression/);
+  assert.deepEqual(['orders:build-14', 'orders:2.15.0', 'orders:2026-12-29', 'orders:latest', 'orders'].map(J.mayHoldBuild), [true, false, false, false, false]);
+});
+test('Find the cause by GitLab build: the commits between the two, and never likely without an earlier build', async () => {
+  let p = byBuild(); await find(p); assert.match(page(), /This run used build 14 on main and the last one that passed used build 11 on main, by the numbers in their images' tags\. 3 commits are between them/); assert.match(page(), /Likely[0-9a-f]{7} Export guest orders too/);
+  assert.match(J.partsOf(J.causeOf(currentPlace().id))[0].text, /GitLab build: 14, from main\. The last run that passed used build 11/);
+  p = byBuild(); delete builds[11]; await find(p); assert.match(page(), /The build of the last run that passed isn't known: GitLab has no pipeline number 11/); assert.match(page(), /Possible[0-9a-f]{7} Export guest orders too.*isn't known whether it was new in this run/); assert.doesNotMatch(jobCausePageHtml(), /jc-likely/);
+  p = byBuild(); builds = {}; await find(p); assert.match(page(), /GitLab has no pipeline number 14 in shop\/orders\. So these are the/); assert.doesNotMatch(jobCausePageHtml(), /jc-likely/);
+  p = byBuild(); builds[14].sha = 'f'.repeat(40); await find(p); assert.match(page(), /commit fffffff of build 14 isn't in this copy/); assert.match(jobCausePageHtml(), /jc-fetch/);
+  p = byBuild(); builds[14].created = new Date(NOW + H).toISOString(); await find(p); assert.match(page(), /only made after this run started/);
+});
+test('the build card on the AWS Batch page: also for a run that passed, and only once it is set up', async () => {
+  const text = (s) => s.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replaceAll('&#39;', '\''), show = async (p, j = jobs[0]) => { const st = awsState(p.id), o = st.open = { id: j.id, item: j }; await readBuild(p, st, o); return buildHtml(p, o); };
+  let p = byBuild(), s = text(await show(p)); assert.match(s, /Build 14✓ passed/); assert.match(s, /Branchmain/); assert.match(s, /3 commits since the last good run/); assert.match(s, /used build 11\./); assert.ok(!asked.some(([op]) => op === 'log'), 'no log is read for it');
+  asked.length = 0; await readBuild(p, awsState(p.id), awsState(p.id).open); assert.equal(asked.length, 0, 'a job that is read again every 10 seconds asks GitLab once');
+  jobs = [passed({ ...IMG(14), id: 'now', created: NOW - H, started: NOW - H }), passed(IMG(11))]; assert.match(text(await show(p)), /3 commits since the last good run/);
+  builds[14].created = builds[11].created; jobs = [job('bad', IMG(14)), passed(IMG(14))]; assert.match(text(await show(p)), /The same code as in the last good run.*the same build/); jobs = [job('bad', IMG(14))]; assert.match(text(await show(p)), /no earlier run that passed/);
+  p = byBuild(); builds[14].ref = '<img src=x>'; builds[14].title = '<b>x</b>'; assert.doesNotMatch(await show(p), /<img|<b>x/);
+  p = byBuild(); builds = {}; assert.match(await show(p), /jb-again[\s\S]*no pipeline number 14/); remote = null; assert.match(text(await show(p)), /git\.example\.org, which the GitLab page isn't connected to/); remote = { server: 's', path: 'shop/orders' };
+  p = byBuild({ findBy: 'tag' }); asked.length = 0; assert.match(await show(p), /Which build is this\?/); assert.equal(asked.length, 0, 'GitLab is not asked before it is set up'); jobs = [job('bad')]; assert.equal(await show(p), '');
+  p = byBuild({}, 'project'); p.codeFolder = dir; assert.match(await show(p), /jb-compare[\s\S]*Compare 11 with 14/);
+});
+test('its settings: opened from the AWS Batch page, tried before they are saved, and what was found before comes back', async () => {
+  const p = byBuild({ findBy: 'tag' }); jobs[0].name = 'other'; const c = await find(p, job('x')); awsState(p.id).open = { id: 'bad', item: jobs[0] }; p.jobCauses = []; J.saveFor(p, 'other', { folder: dir }); p.jobCauses = []; p.codeFolder = dir;
+  await jobCauseActions['jb-settings'](); assert.equal(J.causeTitle(p.id), 'What it reads for other'); assert.match(page(), /✓ Found orders:build-14 is build 14 of .* on main/); assert.match(page(), /Its remote is shop\/orders on gitlab\.example\.com/);
+  onJobCauseChange({ id: 'jc-buildPattern', value: 'v(\\d+)', dataset: {} }); await new Promise((r) => setTimeout(r, 10)); assert.match(page(), /orders:build-14 has no build number in its tag/);
+  onJobCauseChange({ id: 'jc-buildPattern', value: 'build-(\\d+)', dataset: {} }); await jobCauseActions['jc-settings-save'](); assert.equal(J.causeOf(p.id), c); assert.deepEqual([p.jobCauses[0].job, p.jobCauses[0].findBy, p.jobCauses[0].buildPattern], ['other', 'build', 'build-(\\d+)']); assert.equal(awsState(p.id).open.build.now.number, 14);
+  const cfg = exportConfig(p).config; assert.deepEqual(cfg.project.jobCauses, [{ job: 'other', findBy: 'build', buildPattern: 'build-(\\d+)' }]); assert.deepEqual(validateSchema(schema, cfg, { root: schema }), []);
+  p.jobCauses = []; assert.equal(applyConfig({ ...structuredClone(cfg), project: { ...cfg.project, jobCauses: [{ job: 'other', findBy: 'build', buildNumber: 'job' }] } }, {}).project.jobCauses[0].buildKind, 'job');
+  await jobCauseActions['jb-settings'](); await jobCauseActions['jb-back'](); assert.equal(J.causeOf(p.id), c);
 });
