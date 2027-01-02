@@ -53,19 +53,21 @@ function createDictation({ whisper, onLevel = () => {}, onLost = () => {}, spawn
     const all = Buffer.concat(j.chunks); j.chunks = []; return all.subarray(0, all.length - (all.length % 2));
   }
 
-  // An encoded message in the sound → its text, or null when there is none. Throws for one that didn't arrive whole.
+  // An encoded message in the sound → its text, or null when there is none. Throws for one that didn't arrive whole or couldn't be read:
+  // Whisper would make up words for its tones.
   async function messageIn(j, sound, baud) {
     j.decoding = decode(Buffer.concat([wavHeader(sound.length), sound]), baud);
     const r = await j.decoding.promise; if (!r) throw new Error('Stopped');
     if (r.ok) { const text = utf8(Buffer.from(r.data)); if (text === null) throw new Error('The encoded message holds data, not text. Record it on the Audio page to save it.'); return text; }
-    if (r.baud) throw new Error(`An encoded message was heard, but not all of it. ${sentence(r.error)} Play it again, slower or louder.`); // a speed is only known once a packet was read
+    if (r.baud) throw new Error(`An encoded message was heard, but not all of it. ${sentence(r.error)} Play it again, louder or closer to the microphone.`); // a speed is only known once a packet was read
+    if (r.tones) throw new Error('This sounded like an encoded message, but it could not be read. Play it again at the Fast speed, louder or closer to the microphone. That speed needs this version of API Workbench on the other computer too.');
     return null;
   }
 
   // Ends listening. settings: the Whisper to use, null without one. baud: the speed of encoded messages to try first. When the page listened:
   // pcm, the sound (Int16Array), and raw, the same without the clean-up for speech, which takes tones for noise.
   // → { text, encoded }, '' when nothing was said
-  async function hear({ settings = null, baud = 100, pcm = null, raw = null }) {
+  async function hear({ settings = null, baud = 'fast', pcm = null, raw = null }) {
     if (pcm && job) throw new Error('Already listening');
     const j = job ||= pcm ? { stop: new AbortController() } : null; if (!j || j.ending) throw new Error('Not listening');
     j.ending = true;

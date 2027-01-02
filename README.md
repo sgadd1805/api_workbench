@@ -359,6 +359,7 @@ Claude runs on Amazon Bedrock in your company's own AWS account, never at Anthro
     One exception is yours to avoid: whisper.cpp's `whisper-server` makes a temporary file itself when it was started with `--convert`, which isn't needed here.
   - **Encoded messages:** it also takes a message played as tones by *Text as sound* (or `audiomodem.py`) on another computer, at any of its speeds. Press the
     button, play the message, press **Done**: the decoded text, verified by its SHA-256, goes into the message box. This takes no Whisper.
+    A message that can't be read is said to be unreadable; it isn't given to Whisper, which would make up words for it.
   - It stops listening when you leave the chat or cover it, and writes down what was said until then. **Cancel** forgets it.
 - **Set things up by asking:** in a topic, say what you want, such as *add our Liquibase changelog* or *run the smoke test every weekday at 7*. Claude can add and change
   tasks, pipelines, schedules, database connections, queries, preflight checks, snapshot sets, changelogs, log sources, environments and API specs, of the topic's project or
@@ -1209,7 +1210,9 @@ too, and then shows what is yours in every project. *Project* chooses whose setu
       Linux a PulseAudio source, on Windows a name from `ffmpeg -list_devices true -f dshow -i dummy` (empty: the
       first one). With sox it is `AUDIODEV`.
   - **Text as sound** plays text on the speakers now (for a computer that is recording to decode) or saves it
-    as a WAV, in `audiomodem.py`'s format, at 50, 100, 200 or 400 baud.
+    as a WAV. **Fast** takes about two seconds for a sentence and is made for a room with echoes; both computers need a version of
+    API Workbench that has it. `audiomodem.py`'s format, at 50, 100, 200 or 400 baud, is there for that script and older versions. It is slower, and
+    a room's echoes easily spoil it.
   - **Decode** reads a message out of a WAV (a recording, or one saved here), verified by its SHA-256. Text is
     shown with Copy; other bytes can be saved.
   - The same features are in the VS Code extension's commands.
@@ -1461,6 +1464,7 @@ main/
   yaml.js               Reading YAML: text that repeats its parts too many times is refused
   soundlevel.js         How loud a recording is, for its wave
   audiomodem.js         Text as sound in audiomodem.py's format (encode / decode); audio-decode-worker.js runs decodes
+  fasttones.js          Text as sound at the Fast speed, for a speaker and a microphone in a room
   login.js, har.js, accounts.js, totp.js   Session toolbar: login window, capture, test accounts
   setuptool.js          The tools with which Claude looks for files and changes the setup when asked to
   claude.js             What Claude can be told about a response or the login page, secrets removed

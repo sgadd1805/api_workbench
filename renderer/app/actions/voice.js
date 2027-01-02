@@ -72,7 +72,7 @@ async function done() {
   if (voice.state !== 'listening') return;
   const me = turn, s = spotOf(voice.chat), m = mic; clearInterval(timer); timer = null; mic = null; close(m); set('writing');
   try {
-    const spoken = whisperReady(), { text, encoded } = await must(api().dictateHear({ settings: spoken ? whisperSettings() : null, baud: DB.settings.audio.baud || 100, ...(m && { pcm: joined(m.parts), raw: joined(m.raw) }) })); if (turn !== me) return;
+    const spoken = whisperReady(), { text, encoded } = await must(api().dictateHear({ settings: spoken ? whisperSettings() : null, baud: DB.settings.audio.baud, ...(m && { pcm: joined(m.parts), raw: joined(m.raw) }) })); if (turn !== me) return;
     if (text && s) s.draft = `${s.draft}${s.draft && !/\s$/.test(s.draft) ? ' ' : ''}${text}`;
     over(); if (!text) notify(spoken ? 'Nothing was heard.' : 'No encoded message was heard.'); else { if (encoded) notify('Decoded the message. Look at it before you send it.'); if (s) focusBox(s); }
   } catch (err) { if (turn === me) failed(err); }

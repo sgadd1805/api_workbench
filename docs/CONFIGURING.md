@@ -664,7 +664,7 @@ These are app-wide and apply to every project.
 | `swaggerDocs` | `["https://petstore.example.com/openapi.json"]`: documents opened in the Swagger viewer only to read. New ones are read when the setup is applied. |
 | `servers` | `[{ "type": "gitlab", "url": "https://gitlab.example.com" }]`, or `"type": "rally"`. Optional: `caFile` and `proxy`. Nothing is contacted before the token is entered. |
 | `rally` | `{ "mine": true }`, and the workspace, team and ticket page as the app writes them. |
-| `audio` | `{ "device": "", "baud": 100, "meetings": { "device": "", "microphone": true, "computer": true }, "whisper": { "kind": "", "program": "", "model": "", "url": "", "language": "" } }`. `meetings` is what a recorded meeting takes. |
+| `audio` | `{ "device": "", "baud": "fast", "meetings": { "device": "", "microphone": true, "computer": true }, "whisper": { "kind": "", "program": "", "model": "", "url": "", "language": "" } }`. `baud` is the speed of text played as sound: `"fast"`, or `audiomodem.py`'s 50, 100, 200 or 400. `meetings` is what a recorded meeting takes. |
 | `localAws` | `{ "floci": "…", "python": "…" }`: where the programs for local AWS are. |
 | `chat` | `{ "profile": "work", "region": "eu-west-1", "address": "", "model": "", "caFile": "", "filesDir": "" }`: the connection of Claude chat. |
 | `knowledge` | `{ "leaveOut": ["/private"] }`: folders whose sessions the Knowledge page leaves out. |

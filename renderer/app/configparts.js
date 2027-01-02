@@ -248,7 +248,7 @@ export function settingsOut(s = DB.settings, servers = []) {
     vaults: s.vaults?.length ? s.vaults.map((v) => (v.name === baseName(v.path) ? v.path : { path: v.path, name: v.name })) : undefined,
     rally: r ? some({ ...pick(r, ['workspace', 'team']), ...(r.mine !== undefined && { mine: r.mine }), ...(r.page && { ticketPage: pick(r.page, RALLY_PAGE) }) }) : undefined,
     servers: servers.length ? servers.map((x) => ({ type: x.kind, url: x.url, ...(x.caFile && { caFile: x.caFile }), ...(x.proxy && { proxy: withoutLogin(x.proxy) }) })) : undefined,
-    audio: some({ ...(s.audio?.baud && s.audio.baud !== 100 && { baud: s.audio.baud }), ...(s.audio?.device && { device: s.audio.device }), ...(some(meetingOut(s.audio)) && { meetings: meetingOut(s.audio) }), ...(w && some(unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS)) && { whisper: unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS) }) }),
+    audio: some({ ...(s.audio?.baud && s.audio.baud !== 'fast' && { baud: s.audio.baud }), ...(s.audio?.device && { device: s.audio.device }), ...(some(meetingOut(s.audio)) && { meetings: meetingOut(s.audio) }), ...(w && some(unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS)) && { whisper: unusual(w, { kind: '', program: '', model: '', url: '', language: '' }, WHISPER_KEYS) }) }),
     testPlan: some(planOut(s)), meetingNotes: s.vaultFolders?.meeting !== undefined ? { folder: s.vaultFolders.meeting } : undefined, coverage: some({ ...s.coverage }), swaggerDocs: s.apiDocs?.length ? s.apiDocs.map((d) => d.source.location) : undefined,
     localAws: some(unusual(s.localAws, { floci: '', python: '' })), chat: some(unusual(s.chat, CHAT_DEFAULTS, CHAT_KEYS)), knowledge: s.knowledge?.leaveOut?.length ? { leaveOut: [...s.knowledge.leaveOut] } : undefined,
     otel: s.otel && pick(s.otel, Object.keys(OTEL_DEFAULTS)), proxy: s.proxy && pick(s.proxy, PROXY_KEYS), aiPrompt: { ...AI_PROMPT_DEFAULTS, ...s.aiPrompt },
@@ -280,7 +280,7 @@ export function applySettings(c, { warnings = [], docs = [] } = {}) {
     if (!s.vaults.some((v) => v.path === s.vault)) s.vault = s.vaults[0]?.path || '';
   }
   if (part(c.rally)) s.rally = { ...s.rally, ...pick(c.rally, ['workspace', 'team']), ...(c.rally.mine !== undefined && { mine: !!c.rally.mine }), ...(part(c.rally.ticketPage) && { page: pick(c.rally.ticketPage, RALLY_PAGE) }) };
-  if (part(c.audio)) s.audio = { device: '', baud: 100, ...s.audio, ...pick(c.audio, ['device', 'baud']), ...(part(c.audio.whisper) && { whisper: { ...s.audio?.whisper, ...pick(c.audio.whisper, WHISPER_KEYS) } }) };
+  if (part(c.audio)) s.audio = { device: '', baud: 'fast', ...s.audio, ...pick(c.audio, ['device', 'baud']), ...(c.audio.baud !== undefined && { baudSet: true }), ...(part(c.audio.whisper) && { whisper: { ...s.audio?.whisper, ...pick(c.audio.whisper, WHISPER_KEYS) } }) };
   if (part(c.audio?.meetings)) { const m = c.audio.meetings; Object.assign(s.audio, { ...(m.device !== undefined && { micId: text(m.device) }), ...(m.microphone !== undefined && { meetMic: !!m.microphone }), ...(m.computer !== undefined && { meetComputer: !!m.computer }) }); }
   if (part(c.testPlan)) {
     const t = c.testPlan; s.testPlan = { format: '', like: false, name: PLAN.name, ...s.testPlan, ...(t.format !== undefined && { format: text(t.format) }), ...(t.useFormat !== undefined && { like: !!t.useFormat }), ...(t.name !== undefined && { name: text(t.name) || PLAN.name }) };

@@ -95,5 +95,8 @@ test('an encoded message is decoded, at any speed, with or without a Whisper', a
   assert.deepEqual(await d.hear({ settings: {}, pcm: new Int16Array(16000), raw: pcm }), { text: said, encoded: true }, 'the clean-up for speech took the tones out'); assert.equal(out.heard.length, 0);
   assert.deepEqual(await d.hear({ pcm: tone(1, 440) }), { text: '' });
   const long = at16k(Array.from({ length: 40 }, (_, i) => i * 7919).join(' '), 400); await assert.rejects(d.hear({ settings: {}, pcm: long.subarray(0, long.length * 0.7) }), /encoded message was heard, but not all of it\. Missing packets/);
+  assert.deepEqual(await d.hear({ settings: {}, pcm: at16k(said, 'fast') }), { text: said, encoded: true }); const cut = at16k(said, 'fast'); await assert.rejects(d.hear({ settings: {}, pcm: cut.subarray(0, 8000 + 16000 * 1.6) }), /encoded message was heard, but not all of it\. It didn't arrive whole\. Play it again, louder/);
+  const unreadable = at16k(said, 100).subarray(8000 + 16000 * 0.6); for (let i = 0; i < unreadable.length; i++) unreadable[i] = unreadable[i] * (i % 800 < 500); // no chirp is whole
+  await assert.rejects(d.hear({ settings: {}, pcm: unreadable }), /sounded like an encoded message, but it could not be read/); assert.equal(out.heard.length, 0, 'Whisper would make up words');
   const stopping = d.hear({ pcm }); d.cancel(); await assert.rejects(stopping, /Stopped/); assert.equal(d.busy(), false);
 });

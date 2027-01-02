@@ -12,11 +12,13 @@ const { audioPageHtml, audioStatusItem, clock } = await import('../renderer/app/
 
 Object.assign(DB, { projects: [], features: [], notes: [], tokenSources: [], settings: { sidebarWidth: 240, openTabs: [], activeTab: null } });
 normalizeDB(DB);
-const status = (o = {}) => ({ platform: 'darwin', recorder: 'ffmpeg', player: 'afplay', install: 'brew install ffmpeg', players: ['afplay', 'ffplay'], bauds: [50, 100, 200, 400], recording: null, playing: false, ...o });
+const status = (o = {}) => ({ platform: 'darwin', recorder: 'ffmpeg', player: 'afplay', install: 'brew install ffmpeg', players: ['afplay', 'ffplay'], bauds: ['fast', 50, 100, 200, 400], recording: null, playing: false, ...o });
 const reset = () => Object.assign(S.audio, { status: status(), recording: null, last: null, text: '', playing: false, saving: false, decoding: false, decoded: null, error: '' });
 
-test('settings get defaults: the default microphone at 100 baud', () => {
-  assert.deepEqual(DB.settings.audio, { device: '', baud: 100 });
+test('settings get defaults: the default microphone at the Fast speed', () => {
+  assert.deepEqual(DB.settings.audio, { device: '', baud: 'fast' });
+  const older = { projects: [], settings: { audio: { baud: 100 } } }; normalizeDB(older); assert.equal(older.settings.audio.baud, 'fast', 'what every one had before');
+  const chosen = { projects: [], settings: { audio: { baud: 100, baudSet: true } } }; normalizeDB(chosen); assert.equal(chosen.settings.audio.baud, 100);
   const db = { projects: [], settings: { audio: { baud: 400 } } };
   normalizeDB(db);
   assert.deepEqual(db.settings.audio, { device: '', baud: 400 }, 'what was set is kept');
@@ -30,7 +32,7 @@ test('ready: Record, the microphone field, Play / Save disabled until there is t
   assert.match(html, /avfoundation -list_devices/, 'how to name a microphone on macOS');
   assert.match(html, /data-action="audio-play" disabled/);
   assert.match(html, /data-action="audio-save" disabled/);
-  assert.match(html, /<option value="100" selected>100 baud/);
+  assert.match(html, /<option value="fast" selected>Fast</);
   assert.match(html, /data-action="audio-decode">Decode a WAV…/);
   S.audio.text = 'hi <b>';
   const typed = audioPageHtml();
