@@ -8,9 +8,12 @@
 //     bits: 1800 Hz for 0, 2600 Hz for 1, at 50–400 baud.
 //   - The header (type, message id, seq, total, length) and body each carry a CRC-32 and a Reed-Solomon code
 //     (GF(256), 0x11d, as Python's reedsolo): up to 4 damaged header bytes and 8 body bytes are repaired.
+// This format is slow (about 13 s for a sentence at 100 baud) and echoes in a room blur its short bits, so 'fast', the speed used unless
+// another is chosen, is a format of its own: main/fasttones.js. Decoding takes either.
 // Same samples as the Python for the same message and id: a WAV from one decodes in the other.
 const crypto = require('crypto');
 const zlib = require('zlib');
+const fast = require('./fasttones');
 
 const SR = 48000;
 const F0 = 1800, F1 = 2600;
@@ -392,6 +395,7 @@ class Receiver {
 // ---------- whole messages and WAV files ----------
 // → Float32Array: the message's packets one after another, at `baud`.
 function encodeMessage(data, { baud = 100, mid } = {}) {
+  if (baud === 'fast') return fast.encodeFast(data);
   const modem = new Modem(baud);
   const waves = buildMessage(data, mid).packets.map(([h, p]) => modem.wave(h, p));
   const out = new Float32Array(waves.reduce((s, w) => s + w.length, 0));
@@ -426,6 +430,34 @@ function decodeMessage(x, { baud = 100 } = {}) {
   return { ok: false, error: `Missing packets at ${best.baud} baud: ${best.r.missing().join(', ')} of ${best.r.total}`, baud: best.baud };
 }
 
+// How many packets `data` takes at a speed; throws when it's too large to send.
+const packetCount = (data, baud) => (baud === 'fast' ? fast.framesOf(data).length : buildMessage(data).packets.length);
+// A speed as set: 'fast' or one of BAUDS. Anything else is 'fast'.
+const speedOf = (baud) => (BAUDS.includes(Number(baud)) ? Number(baud) : 'fast');
+
+// A WAV's message, in either format. → as decodeMessage; baud 'fast' for the fast one, and tones: true when there was none to read though
+// most of the sound is tones
+function decodeWav(buf, { baud } = {}) {
+  const { x, rate } = wavSamples(buf), low = lowered(x, rate), r = fast.decodeFast(low, fft);
+  if (r.ok) return { ok: true, data: r.data, baud: 'fast' };
+  if (r.heard) return { ok: false, error: r.total > 1 ? `${r.have} of its ${r.total} parts arrived whole` : 'It didn\'t arrive whole', baud: 'fast' };
+  const old = decodeMessage(rate === SR ? x : resample(x, rate, SR), { baud });
+  return old.ok || old.baud || !fast.mostlyTones(low, fft) ? old : { ...old, tones: true };
+}
+
+// → at fasttones' rate, without what is too high for it
+function lowered(x, rate) {
+  const to = fast.RATE; if (rate === to) return x;
+  if (rate < to) return resample(x, rate, to);
+  const step = rate / to, half = Math.ceil(8 * step), width = 2 * half, kernel = new Float64Array(width * 32 + 1); // sinc in a raised cosine, 32 places a sample
+  for (let i = 0; i < kernel.length; i++) { const t = (i / 32 - half) / step * 0.92; kernel[i] = (t ? Math.sin(Math.PI * t) / (Math.PI * t) : 1) * (0.5 + 0.5 * Math.cos(Math.PI * (i / 32 - half) / half)) * 0.92 / step; }
+  return Float64Array.from({ length: Math.floor(x.length / step) }, (_, i) => {
+    const at = i * step, from = Math.ceil(at - half); let v = 0;
+    for (let k = Math.max(0, from); k < Math.min(x.length, from + width); k++) v += x[k] * kernel[Math.round((k - at + half) * 32)];
+    return v;
+  });
+}
+
 // Mono, 16-bit, 48 kHz, as the Python writes it (same rounding: float32, then toward zero).
 function writeWav(x) {
   const out = Buffer.alloc(44 + x.length * 2);
@@ -438,7 +470,9 @@ function writeWav(x) {
 }
 
 // A 16-bit PCM WAV's first channel, as floats at 48 kHz (other rates are resampled). → Float64Array
-function readWav(buf) {
+function readWav(buf) { const { x, rate } = wavSamples(buf); return rate === SR ? x : resample(x, rate, SR); }
+// → { x: Float64Array, rate }
+function wavSamples(buf) {
   if (buf.length < 12 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') throw new Error('Not a WAV file');
   let fmt = null, data = null;
   for (let at = 12; at + 8 <= buf.length;) {
@@ -457,10 +491,9 @@ function readWav(buf) {
   if (!fmt || !data) throw new Error('The WAV file has no audio');
   if (fmt.format !== 1 || fmt.bits !== 16) throw new Error('The WAV must be 16-bit PCM');
   const frames = Math.floor(data.length / (2 * fmt.channels));
-  let x = new Float64Array(frames);
+  const x = new Float64Array(frames);
   for (let i = 0; i < frames; i++) x[i] = data.readInt16LE(i * 2 * fmt.channels) / 32768;
-  if (fmt.rate !== SR) x = resample(x, fmt.rate, SR);
-  return x;
+  return { x, rate: fmt.rate };
 }
 
 function resample(x, from, to) {
@@ -475,5 +508,5 @@ function resample(x, from, to) {
 module.exports = {
   SR, BAUDS, DATA, ACK, NACK, DONE, FAIL,
   rsEncode, rsDecode, crc32, encodePacket, repair, buildMessage,
-  Modem, Demodulator, Receiver, encodeMessage, decodeMessage, writeWav, readWav,
+  fft, Modem, Demodulator, Receiver, encodeMessage, decodeMessage, decodeWav, packetCount, speedOf, writeWav, readWav,
 };

@@ -7,7 +7,7 @@ import { DB, S, currentProject, saveDB } from '../store.js';
 import { showing } from '../groups.js';
 import { renderPage } from '../views/index.js';
 import { renderStatusBar } from '../views/layout.js';
-import { clock } from '../views/audio.js';
+import { clock, speedName } from '../views/audio.js';
 import { addToWave, clearWave } from '../wave.js';
 import { setPage } from './core.js';
 import { loadMeetings, onMeetingChange } from './meetings.js';
@@ -58,7 +58,7 @@ function failed(r) {
 }
 
 const defaultDir = () => currentProject()?.codeFolder || '';
-const baud = () => Number(DB.settings.audio.baud) || 100;
+const baud = () => DB.settings.audio.baud;
 
 export const audioActions = {
   async 'open-audio'() {
@@ -101,7 +101,7 @@ export const audioActions = {
     a.playing = true; rerender();
     try {
       const r = await api().audioPlay({ text: a.text, baud: baud() });
-      if (!failed(r) && !r.stopped) notify(`Played ${r.bytes} bytes as sound (${clock(r.seconds)} at ${baud()} baud)`);
+      if (!failed(r) && !r.stopped) notify(`Played ${r.bytes} bytes as sound (${clock(r.seconds)} at ${speedName(baud())})`);
     } finally { a.playing = false; rerender(); }
   },
   'audio-play-stop'() { api().audioPlayStop(); },
@@ -112,7 +112,7 @@ export const audioActions = {
     try {
       const r = await api().audioSave({ text: a.text, baud: baud(), defaultDir: defaultDir() });
       if (!failed(r)) {
-        notify(`Saved ${r.file.split(/[\\/]/).pop()}: ${r.bytes} bytes in ${r.packets} packet${r.packets === 1 ? '' : 's'}, ${clock(r.seconds)} of sound at ${r.baud} baud`, 'info', 6000,
+        notify(`Saved ${r.file.split(/[\\/]/).pop()}: ${r.bytes} bytes in ${r.packets} packet${r.packets === 1 ? '' : 's'}, ${clock(r.seconds)} of sound at ${speedName(r.baud)}`, 'info', 6000,
           { label: 'Decode', run: () => audioActions['audio-decode']({ file: r.file }) });
       }
     } finally { a.saving = false; rerender(); }
@@ -150,6 +150,6 @@ export function onAudioInput(el) {
 }
 export function onAudioChange(el) {
   if (onMeetingChange(el)) return true;
-  if (el.id === 'audio-baud') { DB.settings.audio.baud = Number(el.value) || 100; saveDB(); return true; }
+  if (el.id === 'audio-baud') { Object.assign(DB.settings.audio, { baud: Number(el.value) || 'fast', baudSet: true }); saveDB(); return true; }
   return false;
 }

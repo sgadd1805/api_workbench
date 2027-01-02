@@ -6,7 +6,8 @@ import { icon } from '../../shared/icons.js';
 import { waveHtml } from '../wave.js';
 import { meetingsHtml } from './meetings.js';
 
-const BAUDS = [50, 100, 200, 400];
+const BAUDS = ['fast', 400, 200, 100, 50];
+export const speedName = (baud) => (baud === 'fast' ? 'the Fast speed' : `${baud} baud`);
 export const clock = (seconds) => { const s = Math.max(0, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const base = (file) => String(file || '').split(/[\\/]/).pop();
 export const revealLabel = (platform) => (platform === 'darwin' ? 'Show in Finder' : platform === 'win32' ? 'Show in Explorer' : 'Open folder');
@@ -54,12 +55,12 @@ function soundHtml(a, st) {
     <div class="runner-form audio-controls">
       <textarea id="audio-text" class="audio-text" rows="5" placeholder="The text to send as sound">${esc(a.text)}</textarea>
       <div class="spec-row"><label class="hint" for="audio-baud">Speed</label>
-        <select id="audio-baud">${BAUDS.map((b) => `<option value="${b}" ${b === Number(set.baud) ? 'selected' : ''}>${b} baud</option>`).join('')}</select>
+        <select id="audio-baud">${BAUDS.map((b) => `<option value="${b}" ${b === set.baud ? 'selected' : ''}>${b === 'fast' ? 'Fast' : `${b} baud, as audiomodem.py`}</option>`).join('')}</select>
         ${a.playing ? `<button class="btn-primary danger small" data-action="audio-play-stop">${icon('stop')} Stop</button><span class="hint">Playing…</span>`
     : `<button class="btn-primary small" data-action="audio-play" ${a.text && (!st || st.player) ? '' : 'disabled'}>${icon('play')} Play</button>`}
         <button class="btn-ghost small" data-action="audio-save" ${a.text && !a.saving ? '' : 'disabled'}>${a.saving ? 'Saving…' : 'Save as WAV…'}</button></div>
-      <p class="hint">Plays on the speakers now, for a computer that is recording to decode, or saves a WAV that Decode (or <code>audiomodem.py</code>) reads.
-        Slower is more robust; Decode tries the speed set here first, then the others.</p>
+      <p class="hint">Plays on the speakers now, for a computer that is recording to decode, or saves a WAV that Decode reads.
+        Fast takes about 2 seconds for a sentence and carries across a room. The others are for <code>audiomodem.py</code>, or an API Workbench from before Fast; they take 4 to 25 seconds, and echoes easily spoil them. Decode reads all of them.</p>
     </div>`;
 }
 
@@ -67,7 +68,7 @@ function decodeHtml(a, st) {
   const d = a.decoded;
   let result = '';
   if (d?.text != null) {
-    result = `<div class="spec-row"><span class="assert-pass">✓</span><span><code>${esc(base(d.file))}</code>: ${d.bytes} bytes at ${d.baud} baud, SHA-256 verified</span>
+    result = `<div class="spec-row"><span class="assert-pass">✓</span><span><code>${esc(base(d.file))}</code>: ${d.bytes} bytes at ${speedName(d.baud)}, SHA-256 verified</span>
         <button class="btn-ghost small" data-action="audio-copy-text">Copy</button></div>
       <pre class="resp-body audio-decoded">${esc(d.text)}</pre>`;
   } else if (d?.binary) {

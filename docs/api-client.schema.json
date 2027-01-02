@@ -3134,12 +3134,13 @@
             },
             "baud": {
               "enum": [
+                "fast",
                 50,
                 100,
                 200,
                 400
               ],
-              "description": "Speed of messages played as sound."
+              "description": "Speed of messages played as sound (default: fast). The numbers are audiomodem.py's speeds."
             },
             "meetings": {
               "type": "object",

@@ -5,7 +5,7 @@
 //                 theme: 'dark' | 'light' | 'system', zoom, morning: MORNING_DEFAULTS (morning.js), layout: LAYOUT_DEFAULTS (below),
 //                 knowledge: KNOWLEDGE_DEFAULTS (keeping what was said in Claude Code's sessions, and the folders it leaves out; main/knowledge.js),
 //                 chat: CHAT_DEFAULTS (Claude chat on, and its connection), aiPrompt: AI_PROMPT_DEFAULTS (what Claude prompts include; main/claude.js),
-//                 audio: { device: microphone for Record Audio ('' = system default), baud: 50 | 100 | 200 | 400 } (Audio page),
+//                 audio: { device: microphone for Record Audio ('' = system default), baud: 'fast' | 50 | 100 | 200 | 400, baudSet: the speed was chosen } (Audio page),
 //                          micId, meetMic, meetComputer: what a meeting recording takes (actions/meetings.js);
 //                          whisper: { kind: 'cpp' | 'python' | 'server', program, model, url, language } (actions/transcripts.js) },
 //     projects: [Project],
@@ -182,7 +182,8 @@ export function normalizeDB(db) {
   db.settings.theme ||= 'dark';
   db.settings.zoom ||= 1;
   db.settings.mavenSettings ??= ''; // the settings.xml Maven runs with where a task names none ('' = Maven's own)
-  db.settings.audio = { device: '', baud: 100, ...db.settings.audio };
+  db.settings.audio = { device: '', baud: 'fast', ...db.settings.audio };
+  if (db.settings.audio.baud === 100 && !db.settings.audio.baudSet) db.settings.audio.baud = 'fast'; // what every one had before there was 'fast'
   db.projects.forEach(normalizeProject);
   for (const [path, [place, id]] of Object.entries(db.settings.noteDatabases || {})) { const p = place === GENERAL ? db.general : db.projects.find((x) => x.id === place); if (p) (p.noteDatabases ||= {})[path] = id; } // kept with the app's settings up to version 1
   delete db.settings.noteDatabases;

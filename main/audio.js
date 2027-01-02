@@ -6,7 +6,7 @@
 //     the file (ffmpeg: q on stdin, rec: SIGINT), so its header is complete; one that doesn't exit within
 //     STOP_GRACE_MS is killed. On macOS the first recording makes the system ask whether the app may use the
 //     microphone.
-//   - Text as sound is main/audiomodem.js (audiomodem.py's format), played by the system's player or saved as a
+//   - Text as sound is main/audiomodem.js (a fast format, or audiomodem.py's), played by the system's player or saved as a
 //     WAV; decoding a WAV runs in a worker thread (main/audio-decode-worker.js).
 // When a recording ends (stopped, or failed on its own) the main window gets 'audio-record-ended'; while one is made,
 // 'audio-record-level' with how loud it is (main/soundlevel.js).
@@ -16,7 +16,7 @@ const path = require('path');
 const { spawn: nodeSpawn, execFile: nodeExecFile } = require('child_process');
 const { Worker } = require('worker_threads');
 const { levelReader, tailLevels } = require('./soundlevel');
-const { encodeMessage, writeWav, buildMessage, SR, BAUDS } = require('./audiomodem');
+const { encodeMessage, writeWav, packetCount, speedOf, SR, BAUDS } = require('./audiomodem');
 
 const STOP_GRACE_MS = 5000;
 const MAX_WAV_BYTES = 200 * 1024 * 1024;
@@ -125,7 +125,6 @@ const fileSize = (file) => { try { return fs.statSync(file).size; } catch { retu
 const sentence = (text) => { const t = String(text).trim(); return /[.!?]$/.test(t) ? t : `${t}.`; };
 const lastLine = (text) => String(text).trim().split(/\r?\n/).filter(Boolean).pop() || '';
 const utf8 = (bytes) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } };
-const speed = (b) => (BAUDS.includes(Number(b)) ? Number(b) : 100);
 const dirOr = (dir) => { try { return dir && fs.statSync(dir).isDirectory() ? dir : os.homedir(); } catch { return os.homedir(); } };
 // Where to let the app use the microphone, for a recording that failed at once.
 const MIC_HINT = {
@@ -134,14 +133,14 @@ const MIC_HINT = {
 };
 
 // The text as a message's bytes. → Buffer; throws when empty or too large for one message.
-function messageBytes(text) {
+function messageBytes(text, baud) {
   const data = Buffer.from(String(text ?? ''), 'utf8');
   if (!data.length) throw new Error('There\'s no text to send');
-  buildMessage(data); // throws if it's too large
+  packetCount(data, baud); // throws if it's too large
   return data;
 }
 
-// Decodes WAV bytes in a worker thread. → { promise (decodeMessage's result, or null if cancelled), cancel() }
+// Decodes WAV bytes in a worker thread. → { promise (decodeWav's result, or null if cancelled), cancel() }
 function decodeInWorker(wav, baud) {
   const worker = new Worker(path.join(__dirname, 'audio-decode-worker.js'), { workerData: { wav, baud } });
   let settled = false, cancel;
@@ -180,7 +179,7 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
     const tool = find({ env, platform });
     return {
       platform, recorder: tool?.name || null, player: player()?.name || null, install: INSTALL[platform] || INSTALL.linux,
-      players: (PLAYERS[platform] || PLAYERS.linux).map(([n]) => n), bauds: BAUDS,
+      players: (PLAYERS[platform] || PLAYERS.linux).map(([n]) => n), bauds: ['fast', ...BAUDS],
       recording: current && !current.finished ? { file: current.file, started: current.started, stopping: current.stopping } : null,
       playing: !!playing,
     };
@@ -251,12 +250,13 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
   // Plays the text as sound now: a WAV in a private temp folder, played by the system's player, then deleted.
   // { text, baud } → { ok, bytes, seconds } when it has finished | { ok: false, error } | { ok: true, stopped: true }
   async function play({ text, baud } = {}) {
+    baud = speedOf(baud);
     if (playing) return { ok: false, error: 'A message is already playing' };
     let data;
-    try { data = messageBytes(text); } catch (err) { return { ok: false, error: err.message }; }
+    try { data = messageBytes(text, baud); } catch (err) { return { ok: false, error: err.message }; }
     const p = player();
     if (!p) return { ok: false, error: `Playing sound needs one of ${(PLAYERS[platform] || PLAYERS.linux).map(([n]) => n).join(', ')}, and none was found.` };
-    const samples = encodeMessage(data, { baud: speed(baud) });
+    const samples = encodeMessage(data, { baud });
     // In a folder of its own (random name, only this user can enter it), so no one else on the machine can
     // plant a file or link at the path first; 'wx' refuses to write through anything already there.
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'api-workbench-message-'));
@@ -283,19 +283,18 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
 
   // { text, baud, defaultDir } → { ok, file, bytes, packets, seconds, baud } | { canceled } | { ok: false, error }
   async function saveAsAudio({ text, baud, defaultDir = '' } = {}) {
-    let data;
-    try { data = messageBytes(text); } catch (err) { return { ok: false, error: err.message }; }
+    const b = speedOf(baud); let data;
+    try { data = messageBytes(text, b); } catch (err) { return { ok: false, error: err.message }; }
     const { filePath, canceled } = await dialog.showSaveDialog({ title: 'Save Text as Audio', buttonLabel: 'Save',
       defaultPath: path.join(dirOr(defaultDir), 'message.wav'), filters: [{ name: 'WAV audio', extensions: ['wav'] }] });
     if (canceled || !filePath) return { canceled: true };
     const file = await withWav(filePath);
     if (!file) return { canceled: true };
-    const b = speed(baud);
     try {
       const samples = encodeMessage(data, { baud: b });
       fs.writeFileSync(file, writeWav(samples));
       known.add(file);
-      return { ok: true, file, bytes: data.length, packets: buildMessage(data).packets.length, seconds: Math.round(samples.length / SR), baud: b };
+      return { ok: true, file, bytes: data.length, packets: packetCount(data, b), seconds: Math.round(samples.length / SR), baud: b };
     } catch (err) { return { ok: false, error: `Couldn't save ${path.basename(file)}: ${sentence(err.message)}` }; }
   }
 
@@ -312,7 +311,7 @@ function createAudio({ dialog, shell, spawn = nodeSpawn, execFile = nodeExecFile
     let result;
     try {
       if (fileSize(file) > MAX_WAV_BYTES) throw new Error('it is larger than 200 MB');
-      const job = decode(fs.readFileSync(file), speed(baud));
+      const job = decode(fs.readFileSync(file), speedOf(baud));
       decoding = job;
       result = await job.promise;
     } catch (err) {
